@@ -618,6 +618,36 @@ describe('fromJsonSchema: diagnostics', () => {
     ]);
   });
 
+  it('keeps a repeater template whose uid an earlier widget has, without the uid, and reports it', () => {
+    const address = {
+      type: 'object',
+      'x-golemui': { uid: 'address' },
+      properties: { street: { type: 'string' } },
+    };
+    const result = convert({
+      type: 'object',
+      $defs: { Address: address },
+      properties: {
+        billing: { $ref: '#/$defs/Address' },
+        shipping: { type: 'array', items: { $ref: '#/$defs/Address' } },
+      },
+    });
+
+    const [billing, shipping] = result.formDefinition.form;
+    const template = shipping.props?.['template'] as FormWidgetJson;
+    expect(billing.uid).toBe('address');
+    expect(template.uid).toBeUndefined();
+    expect(template.children?.map((widget) => widget.path)).toEqual(['shipping.items.street']);
+    expect(result.diagnostics).toEqual([
+      expect.objectContaining({
+        severity: 'warning',
+        code: 'duplicate-uid',
+        message:
+          'Two widgets have the uid `address`. The later one is a repeater template, so its uid is removed.',
+      }),
+    ]);
+  });
+
   it('stops after maxNodes and reports it once', () => {
     const result = convert(
       objectOf({ a: { type: 'string' }, b: { type: 'string' }, c: { type: 'string' } }),

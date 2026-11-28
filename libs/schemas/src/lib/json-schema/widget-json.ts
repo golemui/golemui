@@ -60,13 +60,15 @@ export function withIncludeCondition(result: BuildResult, when: string): BuildRe
 /**
  * Removes every input whose `path`, and every widget whose `uid`, an earlier widget already
  * has. Two inputs on one path would both write it, and the form treats a repeated uid as an
- * error. Repeater templates are checked too.
+ * error. Repeater templates are checked too. A template itself stays, because its repeater needs
+ * it: only its uid is removed, and the form then gives the template a uid from its position.
  *
- * @param onRemoved - Called for each removed widget, with the field that repeats.
+ * @param onRemoved - Called for each removed widget with the field that repeats, and with
+ *   `templateUid` for a template whose uid is removed.
  */
 export function removeDuplicateWidgets(
   widgets: FormWidgetJson[],
-  onRemoved: (widget: FormWidgetJson, field: 'path' | 'uid') => void,
+  onRemoved: (widget: FormWidgetJson, field: 'path' | 'uid' | 'templateUid') => void,
 ): FormWidgetJson[] {
   const seenPaths = new Set<string>();
   const seenUids = new Set<string>();
@@ -100,9 +102,26 @@ export function removeDuplicateWidgets(
     }
     const template = widget.props?.['template'];
     if (isWidget(template)) {
-      visited = { ...visited, props: { ...widget.props, template: visitNested(template) } };
+      visited = {
+        ...visited,
+        props: { ...widget.props, template: visitNested(templateWithoutRepeatedUid(template)) },
+      };
     }
     return visited;
+  };
+
+  const templateWithoutRepeatedUid = (template: FormWidgetJson): FormWidgetJson => {
+    if (typeof template.uid !== 'string') {
+      return template;
+    }
+    if (!seenUids.has(template.uid)) {
+      seenUids.add(template.uid);
+      return template;
+    }
+    onRemoved(template, 'templateUid');
+    const withoutUid = { ...template };
+    delete withoutUid.uid;
+    return withoutUid;
   };
 
   return visitList(widgets);

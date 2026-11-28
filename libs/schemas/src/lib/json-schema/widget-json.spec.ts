@@ -131,6 +131,45 @@ describe('removeDuplicateWidgets', () => {
     expect(kept).toHaveLength(1);
     expect(removed).toEqual(['uid']);
   });
+
+  it('removes a repeated uid of a repeater template and keeps the template', () => {
+    const removed: string[] = [];
+    const template: FormWidgetJson = {
+      kind: 'layout',
+      type: 'flex',
+      uid: 'address',
+      children: [input('shipping.items.street')],
+    };
+    const kept = removeDuplicateWidgets(
+      [
+        { kind: 'layout', type: 'flex', uid: 'address', children: [input('billing.street')] },
+        input('shipping', { type: 'list', props: { template } }),
+      ],
+      (widget, field) => removed.push(`${field}:${String(widget.uid)}`),
+    );
+
+    expect(removed).toEqual(['templateUid:address']);
+    const keptTemplate = kept[1].props?.['template'] as FormWidgetJson;
+    expect(keptTemplate.uid).toBeUndefined();
+    expect(keptTemplate.children).toEqual([input('shipping.items.street')]);
+  });
+
+  it('removes a later widget with the uid of a repeater template', () => {
+    const removed: string[] = [];
+    const kept = removeDuplicateWidgets(
+      [
+        input('shipping', {
+          type: 'list',
+          props: { template: { kind: 'layout', type: 'flex', uid: 'address', children: [] } },
+        }),
+        { kind: 'display', type: 'note', uid: 'address' },
+      ],
+      (widget, field) => removed.push(`${field}:${String(widget.uid)}`),
+    );
+
+    expect(removed).toEqual(['uid:address']);
+    expect(kept).toHaveLength(1);
+  });
 });
 
 describe('cleanWidget', () => {

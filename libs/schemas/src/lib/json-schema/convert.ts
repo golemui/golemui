@@ -221,13 +221,23 @@ class Conversion {
 
     const form = removeDuplicateWidgets(this.preset.root(widgets), (widget, field) => {
       const node = this.widgetNodes.get(widget);
-      this.diagnostics.push({
-        severity: 'error',
-        code: field === 'path' ? 'duplicate-path' : 'duplicate-uid',
-        message: `Two widgets have the ${field} \`${String(widget[field])}\`. The later one is removed.`,
-        path: node?.path ?? String(widget.path ?? ''),
-        pointer: node?.pointer ?? '',
-      });
+      this.diagnostics.push(
+        field === 'templateUid'
+          ? {
+              severity: 'warning',
+              code: 'duplicate-uid',
+              message: `Two widgets have the uid \`${String(widget.uid)}\`. The later one is a repeater template, so its uid is removed.`,
+              path: node?.path ?? '',
+              pointer: node?.pointer ?? '',
+            }
+          : {
+              severity: 'error',
+              code: field === 'path' ? 'duplicate-path' : 'duplicate-uid',
+              message: `Two widgets have the ${field} \`${String(widget[field])}\`. The later one is removed.`,
+              path: node?.path ?? String(widget.path ?? ''),
+              pointer: node?.pointer ?? '',
+            },
+      );
     });
     const formDefinition: FormDefinitionJson = {
       ...(this.preset.schemaUrl === undefined ? {} : { $schema: this.preset.schemaUrl }),
