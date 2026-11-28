@@ -13,7 +13,7 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {
+    "flags": {
       "#0.4": {
         "hidden": true
       },
@@ -24,7 +24,7 @@
         "disabled": false
       }
     },
-    "resolvedSources": {
+    "instances": {
       "#0": "layout grid",
       "#0.0": "display markdownText",
       "#0.1": "display markdownText",
@@ -35,9 +35,8 @@
       "#0.6": "layout grid",
       "#0.6.0": "action button"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",
@@ -169,14 +168,14 @@
         "lineItems": true
       }
     },
-    "widgetFlags": {
+    "flags": {
       "changedEntries": {
         "#0.6.0": {
           "disabled": true
         }
       }
     },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "changedEntries": {
         "#0.6.0": {
           "uid": "#0.6.0",
@@ -231,7 +230,7 @@
         "lineItems.1.unitPrice": true
       }
     },
-    "widgetFlags": {
+    "flags": {
       "allEntries": {
         "#0.3.t.3[0]": {
           "hidden": false
@@ -250,7 +249,7 @@
         }
       }
     },
-    "resolvedSources": {
+    "instances": {
       "keys": [
         "#0",
         "#0.0",
@@ -285,125 +284,71 @@
         "#0.3.t.3[1]": "display markdownText"
       }
     },
-    "repeaterItemScopes": {
+    "rows": {
       "allEntries": {
         "#0.3.t.3[0]": {
-          "itemPath": "lineItems.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "lineItems.0"
         },
         "#0.3.t.3[1]": {
-          "itemPath": "lineItems.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "lineItems.1"
         },
         "#0.3.t[0]": {
-          "itemPath": "lineItems.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "lineItems.0"
         },
         "#0.3.t[1]": {
-          "itemPath": "lineItems.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "lineItems.1"
         },
         "lineItems.items.description-textinput[0]": {
-          "itemPath": "lineItems.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "lineItems.0"
         },
         "lineItems.items.description-textinput[1]": {
-          "itemPath": "lineItems.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "lineItems.1"
         },
         "lineItems.items.quantity-number[0]": {
-          "itemPath": "lineItems.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "lineItems.0"
         },
         "lineItems.items.quantity-number[1]": {
-          "itemPath": "lineItems.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "lineItems.1"
         },
         "lineItems.items.unitPrice-number[0]": {
-          "itemPath": "lineItems.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "lineItems.0"
         },
         "lineItems.items.unitPrice-number[1]": {
-          "itemPath": "lineItems.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "lineItems.1"
         }
       }
     },
-    "repeaterRows": {
-      "allEntries": {
-        "#0.3.t.3[0]": [
-          {
-            "declaredItemPath": "lineItems.items",
-            "itemPath": "lineItems.0",
-            "index": 0
-          }
-        ],
-        "#0.3.t.3[1]": [
-          {
-            "declaredItemPath": "lineItems.items",
-            "itemPath": "lineItems.1",
-            "index": 1
-          }
-        ],
-        "#0.3.t[0]": [
-          {
-            "declaredItemPath": "lineItems.items",
-            "itemPath": "lineItems.0",
-            "index": 0
-          }
-        ],
-        "#0.3.t[1]": [
-          {
-            "declaredItemPath": "lineItems.items",
-            "itemPath": "lineItems.1",
-            "index": 1
-          }
-        ],
-        "lineItems.items.description-textinput[0]": [
-          {
-            "declaredItemPath": "lineItems.items",
-            "itemPath": "lineItems.0",
-            "index": 0
-          }
-        ],
-        "lineItems.items.description-textinput[1]": [
-          {
-            "declaredItemPath": "lineItems.items",
-            "itemPath": "lineItems.1",
-            "index": 1
-          }
-        ],
-        "lineItems.items.quantity-number[0]": [
-          {
-            "declaredItemPath": "lineItems.items",
-            "itemPath": "lineItems.0",
-            "index": 0
-          }
-        ],
-        "lineItems.items.quantity-number[1]": [
-          {
-            "declaredItemPath": "lineItems.items",
-            "itemPath": "lineItems.1",
-            "index": 1
-          }
-        ],
-        "lineItems.items.unitPrice-number[0]": [
-          {
-            "declaredItemPath": "lineItems.items",
-            "itemPath": "lineItems.0",
-            "index": 0
-          }
-        ],
-        "lineItems.items.unitPrice-number[1]": [
-          {
-            "declaredItemPath": "lineItems.items",
-            "itemPath": "lineItems.1",
-            "index": 1
-          }
-        ]
-      }
-    },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "removedKeys": [
         "#0.5"
       ],
@@ -633,7 +578,7 @@
         "lineItems.1.unitPrice"
       ]
     },
-    "widgetFlags": {
+    "flags": {
       "removedKeys": [
         "#0.3.t.3[0]",
         "#0.3.t.3[1]"
@@ -647,7 +592,7 @@
         }
       }
     },
-    "resolvedSources": {
+    "instances": {
       "removedKeys": [
         "#0.3.t[0]",
         "lineItems.items.description-textinput[0]",
@@ -661,13 +606,10 @@
         "#0.3.t.3[1]"
       ]
     },
-    "repeaterItemScopes": {
+    "rows": {
       "allEntries": {}
     },
-    "repeaterRows": {
-      "allEntries": {}
-    },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "removedKeys": [
         "#0.3.t[0]",
         "lineItems.items.description-textinput[0]",

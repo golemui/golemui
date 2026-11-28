@@ -28,7 +28,7 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {
+    "flags": {
       "payment.cardNumber-textinput": {
         "hidden": true
       },
@@ -39,7 +39,7 @@
         "hidden": true
       }
     },
-    "resolvedSources": {
+    "instances": {
       "#0": "layout grid",
       "email-textinput": "input textinput email",
       "country-select": "input select country",
@@ -57,9 +57,8 @@
       "giftMessage-textarea": "input textarea giftMessage",
       "#0.11": "action button"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",
@@ -325,7 +324,7 @@
         "lines.0.quantity": true
       }
     },
-    "resolvedSources": {
+    "instances": {
       "keys": [
         "#0",
         "email-textinput",
@@ -353,48 +352,29 @@
         "lines.items.quantity-number[0]": "input number lines.0.quantity"
       }
     },
-    "repeaterItemScopes": {
+    "rows": {
       "allEntries": {
         "#0.7.t[0]": {
-          "itemPath": "lines.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "lines.0"
         },
         "lines.items.product-select[0]": {
-          "itemPath": "lines.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "lines.0"
         },
         "lines.items.quantity-number[0]": {
-          "itemPath": "lines.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "lines.0"
         }
       }
     },
-    "repeaterRows": {
-      "allEntries": {
-        "#0.7.t[0]": [
-          {
-            "declaredItemPath": "lines.items",
-            "itemPath": "lines.0",
-            "index": 0
-          }
-        ],
-        "lines.items.product-select[0]": [
-          {
-            "declaredItemPath": "lines.items",
-            "itemPath": "lines.0",
-            "index": 0
-          }
-        ],
-        "lines.items.quantity-number[0]": [
-          {
-            "declaredItemPath": "lines.items",
-            "itemPath": "lines.0",
-            "index": 0
-          }
-        ]
-      }
-    },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "changedEntries": {
         "#0.7.t[0]": {
           "uid": "#0.7.t[0]",
@@ -489,20 +469,17 @@
         "lines.0.quantity"
       ]
     },
-    "resolvedSources": {
+    "instances": {
       "removedKeys": [
         "#0.7.t[0]",
         "lines.items.product-select[0]",
         "lines.items.quantity-number[0]"
       ]
     },
-    "repeaterItemScopes": {
+    "rows": {
       "allEntries": {}
     },
-    "repeaterRows": {
-      "allEntries": {}
-    },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "removedKeys": [
         "#0.7.t[0]",
         "lines.items.product-select[0]",

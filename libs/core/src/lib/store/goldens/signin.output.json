@@ -24,7 +24,7 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {
+    "flags": {
       "confirm-textinput": {
         "disabled": true
       },
@@ -44,7 +44,7 @@
         "hidden": true
       }
     },
-    "resolvedSources": {
+    "instances": {
       "#0": "layout grid",
       "user.id-textinput": "input textinput user.id",
       "user.name-textinput": "input textinput user.name",
@@ -60,9 +60,8 @@
       "#0.11": "display alert",
       "#0.12": "action button"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",

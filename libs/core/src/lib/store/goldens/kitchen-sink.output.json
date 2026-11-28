@@ -762,7 +762,7 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {
+    "flags": {
       "countryRadiogroup": {
         "hidden": true
       },
@@ -779,7 +779,7 @@
         "disabled": false
       }
     },
-    "resolvedSources": {
+    "instances": {
       "#0": "layout grid",
       "#0.0": "display heading",
       "#0.1": "layout tabs",
@@ -1273,9 +1273,8 @@
       "registerMode-toggle": "input toggle registerMode",
       "submit-button": "action button"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",
@@ -10658,14 +10657,14 @@
         "typography.name": true
       }
     },
-    "widgetFlags": {
+    "flags": {
       "changedEntries": {
         "submit-button": {
           "disabled": true
         }
       }
     },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "changedEntries": {
         "submit-button": {
           "uid": "submit-button",
@@ -11565,7 +11564,7 @@
         "repeaters.users.3.lastName": true
       }
     },
-    "resolvedSources": {
+    "instances": {
       "keys": [
         "#0",
         "#0.0",
@@ -12095,191 +12094,107 @@
         "userRowMenu[3]": "action menuButton"
       }
     },
-    "repeaterItemScopes": {
+    "rows": {
       "allEntries": {
         "#0.1.59.0.t[0]": {
-          "itemPath": "repeaters.users.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "repeaters.users.0"
         },
         "#0.1.59.0.t[1]": {
-          "itemPath": "repeaters.users.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "repeaters.users.1"
         },
         "#0.1.59.0.t[2]": {
-          "itemPath": "repeaters.users.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "repeaters.users.2"
         },
         "#0.1.59.0.t[3]": {
-          "itemPath": "repeaters.users.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "repeaters.users.3"
         },
         "repeaters.users.items.firstName-textinput[0]": {
-          "itemPath": "repeaters.users.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "repeaters.users.0"
         },
         "repeaters.users.items.firstName-textinput[1]": {
-          "itemPath": "repeaters.users.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "repeaters.users.1"
         },
         "repeaters.users.items.firstName-textinput[2]": {
-          "itemPath": "repeaters.users.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "repeaters.users.2"
         },
         "repeaters.users.items.firstName-textinput[3]": {
-          "itemPath": "repeaters.users.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "repeaters.users.3"
         },
         "repeaters.users.items.lastName-textinput[0]": {
-          "itemPath": "repeaters.users.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "repeaters.users.0"
         },
         "repeaters.users.items.lastName-textinput[1]": {
-          "itemPath": "repeaters.users.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "repeaters.users.1"
         },
         "repeaters.users.items.lastName-textinput[2]": {
-          "itemPath": "repeaters.users.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "repeaters.users.2"
         },
         "repeaters.users.items.lastName-textinput[3]": {
-          "itemPath": "repeaters.users.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "repeaters.users.3"
         },
         "userRowMenu[0]": {
-          "itemPath": "repeaters.users.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "repeaters.users.0"
         },
         "userRowMenu[1]": {
-          "itemPath": "repeaters.users.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "repeaters.users.1"
         },
         "userRowMenu[2]": {
-          "itemPath": "repeaters.users.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "repeaters.users.2"
         },
         "userRowMenu[3]": {
-          "itemPath": "repeaters.users.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "repeaters.users.3"
         }
       }
     },
-    "repeaterRows": {
-      "allEntries": {
-        "#0.1.59.0.t[0]": [
-          {
-            "declaredItemPath": "repeaters.users.items",
-            "itemPath": "repeaters.users.0",
-            "index": 0
-          }
-        ],
-        "#0.1.59.0.t[1]": [
-          {
-            "declaredItemPath": "repeaters.users.items",
-            "itemPath": "repeaters.users.1",
-            "index": 1
-          }
-        ],
-        "#0.1.59.0.t[2]": [
-          {
-            "declaredItemPath": "repeaters.users.items",
-            "itemPath": "repeaters.users.2",
-            "index": 2
-          }
-        ],
-        "#0.1.59.0.t[3]": [
-          {
-            "declaredItemPath": "repeaters.users.items",
-            "itemPath": "repeaters.users.3",
-            "index": 3
-          }
-        ],
-        "repeaters.users.items.firstName-textinput[0]": [
-          {
-            "declaredItemPath": "repeaters.users.items",
-            "itemPath": "repeaters.users.0",
-            "index": 0
-          }
-        ],
-        "repeaters.users.items.firstName-textinput[1]": [
-          {
-            "declaredItemPath": "repeaters.users.items",
-            "itemPath": "repeaters.users.1",
-            "index": 1
-          }
-        ],
-        "repeaters.users.items.firstName-textinput[2]": [
-          {
-            "declaredItemPath": "repeaters.users.items",
-            "itemPath": "repeaters.users.2",
-            "index": 2
-          }
-        ],
-        "repeaters.users.items.firstName-textinput[3]": [
-          {
-            "declaredItemPath": "repeaters.users.items",
-            "itemPath": "repeaters.users.3",
-            "index": 3
-          }
-        ],
-        "repeaters.users.items.lastName-textinput[0]": [
-          {
-            "declaredItemPath": "repeaters.users.items",
-            "itemPath": "repeaters.users.0",
-            "index": 0
-          }
-        ],
-        "repeaters.users.items.lastName-textinput[1]": [
-          {
-            "declaredItemPath": "repeaters.users.items",
-            "itemPath": "repeaters.users.1",
-            "index": 1
-          }
-        ],
-        "repeaters.users.items.lastName-textinput[2]": [
-          {
-            "declaredItemPath": "repeaters.users.items",
-            "itemPath": "repeaters.users.2",
-            "index": 2
-          }
-        ],
-        "repeaters.users.items.lastName-textinput[3]": [
-          {
-            "declaredItemPath": "repeaters.users.items",
-            "itemPath": "repeaters.users.3",
-            "index": 3
-          }
-        ],
-        "userRowMenu[0]": [
-          {
-            "declaredItemPath": "repeaters.users.items",
-            "itemPath": "repeaters.users.0",
-            "index": 0
-          }
-        ],
-        "userRowMenu[1]": [
-          {
-            "declaredItemPath": "repeaters.users.items",
-            "itemPath": "repeaters.users.1",
-            "index": 1
-          }
-        ],
-        "userRowMenu[2]": [
-          {
-            "declaredItemPath": "repeaters.users.items",
-            "itemPath": "repeaters.users.2",
-            "index": 2
-          }
-        ],
-        "userRowMenu[3]": [
-          {
-            "declaredItemPath": "repeaters.users.items",
-            "itemPath": "repeaters.users.3",
-            "index": 3
-          }
-        ]
-      }
-    },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "changedEntries": {
         "#0.1.59.0.t[0]": {
           "uid": "#0.1.59.0.t[0]",
@@ -13322,7 +13237,7 @@
         "repeaters.users.3.lastName"
       ]
     },
-    "resolvedSources": {
+    "instances": {
       "removedKeys": [
         "#0.1.59.0.t[0]",
         "repeaters.users.items.firstName-textinput[0]",
@@ -13342,13 +13257,10 @@
         "userRowMenu[3]"
       ]
     },
-    "repeaterItemScopes": {
+    "rows": {
       "allEntries": {}
     },
-    "repeaterRows": {
-      "allEntries": {}
-    },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "removedKeys": [
         "#0.1.59.0.t[0]",
         "repeaters.users.items.firstName-textinput[0]",

@@ -19,12 +19,12 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {
+    "flags": {
       "user.height-textinput": {
         "hidden": true
       }
     },
-    "resolvedSources": {
+    "instances": {
       "#0": "layout grid",
       "dropdown-default-renderer-dropdown": "input dropdown dropdown-default-renderer",
       "dropdown-complex-renderer-dropdown": "input dropdown dropdown-complex-renderer",
@@ -34,9 +34,8 @@
       "registerMode-checkbox": "input checkbox registerMode",
       "#0.6": "action button"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",

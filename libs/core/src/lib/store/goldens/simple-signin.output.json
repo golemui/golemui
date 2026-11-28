@@ -18,7 +18,7 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {
+    "flags": {
       "terms-checkbox": {
         "hidden": true
       },
@@ -26,7 +26,7 @@
         "hidden": true
       }
     },
-    "resolvedSources": {
+    "instances": {
       "#0": "layout grid",
       "user.email-textinput": "input textinput user.email",
       "user.password-password": "input password user.password",
@@ -35,9 +35,8 @@
       "terms-checkbox": "input checkbox terms",
       "#0.5": "action button"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",

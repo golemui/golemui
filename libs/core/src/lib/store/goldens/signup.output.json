@@ -22,7 +22,7 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {
+    "flags": {
       "#0.0.0.10": {
         "disabled": false
       },
@@ -42,7 +42,7 @@
         "hidden": true
       }
     },
-    "resolvedSources": {
+    "instances": {
       "#0": "layout grid",
       "#0.0": "layout tabs",
       "tests": "layout grid",
@@ -58,9 +58,8 @@
       "terms": "input checkbox terms",
       "#0.0.0.10": "action button"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",
@@ -238,14 +237,14 @@
         "tier": true
       }
     },
-    "widgetFlags": {
+    "flags": {
       "changedEntries": {
         "#0.0.0.10": {
           "disabled": true
         }
       }
     },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "changedEntries": {
         "#0.0.0.10": {
           "uid": "#0.0.0.10",

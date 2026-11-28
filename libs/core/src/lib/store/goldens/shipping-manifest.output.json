@@ -29,7 +29,7 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {
+    "flags": {
       "emergency_contact": {
         "hidden": true
       },
@@ -40,7 +40,7 @@
         "hidden": true
       }
     },
-    "resolvedSources": {
+    "instances": {
       "#0": "layout grid",
       "header_layout": "layout grid",
       "vessel_section": "layout grid",
@@ -74,9 +74,8 @@
       "btn_validate": "action button",
       "btn_submit": "action button"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",
@@ -589,14 +588,14 @@
         "containers.0.pallets": true
       }
     },
-    "widgetFlags": {
+    "flags": {
       "changedEntries": {
         "container_is_hazardous[0]": {
           "hidden": true
         }
       }
     },
-    "resolvedSources": {
+    "instances": {
       "keys": [
         "#0",
         "header_layout",
@@ -644,70 +643,41 @@
         "pallet_repeater[0]": "input repeater containers.0.pallets"
       }
     },
-    "repeaterItemScopes": {
+    "rows": {
       "allEntries": {
         "#0.1.t.0[0]": {
-          "itemPath": "containers.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "containers.0"
         },
         "container_id[0]": {
-          "itemPath": "containers.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "containers.0"
         },
         "container_is_hazardous[0]": {
-          "itemPath": "containers.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "containers.0"
         },
         "container_item[0]": {
-          "itemPath": "containers.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "containers.0"
         },
         "pallet_repeater[0]": {
-          "itemPath": "containers.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "containers.0"
         }
       }
     },
-    "repeaterRows": {
-      "allEntries": {
-        "#0.1.t.0[0]": [
-          {
-            "declaredItemPath": "containers.items",
-            "itemPath": "containers.0",
-            "index": 0
-          }
-        ],
-        "container_id[0]": [
-          {
-            "declaredItemPath": "containers.items",
-            "itemPath": "containers.0",
-            "index": 0
-          }
-        ],
-        "container_is_hazardous[0]": [
-          {
-            "declaredItemPath": "containers.items",
-            "itemPath": "containers.0",
-            "index": 0
-          }
-        ],
-        "container_item[0]": [
-          {
-            "declaredItemPath": "containers.items",
-            "itemPath": "containers.0",
-            "index": 0
-          }
-        ],
-        "pallet_repeater[0]": [
-          {
-            "declaredItemPath": "containers.items",
-            "itemPath": "containers.0",
-            "index": 0
-          }
-        ]
-      }
-    },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "changedEntries": {
         "container_item[0]": {
           "uid": "container_item[0]",
@@ -802,12 +772,12 @@
         "containers.0.pallets"
       ]
     },
-    "widgetFlags": {
+    "flags": {
       "removedKeys": [
         "container_is_hazardous[0]"
       ]
     },
-    "resolvedSources": {
+    "instances": {
       "removedKeys": [
         "container_item[0]",
         "#0.1.t.0[0]",
@@ -816,13 +786,10 @@
         "pallet_repeater[0]"
       ]
     },
-    "repeaterItemScopes": {
+    "rows": {
       "allEntries": {}
     },
-    "repeaterRows": {
-      "allEntries": {}
-    },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "removedKeys": [
         "container_item[0]",
         "#0.1.t.0[0]",
