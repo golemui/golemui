@@ -72,12 +72,16 @@ function withFlags(
     : flagsOfConditions(widget.conditions, scope, context.activeStates, instance.flags);
   const isHidden = isBelowHidden || flags?.hidden === true;
 
-  const children = previousIfSameInstances(
-    instance.children,
-    instance.children.map((child, position) =>
-      withFlags(child, widget.children[position], scope, isHidden, context),
-    ),
-  );
+  // Most widgets have no children, and this check is faster than a `map` of an empty list.
+  const children =
+    instance.children.length === 0
+      ? instance.children
+      : previousIfSameInstances(
+          instance.children,
+          instance.children.map((child, position) =>
+            withFlags(child, widget.children[position], scope, isHidden, context),
+          ),
+        );
   const rows = previousIfSameInstances(
     instance.rows,
     rowsWithFlags(instance, widget, scope, isHidden, context),
@@ -107,9 +111,9 @@ function rowsWithFlags(
   scope: ExpressionScope,
   isHidden: boolean,
   context: FlagsContext,
-): WidgetInstance[] {
+): readonly WidgetInstance[] {
   const rowLayout = widget.repeater?.rowLayout;
-  if (rowLayout === undefined) {
+  if (rowLayout === undefined || instance.rows.length === 0) {
     return instance.rows;
   }
   return instance.rows.map((row) => {

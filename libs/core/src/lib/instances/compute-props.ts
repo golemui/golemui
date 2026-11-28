@@ -90,12 +90,16 @@ function withComputedWidget(
   const isHidden = isBelowHidden || instance.flags?.hidden === true;
   const calculated = isHidden ? undefined : computeWidget(instance, widget, scope, context);
 
-  const children = previousIfSameInstances(
-    instance.children,
-    instance.children.map((child, position) =>
-      withComputedWidget(child, widget.children[position], scope, context, isHidden),
-    ),
-  );
+  // Most widgets have no children, and this check is faster than a `map` of an empty list.
+  const children =
+    instance.children.length === 0
+      ? instance.children
+      : previousIfSameInstances(
+          instance.children,
+          instance.children.map((child, position) =>
+            withComputedWidget(child, widget.children[position], scope, context, isHidden),
+          ),
+        );
   const rows = previousIfSameInstances(
     instance.rows,
     rowsWithComputedWidgets(instance, widget, scope, context, isHidden),
@@ -117,9 +121,9 @@ function rowsWithComputedWidgets(
   scope: ExpressionScope,
   context: ComputeWidgetsContext,
   isHidden: boolean,
-): WidgetInstance[] {
+): readonly WidgetInstance[] {
   const rowLayout = widget.repeater?.rowLayout;
-  if (rowLayout === undefined) {
+  if (rowLayout === undefined || repeater.rows.length === 0) {
     return repeater.rows;
   }
   return repeater.rows.map((row) => {

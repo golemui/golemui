@@ -1,9 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ALLOWED_EXPRESSION_METHODS, type ExpressionPolicy } from '../utils/check-expression';
-import { compileExpression, ExpressionRejectedError } from '../utils/justin';
+import {
+  COMPILED_EXPRESSION_CACHE_LIMIT,
+  compileExpression,
+  ExpressionRejectedError,
+} from '../utils/justin';
 import { transformRepeaterItemWhenExpression } from '../utils/repeater';
 import {
   compileFormExpression,
+  compileFormExpressionWithCache,
   compileRowCondition,
   ROW_INDEXES_SCOPE_KEY,
   type RowLevel,
@@ -460,4 +465,131 @@ describe('compileRowCondition', () => {
       expectSameOutcomeInEveryRow("'users.items'.length", usersLevels, userRows, policy);
     },
   );
+});
+
+// The kept results stay in the map of the module while this file runs, so each test uses texts
+// that no other test uses. A test that needs an empty map, or dev mode, loads the module again.
+describe('compileFormExpressionWithCache', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** A new instance of the module, with no kept result and with dev mode off. */
+  const loadAgain = async () => {
+    vi.resetModules();
+    const devMode = await import('../utils/dev-mode');
+    const compileExpressionModule = await import('./compile-expression');
+    return {
+      compile: compileExpressionModule.compileFormExpressionWithCache,
+      enableDevMode: devMode.enableDevMode,
+    };
+  };
+
+  it('gives the same compiled expression for the same text and policy', () => {
+    const first = compileFormExpressionWithCache('$form.sameText + 1', 'warn');
+    const second = compileFormExpressionWithCache('$form.sameText + 1', 'warn');
+
+    expect(second).toBe(first);
+    expect(first.evaluate({ $form: { sameText: 2 } })).toBe(3);
+  });
+
+  it('gives the result of the policy of the call', () => {
+    const text = "$form.eachPolicy.padEnd(4, '-')";
+
+    const withWarn = compileFormExpressionWithCache(text, 'warn');
+    const withStrict = compileFormExpressionWithCache(text, 'strict');
+
+    expect(withWarn.failure).toBeUndefined();
+    expect(withWarn.warning).toContain('The method "padEnd" is not in the list of allowed methods');
+    expect(withStrict.failure).toBeInstanceOf(ExpressionRejectedError);
+    expect(compileFormExpressionWithCache(text, 'warn')).toBe(withWarn);
+  });
+
+  it.each([
+    ['a text that does not parse', '$form..doesNotParse', 'warn', SyntaxError],
+    [
+      'a text that the policy rejects',
+      "$form.rejected.padEnd(4, '-')",
+      'strict',
+      ExpressionRejectedError,
+    ],
+  ] as const)('keeps no result with a failure: %s', (_case, text, policy, errorClass) => {
+    const first = compileFormExpressionWithCache(text, policy);
+    const second = compileFormExpressionWithCache(text, policy);
+
+    expect(second).not.toBe(first);
+    for (const compiled of [first, second]) {
+      expect(compiled.failure).toBeInstanceOf(errorClass);
+      expect(() => compiled.evaluate({})).toThrow(compiled.failure);
+    }
+    expect(second.failure?.message).toBe(first.failure?.message);
+  });
+
+  it('keeps its texts up to the limit, and clears them at the next new text', async () => {
+    const { compile } = await loadAgain();
+    const first = compile('$form.limitText * 2', 'warn');
+    for (let index = 1; index < COMPILED_EXPRESSION_CACHE_LIMIT; index++) {
+      compile(`$form.limitText${index}`, 'warn');
+    }
+    expect(compile('$form.limitText * 2', 'warn')).toBe(first);
+
+    compile('$form.oneTextOverTheLimit', 'warn');
+    const again = compile('$form.limitText * 2', 'warn');
+
+    expect(again).not.toBe(first);
+    expect(again.evaluate({ $form: { limitText: 4 } })).toBe(8);
+  });
+
+  it('keeps nothing for a policy that is not known', () => {
+    const unknownPolicy = 'loose' as ExpressionPolicy;
+
+    const first = compileFormExpressionWithCache('$form.loosePolicy', unknownPolicy);
+    const second = compileFormExpressionWithCache('$form.loosePolicy', unknownPolicy);
+
+    expect(second).not.toBe(first);
+    for (const compiled of [first, second]) {
+      expect(compiled.failure?.message).toBe(
+        'Unknown expression policy "loose". Use "warn" or "strict".',
+      );
+    }
+  });
+
+  it('prints no warning outside dev mode', async () => {
+    const { compile } = await loadAgain();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    for (let call = 0; call < 3; call++) {
+      compile("$form.devModeOff.padEnd(4, '-')", 'warn');
+    }
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('prints the warning of a text one time in dev mode', async () => {
+    const { compile, enableDevMode } = await loadAgain();
+    enableDevMode();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const results = [0, 1, 2].map(() => compile("$form.devModeOn.padEnd(4, '-')", 'warn'));
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(results[0].warning);
+    expect(results[0].warning).toContain('$form.devModeOn.padEnd');
+  });
+
+  it('keeps the result when the print of its warning throws', async () => {
+    const { compile, enableDevMode } = await loadAgain();
+    enableDevMode();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {
+      throw new Error('A warning fails this test setup.');
+    });
+    const text = "$form.throwingPrint.padEnd(4, '-')";
+
+    expect(() => compile(text, 'warn')).toThrow('A warning fails this test setup.');
+    const kept = compile(text, 'warn');
+
+    expect(kept.failure).toBeUndefined();
+    expect(kept.evaluate({ $form: { throwingPrint: 'ab' } })).toBe('ab--');
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
 });

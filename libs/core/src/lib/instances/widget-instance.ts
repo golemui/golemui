@@ -28,17 +28,17 @@ export type WidgetInstance = {
   /** The data path of an input, for example `teams.2.devs.1.name`. `undefined` for other kinds. */
   path: DotPath | undefined;
   /** The index of each row around the widget, the outermost first. Empty outside a repeater. */
-  rowIndexes: number[];
+  rowIndexes: readonly number[];
   /** The data path of the innermost row around the widget, for example `teams.2.devs.1`. */
   itemPath: DotPath | undefined;
   /** The children of a layout, in the order of the definition. Empty for the other kinds. */
-  children: WidgetInstance[];
+  children: readonly WidgetInstance[];
   /**
    * The row layouts of a repeater, in the order of its array. Empty for every other widget. An
    * empty place of the array has no row. So the index of a row is the last entry of its
    * `rowIndexes`, and it can differ from the position of the row in this list.
    */
-  rows: WidgetInstance[];
+  rows: readonly WidgetInstance[];
   /**
    * The flags of the last derive that succeeded. `undefined` for a widget with no condition
    * that is not below a hidden widget, and for an instance that no derive has computed yet.
@@ -72,7 +72,13 @@ export function emptyWidgetInstanceTree(): WidgetInstanceTree {
  * @param second - Another list of instances.
  * @returns True when the two lists hold the same instances, in the same order.
  */
-export function hasSameInstances(first: WidgetInstance[], second: WidgetInstance[]): boolean {
+export function hasSameInstances(
+  first: readonly WidgetInstance[],
+  second: readonly WidgetInstance[],
+): boolean {
+  if (first === second) {
+    return true;
+  }
   return (
     first.length === second.length &&
     second.every((instance, position) => instance === first[position])
@@ -89,9 +95,9 @@ export function hasSameInstances(first: WidgetInstance[], second: WidgetInstance
  *   Otherwise `built`.
  */
 export function previousIfSameInstances(
-  previous: WidgetInstance[],
-  built: WidgetInstance[],
-): WidgetInstance[] {
+  previous: readonly WidgetInstance[],
+  built: readonly WidgetInstance[],
+): readonly WidgetInstance[] {
   return hasSameInstances(previous, built) ? previous : built;
 }
 

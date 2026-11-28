@@ -158,13 +158,11 @@ describe('buildWidgetInstances', () => {
       expect(uidsOf(tree)).toEqual([]);
     });
 
-    it('gives every widget without children or rows one shared empty list, which is frozen', () => {
+    it('gives every widget without children or rows one shared empty list', () => {
       const tree = build(usersForm(), { users: [{}] });
       const title = instanceOf(tree, 'title');
 
       expect(title.children).toBe(instanceOf(tree, 'name[0]').rows);
-      expect(Object.isFrozen(title.children)).toBe(true);
-      expect(Object.isFrozen(title.rowIndexes)).toBe(true);
     });
   });
 

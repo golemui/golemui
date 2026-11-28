@@ -6,7 +6,13 @@ import {
   type ExpressionIssue,
   type ExpressionPolicy,
 } from '../utils/check-expression';
-import { compileExpression, ExpressionRejectedError, expressionWarning } from '../utils/justin';
+import { isDevMode } from '../utils/dev-mode';
+import {
+  COMPILED_EXPRESSION_CACHE_LIMIT,
+  compileExpression,
+  ExpressionRejectedError,
+  expressionWarning,
+} from '../utils/justin';
 import { normalizeArrayIndexes } from '../utils/normalize-array-indexes';
 import { ITEMS_TOKEN, transformRepeaterItemWhenExpression } from '../utils/repeater';
 import { type CompiledExpression, type ExpressionScope, pathInRow } from './compiled-form';
@@ -57,6 +63,67 @@ export function compileFormExpression(
   } catch (error) {
     return failedExpression(source, error);
   }
+}
+
+// One map for each policy, because one text can fail with `strict` and run with `warn`.
+const compiledExpressionsByPolicy: Record<'warn' | 'strict', Map<string, CompiledExpression>> = {
+  warn: new Map(),
+  strict: new Map(),
+};
+
+/**
+ * Compiles one expression as {@link compileFormExpression} does, and keeps the result for the
+ * next call with the same text and policy. It is for an expression that is known only while the
+ * form runs, such as a param of a translation config that a translator returns, so that a derive
+ * does not parse the same text again.
+ *
+ * Every form of the process shares the kept results: such a result depends only on the text and
+ * the policy, and no code changes it. A result with a `failure` is not kept: the failure can come
+ * from the call and not from the text, for example a stack overflow, and its error keeps the
+ * objects of the call in memory until its stack is read. A policy that is not `warn` or `strict`
+ * keeps nothing. At {@link COMPILED_EXPRESSION_CACHE_LIMIT} texts of one policy, the next new text
+ * clears the texts of that policy first.
+ *
+ * In dev mode, the `warning` of a result is printed when the result is kept. So it is printed one
+ * time for each text while the text is kept.
+ *
+ * @param source - The expression as written, without `{{ }}`.
+ * @param policy - Which issues of the expression check make the expression fail.
+ * @returns The compiled expression. While a text is kept, a call with the same text and policy
+ *   gives the same object.
+ *
+ * @example
+ * ```ts
+ * const first = compileFormExpressionWithCache('$form.name', 'warn');
+ * const second = compileFormExpressionWithCache('$form.name', 'warn');
+ * // `second` is the object `first`
+ * ```
+ */
+export function compileFormExpressionWithCache(
+  source: string,
+  policy: ExpressionPolicy,
+): CompiledExpression {
+  if (policy !== 'warn' && policy !== 'strict') {
+    return compileFormExpression(source, policy);
+  }
+  const compiledExpressions = compiledExpressionsByPolicy[policy];
+  const kept = compiledExpressions.get(source);
+  if (kept !== undefined) {
+    return kept;
+  }
+  const compiled = compileFormExpression(source, policy);
+  if (compiled.failure !== undefined) {
+    return compiled;
+  }
+  if (compiledExpressions.size >= COMPILED_EXPRESSION_CACHE_LIMIT) {
+    compiledExpressions.clear();
+  }
+  // Kept before the print, so that a print that throws does not compile the text again.
+  compiledExpressions.set(source, compiled);
+  if (compiled.warning !== undefined && isDevMode()) {
+    console.warn(compiled.warning);
+  }
+  return compiled;
 }
 
 /**

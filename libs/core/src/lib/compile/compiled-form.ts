@@ -241,7 +241,7 @@ export function forEachCompiledWidget(
  * pathInRow(['teams.', '.devs.', '.name'], [2, 1]); // 'teams.2.devs.1.name'
  * ```
  */
-export function pathInRow(parts: string[], rowIndexes: number[]): DotPath {
+export function pathInRow(parts: string[], rowIndexes: readonly number[]): DotPath {
   let path = parts[0];
   for (let level = 1; level < parts.length; level++) {
     path += `${rowIndexes[level - 1]}${parts[level]}`;
