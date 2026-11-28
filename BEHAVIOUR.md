@@ -258,7 +258,10 @@ from there. An exception instead stops the whole app or the framework render.
 
 ### 9. Duplicate uids give error code 21, also inside a repeater template
 
-Each widget needs a unique uid, because the form stores state by uid.
+Each widget needs a unique uid, because the form stores state by uid. The uid is unique in the
+whole definition: a widget of a repeater template cannot have the uid of the repeater, of another
+widget of the template, of a widget outside the repeater, or of a widget in the template of
+another repeater.
 
 - Scenario: a form author copies an input in a JSON repeater template and changes only its path
   and label. The copy keeps the uid.
@@ -296,8 +299,7 @@ Each widget needs a unique uid, because the form stores state by uid.
 
   -> code 21.
 
-- Status: follows at the top level. Not yet in a repeater template. There the health stays `ok`,
-  and the first input silently loses its state to the second one.
+- Status: follows.
 
 ### 10. A definition error is the first form health value
 

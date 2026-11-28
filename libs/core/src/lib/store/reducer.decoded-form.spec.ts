@@ -71,6 +71,14 @@ const input = (uid: string | undefined, path: string, extra: Record<string, unkn
   ...extra,
 });
 
+const repeater = (uid: string, path: string, rowWidgets: Record<string, unknown>[]) => ({
+  kind: 'input',
+  uid,
+  type: 'repeater',
+  path,
+  props: { template: { kind: 'layout', type: 'grid', children: rowWidgets } },
+});
+
 /** The widget of `flatForm` as a plain record, so a test can read any key of it. */
 const decodedWidget = (state: State, uid: string): Record<string, any> =>
   state.flatForm[uid] as unknown as Record<string, any>;
@@ -344,6 +352,60 @@ describe('reducer: two widgets with one uid', () => {
       [input(undefined, 'email'), input(undefined, 'email')],
       '[21] Duplicate UID "email-textinput": Assigned to widget "textinput" at "email" and "textinput" at "email".',
     ],
+    [
+      'two widgets of one row layout',
+      [
+        repeater('contacts', 'contacts', [
+          input('phone', 'contacts.items.home', { label: 'Home' }),
+          input('phone', 'contacts.items.mobile', { label: 'Mobile' }),
+        ]),
+      ],
+      '[21] Duplicate UID "phone": Assigned to widget "textinput" at "contacts.items.home" and "textinput" at "contacts.items.mobile".',
+    ],
+    [
+      'two inputs of one row layout with the same path and type and no uid',
+      [
+        repeater('contacts', 'contacts', [
+          input(undefined, 'contacts.items.home'),
+          input(undefined, 'contacts.items.home'),
+        ]),
+      ],
+      '[21] Duplicate UID "contacts.items.home-textinput": Assigned to widget "textinput" at "contacts.items.home" and "textinput" at "contacts.items.home".',
+    ],
+    [
+      'the row layouts of two repeaters',
+      [
+        repeater('home', 'home', [input('street', 'home.items.street')]),
+        repeater('work', 'work', [input('street', 'work.items.street')]),
+      ],
+      '[21] Duplicate UID "street": Assigned to widget "textinput" at "home.items.street" and "textinput" at "work.items.street".',
+    ],
+    [
+      'two repeaters at one path whose row inputs have no uid',
+      [
+        repeater('first', 'rows', [input(undefined, 'rows.items.name')]),
+        repeater('second', 'rows', [input(undefined, 'rows.items.name')]),
+      ],
+      '[21] Duplicate UID "rows.items.name-textinput": Assigned to widget "textinput" at "rows.items.name" and "textinput" at "rows.items.name".',
+    ],
+    [
+      'a widget outside a repeater and a widget of a row layout',
+      [
+        display('title'),
+        repeater('contacts', 'contacts', [input('title', 'contacts.items.title')]),
+      ],
+      '[21] Duplicate UID "title": Assigned to widget "markdownText" and "textinput" at "contacts.items.title".',
+    ],
+    [
+      'a row layout and the row layout of a repeater inside it',
+      [
+        repeater('teams', 'teams', [
+          input('name', 'teams.items.name'),
+          repeater('devs', 'teams.items.devs', [input('name', 'teams.items.devs.items.name')]),
+        ]),
+      ],
+      '[21] Duplicate UID "name": Assigned to widget "textinput" at "teams.items.name" and "textinput" at "teams.items.devs.items.name".',
+    ],
   ])('reports code 21 for %s', (_widgets, form, message) => {
     const state = drive([init(...form)]);
 
@@ -374,6 +436,47 @@ describe('reducer: two widgets with one uid', () => {
       include: undefined,
       exclude: undefined,
       props: {},
+    });
+  });
+
+  it('names a repeated uid outside the row layouts before one inside a row layout', () => {
+    const state = drive([
+      init(
+        repeater('contacts', 'contacts', [
+          input('phone', 'contacts.items.home'),
+          input('phone', 'contacts.items.mobile'),
+        ]),
+        display('title'),
+        display('title'),
+      ),
+    ]);
+
+    expect(state.formHealth).toEqual({
+      status: 'errored',
+      code: 21,
+      message: '[21] Duplicate UID "title": Assigned to widget "markdownText" and "markdownText".',
+    });
+  });
+
+  it('builds no widget after code 21 for a uid of a row layout', () => {
+    const state = drive([
+      init(
+        repeater('contacts', 'contacts', [
+          input('phone', 'contacts.items.home'),
+          input('phone', 'contacts.items.mobile'),
+        ]),
+      ),
+      setData({ contacts: [{}] }),
+    ]);
+
+    expect(state.instances.root).toBeUndefined();
+    expect(state.calculatedWidgets).toEqual({});
+    expect(state.flatForm).toEqual({});
+    expect(state.formHealth).toEqual({
+      status: 'errored',
+      code: 21,
+      message:
+        '[21] Duplicate UID "phone": Assigned to widget "textinput" at "contacts.items.home" and "textinput" at "contacts.items.mobile".',
     });
   });
 

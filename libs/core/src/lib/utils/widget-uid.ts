@@ -48,9 +48,8 @@ export type WidgetUidEntry = {
   uid: string;
   /**
    * 0 outside repeater templates, 1 in the template of a repeater of depth 0, 2 in the template
-   * of a repeater of depth 1, and so on. The form keeps the widgets of one depth in one map,
-   * with the keys `uid`, `uid[row]`, `uid[row][row]` and so on, so a uid must not repeat inside
-   * one depth.
+   * of a repeater of depth 1, and so on. In the state of the form, a widget has the key `uid` at
+   * depth 0, `uid[row]` at depth 1, `uid[row][row]` at depth 2, and so on.
    */
   repeaterDepth: number;
   /** The JSON Pointer of the widget, for example `/form/0/props/template/children/1`. */
