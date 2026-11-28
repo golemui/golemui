@@ -44,7 +44,7 @@ export function getFormEventRow(state: State, uid: Uid): FormEventRow | undefine
 /** The path segment that stands for "the current row" in template paths, e.g. `users.items.name`. */
 export const ITEMS_TOKEN = 'items';
 
-export function toRepeaterItemUid(uid: Uid, repeaterIndexes: number[]): Uid {
+export function toRepeaterItemUid(uid: Uid, repeaterIndexes: readonly number[]): Uid {
   if (repeaterIndexes.length === 0) {
     throw new Error('Repeater indexes cannot be an empty array');
   }

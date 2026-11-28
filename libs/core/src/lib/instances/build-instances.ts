@@ -12,11 +12,9 @@ import {
 } from './widget-instance';
 
 // One list for every instance without children or rows, so "no entries" is one object. Every
-// form of the process shares the two lists, so they are frozen: a write into one throws.
-const NO_INSTANCES: WidgetInstance[] = [];
-const NO_ROW_INDEXES: number[] = [];
-Object.freeze(NO_INSTANCES);
-Object.freeze(NO_ROW_INDEXES);
+// form of the process shares the two lists. The readonly types reject a write in TypeScript code.
+const NO_INSTANCES: readonly WidgetInstance[] = [];
+const NO_ROW_INDEXES: readonly number[] = [];
 
 /**
  * Builds the widget instances of a form for the current data: one for each widget outside a
@@ -33,7 +31,9 @@ Object.freeze(NO_ROW_INDEXES);
  *   widget that `previous` does not have, and for a widget whose children and rows are its own
  *   again. The loop of the default values gives the tree of the last derive here. So a row that
  *   one build of the loop removes, and that the next build adds again, keeps its instance, and so
- *   does each widget above it when nothing else below that widget changed.
+ *   does each widget above it when nothing else below that widget changed. `previous` must be the
+ *   result of builds from `older`, with no computation of flags or props between them, because
+ *   the build can return an instance of `older` in the place of the instance of `previous`.
  * @returns The tree for the data. It is `previous` itself or `older` itself when that tree has
  *   every instance of the result.
  * @throws The error of a path that is not inside the row of its repeater, when a row has an
@@ -78,7 +78,7 @@ export function buildWidgetInstances(
 function buildInstance(
   widget: CompiledWidget,
   data: Record<string, any>,
-  rowIndexes: number[],
+  rowIndexes: readonly number[],
   itemPath: DotPath | undefined,
   previous: WidgetInstance | undefined,
   older: WidgetInstance | undefined,
@@ -88,19 +88,21 @@ function buildInstance(
   // the error of its path comes before an error of a widget below it.
   const instance = previous ?? older ?? createInstance(widget, rowIndexes, itemPath);
 
-  const children = previousIfSameInstances(
-    instance.children,
-    widget.children.map((child, position) =>
-      buildInstance(
-        child,
-        data,
-        rowIndexes,
-        itemPath,
-        instance.children[position],
-        older?.children[position],
-      ),
-    ),
-  );
+  // Most widgets have no children, and this check is faster than a `map` of an empty list.
+  const builtChildren =
+    widget.children.length === 0
+      ? NO_INSTANCES
+      : widget.children.map((child, position) =>
+          buildInstance(
+            child,
+            data,
+            rowIndexes,
+            itemPath,
+            instance.children[position],
+            older?.children[position],
+          ),
+        );
+  const children = previousIfSameInstances(instance.children, builtChildren);
   const rows = previousIfSameInstances(instance.rows, buildRows(widget, data, instance, older));
 
   if (children === instance.children && rows === instance.rows) {
@@ -121,7 +123,7 @@ function buildInstance(
 
 function createInstance(
   widget: CompiledWidget,
-  rowIndexes: number[],
+  rowIndexes: readonly number[],
   itemPath: DotPath | undefined,
 ): WidgetInstance {
   const isInRow = rowIndexes.length > 0;
@@ -140,7 +142,10 @@ function createInstance(
   };
 }
 
-function pathOfInstance(widget: CompiledWidget, rowIndexes: number[]): DotPath | undefined {
+function pathOfInstance(
+  widget: CompiledWidget,
+  rowIndexes: readonly number[],
+): DotPath | undefined {
   if (widget.path === undefined) {
     return undefined;
   }
@@ -176,7 +181,7 @@ function buildRows(
   data: Record<string, any>,
   instance: WidgetInstance,
   older: WidgetInstance | undefined,
-): WidgetInstance[] {
+): readonly WidgetInstance[] {
   if (widget.repeater === undefined || instance.path === undefined) {
     return NO_INSTANCES;
   }
@@ -225,7 +230,9 @@ function buildRows(
  * @returns A function that gives the row with a given index, or `undefined`. The indexes must
  *   be asked for in rising order, because the function only moves forward in the list.
  */
-function readerOfRows(rows: WidgetInstance[]): (rowIndex: number) => WidgetInstance | undefined {
+function readerOfRows(
+  rows: readonly WidgetInstance[],
+): (rowIndex: number) => WidgetInstance | undefined {
   let position = 0;
   return (rowIndex) => {
     while (position < rows.length && innermostRowIndex(rows[position]) < rowIndex) {

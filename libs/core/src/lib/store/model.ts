@@ -38,6 +38,9 @@ export type State = {
    * derive that succeeds builds it again for its data. One exception: when an input with no
    * default value has a path into an array, such as `users.0.name`, the `undefined` written there
    * can add an entry to the array. The row of that entry gets its instances in the next derive.
+   *
+   * Read-only. The instances without children or rows share two empty lists with every form of
+   * the process, so a write into one of them changes every form.
    */
   instances: WidgetInstanceTree;
 
