@@ -14,8 +14,8 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {},
-    "resolvedSources": {
+    "flags": {},
+    "instances": {
       "#0": "layout grid",
       "root": "layout grid",
       "title": "display markdownText",
@@ -27,9 +27,8 @@
       "issues-tab": "layout grid",
       "issues-repeater": "input repeater issues"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",
@@ -429,7 +428,7 @@
         "projects.0.name": true
       }
     },
-    "resolvedSources": {
+    "instances": {
       "keys": [
         "#0",
         "root",
@@ -623,994 +622,545 @@
         "issue-priority[5]": "input toggle issues.5.highPriority"
       }
     },
-    "repeaterItemScopes": {
+    "rows": {
       "allEntries": {
         "#0.0.1.2.0.t.0[0]": {
-          "itemPath": "issues.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "issues.0"
         },
         "#0.0.1.2.0.t.0[1]": {
-          "itemPath": "issues.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "issues.1"
         },
         "#0.0.1.2.0.t.0[2]": {
-          "itemPath": "issues.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "issues.2"
         },
         "#0.0.1.2.0.t.0[3]": {
-          "itemPath": "issues.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "issues.3"
         },
         "#0.0.1.2.0.t.0[4]": {
-          "itemPath": "issues.4",
-          "index": 4
+          "rowIndexes": [
+            4
+          ],
+          "itemPath": "issues.4"
         },
         "#0.0.1.2.0.t.0[5]": {
-          "itemPath": "issues.5",
-          "index": 5
+          "rowIndexes": [
+            5
+          ],
+          "itemPath": "issues.5"
         },
         "#0.0.1.2.0.t.1[0]": {
-          "itemPath": "issues.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "issues.0"
         },
         "#0.0.1.2.0.t.1[1]": {
-          "itemPath": "issues.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "issues.1"
         },
         "#0.0.1.2.0.t.1[2]": {
-          "itemPath": "issues.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "issues.2"
         },
         "#0.0.1.2.0.t.1[3]": {
-          "itemPath": "issues.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "issues.3"
         },
         "#0.0.1.2.0.t.1[4]": {
-          "itemPath": "issues.4",
-          "index": 4
+          "rowIndexes": [
+            4
+          ],
+          "itemPath": "issues.4"
         },
         "#0.0.1.2.0.t.1[5]": {
-          "itemPath": "issues.5",
-          "index": 5
+          "rowIndexes": [
+            5
+          ],
+          "itemPath": "issues.5"
         },
         "dev-holidays[0]": {
-          "itemPath": "developers.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "developers.0"
         },
         "dev-holidays[1]": {
-          "itemPath": "developers.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "developers.1"
         },
         "dev-holidays[2]": {
-          "itemPath": "developers.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "developers.2"
         },
         "dev-holidays[3]": {
-          "itemPath": "developers.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "developers.3"
         },
         "dev-holidays[4]": {
-          "itemPath": "developers.4",
-          "index": 4
+          "rowIndexes": [
+            4
+          ],
+          "itemPath": "developers.4"
         },
         "dev-holidays[5]": {
-          "itemPath": "developers.5",
-          "index": 5
+          "rowIndexes": [
+            5
+          ],
+          "itemPath": "developers.5"
         },
         "dev-name[0]": {
-          "itemPath": "developers.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "developers.0"
         },
         "dev-name[1]": {
-          "itemPath": "developers.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "developers.1"
         },
         "dev-name[2]": {
-          "itemPath": "developers.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "developers.2"
         },
         "dev-name[3]": {
-          "itemPath": "developers.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "developers.3"
         },
         "dev-name[4]": {
-          "itemPath": "developers.4",
-          "index": 4
+          "rowIndexes": [
+            4
+          ],
+          "itemPath": "developers.4"
         },
         "dev-name[5]": {
-          "itemPath": "developers.5",
-          "index": 5
+          "rowIndexes": [
+            5
+          ],
+          "itemPath": "developers.5"
         },
         "dev-position[0]": {
-          "itemPath": "developers.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "developers.0"
         },
         "dev-position[1]": {
-          "itemPath": "developers.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "developers.1"
         },
         "dev-position[2]": {
-          "itemPath": "developers.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "developers.2"
         },
         "dev-position[3]": {
-          "itemPath": "developers.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "developers.3"
         },
         "dev-position[4]": {
-          "itemPath": "developers.4",
-          "index": 4
+          "rowIndexes": [
+            4
+          ],
+          "itemPath": "developers.4"
         },
         "dev-position[5]": {
-          "itemPath": "developers.5",
-          "index": 5
+          "rowIndexes": [
+            5
+          ],
+          "itemPath": "developers.5"
         },
         "dev-template[0]": {
-          "itemPath": "developers.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "developers.0"
         },
         "dev-template[1]": {
-          "itemPath": "developers.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "developers.1"
         },
         "dev-template[2]": {
-          "itemPath": "developers.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "developers.2"
         },
         "dev-template[3]": {
-          "itemPath": "developers.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "developers.3"
         },
         "dev-template[4]": {
-          "itemPath": "developers.4",
-          "index": 4
+          "rowIndexes": [
+            4
+          ],
+          "itemPath": "developers.4"
         },
         "dev-template[5]": {
-          "itemPath": "developers.5",
-          "index": 5
+          "rowIndexes": [
+            5
+          ],
+          "itemPath": "developers.5"
         },
         "issue-assignee[0]": {
-          "itemPath": "issues.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "issues.0"
         },
         "issue-assignee[1]": {
-          "itemPath": "issues.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "issues.1"
         },
         "issue-assignee[2]": {
-          "itemPath": "issues.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "issues.2"
         },
         "issue-assignee[3]": {
-          "itemPath": "issues.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "issues.3"
         },
         "issue-assignee[4]": {
-          "itemPath": "issues.4",
-          "index": 4
+          "rowIndexes": [
+            4
+          ],
+          "itemPath": "issues.4"
         },
         "issue-assignee[5]": {
-          "itemPath": "issues.5",
-          "index": 5
+          "rowIndexes": [
+            5
+          ],
+          "itemPath": "issues.5"
         },
         "issue-delivery[0]": {
-          "itemPath": "issues.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "issues.0"
         },
         "issue-delivery[1]": {
-          "itemPath": "issues.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "issues.1"
         },
         "issue-delivery[2]": {
-          "itemPath": "issues.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "issues.2"
         },
         "issue-delivery[3]": {
-          "itemPath": "issues.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "issues.3"
         },
         "issue-delivery[4]": {
-          "itemPath": "issues.4",
-          "index": 4
+          "rowIndexes": [
+            4
+          ],
+          "itemPath": "issues.4"
         },
         "issue-delivery[5]": {
-          "itemPath": "issues.5",
-          "index": 5
+          "rowIndexes": [
+            5
+          ],
+          "itemPath": "issues.5"
         },
         "issue-desc[0]": {
-          "itemPath": "issues.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "issues.0"
         },
         "issue-desc[1]": {
-          "itemPath": "issues.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "issues.1"
         },
         "issue-desc[2]": {
-          "itemPath": "issues.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "issues.2"
         },
         "issue-desc[3]": {
-          "itemPath": "issues.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "issues.3"
         },
         "issue-desc[4]": {
-          "itemPath": "issues.4",
-          "index": 4
+          "rowIndexes": [
+            4
+          ],
+          "itemPath": "issues.4"
         },
         "issue-desc[5]": {
-          "itemPath": "issues.5",
-          "index": 5
+          "rowIndexes": [
+            5
+          ],
+          "itemPath": "issues.5"
         },
         "issue-name[0]": {
-          "itemPath": "issues.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "issues.0"
         },
         "issue-name[1]": {
-          "itemPath": "issues.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "issues.1"
         },
         "issue-name[2]": {
-          "itemPath": "issues.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "issues.2"
         },
         "issue-name[3]": {
-          "itemPath": "issues.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "issues.3"
         },
         "issue-name[4]": {
-          "itemPath": "issues.4",
-          "index": 4
+          "rowIndexes": [
+            4
+          ],
+          "itemPath": "issues.4"
         },
         "issue-name[5]": {
-          "itemPath": "issues.5",
-          "index": 5
+          "rowIndexes": [
+            5
+          ],
+          "itemPath": "issues.5"
         },
         "issue-priority[0]": {
-          "itemPath": "issues.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "issues.0"
         },
         "issue-priority[1]": {
-          "itemPath": "issues.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "issues.1"
         },
         "issue-priority[2]": {
-          "itemPath": "issues.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "issues.2"
         },
         "issue-priority[3]": {
-          "itemPath": "issues.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "issues.3"
         },
         "issue-priority[4]": {
-          "itemPath": "issues.4",
-          "index": 4
+          "rowIndexes": [
+            4
+          ],
+          "itemPath": "issues.4"
         },
         "issue-priority[5]": {
-          "itemPath": "issues.5",
-          "index": 5
+          "rowIndexes": [
+            5
+          ],
+          "itemPath": "issues.5"
         },
         "issue-project[0]": {
-          "itemPath": "issues.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "issues.0"
         },
         "issue-project[1]": {
-          "itemPath": "issues.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "issues.1"
         },
         "issue-project[2]": {
-          "itemPath": "issues.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "issues.2"
         },
         "issue-project[3]": {
-          "itemPath": "issues.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "issues.3"
         },
         "issue-project[4]": {
-          "itemPath": "issues.4",
-          "index": 4
+          "rowIndexes": [
+            4
+          ],
+          "itemPath": "issues.4"
         },
         "issue-project[5]": {
-          "itemPath": "issues.5",
-          "index": 5
+          "rowIndexes": [
+            5
+          ],
+          "itemPath": "issues.5"
         },
         "issue-template[0]": {
-          "itemPath": "issues.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "issues.0"
         },
         "issue-template[1]": {
-          "itemPath": "issues.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "issues.1"
         },
         "issue-template[2]": {
-          "itemPath": "issues.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "issues.2"
         },
         "issue-template[3]": {
-          "itemPath": "issues.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "issues.3"
         },
         "issue-template[4]": {
-          "itemPath": "issues.4",
-          "index": 4
+          "rowIndexes": [
+            4
+          ],
+          "itemPath": "issues.4"
         },
         "issue-template[5]": {
-          "itemPath": "issues.5",
-          "index": 5
+          "rowIndexes": [
+            5
+          ],
+          "itemPath": "issues.5"
         },
         "issue-type[0]": {
-          "itemPath": "issues.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "issues.0"
         },
         "issue-type[1]": {
-          "itemPath": "issues.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "issues.1"
         },
         "issue-type[2]": {
-          "itemPath": "issues.2",
-          "index": 2
+          "rowIndexes": [
+            2
+          ],
+          "itemPath": "issues.2"
         },
         "issue-type[3]": {
-          "itemPath": "issues.3",
-          "index": 3
+          "rowIndexes": [
+            3
+          ],
+          "itemPath": "issues.3"
         },
         "issue-type[4]": {
-          "itemPath": "issues.4",
-          "index": 4
+          "rowIndexes": [
+            4
+          ],
+          "itemPath": "issues.4"
         },
         "issue-type[5]": {
-          "itemPath": "issues.5",
-          "index": 5
+          "rowIndexes": [
+            5
+          ],
+          "itemPath": "issues.5"
         },
         "project-budget[0]": {
-          "itemPath": "projects.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "projects.0"
         },
         "project-delivery[0]": {
-          "itemPath": "projects.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "projects.0"
         },
         "project-desc[0]": {
-          "itemPath": "projects.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "projects.0"
         },
         "project-name[0]": {
-          "itemPath": "projects.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "projects.0"
         },
         "project-template[0]": {
-          "itemPath": "projects.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "projects.0"
         }
       }
     },
-    "repeaterRows": {
-      "allEntries": {
-        "#0.0.1.2.0.t.0[0]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.0",
-            "index": 0
-          }
-        ],
-        "#0.0.1.2.0.t.0[1]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.1",
-            "index": 1
-          }
-        ],
-        "#0.0.1.2.0.t.0[2]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.2",
-            "index": 2
-          }
-        ],
-        "#0.0.1.2.0.t.0[3]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.3",
-            "index": 3
-          }
-        ],
-        "#0.0.1.2.0.t.0[4]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.4",
-            "index": 4
-          }
-        ],
-        "#0.0.1.2.0.t.0[5]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.5",
-            "index": 5
-          }
-        ],
-        "#0.0.1.2.0.t.1[0]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.0",
-            "index": 0
-          }
-        ],
-        "#0.0.1.2.0.t.1[1]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.1",
-            "index": 1
-          }
-        ],
-        "#0.0.1.2.0.t.1[2]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.2",
-            "index": 2
-          }
-        ],
-        "#0.0.1.2.0.t.1[3]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.3",
-            "index": 3
-          }
-        ],
-        "#0.0.1.2.0.t.1[4]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.4",
-            "index": 4
-          }
-        ],
-        "#0.0.1.2.0.t.1[5]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.5",
-            "index": 5
-          }
-        ],
-        "dev-holidays[0]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.0",
-            "index": 0
-          }
-        ],
-        "dev-holidays[1]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.1",
-            "index": 1
-          }
-        ],
-        "dev-holidays[2]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.2",
-            "index": 2
-          }
-        ],
-        "dev-holidays[3]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.3",
-            "index": 3
-          }
-        ],
-        "dev-holidays[4]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.4",
-            "index": 4
-          }
-        ],
-        "dev-holidays[5]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.5",
-            "index": 5
-          }
-        ],
-        "dev-name[0]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.0",
-            "index": 0
-          }
-        ],
-        "dev-name[1]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.1",
-            "index": 1
-          }
-        ],
-        "dev-name[2]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.2",
-            "index": 2
-          }
-        ],
-        "dev-name[3]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.3",
-            "index": 3
-          }
-        ],
-        "dev-name[4]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.4",
-            "index": 4
-          }
-        ],
-        "dev-name[5]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.5",
-            "index": 5
-          }
-        ],
-        "dev-position[0]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.0",
-            "index": 0
-          }
-        ],
-        "dev-position[1]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.1",
-            "index": 1
-          }
-        ],
-        "dev-position[2]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.2",
-            "index": 2
-          }
-        ],
-        "dev-position[3]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.3",
-            "index": 3
-          }
-        ],
-        "dev-position[4]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.4",
-            "index": 4
-          }
-        ],
-        "dev-position[5]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.5",
-            "index": 5
-          }
-        ],
-        "dev-template[0]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.0",
-            "index": 0
-          }
-        ],
-        "dev-template[1]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.1",
-            "index": 1
-          }
-        ],
-        "dev-template[2]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.2",
-            "index": 2
-          }
-        ],
-        "dev-template[3]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.3",
-            "index": 3
-          }
-        ],
-        "dev-template[4]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.4",
-            "index": 4
-          }
-        ],
-        "dev-template[5]": [
-          {
-            "declaredItemPath": "developers.items",
-            "itemPath": "developers.5",
-            "index": 5
-          }
-        ],
-        "issue-assignee[0]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.0",
-            "index": 0
-          }
-        ],
-        "issue-assignee[1]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.1",
-            "index": 1
-          }
-        ],
-        "issue-assignee[2]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.2",
-            "index": 2
-          }
-        ],
-        "issue-assignee[3]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.3",
-            "index": 3
-          }
-        ],
-        "issue-assignee[4]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.4",
-            "index": 4
-          }
-        ],
-        "issue-assignee[5]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.5",
-            "index": 5
-          }
-        ],
-        "issue-delivery[0]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.0",
-            "index": 0
-          }
-        ],
-        "issue-delivery[1]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.1",
-            "index": 1
-          }
-        ],
-        "issue-delivery[2]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.2",
-            "index": 2
-          }
-        ],
-        "issue-delivery[3]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.3",
-            "index": 3
-          }
-        ],
-        "issue-delivery[4]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.4",
-            "index": 4
-          }
-        ],
-        "issue-delivery[5]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.5",
-            "index": 5
-          }
-        ],
-        "issue-desc[0]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.0",
-            "index": 0
-          }
-        ],
-        "issue-desc[1]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.1",
-            "index": 1
-          }
-        ],
-        "issue-desc[2]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.2",
-            "index": 2
-          }
-        ],
-        "issue-desc[3]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.3",
-            "index": 3
-          }
-        ],
-        "issue-desc[4]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.4",
-            "index": 4
-          }
-        ],
-        "issue-desc[5]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.5",
-            "index": 5
-          }
-        ],
-        "issue-name[0]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.0",
-            "index": 0
-          }
-        ],
-        "issue-name[1]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.1",
-            "index": 1
-          }
-        ],
-        "issue-name[2]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.2",
-            "index": 2
-          }
-        ],
-        "issue-name[3]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.3",
-            "index": 3
-          }
-        ],
-        "issue-name[4]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.4",
-            "index": 4
-          }
-        ],
-        "issue-name[5]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.5",
-            "index": 5
-          }
-        ],
-        "issue-priority[0]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.0",
-            "index": 0
-          }
-        ],
-        "issue-priority[1]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.1",
-            "index": 1
-          }
-        ],
-        "issue-priority[2]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.2",
-            "index": 2
-          }
-        ],
-        "issue-priority[3]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.3",
-            "index": 3
-          }
-        ],
-        "issue-priority[4]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.4",
-            "index": 4
-          }
-        ],
-        "issue-priority[5]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.5",
-            "index": 5
-          }
-        ],
-        "issue-project[0]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.0",
-            "index": 0
-          }
-        ],
-        "issue-project[1]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.1",
-            "index": 1
-          }
-        ],
-        "issue-project[2]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.2",
-            "index": 2
-          }
-        ],
-        "issue-project[3]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.3",
-            "index": 3
-          }
-        ],
-        "issue-project[4]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.4",
-            "index": 4
-          }
-        ],
-        "issue-project[5]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.5",
-            "index": 5
-          }
-        ],
-        "issue-template[0]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.0",
-            "index": 0
-          }
-        ],
-        "issue-template[1]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.1",
-            "index": 1
-          }
-        ],
-        "issue-template[2]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.2",
-            "index": 2
-          }
-        ],
-        "issue-template[3]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.3",
-            "index": 3
-          }
-        ],
-        "issue-template[4]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.4",
-            "index": 4
-          }
-        ],
-        "issue-template[5]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.5",
-            "index": 5
-          }
-        ],
-        "issue-type[0]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.0",
-            "index": 0
-          }
-        ],
-        "issue-type[1]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.1",
-            "index": 1
-          }
-        ],
-        "issue-type[2]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.2",
-            "index": 2
-          }
-        ],
-        "issue-type[3]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.3",
-            "index": 3
-          }
-        ],
-        "issue-type[4]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.4",
-            "index": 4
-          }
-        ],
-        "issue-type[5]": [
-          {
-            "declaredItemPath": "issues.items",
-            "itemPath": "issues.5",
-            "index": 5
-          }
-        ],
-        "project-budget[0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          }
-        ],
-        "project-delivery[0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          }
-        ],
-        "project-desc[0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          }
-        ],
-        "project-name[0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          }
-        ],
-        "project-template[0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          }
-        ]
-      }
-    },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "changedEntries": {
         "project-template[0]": {
           "uid": "project-template[0]",
@@ -3130,7 +2680,7 @@
         "projects.0.name"
       ]
     },
-    "resolvedSources": {
+    "instances": {
       "removedKeys": [
         "project-template[0]",
         "project-name[0]",
@@ -3223,13 +2773,10 @@
         "issue-priority[5]"
       ]
     },
-    "repeaterItemScopes": {
+    "rows": {
       "allEntries": {}
     },
-    "repeaterRows": {
-      "allEntries": {}
-    },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "removedKeys": [
         "project-template[0]",
         "project-name[0]",

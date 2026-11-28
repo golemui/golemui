@@ -12,12 +12,12 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {
+    "flags": {
       "#0.4.0": {
         "disabled": false
       }
     },
-    "resolvedSources": {
+    "instances": {
       "#0": "layout grid",
       "#0.0": "display markdownText",
       "#0.1": "display markdownText",
@@ -26,9 +26,8 @@
       "#0.4": "layout grid",
       "#0.4.0": "action button"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",
@@ -134,14 +133,14 @@
         "projects": true
       }
     },
-    "widgetFlags": {
+    "flags": {
       "allEntries": {
         "#0.4.0": {
           "disabled": true
         }
       }
     },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "changedEntries": {
         "#0.4.0": {
           "uid": "#0.4.0",
@@ -224,7 +223,7 @@
         "projects.1.tasks.0.rate": true
       }
     },
-    "widgetFlags": {
+    "flags": {
       "allEntries": {
         "#0.2.t.1.t.3[0][0]": {
           "hidden": false
@@ -240,7 +239,7 @@
         }
       }
     },
-    "resolvedSources": {
+    "instances": {
       "keys": [
         "#0",
         "#0.0",
@@ -299,343 +298,164 @@
         "#0.2.t.2[1]": "display alert"
       }
     },
-    "repeaterItemScopes": {
+    "rows": {
       "allEntries": {
         "#0.2.t.1.t.3[0][0]": {
-          "itemPath": "projects.0.tasks.0",
-          "index": 0
+          "rowIndexes": [
+            0,
+            0
+          ],
+          "itemPath": "projects.0.tasks.0"
         },
         "#0.2.t.1.t.3[0][1]": {
-          "itemPath": "projects.0.tasks.1",
-          "index": 1
+          "rowIndexes": [
+            0,
+            1
+          ],
+          "itemPath": "projects.0.tasks.1"
         },
         "#0.2.t.1.t.3[1][0]": {
-          "itemPath": "projects.1.tasks.0",
-          "index": 0
+          "rowIndexes": [
+            1,
+            0
+          ],
+          "itemPath": "projects.1.tasks.0"
         },
         "#0.2.t.1.t[0][0]": {
-          "itemPath": "projects.0.tasks.0",
-          "index": 0
+          "rowIndexes": [
+            0,
+            0
+          ],
+          "itemPath": "projects.0.tasks.0"
         },
         "#0.2.t.1.t[0][1]": {
-          "itemPath": "projects.0.tasks.1",
-          "index": 1
+          "rowIndexes": [
+            0,
+            1
+          ],
+          "itemPath": "projects.0.tasks.1"
         },
         "#0.2.t.1.t[1][0]": {
-          "itemPath": "projects.1.tasks.0",
-          "index": 0
+          "rowIndexes": [
+            1,
+            0
+          ],
+          "itemPath": "projects.1.tasks.0"
         },
         "#0.2.t.2[0]": {
-          "itemPath": "projects.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "projects.0"
         },
         "#0.2.t.2[1]": {
-          "itemPath": "projects.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "projects.1"
         },
         "#0.2.t[0]": {
-          "itemPath": "projects.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "projects.0"
         },
         "#0.2.t[1]": {
-          "itemPath": "projects.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "projects.1"
         },
         "projects.items.name-textinput[0]": {
-          "itemPath": "projects.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "projects.0"
         },
         "projects.items.name-textinput[1]": {
-          "itemPath": "projects.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "projects.1"
         },
         "projects.items.tasks-repeater[0]": {
-          "itemPath": "projects.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "projects.0"
         },
         "projects.items.tasks-repeater[1]": {
-          "itemPath": "projects.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "projects.1"
         },
         "projects.items.tasks.items.description-textinput[0][0]": {
-          "itemPath": "projects.0.tasks.0",
-          "index": 0
+          "rowIndexes": [
+            0,
+            0
+          ],
+          "itemPath": "projects.0.tasks.0"
         },
         "projects.items.tasks.items.description-textinput[0][1]": {
-          "itemPath": "projects.0.tasks.1",
-          "index": 1
+          "rowIndexes": [
+            0,
+            1
+          ],
+          "itemPath": "projects.0.tasks.1"
         },
         "projects.items.tasks.items.description-textinput[1][0]": {
-          "itemPath": "projects.1.tasks.0",
-          "index": 0
+          "rowIndexes": [
+            1,
+            0
+          ],
+          "itemPath": "projects.1.tasks.0"
         },
         "projects.items.tasks.items.hours-number[0][0]": {
-          "itemPath": "projects.0.tasks.0",
-          "index": 0
+          "rowIndexes": [
+            0,
+            0
+          ],
+          "itemPath": "projects.0.tasks.0"
         },
         "projects.items.tasks.items.hours-number[0][1]": {
-          "itemPath": "projects.0.tasks.1",
-          "index": 1
+          "rowIndexes": [
+            0,
+            1
+          ],
+          "itemPath": "projects.0.tasks.1"
         },
         "projects.items.tasks.items.hours-number[1][0]": {
-          "itemPath": "projects.1.tasks.0",
-          "index": 0
+          "rowIndexes": [
+            1,
+            0
+          ],
+          "itemPath": "projects.1.tasks.0"
         },
         "projects.items.tasks.items.rate-currency[0][0]": {
-          "itemPath": "projects.0.tasks.0",
-          "index": 0
+          "rowIndexes": [
+            0,
+            0
+          ],
+          "itemPath": "projects.0.tasks.0"
         },
         "projects.items.tasks.items.rate-currency[0][1]": {
-          "itemPath": "projects.0.tasks.1",
-          "index": 1
+          "rowIndexes": [
+            0,
+            1
+          ],
+          "itemPath": "projects.0.tasks.1"
         },
         "projects.items.tasks.items.rate-currency[1][0]": {
-          "itemPath": "projects.1.tasks.0",
-          "index": 0
+          "rowIndexes": [
+            1,
+            0
+          ],
+          "itemPath": "projects.1.tasks.0"
         }
       }
     },
-    "repeaterRows": {
-      "allEntries": {
-        "#0.2.t.1.t.3[0][0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          },
-          {
-            "declaredItemPath": "projects.items.tasks.items",
-            "itemPath": "projects.0.tasks.0",
-            "index": 0
-          }
-        ],
-        "#0.2.t.1.t.3[0][1]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          },
-          {
-            "declaredItemPath": "projects.items.tasks.items",
-            "itemPath": "projects.0.tasks.1",
-            "index": 1
-          }
-        ],
-        "#0.2.t.1.t.3[1][0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.1",
-            "index": 1
-          },
-          {
-            "declaredItemPath": "projects.items.tasks.items",
-            "itemPath": "projects.1.tasks.0",
-            "index": 0
-          }
-        ],
-        "#0.2.t.1.t[0][0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          },
-          {
-            "declaredItemPath": "projects.items.tasks.items",
-            "itemPath": "projects.0.tasks.0",
-            "index": 0
-          }
-        ],
-        "#0.2.t.1.t[0][1]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          },
-          {
-            "declaredItemPath": "projects.items.tasks.items",
-            "itemPath": "projects.0.tasks.1",
-            "index": 1
-          }
-        ],
-        "#0.2.t.1.t[1][0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.1",
-            "index": 1
-          },
-          {
-            "declaredItemPath": "projects.items.tasks.items",
-            "itemPath": "projects.1.tasks.0",
-            "index": 0
-          }
-        ],
-        "#0.2.t.2[0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          }
-        ],
-        "#0.2.t.2[1]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.1",
-            "index": 1
-          }
-        ],
-        "#0.2.t[0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          }
-        ],
-        "#0.2.t[1]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.1",
-            "index": 1
-          }
-        ],
-        "projects.items.name-textinput[0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          }
-        ],
-        "projects.items.name-textinput[1]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.1",
-            "index": 1
-          }
-        ],
-        "projects.items.tasks-repeater[0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          }
-        ],
-        "projects.items.tasks-repeater[1]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.1",
-            "index": 1
-          }
-        ],
-        "projects.items.tasks.items.description-textinput[0][0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          },
-          {
-            "declaredItemPath": "projects.items.tasks.items",
-            "itemPath": "projects.0.tasks.0",
-            "index": 0
-          }
-        ],
-        "projects.items.tasks.items.description-textinput[0][1]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          },
-          {
-            "declaredItemPath": "projects.items.tasks.items",
-            "itemPath": "projects.0.tasks.1",
-            "index": 1
-          }
-        ],
-        "projects.items.tasks.items.description-textinput[1][0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.1",
-            "index": 1
-          },
-          {
-            "declaredItemPath": "projects.items.tasks.items",
-            "itemPath": "projects.1.tasks.0",
-            "index": 0
-          }
-        ],
-        "projects.items.tasks.items.hours-number[0][0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          },
-          {
-            "declaredItemPath": "projects.items.tasks.items",
-            "itemPath": "projects.0.tasks.0",
-            "index": 0
-          }
-        ],
-        "projects.items.tasks.items.hours-number[0][1]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          },
-          {
-            "declaredItemPath": "projects.items.tasks.items",
-            "itemPath": "projects.0.tasks.1",
-            "index": 1
-          }
-        ],
-        "projects.items.tasks.items.hours-number[1][0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.1",
-            "index": 1
-          },
-          {
-            "declaredItemPath": "projects.items.tasks.items",
-            "itemPath": "projects.1.tasks.0",
-            "index": 0
-          }
-        ],
-        "projects.items.tasks.items.rate-currency[0][0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          },
-          {
-            "declaredItemPath": "projects.items.tasks.items",
-            "itemPath": "projects.0.tasks.0",
-            "index": 0
-          }
-        ],
-        "projects.items.tasks.items.rate-currency[0][1]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.0",
-            "index": 0
-          },
-          {
-            "declaredItemPath": "projects.items.tasks.items",
-            "itemPath": "projects.0.tasks.1",
-            "index": 1
-          }
-        ],
-        "projects.items.tasks.items.rate-currency[1][0]": [
-          {
-            "declaredItemPath": "projects.items",
-            "itemPath": "projects.1",
-            "index": 1
-          },
-          {
-            "declaredItemPath": "projects.items.tasks.items",
-            "itemPath": "projects.1.tasks.0",
-            "index": 0
-          }
-        ]
-      }
-    },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "changedEntries": {
         "#0.2.t[0]": {
           "uid": "#0.2.t[0]",
@@ -1061,14 +881,14 @@
         "projects.1.tasks.0.rate"
       ]
     },
-    "widgetFlags": {
+    "flags": {
       "removedKeys": [
         "#0.2.t.1.t.3[0][0]",
         "#0.2.t.1.t.3[0][1]",
         "#0.2.t.1.t.3[1][0]"
       ]
     },
-    "resolvedSources": {
+    "instances": {
       "removedKeys": [
         "#0.2.t[0]",
         "projects.items.name-textinput[0]",
@@ -1095,13 +915,10 @@
         "#0.2.t.2[1]"
       ]
     },
-    "repeaterItemScopes": {
+    "rows": {
       "allEntries": {}
     },
-    "repeaterRows": {
-      "allEntries": {}
-    },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "removedKeys": [
         "#0.2.t[0]",
         "projects.items.name-textinput[0]",

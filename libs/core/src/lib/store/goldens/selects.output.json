@@ -19,12 +19,12 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {
+    "flags": {
       "selects.country-select": {
         "hidden": true
       }
     },
-    "resolvedSources": {
+    "instances": {
       "#0": "layout grid",
       "name-textinput": "input textinput name",
       "greeting-select": "input select greeting",
@@ -34,9 +34,8 @@
       "selects.country-select": "input select selects.country",
       "#0.6": "action button"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",

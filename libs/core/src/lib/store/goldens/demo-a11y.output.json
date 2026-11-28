@@ -23,8 +23,8 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {},
-    "resolvedSources": {
+    "flags": {},
+    "instances": {
       "#0": "layout grid",
       "auth-demo": "layout tabs",
       "login-flex": "layout grid",
@@ -40,9 +40,8 @@
       "confirm-checkbox": "input checkbox confirm",
       "register-submit": "action button"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",

@@ -19,7 +19,7 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {
+    "flags": {
       "#0.2": {
         "hidden": false
       },
@@ -27,7 +27,7 @@
         "hidden": false
       }
     },
-    "resolvedSources": {
+    "instances": {
       "#0": "layout grid",
       "#0.0": "display heading",
       "#0.1": "display alert",
@@ -40,9 +40,8 @@
       "#0.8": "action button",
       "#0.9": "action button"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",

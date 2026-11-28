@@ -15,8 +15,8 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {},
-    "resolvedSources": {
+    "flags": {},
+    "instances": {
       "#0": "layout grid",
       "tab15": "layout grid",
       "from-dropdown": "input dropdown from",
@@ -24,9 +24,8 @@
       "passengers-number": "input number passengers",
       "dates-multiRangeCalendar": "input multiRangeCalendar dates"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",

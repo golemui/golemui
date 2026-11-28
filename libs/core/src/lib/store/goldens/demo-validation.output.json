@@ -19,8 +19,8 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {},
-    "resolvedSources": {
+    "flags": {},
+    "instances": {
       "#0": "layout grid",
       "textinput-textinput": "input textinput textinput",
       "dateInput-dateInput": "input dateInput dateInput",
@@ -30,9 +30,8 @@
       "number-number": "input number number",
       "register-submit": "action button"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",

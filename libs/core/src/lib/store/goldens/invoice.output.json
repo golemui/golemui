@@ -26,7 +26,7 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {
+    "flags": {
       "#0.9.0": {
         "disabled": false
       },
@@ -34,7 +34,7 @@
         "hidden": true
       }
     },
-    "resolvedSources": {
+    "instances": {
       "#0": "layout grid",
       "#0.0": "display markdownText",
       "#0.1": "layout grid",
@@ -62,9 +62,8 @@
       "#0.9": "layout grid",
       "#0.9.0": "action button"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",
@@ -458,14 +457,14 @@
         "lineItems": true
       }
     },
-    "widgetFlags": {
+    "flags": {
       "changedEntries": {
         "#0.9.0": {
           "disabled": true
         }
       }
     },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "changedEntries": {
         "#0.9.0": {
           "uid": "#0.9.0",

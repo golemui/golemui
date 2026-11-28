@@ -16,8 +16,8 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {},
-    "resolvedSources": {
+    "flags": {},
+    "instances": {
       "#0": "layout grid",
       "#0.0": "layout grid",
       "budget": "input currency budget",
@@ -29,9 +29,8 @@
       "includePets": "input toggle includePets",
       "preferredDates": "input multiRangeCalendar preferredDates"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",
@@ -255,7 +254,7 @@
         "travellers.1.name": true
       }
     },
-    "resolvedSources": {
+    "instances": {
       "keys": [
         "#0",
         "#0.0",
@@ -279,59 +278,35 @@
         "travellers.items.name-textinput[1]": "input textinput travellers.1.name"
       }
     },
-    "repeaterItemScopes": {
+    "rows": {
       "allEntries": {
         "#0.1.0.t[0]": {
-          "itemPath": "travellers.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "travellers.0"
         },
         "#0.1.0.t[1]": {
-          "itemPath": "travellers.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "travellers.1"
         },
         "travellers.items.name-textinput[0]": {
-          "itemPath": "travellers.0",
-          "index": 0
+          "rowIndexes": [
+            0
+          ],
+          "itemPath": "travellers.0"
         },
         "travellers.items.name-textinput[1]": {
-          "itemPath": "travellers.1",
-          "index": 1
+          "rowIndexes": [
+            1
+          ],
+          "itemPath": "travellers.1"
         }
       }
     },
-    "repeaterRows": {
-      "allEntries": {
-        "#0.1.0.t[0]": [
-          {
-            "declaredItemPath": "travellers.items",
-            "itemPath": "travellers.0",
-            "index": 0
-          }
-        ],
-        "#0.1.0.t[1]": [
-          {
-            "declaredItemPath": "travellers.items",
-            "itemPath": "travellers.1",
-            "index": 1
-          }
-        ],
-        "travellers.items.name-textinput[0]": [
-          {
-            "declaredItemPath": "travellers.items",
-            "itemPath": "travellers.0",
-            "index": 0
-          }
-        ],
-        "travellers.items.name-textinput[1]": [
-          {
-            "declaredItemPath": "travellers.items",
-            "itemPath": "travellers.1",
-            "index": 1
-          }
-        ]
-      }
-    },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "changedEntries": {
         "#0.1.0.t[0]": {
           "uid": "#0.1.0.t[0]",
@@ -400,7 +375,7 @@
         "travellers.1.name"
       ]
     },
-    "resolvedSources": {
+    "instances": {
       "removedKeys": [
         "#0.1.0.t[0]",
         "travellers.items.name-textinput[0]",
@@ -408,13 +383,10 @@
         "travellers.items.name-textinput[1]"
       ]
     },
-    "repeaterItemScopes": {
+    "rows": {
       "allEntries": {}
     },
-    "repeaterRows": {
-      "allEntries": {}
-    },
-    "calculatedWidgets": {
+    "computedWidgets": {
       "removedKeys": [
         "#0.1.0.t[0]",
         "travellers.items.name-textinput[0]",

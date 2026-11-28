@@ -19,8 +19,8 @@
     },
     "validations": {},
     "touchedControls": {},
-    "widgetFlags": {},
-    "resolvedSources": {
+    "flags": {},
+    "instances": {
       "#0": "layout grid",
       "#0.0": "display alert",
       "username-textinput": "input textinput username",
@@ -40,9 +40,8 @@
       "acceptTerms-checkbox": "input checkbox acceptTerms",
       "messages-submit": "action button"
     },
-    "repeaterItemScopes": {},
-    "repeaterRows": {},
-    "calculatedWidgets": {
+    "rows": {},
+    "computedWidgets": {
       "#0": {
         "uid": "#0",
         "type": "grid",
