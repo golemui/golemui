@@ -84,7 +84,8 @@ export function calculatedRecordOfInstances(tree: WidgetInstanceTree): State['ca
   const calculatedWidgets: State['calculatedWidgets'] = {};
   forEachInstance(tree.root, (instance) => {
     if (instance.calculated === undefined) {
-      // Two widgets can have one uid. As in `writeFlags`, the entry is the one of the last widget.
+      // Two instances can have one key, for example a widget with the written uid `phone[0]` and
+      // row 0 of a row widget `phone`. As in `writeFlags`, the entry is the one of the last one.
       delete calculatedWidgets[instance.uid];
     } else {
       calculatedWidgets[instance.uid] = instance.calculated;
@@ -95,8 +96,9 @@ export function calculatedRecordOfInstances(tree: WidgetInstanceTree): State['ca
 
 function writeFlags(widgetFlags: State['widgetFlags'], instance: WidgetInstance): void {
   if (instance.flags === undefined) {
-    // Two widgets can have one uid. The entry is then the one of the last widget, as in the
-    // other records, so the flags of the widget before must not stay.
+    // Two instances can have one key, for example a widget with the written uid `phone[0]` and
+    // row 0 of a row widget `phone`. The entry is then the one of the last instance, as in the
+    // other records, so the flags of the instance before must not stay.
     delete widgetFlags[instance.uid];
   } else {
     widgetFlags[instance.uid] = instance.flags;

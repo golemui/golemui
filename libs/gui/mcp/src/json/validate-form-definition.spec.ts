@@ -987,8 +987,7 @@ describe('json_validate_form_definition', () => {
     const chunkReference = { $ref: './contact.form-chunk.json' };
     const duplicateUidErrors = (result: ReturnType<typeof validateFormDefinition>) =>
       result.errors.filter((error) => error.keyword === 'duplicateUid');
-    const topLevelEffect = 'error code 21';
-    const rowEffect = 'In each row, one widget replaces the other, with no message.';
+    const effect = 'The form reports error code 21 when it starts.';
 
     it.each([
       {
@@ -996,14 +995,14 @@ describe('json_validate_form_definition', () => {
         form: [textInput('home', 'phone'), textInput('mobile', 'phone')],
         errorPaths: ['/form/1'],
         firstPath: '/form/0',
-        messageParts: ['`phone`', topLevelEffect],
+        messageParts: ['`phone`', effect],
       },
       {
         name: 'two inputs with no uid and the same derived uid at the top level',
         form: [textInput('email'), textInput('email')],
         errorPaths: ['/form/1'],
         firstPath: '/form/0',
-        messageParts: ['`email-textinput`', 'from `path` and `type`', topLevelEffect],
+        messageParts: ['`email-textinput`', 'from `path` and `type`', effect],
       },
       {
         name: 'two widgets with the same written uid in a repeater template',
@@ -1015,7 +1014,7 @@ describe('json_validate_form_definition', () => {
         ],
         errorPaths: ['/form/0/props/template/children/1'],
         firstPath: '/form/0/props/template/children/0',
-        messageParts: ['`phone`', rowEffect],
+        messageParts: ['`phone`', effect],
       },
       {
         name: 'two inputs with no uid and the same derived uid in a repeater template',
@@ -1027,7 +1026,7 @@ describe('json_validate_form_definition', () => {
         ],
         errorPaths: ['/form/0/props/template/children/1'],
         firstPath: '/form/0/props/template/children/0',
-        messageParts: ['`contacts.items.email-textinput`', rowEffect],
+        messageParts: ['`contacts.items.email-textinput`', effect],
       },
       {
         name: 'the same template uid in two repeaters next to each other',
@@ -1037,14 +1036,14 @@ describe('json_validate_form_definition', () => {
         ],
         errorPaths: ['/form/1/props/template/children/0'],
         firstPath: '/form/0/props/template/children/0',
-        messageParts: ['`street`', rowEffect],
+        messageParts: ['`street`', effect],
       },
       {
         name: 'a repeated uid inside a layout inside a layout',
         form: [grid([grid([textInput('email')])]), textInput('email')],
         errorPaths: ['/form/1'],
         firstPath: '/form/0/children/0/children/0',
-        messageParts: ['`email-textinput`', topLevelEffect],
+        messageParts: ['`email-textinput`', effect],
       },
       {
         name: 'the same uid in the templates of two repeaters inside repeaters',
@@ -1060,35 +1059,57 @@ describe('json_validate_form_definition', () => {
         ],
         errorPaths: ['/form/1/props/template/children/0/props/template/children/0'],
         firstPath: '/form/0/props/template/children/0/props/template/children/0',
-        messageParts: ['`name`', rowEffect],
+        messageParts: ['`name`', effect],
       },
       {
         name: 'a written uid that is the derived uid of another input',
         form: [textInput('email'), textInput('other', 'email-textinput')],
         errorPaths: ['/form/1'],
         firstPath: '/form/0',
-        messageParts: ['`email-textinput`', topLevelEffect],
+        messageParts: ['`email-textinput`', effect],
       },
       {
         name: 'a written uid that is the position uid of another widget',
         form: [heading('#0.1'), heading()],
         errorPaths: ['/form/1'],
         firstPath: '/form/0',
-        messageParts: ['`#0.1`', 'from its position', topLevelEffect],
+        messageParts: ['`#0.1`', 'from its position', effect],
       },
       {
         name: 'a repeated uid with a chunk reference between the widgets',
         form: [textInput('email'), chunkReference, textInput('email')],
         errorPaths: ['/form/2'],
         firstPath: '/form/0',
-        messageParts: ['`email-textinput`', topLevelEffect],
+        messageParts: ['`email-textinput`', effect],
       },
       {
         name: 'three widgets with the same uid',
         form: [textInput('a', 'name'), textInput('b', 'name'), textInput('c', 'name')],
         errorPaths: ['/form/1', '/form/2'],
         firstPath: '/form/0',
-        messageParts: ['`name`', topLevelEffect],
+        messageParts: ['`name`', effect],
+      },
+      {
+        name: 'the same uid at the top level and in a repeater template',
+        form: [
+          textInput('home', 'phone'),
+          repeaterWith('contacts', [textInput('contacts.items.phone', 'phone')]),
+        ],
+        errorPaths: ['/form/1/props/template/children/0'],
+        firstPath: '/form/0',
+        messageParts: ['`phone`', effect],
+      },
+      {
+        name: 'the same uid in a repeater template and in the template of a repeater inside it',
+        form: [
+          repeaterWith('teams', [
+            textInput('teams.items.name', 'name'),
+            repeaterWith('teams.items.devs', [textInput('teams.items.devs.items.name', 'name')]),
+          ]),
+        ],
+        errorPaths: ['/form/0/props/template/children/1/props/template/children/0'],
+        firstPath: '/form/0/props/template/children/0',
+        messageParts: ['`name`', effect],
       },
     ])(
       'reports $name as an error on each later widget',
@@ -1131,22 +1152,6 @@ describe('json_validate_form_definition', () => {
           repeaterWith('contacts', [
             textInput('contacts.items.email'),
             textInput('contacts.items.phone'),
-          ]),
-        ],
-      },
-      {
-        name: 'the same uid at the top level and in a repeater template',
-        form: [
-          textInput('home', 'phone'),
-          repeaterWith('contacts', [textInput('contacts.items.phone', 'phone')]),
-        ],
-      },
-      {
-        name: 'the same uid in a repeater template and in the template of a repeater inside it',
-        form: [
-          repeaterWith('teams', [
-            textInput('teams.items.name', 'name'),
-            repeaterWith('teams.items.devs', [textInput('teams.items.devs.items.name', 'name')]),
           ]),
         ],
       },

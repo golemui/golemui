@@ -16,6 +16,7 @@ import { recordsOfInstances } from '../../instances/instance-records';
 import { type ExpressionPolicy } from '../../utils/check-expression';
 import { isDevMode } from '../../utils/dev-mode';
 import { flattenForm } from '../../utils/form';
+import { isRepeaterWidget } from '../../utils/repeater';
 import type { INITIALIZE } from '../actions';
 import { createInitialState, type FormHealth, type State } from '../model';
 
@@ -88,6 +89,12 @@ export const initialize = (
       );
     } catch (error: any) {
       formHealth = uidCollisionError(error.existingWidget, error.newWidget);
+      flatForm = {};
+    }
+    // The check above reads only the widgets outside the row layouts of the repeaters.
+    const repeatedUid = formHealth.status === 'ok' ? findRepeatedUid(result.value.form) : undefined;
+    if (repeatedUid !== undefined) {
+      formHealth = uidCollisionError(repeatedUid.existingWidget, repeatedUid.newWidget);
       flatForm = {};
     }
 
@@ -219,7 +226,44 @@ function detectDoubleWrappedForm(formDef: unknown): FormHealth | null {
   return null;
 }
 
-/** Errored FormHealth for two widgets sharing a UID (raised while flattening the form). */
+/** Two widgets of a form definition with one uid, the earlier one first. */
+type RepeatedUid = { existingWidget: FormWidget<string>; newWidget: FormWidget<string> };
+
+/**
+ * Finds the first widget whose uid an earlier widget has, anywhere in the definition, also in the
+ * row layouts of the repeaters. The order is the order of the document: a widget, its children,
+ * then the row layout of a repeater.
+ *
+ * @param root - The decoded root layout. Every widget has its uid.
+ * @returns The two widgets, or `undefined` when no uid repeats.
+ */
+function findRepeatedUid(root: FormWidget<string>): RepeatedUid | undefined {
+  // A `Map`, so that a uid such as `toString` repeats only when two widgets have it.
+  const widgetsByUid = new Map<string, FormWidget<string>>();
+  const visit = (widget: FormWidget<string>): RepeatedUid | undefined => {
+    const uid = widget.uid as string;
+    const existingWidget = widgetsByUid.get(uid);
+    if (existingWidget !== undefined) {
+      return { existingWidget, newWidget: widget };
+    }
+    widgetsByUid.set(uid, widget);
+    if (isLayoutWidget(widget)) {
+      for (const child of widget.children) {
+        const repeated = visit(child);
+        if (repeated !== undefined) {
+          return repeated;
+        }
+      }
+    }
+    if (isInputWidget(widget) && isRepeaterWidget(widget)) {
+      return visit(widget.props.template);
+    }
+    return undefined;
+  };
+  return visit(root);
+}
+
+/** Errored FormHealth for two widgets sharing a UID. */
 function uidCollisionError(
   existingWidget: FormWidget<string>,
   newWidget: FormWidget<string>,
