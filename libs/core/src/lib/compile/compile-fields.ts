@@ -3,7 +3,7 @@ import { isTranslationConfig, type TranslationConfig } from '../i18n';
 import { hasWhen } from '../store/reducers/utils';
 import { type ExpressionPolicy, isI18nParamExpression } from '../utils/check-expression';
 import { forbiddenPathSegmentIssue, isPlainObject } from '../utils/object';
-import { compileFormExpression } from './compile-expression';
+import { compileFormExpression, compileFormExpressionWithCache } from './compile-expression';
 import {
   type CompiledCandidate,
   type CompiledExpression,
@@ -18,6 +18,8 @@ import {
 /** What the fields of every widget of one form definition share. */
 export type FieldCompileContext = {
   policy: ExpressionPolicy;
+  /** Compiles one expression of a text with `{{ }}` or of a param of a translation config. */
+  compileExpression: (source: string, policy: ExpressionPolicy) => CompiledExpression;
   /**
    * The position of each declared state in the order in which the keys with a state suffix are
    * tried: the longest state name first, and names of equal length in the order of the
@@ -37,16 +39,19 @@ export type FieldCompileContext = {
  *
  * @param stateNames - The declared state names, in the order of the declaration.
  * @param policy - Which issues of the expression check make an expression fail.
+ * @param compileExpression - Compiles one expression. The default compiles each call again.
  * @returns The context.
  */
 export function createFieldCompileContext(
   stateNames: string[],
   policy: ExpressionPolicy,
+  compileExpression: FieldCompileContext['compileExpression'] = compileFormExpression,
 ): FieldCompileContext {
   // The sort is stable, so names of equal length keep the order of the declaration.
   const byNameLength = [...stateNames].sort((first, second) => second.length - first.length);
   return {
     policy,
+    compileExpression,
     stateOrder: new Map(byNameLength.map((name, position) => [name, position])),
     nestedTranslations: new Map(),
   };
@@ -161,6 +166,9 @@ export function compileOnFields(
  * Compiles the translation configs inside a value that is known only while the form runs, for
  * example an array that a translator returns.
  *
+ * A derive can run this for each new result of the translator, so the expressions of the params
+ * come from {@link compileFormExpressionWithCache}.
+ *
  * @param value - Any value. Only an array or a plain object can hold a translation config.
  * @param policy - Which issues of the expression check make an expression of a param fail.
  * @returns The compiled entries, or `undefined` when the value holds no translation config.
@@ -172,7 +180,10 @@ export function compileNestedTranslationsOf(
   if (!canHoldTranslations(value)) {
     return undefined;
   }
-  return compileNestedTranslations(value, createFieldCompileContext([], policy));
+  return compileNestedTranslations(
+    value,
+    createFieldCompileContext([], policy, compileFormExpressionWithCache),
+  );
 }
 
 function coreFieldNames(source: FormWidget<string>): string[] {
@@ -305,7 +316,7 @@ function compileText(text: string, context: FieldCompileContext): CompiledValue 
   let endOfLastSlot = 0;
   for (const slot of text.matchAll(TEXT_SLOT)) {
     parts.push(text.slice(endOfLastSlot, slot.index));
-    parts.push(compileFormExpression(slot[1].trim(), context.policy));
+    parts.push(context.compileExpression(slot[1].trim(), context.policy));
     endOfLastSlot = slot.index + slot[0].length;
   }
   if (parts.length === 0) {
@@ -333,7 +344,7 @@ function compileParams(
     const value: unknown = params[name];
     // The test reads the start of the text, so `$formatted` is an expression too.
     return typeof value === 'string' && isI18nParamExpression(value)
-      ? { name, expression: compileFormExpression(value, context.policy) }
+      ? { name, expression: context.compileExpression(value, context.policy) }
       : { name, value };
   });
 }

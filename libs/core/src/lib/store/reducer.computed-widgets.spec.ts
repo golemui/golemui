@@ -554,6 +554,102 @@ describe('reducer: the computed widgets of the widget instances', () => {
     });
   });
 
+  describe('a translator result with a translation config inside', () => {
+    /**
+     * A translator that gives a list with one option for the key `options`. The label of the
+     * option is a translation config whose param `who` has the text `whoText`.
+     */
+    const translatorOfOptions = (whoText: string): MutableI18nTranslator => {
+      const translator: MutableI18nTranslator = identityTranslator('en-US');
+      translator.translate = (key, params) => {
+        if (key === 'options') {
+          const options = [{ value: 'a', label: { key: 'greeting', params: { who: whoText } } }];
+          return options as unknown as string;
+        }
+        return `${key} ${String(params?.['who'])}`;
+      };
+      return translator;
+    };
+
+    const optionsForm = {
+      form: [
+        textInput('name', 'name'),
+        textInput('choice', 'choice', { type: 'select', props: { options: { key: 'options' } } }),
+      ],
+    };
+
+    it('evaluates the param of a config inside a translator result again on each derive', () => {
+      const reduceWith = createReduce(translatorOfOptions('$form.name'));
+
+      const first = drive(
+        [initialize(optionsForm), setData({ name: 'Ada' })],
+        undefined,
+        reduceWith,
+      );
+      const second = drive([setData({ name: 'Grace' })], first, reduceWith);
+
+      expect(currentOf(first, 'choice')['props'].options).toEqual([
+        { value: 'a', label: 'greeting Ada' },
+      ]);
+      expect(currentOf(second, 'choice')['props'].options).toEqual([
+        { value: 'a', label: 'greeting Grace' },
+      ]);
+    });
+
+    it('gives the health of a rejected param inside a translator result on each derive', () => {
+      // `padEnd` is a method outside the allowed list, so the strict policy rejects the param.
+      const reduceWith = reducer({
+        validators,
+        validateOn: 'eager',
+        localization: translatorOfOptions("$form.name.padEnd(4, '-')"),
+        functions,
+        expressionPolicy: 'strict',
+      });
+      const rejectedHealth = {
+        status: 'errored',
+        code: errorCodes.expressionRejectedError,
+        message: expect.stringContaining('Rejected expression "$form.name.padEnd(4, \'-\')"'),
+      };
+
+      const first = drive(
+        [initialize(optionsForm), setData({ name: 'Ada' })],
+        undefined,
+        reduceWith,
+      );
+      const second = drive([setData({ name: 'Grace' })], first, reduceWith);
+
+      expect(first.formHealth).toEqual(rejectedHealth);
+      expect(second.formHealth).toEqual(rejectedHealth);
+    });
+
+    it('gives another form the value of a param after a stack overflow in the compile of that param', () => {
+      // The result holds itself, so its compile ends with a stack overflow. It ends inside the
+      // compile of the param, which no other test of this file compiles.
+      const result: unknown[] = [];
+      result.push(result, { key: 'greeting', params: { who: '$form.cycleName' } });
+      const translatorOfCycle: MutableI18nTranslator = identityTranslator('en-US');
+      translatorOfCycle.translate = (key) =>
+        key === 'options' ? (result as unknown as string) : key;
+      const failed = drive(
+        [initialize(optionsForm), setData({ cycleName: 'Ada' })],
+        undefined,
+        createReduce(translatorOfCycle),
+      );
+
+      const state = drive(
+        [initialize(optionsForm), setData({ cycleName: 'Ada' })],
+        undefined,
+        createReduce(translatorOfOptions('$form.cycleName')),
+      );
+
+      expect(failed.formHealth.status).toBe('errored');
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(currentOf(state, 'choice')['props'].options).toEqual([
+        { value: 'a', label: 'greeting Ada' },
+      ]);
+    });
+  });
+
   describe('the example forms', () => {
     it('has example forms', () => {
       expect(exampleForms.length).toBeGreaterThan(0);

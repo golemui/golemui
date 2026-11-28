@@ -87,4 +87,58 @@ describe('reducer: expression warnings in dev mode', () => {
       `[GolemUI] Expression "${condition}" fails with expressionPolicy 'strict': The method "padEnd" is not in the list of allowed methods: ${ALLOWED_EXPRESSION_METHODS.join(', ')}.`,
     );
   });
+
+  it('prints the dev mode warning of a param inside a translator result one time for many derives', () => {
+    // The definition has only the key of the translation config. The translator gives the
+    // configs with the param, so the form compiles the param while a derive runs.
+    const param = "$form.who.padEnd(4, '-')";
+    enableDevMode();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const localization = identityTranslator('en-US');
+    localization.translate = (key, params) => {
+      if (key === 'options') {
+        const options = [{ value: 'a', label: { key: 'greeting', params: { who: param } } }];
+        return options as unknown as string;
+      }
+      return `${key} ${String(params?.['who'])}`;
+    };
+    const reduce = reducer({
+      validators,
+      validateOn: 'eager',
+      localization,
+      functions: {},
+      expressionPolicy: 'warn',
+    });
+    const initialize: Action = {
+      type: 'INITIALIZE',
+      payload: {
+        formName: 'test-form',
+        formDef: {
+          form: [
+            {
+              kind: 'input',
+              uid: 'choice',
+              type: 'select',
+              path: 'choice',
+              props: { options: { key: 'options' } },
+            },
+          ],
+        },
+      },
+    };
+
+    const state = [setData({ who: 'a' }), setData({ who: 'b' }), setData({ who: 'c' })].reduce(
+      reduce,
+      reduce(createInitialState('en-US'), initialize),
+    );
+
+    expect(state.formHealth).toEqual({ status: 'ok' });
+    expect(state.calculatedWidgets['choice'].current.props).toEqual({
+      options: [{ value: 'a', label: 'greeting c---' }],
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      `[GolemUI] Expression "${param}" fails with expressionPolicy 'strict': The method "padEnd" is not in the list of allowed methods: ${ALLOWED_EXPRESSION_METHODS.join(', ')}.`,
+    );
+  });
 });
