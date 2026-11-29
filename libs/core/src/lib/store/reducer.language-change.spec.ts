@@ -1,15 +1,17 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, it } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
+import { type FormWidget } from '../form-widget';
 import { type I18nTranslator, type TranslationKey } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
 import { type Action } from './actions';
-import { createInitialState, type State } from './model';
+import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
 
 /**
  * The language change of a form, checked through the reducer: each test sends `INITIALIZE`,
- * sometimes `SET_DATA` and more actions, then `SET_LANGUAGE`, and reads `calculatedWidgets`, `lang`
- * and the form health of the state that results.
+ * sometimes `SET_DATA` and more actions, then `SET_LANGUAGE`, and reads the computed widgets,
+ * `lang` and the form health of the state that results.
  *
  * Run: npx vitest run --config libs/core/vite.config.ts src/lib/store/reducer.language-change.spec.ts
  */
@@ -17,6 +19,27 @@ import { reducer } from './reducer';
 // -----------------------------------------------------------------------------
 // Test helpers
 // -----------------------------------------------------------------------------
+
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The computed widget of a uid. `undefined` while the widget is hidden. */
+const calculatedOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.calculated as DerivedWidget<FormWidget<string>>;
+
+/** The computed widget of every instance that has one, by uid. */
+const calculatedByUid = (state: State) => {
+  const calculated: Record<string, DerivedWidget<FormWidget<string>>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.calculated !== undefined) {
+      calculated[uid] = instance.calculated;
+    }
+  }
+  return calculated;
+};
 
 /**
  * A translator whose language can change. A translation is `<language>:<key>`. While `broken` is
@@ -96,7 +119,7 @@ const translatedTitle = {
 };
 
 const textOf = (state: State, uid: string): unknown =>
-  state.calculatedWidgets[uid].current.props?.['text'];
+  calculatedOf(state, uid).current.props?.['text'];
 
 // -----------------------------------------------------------------------------
 // Tests
@@ -111,7 +134,7 @@ describe('reducer: SET_LANGUAGE', () => {
 
     expect(next.formHealth).toEqual({ status: 'ok' });
     expect(next.lang).toBe('es-ES');
-    expect(next.calculatedWidgets).toEqual({});
+    expect(calculatedByUid(next)).toEqual({});
     expect(translator.keys).toEqual([]);
   });
 
@@ -191,6 +214,6 @@ describe('reducer: SET_LANGUAGE', () => {
     expect(next.formHealth).toEqual(failedHealth);
     expect(textOf(next, 'title')).toBe('es-ES:title');
     // The failed derive made no entry for the widget of the new row.
-    expect(next.calculatedWidgets).not.toHaveProperty('userName[0]');
+    expect(calculatedByUid(next)).not.toHaveProperty('userName[0]');
   });
 });

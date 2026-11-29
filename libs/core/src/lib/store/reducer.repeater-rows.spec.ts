@@ -1,16 +1,19 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, it } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
-import { type FormWidget, type InputWidget } from '../form-widget';
+import { type FormWidget, type InputWidget, isLayoutWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
+import { innermostRowIndex } from '../instances/widget-instance';
+import { type DotPath } from '../shared';
 import { type Action } from './actions';
 import { createInitialState, type State } from './model';
 import { reducer } from './reducer';
 
 /**
  * The widgets that exist for the current data, checked through the reducer: each test sends
- * `INITIALIZE` and `SET_DATA`, and reads `resolvedSources`, `repeaterItemScopes` and
- * `repeaterRows` of the state that results.
+ * `INITIALIZE` and `SET_DATA`, and reads the widget instances of the state that results. Some
+ * tests also read `resolvedSources`, `repeaterItemScopes` and `repeaterRows`.
  *
  * Run: npx vitest run --config libs/core/vite.config.ts src/lib/store/reducer.repeater-rows.spec.ts
  */
@@ -83,21 +86,82 @@ const repeater = (uid: string, path: string, children: unknown[]) => ({
 const pathOf = (widget: FormWidget<string> | undefined) =>
   (widget as InputWidget<any, string> | undefined)?.path;
 
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The widget of the definition that the instance of a uid was made from. */
+const sourceOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.source as FormWidget<string>;
+
+/** The item path and the index of the innermost row around an instance. */
+type InnermostRow = { itemPath: DotPath; index: number };
+
+/** The innermost row around the instance of a uid. `undefined` outside a repeater row. */
+const innermostRowOf = (state: State, uid: string) => {
+  const instance = instanceOf(state, uid);
+  if (instance === undefined || instance.rowIndexes.length === 0) {
+    return undefined as unknown as InnermostRow;
+  }
+  return { itemPath: instance.itemPath, index: innermostRowIndex(instance) } as InnermostRow;
+};
+
+/** The source of every instance, by uid. */
+const sourcesByUid = (state: State) => {
+  const sources: Record<string, FormWidget<string>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    sources[uid] = instance.source;
+  }
+  return sources;
+};
+
+/** The innermost row around every instance in a repeater row, by uid. */
+const innermostRowsByUid = (state: State) => {
+  const rows: Record<string, InnermostRow> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.rowIndexes.length > 0) {
+      rows[uid] = { itemPath: instance.itemPath as DotPath, index: innermostRowIndex(instance) };
+    }
+  }
+  return rows;
+};
+
+/**
+ * The widgets of the decoded definition, by uid: the root layout and every widget below its
+ * layouts. The row template of a repeater is not below a layout, so its widgets are not here.
+ */
+const decodedWidgetsByUid = (state: State) => {
+  const widgets: Record<string, FormWidget<string>> = {};
+  const visit = (widget: FormWidget<string>): void => {
+    widgets[widget.uid as string] = widget;
+    if (isLayoutWidget(widget)) {
+      widget.children.forEach(visit);
+    }
+  };
+  visit(state.formDef.form);
+  return widgets;
+};
+
+/** The widget of the decoded definition with a uid, outside the row templates. */
+const decodedWidgetOf = (state: State, uid: string) => decodedWidgetsByUid(state)[uid];
+
 // `#0` is the root layout that holds the widgets of the form.
 const ROOT_UID = '#0';
 
 describe('reducer: widgets outside a repeater', () => {
-  it('copies every flatForm widget by reference', () => {
+  it('uses every widget of the decoded definition as the source of its instance', () => {
     const state = drive([
       init(inputChild('firstName', 'firstName'), displayChild('note')),
       setData({}),
     ]);
 
     expect(state.formHealth).toEqual({ status: 'ok' });
-    expect(state.resolvedSources['firstName']).toBe(state.flatForm['firstName']);
-    expect(state.resolvedSources['note']).toBe(state.flatForm['note']);
-    expect(Object.keys(state.resolvedSources)).toEqual([ROOT_UID, 'firstName', 'note']);
-    expect(state.repeaterItemScopes).toEqual({});
+    expect(sourceOf(state, 'firstName')).toBe(decodedWidgetOf(state, 'firstName'));
+    expect(sourceOf(state, 'note')).toBe(decodedWidgetOf(state, 'note'));
+    expect(Object.keys(sourcesByUid(state))).toEqual([ROOT_UID, 'firstName', 'note']);
+    expect(innermostRowsByUid(state)).toEqual({});
   });
 });
 
@@ -108,7 +172,7 @@ describe('reducer: repeater rows', () => {
       setData({ lineItems: [{ active: true }, { active: false }] }),
     ]);
 
-    expect(Object.keys(state.resolvedSources).sort()).toEqual([
+    expect(Object.keys(sourcesByUid(state)).sort()).toEqual([
       ROOT_UID,
       'lineItems',
       'lineItems-template[0]',
@@ -116,15 +180,15 @@ describe('reducer: repeater rows', () => {
       'row-note[0]',
       'row-note[1]',
     ]);
-    expect(state.resolvedSources['lineItems']).toBe(state.flatForm['lineItems']);
-    expect(state.repeaterItemScopes['row-note[0]']).toEqual({ itemPath: 'lineItems.0', index: 0 });
-    expect(state.repeaterItemScopes['row-note[1]']).toEqual({ itemPath: 'lineItems.1', index: 1 });
-    expect(state.repeaterItemScopes['lineItems-template[0]']).toEqual({
+    expect(sourceOf(state, 'lineItems')).toBe(decodedWidgetOf(state, 'lineItems'));
+    expect(innermostRowOf(state, 'row-note[0]')).toEqual({ itemPath: 'lineItems.0', index: 0 });
+    expect(innermostRowOf(state, 'row-note[1]')).toEqual({ itemPath: 'lineItems.1', index: 1 });
+    expect(innermostRowOf(state, 'lineItems-template[0]')).toEqual({
       itemPath: 'lineItems.0',
       index: 0,
     });
     // The repeater itself is not owned by any row.
-    expect(state.repeaterItemScopes['lineItems']).toBeUndefined();
+    expect(innermostRowOf(state, 'lineItems')).toBeUndefined();
   });
 
   it('writes the row index into uid and input path', () => {
@@ -133,11 +197,11 @@ describe('reducer: repeater rows', () => {
       setData({ lineItems: [{}, {}] }),
     ]);
 
-    expect(state.resolvedSources['row-qty[0]']).toMatchObject({
+    expect(sourceOf(state, 'row-qty[0]')).toMatchObject({
       uid: 'row-qty[0]',
       path: 'lineItems.0.quantity',
     });
-    expect(state.resolvedSources['row-qty[1]']).toMatchObject({
+    expect(sourceOf(state, 'row-qty[1]')).toMatchObject({
       uid: 'row-qty[1]',
       path: 'lineItems.1.quantity',
     });
@@ -154,7 +218,7 @@ describe('reducer: repeater rows', () => {
     ]);
 
     // The widget of the row keeps the condition as the form definition writes it.
-    expect(state.resolvedSources['row-note[0]']).toMatchObject({
+    expect(sourceOf(state, 'row-note[0]')).toMatchObject({
       include: { when: '$form.lineItems.items.active === true' },
     });
   });
@@ -170,8 +234,8 @@ describe('reducer: repeater rows', () => {
     ]);
 
     expect(state.formHealth).toEqual({ status: 'ok' });
-    expect(Object.keys(state.resolvedSources)).toEqual([ROOT_UID, 'lineItems']);
-    expect(state.repeaterItemScopes).toEqual({});
+    expect(Object.keys(sourcesByUid(state))).toEqual([ROOT_UID, 'lineItems']);
+    expect(innermostRowsByUid(state)).toEqual({});
   });
 
   it('rebuilds both maps from the data on every derive', () => {
@@ -183,11 +247,11 @@ describe('reducer: repeater rows', () => {
     const oneRow = reduce(twoRows, setData({ lineItems: [{}] }));
     const threeRows = reduce(oneRow, setData({ lineItems: [{}, {}, {}] }));
 
-    expect(twoRows.resolvedSources).toHaveProperty('row-note[1]');
-    expect(oneRow.resolvedSources).not.toHaveProperty('row-note[1]');
+    expect(sourcesByUid(twoRows)).toHaveProperty('row-note[1]');
+    expect(sourcesByUid(oneRow)).not.toHaveProperty('row-note[1]');
     expect(oneRow.repeaterItemScopes).not.toHaveProperty('row-note[1]');
     expect(threeRows.resolvedSources).toHaveProperty('row-note[2]');
-    expect(threeRows.repeaterItemScopes['row-note[2]']).toEqual({
+    expect(innermostRowOf(threeRows, 'row-note[2]')).toEqual({
       itemPath: 'lineItems.2',
       index: 2,
     });
@@ -201,8 +265,8 @@ describe('reducer: repeater rows', () => {
       setData({ invoice: { items: [{}, {}] } }),
     ]);
 
-    expect(pathOf(state.resolvedSources['line-name[1]'])).toBe('invoice.items.1.name');
-    expect(state.repeaterItemScopes['line-name[1]']).toEqual({
+    expect(pathOf(sourceOf(state, 'line-name[1]'))).toBe('invoice.items.1.name');
+    expect(innermostRowOf(state, 'line-name[1]')).toEqual({
       itemPath: 'invoice.items.1',
       index: 1,
     });
@@ -214,7 +278,7 @@ describe('reducer: repeater rows', () => {
       setData({ lines: [{}] }),
     ]);
 
-    expect(pathOf(state.resolvedSources['line-total[0]'])).toBe('lines.0.itemsTotal');
+    expect(pathOf(sourceOf(state, 'line-total[0]'))).toBe('lines.0.itemsTotal');
   });
 
   it('writes the row index into a top-level repeater named items', () => {
@@ -223,7 +287,7 @@ describe('reducer: repeater rows', () => {
       setData({ items: [{}, {}] }),
     ]);
 
-    expect(pathOf(state.resolvedSources['item-name[1]'])).toBe('items.1.name');
+    expect(pathOf(sourceOf(state, 'item-name[1]'))).toBe('items.1.name');
   });
 
   it('writes the row index into a template input bound to the whole row', () => {
@@ -232,7 +296,7 @@ describe('reducer: repeater rows', () => {
       setData({ tags: ['a', 'b'] }),
     ]);
 
-    expect(pathOf(state.resolvedSources['tag[1]'])).toBe('tags.1');
+    expect(pathOf(sourceOf(state, 'tag[1]'))).toBe('tags.1');
   });
 
   it('gives the form health code 11 for a template input whose path is outside its row', () => {
@@ -269,7 +333,7 @@ describe('reducer: repeater rows', () => {
       setData({ lineItems: [{}] }),
     ]);
 
-    expect(Object.keys(state.resolvedSources).sort()).toEqual([
+    expect(Object.keys(sourcesByUid(state)).sort()).toEqual([
       ROOT_UID,
       '#0.2.t.1[0]',
       '#0.2.t[0]',
@@ -278,7 +342,7 @@ describe('reducer: repeater rows', () => {
       'row-note[0]',
       'second',
     ]);
-    expect(state.repeaterItemScopes['#0.2.t.1[0]']).toEqual({ itemPath: 'lineItems.0', index: 0 });
+    expect(innermostRowOf(state, '#0.2.t.1[0]')).toEqual({ itemPath: 'lineItems.0', index: 0 });
   });
 });
 
@@ -292,42 +356,46 @@ describe('reducer: nested repeater rows', () => {
   });
 
   it('adds the nested container with a concrete path and the outer item scope', () => {
-    const { resolvedSources, repeaterItemScopes } = drive([init(teams()), setData(data())]);
+    const state = drive([init(teams()), setData(data())]);
+    const sources = sourcesByUid(state);
+    const innermostRows = innermostRowsByUid(state);
 
-    expect(resolvedSources['devs[2]']).toMatchObject({ uid: 'devs[2]', type: 'repeater' });
-    expect(pathOf(resolvedSources['devs[2]'])).toBe('teams.2.devs');
-    expect(repeaterItemScopes['devs[2]']).toEqual({ itemPath: 'teams.2', index: 2 });
+    expect(sources['devs[2]']).toMatchObject({ uid: 'devs[2]', type: 'repeater' });
+    expect(pathOf(sources['devs[2]'])).toBe('teams.2.devs');
+    expect(innermostRows['devs[2]']).toEqual({ itemPath: 'teams.2', index: 2 });
   });
 
   it('recurses into the nested rows with both indexes and the innermost item scope', () => {
-    const { resolvedSources, repeaterItemScopes } = drive([init(teams()), setData(data())]);
+    const state = drive([init(teams()), setData(data())]);
+    const sources = sourcesByUid(state);
+    const innermostRows = innermostRowsByUid(state);
 
-    expect(pathOf(resolvedSources['dev-name[2][0]'])).toBe('teams.2.devs.0.name');
-    expect(pathOf(resolvedSources['dev-name[2][1]'])).toBe('teams.2.devs.1.name');
-    expect(resolvedSources).toHaveProperty('devs-template[2][1]');
-    expect(repeaterItemScopes['dev-name[2][1]']).toEqual({ itemPath: 'teams.2.devs.1', index: 1 });
-    expect(repeaterItemScopes['devs-template[2][0]']).toEqual({
+    expect(pathOf(sources['dev-name[2][0]'])).toBe('teams.2.devs.0.name');
+    expect(pathOf(sources['dev-name[2][1]'])).toBe('teams.2.devs.1.name');
+    expect(sources).toHaveProperty('devs-template[2][1]');
+    expect(innermostRows['dev-name[2][1]']).toEqual({ itemPath: 'teams.2.devs.1', index: 1 });
+    expect(innermostRows['devs-template[2][0]']).toEqual({
       itemPath: 'teams.2.devs.0',
       index: 0,
     });
     // An outer row without inner rows only gets its own subtree.
-    expect(resolvedSources).toHaveProperty('devs[0]');
-    expect(resolvedSources).not.toHaveProperty('dev-name[0][0]');
-    expect(pathOf(resolvedSources['dev-name[1][0]'])).toBe('teams.1.devs.0.name');
+    expect(sources).toHaveProperty('devs[0]');
+    expect(sources).not.toHaveProperty('dev-name[0][0]');
+    expect(pathOf(sources['dev-name[1][0]'])).toBe('teams.1.devs.0.name');
   });
 
   it('records the rows that own every row widget, outermost first', () => {
-    const { repeaterRows } = drive([init(teams()), setData(data())]);
+    const state = drive([init(teams()), setData(data())]);
 
-    expect(repeaterRows['dev-name[2][1]']).toEqual([
+    expect(state.repeaterRows['dev-name[2][1]']).toEqual([
       { declaredItemPath: 'teams.items', itemPath: 'teams.2', index: 2 },
       { declaredItemPath: 'teams.items.devs.items', itemPath: 'teams.2.devs.1', index: 1 },
     ]);
-    expect(repeaterRows['devs[2]']).toEqual([
+    expect(state.repeaterRows['devs[2]']).toEqual([
       { declaredItemPath: 'teams.items', itemPath: 'teams.2', index: 2 },
     ]);
     // The top-level repeater is not owned by any row.
-    expect(repeaterRows['teams']).toBeUndefined();
+    expect(innermostRowOf(state, 'teams')).toBeUndefined();
   });
 
   it('keeps a property named items at both nesting levels', () => {
@@ -338,13 +406,12 @@ describe('reducer: nested repeater rows', () => {
       ]),
     ]);
 
-    const { resolvedSources, repeaterItemScopes } = drive([
-      init(orders),
-      setData({ orders: [{ items: [] }, { items: [{}, {}] }] }),
-    ]);
+    const state = drive([init(orders), setData({ orders: [{ items: [] }, { items: [{}, {}] }] })]);
+    const sources = sourcesByUid(state);
+    const innermostRows = innermostRowsByUid(state);
 
-    expect(pathOf(resolvedSources['order-lines[1]'])).toBe('orders.1.items');
-    expect(pathOf(resolvedSources['sku[1][1]'])).toBe('orders.1.items.1.sku');
-    expect(repeaterItemScopes['sku[1][1]']).toEqual({ itemPath: 'orders.1.items.1', index: 1 });
+    expect(pathOf(sources['order-lines[1]'])).toBe('orders.1.items');
+    expect(pathOf(sources['sku[1][1]'])).toBe('orders.1.items.1.sku');
+    expect(innermostRows['sku[1][1]']).toEqual({ itemPath: 'orders.1.items.1', index: 1 });
   });
 });

@@ -4,18 +4,21 @@ import { type ValidatorFn } from '../form-validator';
 import {
   type ActionWidget,
   type DisplayWidget,
+  type FormWidget,
   type InputWidget,
   type LayoutWidget,
 } from '../form-widget';
 import { type I18nParams, type I18nTranslator, type TranslationKey } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
+import { type WidgetFlags } from '../instances/widget-instance';
 import { type ExpressionFunctions } from '../shared';
 import { type Action } from './actions';
-import { createInitialState, type State } from './model';
+import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
 
 /**
  * The computed widgets of a form, checked through the reducer: each test sends `INITIALIZE` and
- * `SET_DATA`, sometimes more actions, and reads `calculatedWidgets` and the form health of the
+ * `SET_DATA`, sometimes more actions, and reads the computed widgets and the form health of the
  * state that results.
  *
  * Run: npx vitest run --config libs/core/vite.config.ts src/lib/store/reducer.widget-props.spec.ts
@@ -24,6 +27,43 @@ import { reducer } from './reducer';
 // -----------------------------------------------------------------------------
 // Test helpers
 // -----------------------------------------------------------------------------
+
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The widget of the definition that the instance of a uid was made from. */
+const sourceOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.source as FormWidget<string>;
+
+/** The computed widget of a uid. `undefined` while the widget is hidden. */
+const calculatedOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.calculated as DerivedWidget<FormWidget<string>>;
+
+/** The flags of a uid. `undefined` for a widget without flags. */
+const flagsOf = (state: State, uid: string) => instanceOf(state, uid)?.flags as WidgetFlags;
+
+/** The source of every instance, by uid. */
+const sourcesByUid = (state: State) => {
+  const sources: Record<string, FormWidget<string>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    sources[uid] = instance.source;
+  }
+  return sources;
+};
+
+/** The computed widget of every instance that has one, by uid. */
+const calculatedByUid = (state: State) => {
+  const calculated: Record<string, DerivedWidget<FormWidget<string>>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.calculated !== undefined) {
+      calculated[uid] = instance.calculated;
+    }
+  }
+  return calculated;
+};
 
 type RecordedCall = { key: TranslationKey; params?: I18nParams; defaultValue?: string };
 
@@ -172,7 +212,7 @@ describe('reducer: widget props', () => {
       } satisfies DisplayWidget<string>;
 
       const next = run({ states: { foo: 'true', bar: 'false' }, form: [source] });
-      const current = next.calculatedWidgets['d1'].current as DisplayWidget<string>;
+      const current = calculatedOf(next, 'd1').current as DisplayWidget<string>;
 
       expect(current.kind).toBe('display');
       expect(current.uid).toBe('d1');
@@ -193,7 +233,7 @@ describe('reducer: widget props', () => {
       } satisfies ActionWidget<string>;
 
       const next = run({ form: [source] });
-      const current = next.calculatedWidgets['a1'].current as ActionWidget<string>;
+      const current = calculatedOf(next, 'a1').current as ActionWidget<string>;
 
       expect(current.kind).toBe('action');
       expect(current.uid).toBe('a1');
@@ -219,7 +259,7 @@ describe('reducer: widget props', () => {
       } satisfies InputWidget<any, string>;
 
       const next = run({ form: [source] });
-      const current = next.calculatedWidgets['i1'].current as InputWidget<any, string>;
+      const current = calculatedOf(next, 'i1').current as InputWidget<any, string>;
 
       expect(current.kind).toBe('input');
       expect(current.uid).toBe('i1');
@@ -243,7 +283,7 @@ describe('reducer: widget props', () => {
       } satisfies InputWidget<any, string>;
 
       const next = run({ form: [source] });
-      const current = next.calculatedWidgets['i2'].current as InputWidget<any, string>;
+      const current = calculatedOf(next, 'i2').current as InputWidget<any, string>;
 
       expect(current.defaultValue).toBe('{{$form.other}}');
     });
@@ -259,7 +299,7 @@ describe('reducer: widget props', () => {
       } satisfies LayoutWidget<string>;
 
       const next = run({ form: [source] });
-      const current = next.calculatedWidgets['l1'].current as LayoutWidget<string>;
+      const current = calculatedOf(next, 'l1').current as LayoutWidget<string>;
 
       expect(current.kind).toBe('layout');
       expect(current.uid).toBe('l1');
@@ -291,7 +331,7 @@ describe('reducer: widget props', () => {
       });
 
       expect(next.currentStates).toEqual([]);
-      expect((next.calculatedWidgets['a'].current as ActionWidget<string>).label).toBe('BASE');
+      expect((calculatedOf(next, 'a').current as ActionWidget<string>).label).toBe('BASE');
     });
 
     it('one matching state -> uses that state suffix', () => {
@@ -301,7 +341,7 @@ describe('reducer: widget props', () => {
       });
 
       expect(next.currentStates).toEqual(['register']);
-      expect((next.calculatedWidgets['a'].current as ActionWidget<string>).label).toBe('REGISTER');
+      expect((calculatedOf(next, 'a').current as ActionWidget<string>).label).toBe('REGISTER');
     });
 
     it('non-matching state -> falls back to base', () => {
@@ -311,7 +351,7 @@ describe('reducer: widget props', () => {
       });
 
       expect(next.currentStates).toEqual(['unknown']);
-      expect((next.calculatedWidgets['a'].current as ActionWidget<string>).label).toBe('BASE');
+      expect((calculatedOf(next, 'a').current as ActionWidget<string>).label).toBe('BASE');
     });
 
     it('longest matching state wins (sort by length DESC)', () => {
@@ -321,7 +361,7 @@ describe('reducer: widget props', () => {
       });
 
       expect(next.currentStates).toEqual(['register', 'register:adult']);
-      expect((next.calculatedWidgets['a'].current as ActionWidget<string>).label).toBe(
+      expect((calculatedOf(next, 'a').current as ActionWidget<string>).label).toBe(
         'REGISTER_ADULT',
       );
     });
@@ -333,7 +373,7 @@ describe('reducer: widget props', () => {
       });
 
       expect(next.currentStates).toEqual(['register:adult', 'register']);
-      expect((next.calculatedWidgets['a'].current as ActionWidget<string>).label).toBe(
+      expect((calculatedOf(next, 'a').current as ActionWidget<string>).label).toBe(
         'REGISTER_ADULT',
       );
     });
@@ -344,7 +384,7 @@ describe('reducer: widget props', () => {
   // ---------------------------------------------------------------------------
 
   describe('hasWhen', () => {
-    it('disabled: { when } uses pre-computed widgetFlags[uid].disabled', () => {
+    it('disabled: { when } uses the pre-computed disabled flag of the instance', () => {
       const isTrue = vi.fn((value: unknown) => value === true);
       const source = {
         kind: 'input',
@@ -356,13 +396,13 @@ describe('reducer: widget props', () => {
 
       const next = run({ form: [source], data: { x: true } }, makeTranslator(), { isTrue });
 
-      expect(next.widgetFlags['i']).toEqual({ disabled: true });
-      expect((next.calculatedWidgets['i'].current as InputWidget<any, string>).disabled).toBe(true);
+      expect(flagsOf(next, 'i')).toEqual({ disabled: true });
+      expect((calculatedOf(next, 'i').current as InputWidget<any, string>).disabled).toBe(true);
       // The one call is the evaluation that gives the flag. The computed widget reads the flag.
       expect(isTrue).toHaveBeenCalledTimes(1);
     });
 
-    it('readonly: { when } uses pre-computed widgetFlags[uid].readonly', () => {
+    it('readonly: { when } uses the pre-computed readonly flag of the instance', () => {
       const isTrue = vi.fn((value: unknown) => value === true);
       const source = {
         kind: 'input',
@@ -374,8 +414,8 @@ describe('reducer: widget props', () => {
 
       const next = run({ form: [source], data: { x: true } }, makeTranslator(), { isTrue });
 
-      expect(next.widgetFlags['i']).toEqual({ readonly: true });
-      expect((next.calculatedWidgets['i'].current as InputWidget<any, string>).readonly).toBe(true);
+      expect(flagsOf(next, 'i')).toEqual({ readonly: true });
+      expect((calculatedOf(next, 'i').current as InputWidget<any, string>).readonly).toBe(true);
       // The one call is the evaluation that gives the flag. The computed widget reads the flag.
       expect(isTrue).toHaveBeenCalledTimes(1);
     });
@@ -391,7 +431,7 @@ describe('reducer: widget props', () => {
 
       const next = run({ form: [source] });
 
-      expect((next.calculatedWidgets['d'].current as DisplayWidget<string>).props?.['foo']).toBe(
+      expect((calculatedOf(next, 'd').current as DisplayWidget<string>).props?.['foo']).toBe(
         whenObj,
       );
     });
@@ -410,7 +450,7 @@ describe('reducer: widget props', () => {
       children: [],
     });
     const propsOf = (next: State, uid = 'acc') =>
-      (next.calculatedWidgets[uid].current as LayoutWidget<string>).props as Record<string, any>;
+      (calculatedOf(next, uid).current as LayoutWidget<string>).props as Record<string, any>;
 
     it('translates a config nested in an array of objects and keeps the other fields', () => {
       const translator = makeTranslator((key) => `T:${key}`);
@@ -519,7 +559,7 @@ describe('reducer: widget props', () => {
       // The second derive translates again, and the text is the same.
       expect(second.formHealth).toEqual({ status: 'ok' });
       expect(translator.calls).toHaveLength(2);
-      expect(second.calculatedWidgets['acc']).toBe(first.calculatedWidgets['acc']);
+      expect(calculatedOf(second, 'acc')).toBe(calculatedOf(first, 'acc'));
     });
 
     it('translates again when the translation changes', () => {
@@ -577,7 +617,7 @@ describe('reducer: widget props', () => {
       expect(next.formHealth).toEqual({ status: 'ok' });
       // The decoder makes the template object of the source. The props keep that object.
       expect(propsOf(next, 'rep')['template']).toBe(
-        (next.resolvedSources['rep'].props as Record<string, unknown>)['template'],
+        (sourceOf(next, 'rep').props as Record<string, unknown>)['template'],
       );
       expect(propsOf(next, 'rep')['template']).toEqual(template);
       expect(translator.calls).toHaveLength(0);
@@ -632,7 +672,7 @@ describe('reducer: widget props', () => {
       expect(translator.calls[0].key).toBe('greet');
       expect(translator.calls[0].params).toEqual({ name: 'Alice' });
       expect(translator.calls[0].defaultValue).toBe('Hello');
-      expect((next.calculatedWidgets['a'].current as ActionWidget<string>).label).toBe(
+      expect((calculatedOf(next, 'a').current as ActionWidget<string>).label).toBe(
         'RESOLVED:Alice',
       );
     });
@@ -796,7 +836,7 @@ describe('reducer: widget props', () => {
 
       const next = run({ form: [source], data: { user: 'Bob' } });
 
-      expect((next.calculatedWidgets['d'].current as DisplayWidget<string>).props?.['text']).toBe(
+      expect((calculatedOf(next, 'd').current as DisplayWidget<string>).props?.['text']).toBe(
         'Hello Bob',
       );
     });
@@ -812,7 +852,7 @@ describe('reducer: widget props', () => {
 
       const next = reduce(state, setMeta({ status: 'active' }));
 
-      expect((next.calculatedWidgets['d'].current as DisplayWidget<string>).props?.['text']).toBe(
+      expect((calculatedOf(next, 'd').current as DisplayWidget<string>).props?.['text']).toBe(
         'Status: active',
       );
     });
@@ -829,7 +869,7 @@ describe('reducer: widget props', () => {
       const next = reduce(state, validateAllAction);
 
       expect(next.validations).toEqual({ 'some.path': ['required'] });
-      expect((next.calculatedWidgets['d'].current as DisplayWidget<string>).props?.['text']).toBe(
+      expect((calculatedOf(next, 'd').current as DisplayWidget<string>).props?.['text']).toBe(
         'Invalid? true',
       );
     });
@@ -849,7 +889,7 @@ describe('reducer: widget props', () => {
 
       const next = reduce(state, validateAllAction);
 
-      const text = (next.calculatedWidgets['d'].current as DisplayWidget<string>).props?.['text'];
+      const text = (calculatedOf(next, 'd').current as DisplayWidget<string>).props?.['text'];
       // The value of `$errors.user.age` is the list of messages, and the template writes it as text.
       expect(text).toBe('Err: required');
     });
@@ -872,7 +912,7 @@ describe('reducer: widget props', () => {
       const next = reduce(state, overrideProp('d', 'text', 'overridden'));
 
       expect(next.widgetPropOverrides).toEqual({ d: { text: 'overridden' } });
-      expect((next.calculatedWidgets['d'].current as DisplayWidget<string>).props?.['text']).toBe(
+      expect((calculatedOf(next, 'd').current as DisplayWidget<string>).props?.['text']).toBe(
         'overridden',
       );
     });
@@ -888,7 +928,7 @@ describe('reducer: widget props', () => {
 
       const next = reduce(state, overrideProp('d', 'text', 'overridden'));
 
-      expect((next.calculatedWidgets['d'].current as DisplayWidget<string>).props?.['text']).toBe(
+      expect((calculatedOf(next, 'd').current as DisplayWidget<string>).props?.['text']).toBe(
         'overridden',
       );
     });
@@ -905,7 +945,7 @@ describe('reducer: widget props', () => {
 
       const next = reduce(state, overrideProp('d', 'text', 'overridden'));
 
-      expect((next.calculatedWidgets['d'].current as DisplayWidget<string>).props?.['text']).toBe(
+      expect((calculatedOf(next, 'd').current as DisplayWidget<string>).props?.['text']).toBe(
         'overridden',
       );
     });
@@ -921,7 +961,7 @@ describe('reducer: widget props', () => {
 
       const next = reduce(state, overrideProp('d', 'newKey', 'new value'));
 
-      expect((next.calculatedWidgets['d'].current as DisplayWidget<string>).props?.['newKey']).toBe(
+      expect((calculatedOf(next, 'd').current as DisplayWidget<string>).props?.['newKey']).toBe(
         'new value',
       );
     });
@@ -938,7 +978,7 @@ describe('reducer: widget props', () => {
       // Even though `label` is a core field, the override only applies to `props.*`.
       const next = reduce(state, overrideProp('a', 'label', 'overridden'));
 
-      const cur = next.calculatedWidgets['a'].current as ActionWidget<string>;
+      const cur = calculatedOf(next, 'a').current as ActionWidget<string>;
       expect(next.formHealth).toEqual({ status: 'ok' });
       expect(next.widgetPropOverrides).toEqual({ a: { label: 'overridden' } });
       expect(cur.label).toBe('original');
@@ -957,7 +997,7 @@ describe('reducer: widget props', () => {
         data: { rows: [{}, {}] },
       });
       const overridden = reduce(state, overrideProp('d[0]', 'newKey', 'new value'));
-      expect(overridden.calculatedWidgets['d[0]'].current.props).toHaveProperty('newKey');
+      expect(calculatedOf(overridden, 'd[0]').current.props).toHaveProperty('newKey');
 
       // The removal of the first row removes its override. The second row gets the uid `d[0]`.
       const next = reduce(overridden, {
@@ -966,8 +1006,8 @@ describe('reducer: widget props', () => {
       });
 
       expect(next.widgetPropOverrides).toEqual({});
-      expect(next.calculatedWidgets['d[0]'].current.props).not.toHaveProperty('newKey');
-      expect(next.calculatedWidgets['d[0]'].current.props).toEqual({ text: 'hello' });
+      expect(calculatedOf(next, 'd[0]').current.props).not.toHaveProperty('newKey');
+      expect(calculatedOf(next, 'd[0]').current.props).toEqual({ text: 'hello' });
     });
 
     it('keeps the widget reference when the override stays', () => {
@@ -984,7 +1024,7 @@ describe('reducer: widget props', () => {
 
       expect(next.formHealth).toEqual({ status: 'ok' });
       expect(next.calculatedWidgets).not.toBe(overridden.calculatedWidgets);
-      expect(next.calculatedWidgets['d']).toBe(overridden.calculatedWidgets['d']);
+      expect(calculatedOf(next, 'd')).toBe(calculatedOf(overridden, 'd'));
     });
   });
 
@@ -1003,7 +1043,7 @@ describe('reducer: widget props', () => {
 
       const next = run({ form: [source] });
 
-      const cur = next.calculatedWidgets['a'].current as ActionWidget<string>;
+      const cur = calculatedOf(next, 'a').current as ActionWidget<string>;
       expect(cur.on?.click).toBe('submit');
     });
 
@@ -1018,7 +1058,7 @@ describe('reducer: widget props', () => {
 
       const next = run({ form: [source] });
 
-      const current = next.calculatedWidgets['i'].current as InputWidget<any, string>;
+      const current = calculatedOf(next, 'i').current as InputWidget<any, string>;
       expect(current.on?.change).toBe('valueChanged');
     });
 
@@ -1033,7 +1073,7 @@ describe('reducer: widget props', () => {
 
       const next = run({ states: { editing: 'true' }, form: [source] });
 
-      const current = next.calculatedWidgets['i'].current as InputWidget<any, string>;
+      const current = calculatedOf(next, 'i').current as InputWidget<any, string>;
       expect(next.currentStates).toEqual(['editing']);
       expect(current.on?.change).toBe('valueChangedWhileEditing');
     });
@@ -1048,7 +1088,7 @@ describe('reducer: widget props', () => {
 
       const next = run({ form: [source], data: { mode: 'Draft' } });
 
-      const current = next.calculatedWidgets['a'].current as ActionWidget<string>;
+      const current = calculatedOf(next, 'a').current as ActionWidget<string>;
       expect(current.on?.click).toBe('save{{$form.mode}}');
     });
 
@@ -1063,8 +1103,8 @@ describe('reducer: widget props', () => {
 
       const next = run({ form: [source] });
 
-      expect((next.resolvedSources['l'] as LayoutWidget<string>).on).toEqual({ click: 'x' });
-      expect('on' in next.calculatedWidgets['l'].current).toBe(false);
+      expect((sourceOf(next, 'l') as LayoutWidget<string>).on).toEqual({ click: 'x' });
+      expect('on' in calculatedOf(next, 'l').current).toBe(false);
     });
   });
 
@@ -1083,8 +1123,8 @@ describe('reducer: widget props', () => {
 
       const next = run({ form: [source] });
 
-      expect(next.widgetFlags['d']).toEqual({ hidden: true });
-      expect('d' in next.calculatedWidgets).toBe(false);
+      expect(flagsOf(next, 'd')).toEqual({ hidden: true });
+      expect('d' in calculatedByUid(next)).toBe(false);
     });
   });
 
@@ -1113,13 +1153,13 @@ describe('reducer: widget props', () => {
       } satisfies LayoutWidget<string>;
 
       const next = run({ form: [source] });
-      const children = (next.calculatedWidgets['l'].current as LayoutWidget<string>).children;
+      const children = (calculatedOf(next, 'l').current as LayoutWidget<string>).children;
 
       expect(children).toHaveLength(1);
       expect(children[0].uid).toBe('c1');
     });
 
-    it('repeater children: looks up widgetFlags under child uid + [index]', () => {
+    it('repeater children: looks up the instance flags under child uid + [index]', () => {
       // Two children: one hidden under repeater-index suffix, one not.
       const c1 = {
         kind: 'display',
@@ -1137,9 +1177,9 @@ describe('reducer: widget props', () => {
       };
 
       const next = run({ form: [rows], data: { rows: [{}] } });
-      const children = (next.calculatedWidgets['row[0]'].current as LayoutWidget<string>).children;
+      const children = (calculatedOf(next, 'row[0]').current as LayoutWidget<string>).children;
 
-      expect(next.widgetFlags['cell1[0]']).toEqual({ hidden: true });
+      expect(flagsOf(next, 'cell1[0]')).toEqual({ hidden: true });
       expect(children).toHaveLength(1);
       expect(children[0].uid).toBe('cell2[0]');
     });
@@ -1166,15 +1206,14 @@ describe('reducer: widget props', () => {
         form: [outer],
         data: { grid: [{ rows: [] }, { rows: [] }, { rows: [{}, {}, {}, { hideLeaf: true }] }] },
       });
-      const children = (next.calculatedWidgets['grid[2][3]'].current as LayoutWidget<string>)
-        .children;
+      const children = (calculatedOf(next, 'grid[2][3]').current as LayoutWidget<string>).children;
 
-      expect(next.widgetFlags['leaf1[2][3]']).toEqual({ hidden: true });
+      expect(flagsOf(next, 'leaf1[2][3]')).toEqual({ hidden: true });
       expect(children).toHaveLength(1);
       expect(children[0].uid).toBe('leaf2[2][3]');
       // A row whose first child is visible keeps both children.
       expect(
-        (next.calculatedWidgets['grid[2][2]'].current as LayoutWidget<string>).children,
+        (calculatedOf(next, 'grid[2][2]').current as LayoutWidget<string>).children,
       ).toHaveLength(2);
     });
 
@@ -1198,7 +1237,7 @@ describe('reducer: widget props', () => {
         children: [a, b],
       } satisfies LayoutWidget<string>;
       const { state: first, reduce } = start({ form: [source], data: { show: 'a' } });
-      const prevDerived = first.calculatedWidgets['l'];
+      const prevDerived = calculatedOf(first, 'l');
       expect((prevDerived.current as LayoutWidget<string>).children.map((c) => c.uid)).toEqual([
         'a',
       ]);
@@ -1206,9 +1245,9 @@ describe('reducer: widget props', () => {
       // The list keeps its length, and the widget at its first position changes.
       const second = reduce(first, setData({ show: 'b' }));
 
-      expect(second.calculatedWidgets['l']).not.toBe(prevDerived);
+      expect(calculatedOf(second, 'l')).not.toBe(prevDerived);
       expect(
-        (second.calculatedWidgets['l'].current as LayoutWidget<string>).children.map((c) => c.uid),
+        (calculatedOf(second, 'l').current as LayoutWidget<string>).children.map((c) => c.uid),
       ).toEqual(['b']);
     });
 
@@ -1227,13 +1266,13 @@ describe('reducer: widget props', () => {
         states: { wide: '$form.wide === true' },
         form: [source],
       });
-      const prevDerived = first.calculatedWidgets['l'];
+      const prevDerived = calculatedOf(first, 'l');
       expect(prevDerived.current.size).toBe(1);
 
       const next = reduce(first, setData({ wide: true }));
 
-      expect(next.calculatedWidgets['l']).not.toBe(prevDerived);
-      expect(next.calculatedWidgets['l'].current.size).toBe(2);
+      expect(calculatedOf(next, 'l')).not.toBe(prevDerived);
+      expect(calculatedOf(next, 'l').current.size).toBe(2);
     });
 
     it('structural length change trips change detection', () => {
@@ -1251,15 +1290,13 @@ describe('reducer: widget props', () => {
         children: [a, b],
       } satisfies LayoutWidget<string>;
       const { state: first, reduce } = start({ form: [source1] });
-      const prevDerived = first.calculatedWidgets['l'];
+      const prevDerived = calculatedOf(first, 'l');
       expect((prevDerived.current as LayoutWidget<string>).children).toHaveLength(2);
 
       const second = reduce(first, setData({ hideB: true }));
 
-      expect(second.calculatedWidgets['l']).not.toBe(prevDerived);
-      expect((second.calculatedWidgets['l'].current as LayoutWidget<string>).children).toHaveLength(
-        1,
-      );
+      expect(calculatedOf(second, 'l')).not.toBe(prevDerived);
+      expect((calculatedOf(second, 'l').current as LayoutWidget<string>).children).toHaveLength(1);
     });
   });
 
@@ -1281,7 +1318,7 @@ describe('reducer: widget props', () => {
       const second = reduce(first, setData({}));
 
       expect(second.calculatedWidgets).not.toBe(first.calculatedWidgets);
-      expect(second.calculatedWidgets['a']).toBe(first.calculatedWidgets['a']);
+      expect(calculatedOf(second, 'a')).toBe(calculatedOf(first, 'a'));
     });
 
     it('layout with stable structure -> same DerivedWidget ref across calls', () => {
@@ -1297,7 +1334,7 @@ describe('reducer: widget props', () => {
       const second = reduce(first, setData({}));
 
       expect(second.calculatedWidgets).not.toBe(first.calculatedWidgets);
-      expect(second.calculatedWidgets['l']).toBe(first.calculatedWidgets['l']);
+      expect(calculatedOf(second, 'l')).toBe(calculatedOf(first, 'l'));
     });
   });
 
@@ -1315,7 +1352,7 @@ describe('reducer: widget props', () => {
       } satisfies DisplayWidget<string>;
 
       const next = run({ form: [source], data: { firstName: 'John', lastName: 'Doe' } });
-      expect(next.calculatedWidgets['d']?.current?.props?.['text']).toBe('John Doe');
+      expect(calculatedOf(next, 'd')?.current?.props?.['text']).toBe('John Doe');
     });
 
     it('evaluates arithmetic', () => {
@@ -1327,7 +1364,7 @@ describe('reducer: widget props', () => {
       } satisfies DisplayWidget<string>;
 
       const next = run({ form: [source], data: { count: 4 } });
-      expect(next.calculatedWidgets['d']?.current?.props?.['text']).toBe('Next: 5');
+      expect(calculatedOf(next, 'd')?.current?.props?.['text']).toBe('Next: 5');
     });
 
     it('evaluates ternary expressions', () => {
@@ -1340,7 +1377,7 @@ describe('reducer: widget props', () => {
       const { state, reduce } = start({ form: [source] });
 
       const next = reduce(state, setMeta({ isVip: true }));
-      expect(next.calculatedWidgets['d']?.current?.props?.['text']).toBe('VIP');
+      expect(calculatedOf(next, 'd')?.current?.props?.['text']).toBe('VIP');
     });
 
     it('returns empty string when expression evaluates to undefined', () => {
@@ -1352,7 +1389,7 @@ describe('reducer: widget props', () => {
       } satisfies DisplayWidget<string>;
 
       const next = run({ form: [source], data: {} });
-      expect(next.calculatedWidgets['d']?.current?.props?.['text']).toBe('Hello ');
+      expect(calculatedOf(next, 'd')?.current?.props?.['text']).toBe('Hello ');
     });
 
     it('returns empty string when expression evaluates to null', () => {
@@ -1364,7 +1401,7 @@ describe('reducer: widget props', () => {
       } satisfies DisplayWidget<string>;
 
       const next = run({ form: [source], data: { x: null } });
-      expect(next.calculatedWidgets['d']?.current?.props?.['text']).toBe('');
+      expect(calculatedOf(next, 'd')?.current?.props?.['text']).toBe('');
     });
 
     it('preserves false and 0 as "false" and "0"', () => {
@@ -1376,7 +1413,7 @@ describe('reducer: widget props', () => {
       } satisfies DisplayWidget<string>;
 
       const next = run({ form: [source], data: { flag: false, count: 0 } });
-      expect(next.calculatedWidgets['d']?.current?.props?.['text']).toBe('false 0');
+      expect(calculatedOf(next, 'd')?.current?.props?.['text']).toBe('false 0');
     });
 
     it('sets formHealth to errored on a parse error', () => {
@@ -1405,7 +1442,7 @@ describe('reducer: widget props', () => {
       } satisfies DisplayWidget<string>;
 
       const next = run({ form: [source], data });
-      return { text: next.calculatedWidgets['d']?.current?.props?.['text'], next };
+      return { text: calculatedOf(next, 'd')?.current?.props?.['text'], next };
     };
 
     it.each([
@@ -1457,7 +1494,7 @@ describe('reducer: widget props', () => {
 
       const next = run({ form: [source], data: { n: 5 } });
 
-      expect((next.calculatedWidgets['a'].current as ActionWidget<string>).label).toBe('5');
+      expect((calculatedOf(next, 'a').current as ActionWidget<string>).label).toBe('5');
     });
 
     it('passes literal i18n params and expression results with their type', () => {
@@ -1511,7 +1548,7 @@ describe('reducer: widget props', () => {
       } satisfies DisplayWidget<string>;
 
       const next = run({ form: [source], data: { name: 'jane' } }, makeTranslator(), functions);
-      expect(next.calculatedWidgets['d']?.current?.props?.['text']).toBe('Hello JANE');
+      expect(calculatedOf(next, 'd')?.current?.props?.['text']).toBe('Hello JANE');
     });
 
     it('i18n params: $fn expression resolves', () => {
@@ -1548,7 +1585,7 @@ describe('reducer: widget props', () => {
         makeTranslator(),
         functions,
       );
-      expect(next.calculatedWidgets['row-total[0]']?.current?.props?.['text']).toBe('Total: 15');
+      expect(calculatedOf(next, 'row-total[0]')?.current?.props?.['text']).toBe('Total: 15');
     });
 
     it('sets formHealth to errored when calling a function the host did not provide', () => {
@@ -1588,7 +1625,7 @@ describe('reducer: widget props', () => {
       const next = run({ form: [source], data: { total: 30 } });
 
       expect(next.formHealth).toEqual({ status: 'ok' });
-      expect(next.calculatedWidgets['d']?.current?.props?.['text']).toBe('Total: 30');
+      expect(calculatedOf(next, 'd')?.current?.props?.['text']).toBe('Total: 30');
       expect(consoleLog).toHaveBeenCalledWith(30);
     });
 
@@ -1643,7 +1680,7 @@ describe('reducer: widget props', () => {
       const next = run({ form: [source] });
 
       expect(next.validations).toEqual({});
-      expect((next.calculatedWidgets['d'].current as DisplayWidget<string>).props?.['text']).toBe(
+      expect((calculatedOf(next, 'd').current as DisplayWidget<string>).props?.['text']).toBe(
         'false',
       );
     });
@@ -1660,7 +1697,7 @@ describe('reducer: widget props', () => {
       const next = reduce(state, validateAllAction);
 
       expect(next.validations).toEqual({ 'u.n': ['required'] });
-      expect((next.calculatedWidgets['d'].current as DisplayWidget<string>).props?.['text']).toBe(
+      expect((calculatedOf(next, 'd').current as DisplayWidget<string>).props?.['text']).toBe(
         'true',
       );
     });
@@ -1692,7 +1729,7 @@ describe('reducer: widget props', () => {
       });
 
       expect(
-        (next.calculatedWidgets['row-total[0]'].current as DisplayWidget<string>).props?.['text'],
+        (calculatedOf(next, 'row-total[0]').current as DisplayWidget<string>).props?.['text'],
       ).toBe('Row 1: 20');
     });
 
@@ -1710,10 +1747,10 @@ describe('reducer: widget props', () => {
       });
 
       expect(
-        (next.calculatedWidgets['row-total[0]'].current as DisplayWidget<string>).props?.['text'],
+        (calculatedOf(next, 'row-total[0]').current as DisplayWidget<string>).props?.['text'],
       ).toBe('20');
       expect(
-        (next.calculatedWidgets['row-total[1]'].current as DisplayWidget<string>).props?.['text'],
+        (calculatedOf(next, 'row-total[1]').current as DisplayWidget<string>).props?.['text'],
       ).toBe('15');
     });
 
@@ -1741,11 +1778,11 @@ describe('reducer: widget props', () => {
       });
 
       expect(
-        (next.calculatedWidgets['row-total[0]'].current as DisplayWidget<string>).props?.['md'],
+        (calculatedOf(next, 'row-total[0]').current as DisplayWidget<string>).props?.['md'],
       ).toBe('**Total Price:** 20.00');
-      expect(
-        (next.calculatedWidgets['subtotal'].current as DisplayWidget<string>).props?.['md'],
-      ).toBe('**Subtotal:** 35.00');
+      expect((calculatedOf(next, 'subtotal').current as DisplayWidget<string>).props?.['md']).toBe(
+        '**Subtotal:** 35.00',
+      );
     });
 
     it('resolves $item and $index in i18n params', () => {
@@ -1778,7 +1815,7 @@ describe('reducer: widget props', () => {
 
       const next = run({ form: [source] });
 
-      expect((next.calculatedWidgets['d'].current as DisplayWidget<string>).props?.['text']).toBe(
+      expect((calculatedOf(next, 'd').current as DisplayWidget<string>).props?.['text']).toBe(
         'no item',
       );
     });
@@ -1808,9 +1845,9 @@ describe('reducer: widget props', () => {
       });
 
       // `#0` is the root layout that holds the widgets of the form. The hidden input has no entry.
-      expect(Object.keys(next.resolvedSources)).toEqual(['#0', 'firstName', 'bio']);
-      expect(Object.keys(next.calculatedWidgets)).toEqual(['#0', 'firstName']);
-      expect(next.calculatedWidgets['firstName'].source).toBe(next.resolvedSources['firstName']);
+      expect(Object.keys(sourcesByUid(next))).toEqual(['#0', 'firstName', 'bio']);
+      expect(Object.keys(calculatedByUid(next))).toEqual(['#0', 'firstName']);
+      expect(calculatedOf(next, 'firstName').source).toBe(sourceOf(next, 'firstName'));
     });
 
     it('keeps an existing entry by reference', () => {
@@ -1822,9 +1859,9 @@ describe('reducer: widget props', () => {
       // The second row adds widgets. The widgets that were there keep their entries.
       const second = reduce(first, setData({ users: [{}, {}] }));
 
-      expect(second.calculatedWidgets['firstName']).toBe(first.calculatedWidgets['firstName']);
-      expect(second.calculatedWidgets['name[0]']).toBe(first.calculatedWidgets['name[0]']);
-      expect(second.calculatedWidgets['name[1]'].current).toMatchObject({
+      expect(calculatedOf(second, 'firstName')).toBe(calculatedOf(first, 'firstName'));
+      expect(calculatedOf(second, 'name[0]')).toBe(calculatedOf(first, 'name[0]'));
+      expect(calculatedOf(second, 'name[1]').current).toMatchObject({
         uid: 'name[1]',
         path: 'users.1.name',
       });
@@ -1832,11 +1869,11 @@ describe('reducer: widget props', () => {
 
     it('drops an entry whose widget is gone', () => {
       const { state: first, reduce } = start({ form: [users()], data: { users: [{}, {}] } });
-      expect(first.calculatedWidgets).toHaveProperty('name[1]');
+      expect(calculatedByUid(first)).toHaveProperty('name[1]');
 
       const second = reduce(first, setData({ users: [{}] }));
 
-      expect(Object.keys(second.calculatedWidgets)).toEqual([
+      expect(Object.keys(calculatedByUid(second))).toEqual([
         '#0',
         'users',
         'users-template[0]',
@@ -1847,12 +1884,12 @@ describe('reducer: widget props', () => {
     it('replaces an entry that was dropped and re-added, without reusing the old one', () => {
       const { state: first, reduce } = start({ form: [users()], data: { users: [{}, {}] } });
       const removed = reduce(first, setData({ users: [{}] }));
-      expect(removed.calculatedWidgets).not.toHaveProperty('name[1]');
+      expect(calculatedByUid(removed)).not.toHaveProperty('name[1]');
 
       const added = reduce(removed, setData({ users: [{}, {}] }));
 
-      expect(added.calculatedWidgets['name[1]']).not.toBe(first.calculatedWidgets['name[1]']);
-      expect(added.calculatedWidgets['name[1]']).toEqual(first.calculatedWidgets['name[1]']);
+      expect(calculatedOf(added, 'name[1]')).not.toBe(calculatedOf(first, 'name[1]'));
+      expect(calculatedOf(added, 'name[1]')).toEqual(calculatedOf(first, 'name[1]'));
     });
 
     it('replaces the entries when one row goes and another row comes in the same derive', () => {
@@ -1861,7 +1898,7 @@ describe('reducer: widget props', () => {
         form: [users(), guests],
         data: { users: [{}, {}], guests: [{}] },
       });
-      expect(Object.keys(first.calculatedWidgets)).toEqual([
+      expect(Object.keys(calculatedByUid(first))).toEqual([
         '#0',
         'users',
         'users-template[0]',
@@ -1876,7 +1913,7 @@ describe('reducer: widget props', () => {
       // The number of widgets stays the same: `users` loses its second row, `guests` gets one.
       const second = reduce(first, setData({ users: [{}], guests: [{}, {}] }));
 
-      expect(Object.keys(second.calculatedWidgets)).toEqual([
+      expect(Object.keys(calculatedByUid(second))).toEqual([
         '#0',
         'users',
         'users-template[0]',
@@ -1887,7 +1924,7 @@ describe('reducer: widget props', () => {
         'guests-template[1]',
         'guest[1]',
       ]);
-      expect(second.calculatedWidgets['guest[1]'].current).toMatchObject({
+      expect(calculatedOf(second, 'guest[1]').current).toMatchObject({
         uid: 'guest[1]',
         path: 'guests.1.name',
       });

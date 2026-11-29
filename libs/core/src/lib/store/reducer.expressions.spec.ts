@@ -1,21 +1,25 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
+import { type FormWidget } from '../form-widget';
 import {
   identityTranslator,
   type I18nParams,
   type I18nTranslator,
   type TranslationKey,
 } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
+import { type WidgetFlags } from '../instances/widget-instance';
 import { type ExpressionPolicy } from '../utils/check-expression';
 import { type Action } from './actions';
-import { createInitialState, type State } from './model';
+import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
 
 /**
  * How the reducer reads, checks and evaluates the text of an expression: conditions, `{{ }}`
  * templates and translation params. Each test sends `INITIALIZE` and `SET_DATA`, and reads the
- * form health, `widgetFlags` or `calculatedWidgets` of the state that results.
+ * form health, or the flags or the computed widgets of the widget instances, in the state that
+ * results.
  *
  * Run: npx vitest run --config libs/core/vite.config.ts src/lib/store/reducer.expressions.spec.ts
  */
@@ -110,8 +114,21 @@ const repeater = (uid: string, path: string, children: unknown[]) => ({
   },
 });
 
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The computed widget of a uid. `undefined` while the widget is hidden. */
+const calculatedOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.calculated as DerivedWidget<FormWidget<string>>;
+
+/** The flags of a uid. `undefined` for a widget without flags. */
+const flagsOf = (state: State, uid: string) => instanceOf(state, uid)?.flags as WidgetFlags;
+
 const textOf = (state: State, uid: string): unknown =>
-  state.calculatedWidgets[uid]?.current.props?.['text'];
+  calculatedOf(state, uid)?.current.props?.['text'];
 
 // -----------------------------------------------------------------------------
 // Tests
@@ -129,8 +146,8 @@ describe('reducer: expressions', () => {
       });
 
       expect(next.formHealth).toEqual({ status: 'ok' });
-      expect(next.widgetFlags['first']).toEqual({ hidden: true });
-      expect(next.widgetFlags['second']).toEqual({ hidden: false });
+      expect(flagsOf(next, 'first')).toEqual({ hidden: true });
+      expect(flagsOf(next, 'second')).toEqual({ hidden: false });
     });
 
     it('reads a scope name that is not an arrow parameter inside the arrow body', () => {

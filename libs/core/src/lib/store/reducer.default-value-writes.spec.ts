@@ -1,7 +1,10 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
+import { type FormWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
+import { type WidgetFlags } from '../instances/widget-instance';
 import { type Action } from './actions';
 import { createInitialState, type State } from './model';
 import { reducer } from './reducer';
@@ -117,6 +120,24 @@ const repeaterChainData = (
   return data;
 };
 
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The flags of a uid. `undefined` for a widget without flags. */
+const flagsOf = (state: State, uid: string) => instanceOf(state, uid)?.flags as WidgetFlags;
+
+/** The source of every instance, by uid. */
+const sourcesByUid = (state: State) => {
+  const sources: Record<string, FormWidget<string>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    sources[uid] = instance.source;
+  }
+  return sources;
+};
+
 // `#0` is the root layout that holds the widgets of the form.
 const ROOT_UID = '#0';
 
@@ -162,14 +183,14 @@ describe('reducer: two inputs on one path', () => {
     ]);
 
     expect(afterFirstData.formHealth).toEqual({ status: 'ok' });
-    expect(afterFirstData.widgetFlags['first']).toEqual({ hidden: true });
+    expect(flagsOf(afterFirstData, 'first')).toEqual({ hidden: true });
     expect(afterFirstData.data).toEqual({ choice: 'hidden' });
 
     // The input is hidden when this derive starts.
     const afterSecondData = reduce(afterFirstData, setData({ other: 1 }));
 
     expect(afterSecondData.formHealth).toEqual({ status: 'ok' });
-    expect(afterSecondData.widgetFlags['first']).toEqual({ hidden: true });
+    expect(flagsOf(afterSecondData, 'first')).toEqual({ hidden: true });
     expect(afterSecondData.data).toEqual({ other: 1, choice: 'hidden' });
   });
 
@@ -235,7 +256,7 @@ describe('reducer: defaults and the empty places of a repeater array', () => {
 
     expect(state.formHealth).toEqual({ status: 'ok' });
     expect(state.data['users']).toEqual([{ name: 'static' }, { name: 'Ada' }]);
-    expect(Object.keys(state.resolvedSources)).toEqual([
+    expect(Object.keys(sourcesByUid(state))).toEqual([
       ROOT_UID,
       'users',
       'userRow[0]',

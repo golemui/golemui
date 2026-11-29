@@ -2,6 +2,8 @@ import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, it } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
 import { identityTranslator } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
+import { type WidgetFlags } from '../instances/widget-instance';
 import { type Action } from './actions';
 import { createInitialState, type State } from './model';
 import { reducer } from './reducer';
@@ -48,6 +50,15 @@ const reduce = reducer({
 
 /** Dispatches the actions from a new initial state and returns the last state. */
 const drive = (actions: Action[]): State => actions.reduce(reduce, createInitialState('en-US'));
+
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The flags of a uid. `undefined` for a widget without flags. */
+const flagsOf = (state: State, uid: string) => instanceOf(state, uid)?.flags as WidgetFlags;
 
 const init = (formDef: Record<string, any>): Action => ({
   type: 'INITIALIZE',
@@ -138,7 +149,7 @@ describe('reducer: the inputs that a validation reads and writes', () => {
       setWidgetData('hasNickname', false),
     ]);
     // A data write does not validate, so the error of the hidden input stays.
-    expect(hidden.widgetFlags['nickname']).toEqual({ hidden: true });
+    expect(flagsOf(hidden, 'nickname')).toEqual({ hidden: true });
     expect(hidden.validations).toEqual({
       hasNickname: null,
       nickname: ['required'],
@@ -158,7 +169,7 @@ describe('reducer: the inputs that a validation reads and writes', () => {
       setData({ hasNickname: false }),
       inject('nickname', ['taken']),
     ]);
-    expect(injected.widgetFlags['nickname']).toEqual({ hidden: true });
+    expect(flagsOf(injected, 'nickname')).toEqual({ hidden: true });
     expect(injected.touchedControls).toEqual({ nickname: true });
 
     const state = reduce(injected, validateAllAction);

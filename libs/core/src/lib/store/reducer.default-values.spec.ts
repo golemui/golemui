@@ -1,14 +1,18 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, it } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
+import { type FormWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
+import { innermostRowIndex } from '../instances/widget-instance';
+import { type DotPath } from '../shared';
 import { type Action } from './actions';
-import { createInitialState, type State } from './model';
+import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
 
 /**
  * The default values of inputs, checked through the reducer: each test sends `INITIALIZE` and
- * `SET_DATA`, and reads the data and the records of the state that results.
+ * `SET_DATA`, and reads the data and the widget instances of the state that results.
  *
  * Run: npx vitest run --config libs/core/vite.config.ts src/lib/store/reducer.default-values.spec.ts
  */
@@ -83,6 +87,59 @@ const repeater = (
   ...extra,
 });
 
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The widget of the definition that the instance of a uid was made from. */
+const sourceOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.source as FormWidget<string>;
+
+/** The item path and the index of the innermost row around an instance. */
+type InnermostRow = { itemPath: DotPath; index: number };
+
+/** The innermost row around the instance of a uid. `undefined` outside a repeater row. */
+const innermostRowOf = (state: State, uid: string) => {
+  const instance = instanceOf(state, uid);
+  if (instance === undefined || instance.rowIndexes.length === 0) {
+    return undefined as unknown as InnermostRow;
+  }
+  return { itemPath: instance.itemPath, index: innermostRowIndex(instance) } as InnermostRow;
+};
+
+/** The source of every instance, by uid. */
+const sourcesByUid = (state: State) => {
+  const sources: Record<string, FormWidget<string>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    sources[uid] = instance.source;
+  }
+  return sources;
+};
+
+/** The computed widget of every instance that has one, by uid. */
+const calculatedByUid = (state: State) => {
+  const calculated: Record<string, DerivedWidget<FormWidget<string>>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.calculated !== undefined) {
+      calculated[uid] = instance.calculated;
+    }
+  }
+  return calculated;
+};
+
+/** The innermost row around every instance in a repeater row, by uid. */
+const innermostRowsByUid = (state: State) => {
+  const rows: Record<string, InnermostRow> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.rowIndexes.length > 0) {
+      rows[uid] = { itemPath: instance.itemPath as DotPath, index: innermostRowIndex(instance) };
+    }
+  }
+  return rows;
+};
+
 describe('reducer: default values', () => {
   it('writes the default value of an input that has no value yet', () => {
     // `SET_DATA` copies only the root object, so the state shares `address` with this object.
@@ -155,9 +212,9 @@ describe('reducer: default values', () => {
     ]);
 
     expect(state.data).toEqual({ users: [{ name: 'anon' }, { name: 'anon' }] });
-    expect(state.resolvedSources['name[0]']).toBeDefined();
+    expect(sourceOf(state, 'name[0]')).toBeDefined();
     expect(state.resolvedSources['name[1]']).toBeDefined();
-    expect(state.repeaterItemScopes['name[1]']).toEqual({ itemPath: 'users.1', index: 1 });
+    expect(innermostRowOf(state, 'name[1]')).toEqual({ itemPath: 'users.1', index: 1 });
   });
 
   it('fills the inputs of rows that are already in the data', () => {
@@ -186,7 +243,7 @@ describe('reducer: default values', () => {
       teams: [{ devs: [{ name: 'dev' }] }, { devs: [{ name: 'dev' }] }],
     });
     expect(state.resolvedSources['devName[1][0]']).toBeDefined();
-    expect(state.repeaterItemScopes['devName[1][0]']).toEqual({
+    expect(innermostRowOf(state, 'devName[1][0]')).toEqual({
       itemPath: 'teams.1.devs.0',
       index: 0,
     });
@@ -221,14 +278,14 @@ describe('reducer: default values', () => {
     expect(defaulted.touchedControls).toBe(touched.touchedControls);
   });
 
-  it('rebuilds resolvedSources and repeaterItemScopes for a form without repeaters', () => {
+  it('rebuilds the sources and the innermost rows of the widgets for a form without repeaters', () => {
     const state = drive([init(inputChild('firstName', 'firstName')), setData({})]);
 
     expect(state.formHealth).toEqual({ status: 'ok' });
     // `#0` is the root layout that holds the widgets of the form.
-    expect(Object.keys(state.resolvedSources)).toEqual(['#0', 'firstName']);
-    expect(state.resolvedSources['firstName']).toEqual(inputChild('firstName', 'firstName'));
-    expect(state.repeaterItemScopes).toEqual({});
+    expect(Object.keys(sourcesByUid(state))).toEqual(['#0', 'firstName']);
+    expect(sourceOf(state, 'firstName')).toEqual(inputChild('firstName', 'firstName'));
+    expect(innermostRowsByUid(state)).toEqual({});
   });
 
   it('removes the widgets of the last row when the repeater has no row any more', () => {
@@ -239,9 +296,8 @@ describe('reducer: default values', () => {
     ]);
 
     expect(state.formHealth).toEqual({ status: 'ok' });
-    expect(Object.keys(state.resolvedSources)).toEqual(['#0', 'users']);
-    expect(state.repeaterItemScopes).toEqual({});
-    expect(state.repeaterRows).toEqual({});
-    expect(Object.keys(state.calculatedWidgets)).toEqual(['#0', 'users']);
+    expect(Object.keys(sourcesByUid(state))).toEqual(['#0', 'users']);
+    expect(innermostRowsByUid(state)).toEqual({});
+    expect(Object.keys(calculatedByUid(state))).toEqual(['#0', 'users']);
   });
 });

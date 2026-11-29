@@ -4,10 +4,16 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { errorCodes } from '../errors';
 import { type ValidatorFn } from '../form-validator';
+import { type FormWidget, isLayoutWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
 import { recordsOfInstances } from '../instances/instance-records';
-import { forEachInstance, type WidgetInstance } from '../instances/widget-instance';
-import { type ExpressionFunctions } from '../shared';
+import { instancesByUid } from '../instances/instances-by-uid';
+import {
+  forEachInstance,
+  innermostRowIndex,
+  type WidgetInstance,
+} from '../instances/widget-instance';
+import { type DotPath, type ExpressionFunctions } from '../shared';
 import { type Action } from './actions';
 import { createInitialState, type State } from './model';
 import { reducer } from './reducer';
@@ -80,6 +86,58 @@ const instancesOf = (state: State): WidgetInstance[] => {
 };
 
 const uidsOf = (state: State): string[] => instancesOf(state).map((instance) => instance.uid);
+
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The widget of the definition that the instance of a uid was made from. */
+const sourceOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.source as FormWidget<string>;
+
+/** The item path and the index of the innermost row around an instance. */
+type InnermostRow = { itemPath: DotPath; index: number };
+
+/** The source of every instance, by uid. */
+const sourcesByUid = (state: State) => {
+  const sources: Record<string, FormWidget<string>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    sources[uid] = instance.source;
+  }
+  return sources;
+};
+
+/** The innermost row around every instance in a repeater row, by uid. */
+const innermostRowsByUid = (state: State) => {
+  const rows: Record<string, InnermostRow> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.rowIndexes.length > 0) {
+      rows[uid] = { itemPath: instance.itemPath as DotPath, index: innermostRowIndex(instance) };
+    }
+  }
+  return rows;
+};
+
+/**
+ * The widgets of the decoded definition, by uid: the root layout and every widget below its
+ * layouts. The row template of a repeater is not below a layout, so its widgets are not here.
+ */
+const decodedWidgetsByUid = (state: State) => {
+  const widgets: Record<string, FormWidget<string>> = {};
+  const visit = (widget: FormWidget<string>): void => {
+    widgets[widget.uid as string] = widget;
+    if (isLayoutWidget(widget)) {
+      widget.children.forEach(visit);
+    }
+  };
+  visit(state.formDef.form);
+  return widgets;
+};
+
+/** The widget of the decoded definition with a uid, outside the row templates. */
+const decodedWidgetOf = (state: State, uid: string) => decodedWidgetsByUid(state)[uid];
 
 const textInput = (uid: string, path: string, more: Record<string, unknown> = {}) => ({
   uid,
@@ -245,9 +303,9 @@ describe('reducer: the widget instances', () => {
 
       const after = drive([setWidgetData('users', [{ name: 'Ada' }, {}])], before);
 
-      expect(after.resolvedSources['name[0]']).toBe(before.resolvedSources['name[0]']);
-      expect(after.resolvedSources['usersRow[0]']).toBe(before.resolvedSources['usersRow[0]']);
-      expect(after.resolvedSources['title']).toBe(before.flatForm['title']);
+      expect(sourceOf(after, 'name[0]')).toBe(sourceOf(before, 'name[0]'));
+      expect(sourceOf(after, 'usersRow[0]')).toBe(sourceOf(before, 'usersRow[0]'));
+      expect(sourceOf(after, 'title')).toBe(decodedWidgetOf(before, 'title'));
     });
 
     it('removes the instances of a row that is gone', () => {
@@ -256,8 +314,8 @@ describe('reducer: the widget instances', () => {
       const after = drive([setWidgetData('users', [{}])], before);
 
       expect(uidsOf(after)).toEqual(['#0', 'title', 'users', 'usersRow[0]', 'name[0]']);
-      expect(after.resolvedSources).not.toHaveProperty(['name[1]']);
-      expect(after.repeaterRows).not.toHaveProperty(['name[1]']);
+      expect(sourcesByUid(after)).not.toHaveProperty(['name[1]']);
+      expect(innermostRowsByUid(after)).not.toHaveProperty(['name[1]']);
       expectRecordsOfInstances(after);
     });
   });
@@ -364,7 +422,7 @@ describe('reducer: the widget instances', () => {
       rowsAfter.forEach((instance, position) => {
         expect(instance).toBe(rowsBefore[position]);
       });
-      expect(next.resolvedSources['name[1]']).toBe(loaded.resolvedSources['name[1]']);
+      expect(sourceOf(next, 'name[1]')).toBe(sourceOf(loaded, 'name[1]'));
       expect(next.instances).toBe(loaded.instances);
       expect(next.resolvedSources).toBe(loaded.resolvedSources);
       expect(next.repeaterRows).toBe(loaded.repeaterRows);

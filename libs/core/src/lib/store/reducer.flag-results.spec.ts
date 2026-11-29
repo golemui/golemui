@@ -1,17 +1,20 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
-import { type ActionWidget, type InputWidget } from '../form-widget';
+import { type ActionWidget, type FormWidget, type InputWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
+import { type WidgetFlags } from '../instances/widget-instance';
 import { type ExpressionFunctions } from '../shared';
 import { type Action } from './actions';
-import { createInitialState, type State } from './model';
+import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
 
 /**
  * The results of the conditions `include`, `exclude`, `disabled` and `readonly`, checked through
  * the reducer: each test sends `INITIALIZE` and `SET_DATA`, sometimes `VALIDATE_ALL`, and reads
- * `widgetFlags`, `calculatedWidgets` and the form health of the state that results.
+ * the flags and the computed widgets of the widget instances, and the form health of the state
+ * that results.
  *
  * Run: npx vitest run --config libs/core/vite.config.ts src/lib/store/reducer.flag-results.spec.ts
  */
@@ -19,6 +22,45 @@ import { reducer } from './reducer';
 // -----------------------------------------------------------------------------
 // Test helpers
 // -----------------------------------------------------------------------------
+
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The widget of the definition that the instance of a uid was made from. */
+const sourceOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.source as FormWidget<string>;
+
+/** The computed widget of a uid. `undefined` while the widget is hidden. */
+const calculatedOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.calculated as DerivedWidget<FormWidget<string>>;
+
+/** The flags of a uid. `undefined` for a widget without flags. */
+const flagsOf = (state: State, uid: string) => instanceOf(state, uid)?.flags as WidgetFlags;
+
+/** The computed widget of every instance that has one, by uid. */
+const calculatedByUid = (state: State) => {
+  const calculated: Record<string, DerivedWidget<FormWidget<string>>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.calculated !== undefined) {
+      calculated[uid] = instance.calculated;
+    }
+  }
+  return calculated;
+};
+
+/** The flags of every instance that has flags, by uid. */
+const flagsByUid = (state: State) => {
+  const flags: Record<string, WidgetFlags> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.flags !== undefined) {
+      flags[uid] = instance.flags;
+    }
+  }
+  return flags;
+};
 
 /** Only `required` is supported: an empty value gives the message `required`. */
 const validators: ValidatorFn<{ required?: boolean }> = (validator): StandardSchemaV1 => ({
@@ -125,7 +167,7 @@ const failingFunctions: ExpressionFunctions = {
 };
 
 const inputOf = (state: State, uid: string): InputWidget<any, string> =>
-  state.calculatedWidgets[uid].current as InputWidget<any, string>;
+  calculatedOf(state, uid).current as InputWidget<any, string>;
 
 // -----------------------------------------------------------------------------
 // Tests
@@ -168,7 +210,7 @@ describe('reducer: the results of the flag conditions', () => {
       const state = run(formDef, { users: [{}, {}] }, functions);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.widgetFlags['all']).toEqual({ hidden: false, disabled: true, readonly: true });
+      expect(flagsOf(state, 'all')).toEqual({ hidden: false, disabled: true, readonly: true });
       expect(calls).toEqual([
         'first',
         'all include',
@@ -274,7 +316,7 @@ describe('reducer: the results of the flag conditions', () => {
         const state = run(formDef);
 
         expect(state.formHealth).toEqual({ status: 'ok' });
-        expect(state.widgetFlags['title']).toEqual({ hidden: false });
+        expect(flagsOf(state, 'title')).toEqual({ hidden: false });
       },
     );
 
@@ -295,7 +337,7 @@ describe('reducer: the results of the flag conditions', () => {
         const state = run(formDef);
 
         expect(state.formHealth).toEqual({ status: 'ok' });
-        expect(state.widgetFlags['title']).toEqual({ hidden: true });
+        expect(flagsOf(state, 'title')).toEqual({ hidden: true });
       },
     );
   });
@@ -316,7 +358,7 @@ describe('reducer: the results of the flag conditions', () => {
       const state = run(formDef);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.widgetFlags['title']).toEqual({ hidden: false });
+      expect(flagsOf(state, 'title')).toEqual({ hidden: false });
     });
 
     it('hides a widget whose include.in list is empty', () => {
@@ -328,7 +370,7 @@ describe('reducer: the results of the flag conditions', () => {
       const state = run(formDef);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.widgetFlags['title']).toEqual({ hidden: true });
+      expect(flagsOf(state, 'title')).toEqual({ hidden: true });
     });
 
     it('shows a widget whose exclude.from list is empty', () => {
@@ -340,7 +382,7 @@ describe('reducer: the results of the flag conditions', () => {
       const state = run(formDef);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.widgetFlags['title']).toEqual({ hidden: false });
+      expect(flagsOf(state, 'title')).toEqual({ hidden: false });
     });
 
     it.each([
@@ -357,7 +399,7 @@ describe('reducer: the results of the flag conditions', () => {
         const state = run(formDef);
 
         expect(state.formHealth).toEqual({ status: 'ok' });
-        expect(state.widgetFlags['title']).toEqual({ hidden: false });
+        expect(flagsOf(state, 'title')).toEqual({ hidden: false });
       },
     );
 
@@ -375,7 +417,7 @@ describe('reducer: the results of the flag conditions', () => {
         const state = run(formDef);
 
         expect(state.formHealth).toEqual({ status: 'ok' });
-        expect(state.widgetFlags['title']).toEqual({ hidden: true });
+        expect(flagsOf(state, 'title')).toEqual({ hidden: true });
       },
     );
   });
@@ -399,9 +441,9 @@ describe('reducer: the results of the flag conditions', () => {
       const state = run(formDef);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.widgetFlags['included']).toEqual({ hidden: true });
-      expect(state.widgetFlags['excluded']).toEqual({ hidden: false });
-      expect(state.widgetFlags['name']).toEqual({ disabled: false, readonly: false });
+      expect(flagsOf(state, 'included')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'excluded')).toEqual({ hidden: false });
+      expect(flagsOf(state, 'name')).toEqual({ disabled: false, readonly: false });
     },
   );
 
@@ -416,10 +458,10 @@ describe('reducer: the results of the flag conditions', () => {
     const state = run(formDef);
 
     expect(state.formHealth).toEqual({ status: 'ok' });
-    expect(state.widgetFlags).toEqual({});
+    expect(flagsByUid(state)).toEqual({});
     expect(inputOf(state, 'name').disabled).toBe(true);
     expect(inputOf(state, 'name').readonly).toBe(true);
-    expect((state.calculatedWidgets['save'].current as ActionWidget<string>).disabled).toBe(true);
+    expect((calculatedOf(state, 'save').current as ActionWidget<string>).disabled).toBe(true);
   });
 
   it.each([
@@ -439,13 +481,13 @@ describe('reducer: the results of the flag conditions', () => {
       const state = run(formDef, { tags: ['a'] });
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.widgetFlags).toEqual({});
-      expect(state.resolvedSources['save']).not.toHaveProperty('readonly');
-      expect(state.resolvedSources['title']).not.toHaveProperty('disabled');
-      expect(state.resolvedSources['box']).not.toHaveProperty('disabled');
-      expect(state.calculatedWidgets['save'].current).not.toHaveProperty('readonly');
-      expect(state.calculatedWidgets['title'].current).not.toHaveProperty('disabled');
-      expect(state.calculatedWidgets['box'].current).not.toHaveProperty('disabled');
+      expect(flagsByUid(state)).toEqual({});
+      expect(sourceOf(state, 'save')).not.toHaveProperty('readonly');
+      expect(sourceOf(state, 'title')).not.toHaveProperty('disabled');
+      expect(sourceOf(state, 'box')).not.toHaveProperty('disabled');
+      expect(calculatedOf(state, 'save').current).not.toHaveProperty('readonly');
+      expect(calculatedOf(state, 'title').current).not.toHaveProperty('disabled');
+      expect(calculatedOf(state, 'box').current).not.toHaveProperty('disabled');
       expect(state.data).toEqual({ tags: ['a'] });
     },
   );
@@ -470,7 +512,7 @@ describe('reducer: the results of the flag conditions', () => {
       const state = run(formDef, { users: [{}] });
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.widgetFlags).toEqual({
+      expect(flagsByUid(state)).toEqual({
         root: { hidden: true },
         title: { hidden: true },
         name: { hidden: true },
@@ -480,7 +522,7 @@ describe('reducer: the results of the flag conditions', () => {
         'usersRow[0]': { hidden: true },
         'cell[0]': { hidden: true },
       });
-      expect(state.calculatedWidgets).toEqual({});
+      expect(calculatedByUid(state)).toEqual({});
     });
 
     it('hides a widget inside a visible layout that is inside a hidden layout', () => {
@@ -495,10 +537,10 @@ describe('reducer: the results of the flag conditions', () => {
       const state = run(formDef);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.widgetFlags['outer']).toEqual({ hidden: true });
-      expect(state.widgetFlags['inner'].hidden).toBe(true);
-      expect(state.widgetFlags['leaf']).toEqual({ hidden: true });
-      expect(state.calculatedWidgets).not.toHaveProperty('leaf');
+      expect(flagsOf(state, 'outer')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'inner').hidden).toBe(true);
+      expect(flagsOf(state, 'leaf')).toEqual({ hidden: true });
+      expect(calculatedByUid(state)).not.toHaveProperty('leaf');
     });
 
     it('keeps the rows of a repeater visible when a hidden plain input has the path above it', () => {
@@ -512,9 +554,9 @@ describe('reducer: the results of the flag conditions', () => {
       const state = run(formDef, { a: { b: [{}] } });
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.widgetFlags).toEqual({ a: { hidden: true } });
-      expect(state.calculatedWidgets['listRow[0]'].current.uid).toBe('listRow[0]');
-      expect(state.calculatedWidgets['cell[0]'].current.uid).toBe('cell[0]');
+      expect(flagsByUid(state)).toEqual({ a: { hidden: true } });
+      expect(calculatedOf(state, 'listRow[0]').current.uid).toBe('listRow[0]');
+      expect(calculatedOf(state, 'cell[0]').current.uid).toBe('cell[0]');
     });
   });
 
@@ -529,8 +571,8 @@ describe('reducer: the results of the flag conditions', () => {
       const state = run(usersWithNote('!!$form.users.items'), { users: [{}, null] });
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.widgetFlags['note[0]']).toEqual({ hidden: false });
-      expect(state.widgetFlags['note[1]']).toEqual({ hidden: true });
+      expect(flagsOf(state, 'note[0]')).toEqual({ hidden: false });
+      expect(flagsOf(state, 'note[1]')).toEqual({ hidden: true });
     });
 
     it('replaces only the reference to its own row in a widget of an outer row', () => {
@@ -551,7 +593,7 @@ describe('reducer: the results of the flag conditions', () => {
       const state = run(formDef, { teams: [{ devs: [{ name: 'A' }] }] });
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.widgetFlags['teamNote[0]']).toEqual({ hidden: false });
+      expect(flagsOf(state, 'teamNote[0]')).toEqual({ hidden: false });
     });
 
     it('does not replace a reference to the row in a widget outside the repeater', () => {
@@ -594,7 +636,7 @@ describe('reducer: the results of the flag conditions', () => {
 
       expect(state.formHealth).toEqual({ status: 'ok' });
       expect(state.validations['users.0.name']).toEqual(['required']);
-      expect(state.widgetFlags['note[0]']).toEqual({ hidden: false });
+      expect(flagsOf(state, 'note[0]')).toEqual({ hidden: false });
     });
 
     it('reads the error of its own row with $errors.users?.[$index]?.name', () => {
@@ -611,8 +653,8 @@ describe('reducer: the results of the flag conditions', () => {
       const state = drive(formDef, [setData({ users: [{ name: 'Ada' }, {}] }), validateAllAction]);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.widgetFlags['errorNote[0]']).toEqual({ hidden: true });
-      expect(state.widgetFlags['errorNote[1]']).toEqual({ hidden: false });
+      expect(flagsOf(state, 'errorNote[0]')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'errorNote[1]')).toEqual({ hidden: false });
     });
 
     it('leaves an empty place in $errors for a row without an error before a row with an error', () => {
@@ -629,7 +671,7 @@ describe('reducer: the results of the flag conditions', () => {
       const state = drive(formDef, [setData({ users: [{ name: 'a' }, {}] }), validateAllAction]);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.widgetFlags['gap']).toEqual({ hidden: false });
+      expect(flagsOf(state, 'gap')).toEqual({ hidden: false });
     });
   });
 
@@ -643,8 +685,8 @@ describe('reducer: the results of the flag conditions', () => {
     const state = run(formDef, { r: rows });
 
     expect(state.formHealth).toEqual({ status: 'ok' });
-    expect(Object.keys(state.calculatedWidgets)).toEqual(['#0', 'r', 'rRow[1]', 'cell[1]']);
-    expect(state.widgetFlags['cell[1]']).toEqual({ hidden: false });
+    expect(Object.keys(calculatedByUid(state))).toEqual(['#0', 'r', 'rRow[1]', 'cell[1]']);
+    expect(flagsOf(state, 'cell[1]')).toEqual({ hidden: false });
   });
 
   describe('the decoder and the flag keys', () => {
@@ -660,9 +702,9 @@ describe('reducer: the results of the flag conditions', () => {
       const state = run(formDef);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(Object.keys(state.resolvedSources['title'])).not.toContain(key);
-      expect(state.widgetFlags).toEqual({});
-      expect(state.calculatedWidgets['title'].current.uid).toBe('title');
+      expect(Object.keys(sourceOf(state, 'title'))).not.toContain(key);
+      expect(flagsByUid(state)).toEqual({});
+      expect(calculatedOf(state, 'title').current.uid).toBe('title');
     });
 
     it.each([

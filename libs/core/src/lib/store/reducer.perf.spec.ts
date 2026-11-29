@@ -1,9 +1,11 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, it } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
+import { type FormWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
 import { type Action } from './actions';
-import { createInitialState, type State } from './model';
+import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
 
 /**
@@ -21,6 +23,27 @@ const ITERATIONS = 5;
 const validators: ValidatorFn<unknown> = (): StandardSchemaV1 => ({
   '~standard': { version: 1, vendor: 'reducer-perf-spec', validate: (value) => ({ value }) },
 });
+
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The computed widget of a uid. `undefined` while the widget is hidden. */
+const calculatedOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.calculated as DerivedWidget<FormWidget<string>>;
+
+/** The computed widget of every instance that has one, by uid. */
+const calculatedByUid = (state: State) => {
+  const calculated: Record<string, DerivedWidget<FormWidget<string>>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.calculated !== undefined) {
+      calculated[uid] = instance.calculated;
+    }
+  }
+  return calculated;
+};
 
 const makeFormDef = () => ({
   form: [
@@ -88,8 +111,8 @@ describe('reducer performance', () => {
     // iterations measure the steady-state path.
     const warmup = runScenario();
     expect(warmup.state.formHealth.status).toBe('ok');
-    expect(Object.keys(warmup.state.calculatedWidgets).length).toBe(ROWS * 5 + 2);
-    expect(warmup.state.calculatedWidgets['summary[7]'].current.props?.['text']).toBe(
+    expect(Object.keys(calculatedByUid(warmup.state)).length).toBe(ROWS * 5 + 2);
+    expect(calculatedOf(warmup.state, 'summary[7]').current.props?.['text']).toBe(
       'Row 7: edited 1 / b7',
     );
 

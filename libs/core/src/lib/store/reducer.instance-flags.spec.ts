@@ -4,12 +4,18 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { errorCodes } from '../errors';
 import { type ValidatorFn } from '../form-validator';
+import { type FormWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
 import { flagsRecordOfInstances } from '../instances/instance-records';
-import { forEachInstance, type WidgetInstance } from '../instances/widget-instance';
+import { instancesByUid } from '../instances/instances-by-uid';
+import {
+  forEachInstance,
+  type WidgetFlags,
+  type WidgetInstance,
+} from '../instances/widget-instance';
 import { type ExpressionFunctions } from '../shared';
 import { type Action } from './actions';
-import { createInitialState, type State } from './model';
+import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
 
 /**
@@ -22,6 +28,37 @@ import { reducer } from './reducer';
 // -----------------------------------------------------------------------------
 // Test helpers
 // -----------------------------------------------------------------------------
+
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The flags of a uid. `undefined` for a widget without flags. */
+const flagsOf = (state: State, uid: string) => instanceOf(state, uid)?.flags as WidgetFlags;
+
+/** The computed widget of every instance that has one, by uid. */
+const calculatedByUid = (state: State) => {
+  const calculated: Record<string, DerivedWidget<FormWidget<string>>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.calculated !== undefined) {
+      calculated[uid] = instance.calculated;
+    }
+  }
+  return calculated;
+};
+
+/** The flags of every instance that has flags, by uid. */
+const flagsByUid = (state: State) => {
+  const flags: Record<string, WidgetFlags> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.flags !== undefined) {
+      flags[uid] = instance.flags;
+    }
+  }
+  return flags;
+};
 
 /** The tests validate no input, so the validator accepts every value. */
 const validators: ValidatorFn<unknown> = (): StandardSchemaV1 => ({
@@ -172,7 +209,7 @@ describe('reducer: the flags of the widget instances', () => {
   it('writes the flags of a derive to the instances and to the record', () => {
     const state = drive([initialize(cardForm), setData({ locked: true })]);
 
-    expect(state.widgetFlags).toEqual({
+    expect(flagsByUid(state)).toEqual({
       card: { hidden: false },
       note: { disabled: true },
       hint: { hidden: true },
@@ -196,9 +233,9 @@ describe('reducer: the flags of the widget instances', () => {
       const after = drive([setData({ locked: true, showHint: true })], before);
 
       expect(after.widgetFlags).not.toBe(before.widgetFlags);
-      expect(after.widgetFlags['hint']).toEqual({ hidden: false });
-      expect(after.widgetFlags['card']).toBe(before.widgetFlags['card']);
-      expect(after.widgetFlags['note']).toBe(before.widgetFlags['note']);
+      expect(flagsOf(after, 'hint')).toEqual({ hidden: false });
+      expect(flagsOf(after, 'card')).toBe(flagsOf(before, 'card'));
+      expect(flagsOf(after, 'note')).toBe(flagsOf(before, 'note'));
     });
 
     it('keeps the previous flags when the derive fails', () => {
@@ -217,7 +254,7 @@ describe('reducer: the flags of the widget instances', () => {
       });
       expect(after.instances).toBe(before.instances);
       expect(after.widgetFlags).toBe(before.widgetFlags);
-      expect(after.widgetFlags['title']).toEqual({ hidden: false });
+      expect(flagsOf(after, 'title')).toEqual({ hidden: false });
     });
   });
 
@@ -232,7 +269,7 @@ describe('reducer: the flags of the widget instances', () => {
 
     it('removes the flags of its widgets, also when no flag of another widget changes', () => {
       const before = drive([initialize(usersForm), setData({ showUsers: false, users: [{}, {}] })]);
-      expect(Object.keys(before.widgetFlags)).toEqual([
+      expect(Object.keys(flagsByUid(before))).toEqual([
         'users',
         'usersRow[0]',
         'name[0]',
@@ -242,7 +279,7 @@ describe('reducer: the flags of the widget instances', () => {
 
       const after = drive([setData({ showUsers: false, users: [{}] })], before);
 
-      expect(Object.keys(after.widgetFlags)).toEqual(['users', 'usersRow[0]', 'name[0]']);
+      expect(Object.keys(flagsByUid(after))).toEqual(['users', 'usersRow[0]', 'name[0]']);
       expectFlagsOfInstances(after);
     });
 
@@ -252,8 +289,8 @@ describe('reducer: the flags of the widget instances', () => {
 
       const shownWithTwoRows = drive([setData({ showUsers: true, users: [{}, {}] })], oneRow);
 
-      expect(shownWithTwoRows.widgetFlags).toEqual({ users: { hidden: false } });
-      expect(Object.keys(shownWithTwoRows.calculatedWidgets)).toEqual([
+      expect(flagsByUid(shownWithTwoRows)).toEqual({ users: { hidden: false } });
+      expect(Object.keys(calculatedByUid(shownWithTwoRows))).toEqual([
         '#0',
         'users',
         'usersRow[0]',
@@ -268,9 +305,9 @@ describe('reducer: the flags of the widget instances', () => {
     it('has the flag hidden alone, also when it has conditions of its own', () => {
       const state = drive([initialize(cardForm), setData({ showCard: false, locked: true })]);
 
-      expect(state.widgetFlags['card']).toEqual({ hidden: true });
-      expect(state.widgetFlags['note']).toEqual({ hidden: true });
-      expect(Object.keys(state.widgetFlags['note'])).toEqual(['hidden']);
+      expect(flagsOf(state, 'card')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'note')).toEqual({ hidden: true });
+      expect(Object.keys(flagsOf(state, 'note'))).toEqual(['hidden']);
     });
 
     it('reports no error for a condition that would fail, until the widget above it is shown', () => {
@@ -284,7 +321,7 @@ describe('reducer: the flags of the widget instances', () => {
 
       const hidden = drive([initialize(form), setData({ showCard: false })]);
       expect(hidden.formHealth).toEqual({ status: 'ok' });
-      expect(hidden.widgetFlags['title']).toEqual({ hidden: true });
+      expect(flagsOf(hidden, 'title')).toEqual({ hidden: true });
 
       const shown = drive([setData({ showCard: true })], hidden);
       expect(shown.formHealth).toEqual({
@@ -305,7 +342,7 @@ describe('reducer: the flags of the widget instances', () => {
 
       const hidden = drive([initialize(form), setData({ show: false, tags: [1] })]);
       expect(hidden.formHealth).toEqual({ status: 'ok' });
-      expect(hidden.widgetFlags['inner']).toEqual({ hidden: true });
+      expect(flagsOf(hidden, 'inner')).toEqual({ hidden: true });
 
       const shown = drive([setData({ show: true, tags: [1] })], hidden);
       expect(shown.formHealth).toMatchObject({
@@ -329,12 +366,12 @@ describe('reducer: the flags of the widget instances', () => {
         setData({ showCard: false }),
       ]);
 
-      expect(state.widgetFlags).toEqual({
+      expect(flagsByUid(state)).toEqual({
         'card[1]': { hidden: true },
         title: { hidden: true },
         note: { hidden: true },
       });
-      expect(Object.keys(state.calculatedWidgets)).toEqual(['#0']);
+      expect(Object.keys(calculatedByUid(state))).toEqual(['#0']);
     });
   });
 
@@ -353,12 +390,12 @@ describe('reducer: the flags of the widget instances', () => {
       ]);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.widgetFlags).toEqual({
+      expect(flagsByUid(state)).toEqual({
         gone: { hidden: true },
         'goneRow[0]': { hidden: true },
         'goneName[0]': { hidden: true },
       });
-      expect(Object.keys(state.calculatedWidgets)).toEqual([
+      expect(Object.keys(calculatedByUid(state))).toEqual([
         '#0',
         'shown',
         'shownRow[0]',
@@ -380,8 +417,8 @@ describe('reducer: the flags of the widget instances', () => {
       ]);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.widgetFlags).toEqual({ gone: { hidden: true } });
-      expect(Object.keys(state.calculatedWidgets)).toContain('shownName[0]');
+      expect(flagsByUid(state)).toEqual({ gone: { hidden: true } });
+      expect(Object.keys(calculatedByUid(state))).toContain('shownName[0]');
     });
   });
 

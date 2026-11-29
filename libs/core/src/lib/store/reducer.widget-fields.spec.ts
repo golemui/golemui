@@ -1,15 +1,23 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, it } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
-import { type ActionWidget, type InputWidget, type LayoutWidget } from '../form-widget';
+import {
+  type ActionWidget,
+  type FormWidget,
+  type InputWidget,
+  isLayoutWidget,
+  type LayoutWidget,
+} from '../form-widget';
 import { identityTranslator } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
+import { type WidgetFlags } from '../instances/widget-instance';
 import { type Action } from './actions';
-import { createInitialState, type State } from './model';
+import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
 
 /**
  * The keys and the core fields of a computed widget, checked through the reducer: each test sends
- * `INITIALIZE` and `SET_DATA`, and reads `calculatedWidgets[uid].current` of the state that
+ * `INITIALIZE` and `SET_DATA`, and reads `current` of the computed widget in the state that
  * results.
  *
  * Run: npx vitest run --config libs/core/vite.config.ts src/lib/store/reducer.widget-fields.spec.ts
@@ -18,6 +26,64 @@ import { reducer } from './reducer';
 // -----------------------------------------------------------------------------
 // Test helpers
 // -----------------------------------------------------------------------------
+
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The widget of the definition that the instance of a uid was made from. */
+const sourceOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.source as FormWidget<string>;
+
+/** The computed widget of a uid. `undefined` while the widget is hidden. */
+const calculatedOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.calculated as DerivedWidget<FormWidget<string>>;
+
+/** The flags of a uid. `undefined` for a widget without flags. */
+const flagsOf = (state: State, uid: string) => instanceOf(state, uid)?.flags as WidgetFlags;
+
+/** The computed widget of every instance that has one, by uid. */
+const calculatedByUid = (state: State) => {
+  const calculated: Record<string, DerivedWidget<FormWidget<string>>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.calculated !== undefined) {
+      calculated[uid] = instance.calculated;
+    }
+  }
+  return calculated;
+};
+
+/** The flags of every instance that has flags, by uid. */
+const flagsByUid = (state: State) => {
+  const flags: Record<string, WidgetFlags> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.flags !== undefined) {
+      flags[uid] = instance.flags;
+    }
+  }
+  return flags;
+};
+
+/**
+ * The widgets of the decoded definition, by uid: the root layout and every widget below its
+ * layouts. The row template of a repeater is not below a layout, so its widgets are not here.
+ */
+const decodedWidgetsByUid = (state: State) => {
+  const widgets: Record<string, FormWidget<string>> = {};
+  const visit = (widget: FormWidget<string>): void => {
+    widgets[widget.uid as string] = widget;
+    if (isLayoutWidget(widget)) {
+      widget.children.forEach(visit);
+    }
+  };
+  visit(state.formDef.form);
+  return widgets;
+};
+
+/** The widget of the decoded definition with a uid, outside the row templates. */
+const decodedWidgetOf = (state: State, uid: string) => decodedWidgetsByUid(state)[uid];
 
 /** No test of this file validates an input, so the validator accepts every value. */
 const validators: ValidatorFn<unknown> = (): StandardSchemaV1 => ({
@@ -59,7 +125,7 @@ const run = (
 ): State => drive([init(widgets, states), setData(data)]);
 
 const currentOf = (state: State, uid: string): Record<string, unknown> =>
-  state.calculatedWidgets[uid].current as unknown as Record<string, unknown>;
+  calculatedOf(state, uid).current as unknown as Record<string, unknown>;
 
 const repeater = (uid: string, path: string, children: unknown[]) => ({
   kind: 'input',
@@ -267,8 +333,8 @@ describe('reducer: the keys of a computed widget', () => {
       { show: true, hide: false },
     );
 
-    const action = next.calculatedWidgets['save'].current as ActionWidget<string>;
-    const layout = next.calculatedWidgets['box'].current as LayoutWidget<string>;
+    const action = calculatedOf(next, 'save').current as ActionWidget<string>;
+    const layout = calculatedOf(next, 'box').current as LayoutWidget<string>;
     expect(next.formHealth).toEqual({ status: 'ok' });
     expect(action.include).toEqual({ when: '$form.show' });
     expect(action.exclude).toEqual({ when: '$form.hide' });
@@ -291,7 +357,7 @@ describe('reducer: the keys of a computed widget', () => {
       { s: 'true' },
     );
 
-    const on = (next.calculatedWidgets['save'].current as ActionWidget<string>).on;
+    const on = (calculatedOf(next, 'save').current as ActionWidget<string>).on;
     expect(next.formHealth).toEqual({ status: 'ok' });
     expect(Object.keys(on ?? {})).toEqual(['load', 'click', 'change', 'filter', 'blur']);
     // The suffixed key gives the value of `change`, and is not a key of its own.
@@ -314,7 +380,7 @@ describe('reducer: the core fields of a computed widget', () => {
       code: 22,
       message: '[22] form.children[0].size: "{{ 1 }}" is not a valid number',
     });
-    expect(next.calculatedWidgets).toEqual({});
+    expect(calculatedByUid(next)).toEqual({});
   });
 
   it('gives current.include and current.exclude as the objects of the decoded widget', () => {
@@ -332,7 +398,7 @@ describe('reducer: the core fields of a computed widget', () => {
     );
 
     const current = currentOf(next, 'title');
-    const decoded = next.flatForm['title'] as unknown as Record<string, unknown>;
+    const decoded = decodedWidgetOf(next, 'title') as unknown as Record<string, unknown>;
     expect(next.formHealth).toEqual({ status: 'ok' });
     expect(current['include']).toBe(decoded['include']);
     expect(current['exclude']).toBe(decoded['exclude']);
@@ -345,7 +411,7 @@ describe('reducer: the core fields of a computed widget', () => {
       { uid: 'address', kind: 'input', type: 'address', path: 'address', defaultValue },
     ]);
 
-    const current = next.calculatedWidgets['address'].current as InputWidget<any, string>;
+    const current = calculatedOf(next, 'address').current as InputWidget<any, string>;
     expect(next.formHealth).toEqual({ status: 'ok' });
     expect(current.defaultValue).toBe(defaultValue);
   });
@@ -385,7 +451,7 @@ describe('reducer: the core fields of a computed widget', () => {
         expect(next.formHealth).toEqual({ status: 'ok' });
         expect(next.currentStates).toEqual(['s']);
         expect(currentOf(next, 'name')[field]).toBe(expected);
-        expect(next.widgetFlags['name']).toEqual({ [field]: expected });
+        expect(flagsOf(next, 'name')).toEqual({ [field]: expected });
       },
     );
 
@@ -395,7 +461,7 @@ describe('reducer: the core fields of a computed widget', () => {
       expect(next.formHealth).toEqual({ status: 'ok' });
       expect(next.currentStates).toEqual(['s']);
       expect(currentOf(next, 'name')).toHaveProperty('disabled', undefined);
-      expect(next.widgetFlags).not.toHaveProperty('name');
+      expect(flagsByUid(next)).not.toHaveProperty('name');
     });
 
     it('gives disabled a suffixed false while the flag of the base condition is true', () => {
@@ -404,7 +470,7 @@ describe('reducer: the core fields of a computed widget', () => {
       expect(next.formHealth).toEqual({ status: 'ok' });
       expect(next.currentStates).toEqual(['s']);
       expect(currentOf(next, 'name')['disabled']).toBe(false);
-      expect(next.widgetFlags['name']).toEqual({ disabled: true });
+      expect(flagsOf(next, 'name')).toEqual({ disabled: true });
     });
   });
 
@@ -423,13 +489,13 @@ describe('reducer: the core fields of a computed widget', () => {
       { locked: false },
     );
 
-    const current = next.calculatedWidgets['name'].current as InputWidget<any, string>;
+    const current = calculatedOf(next, 'name').current as InputWidget<any, string>;
     expect(next.formHealth).toEqual({ status: 'ok' });
     expect(current.disabled).toBe(false);
     expect(current.readonly).toBe(false);
   });
 
-  it('gives a row widget an entry whose source has the content of its resolved source', () => {
+  it('gives a row widget a computed widget whose source has the content of the source of its instance', () => {
     const first = drive([
       init([
         repeater('users', 'users', [
@@ -443,11 +509,7 @@ describe('reducer: the core fields of a computed widget', () => {
 
     expect(second.formHealth).toEqual({ status: 'ok' });
     // `toStrictEqual` fails when a key with the value undefined is missing.
-    expect(second.calculatedWidgets['name[0]'].source).toStrictEqual(
-      second.resolvedSources['name[0]'],
-    );
-    expect(second.calculatedWidgets['name[1]'].source).toStrictEqual(
-      second.resolvedSources['name[1]'],
-    );
+    expect(calculatedOf(second, 'name[0]').source).toStrictEqual(sourceOf(second, 'name[0]'));
+    expect(calculatedOf(second, 'name[1]').source).toStrictEqual(sourceOf(second, 'name[1]'));
   });
 });
