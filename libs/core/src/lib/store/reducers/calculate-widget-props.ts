@@ -1,16 +1,15 @@
 import { errorCodes } from '../../errors';
 import { type I18nTranslator } from '../../i18n';
 import { computeWidgets } from '../../instances/compute-props';
-import { calculatedRecordOfInstances } from '../../instances/instance-records';
 import { type ExpressionFunctions } from '../../shared';
 import { type ExpressionPolicy } from '../../utils/check-expression';
-import { Debug } from '../../utils/debug';
 import { calculateValidationVariables, type ValidationVariables } from '../../utils/form';
 import { type State } from '../model';
+import { formExpressionScope } from './form-scope';
 
 /**
- * Computes every visible widget of a form, and writes the result to the instances and to
- * `calculatedWidgets`. A failure gives the same state with an errored form health.
+ * Computes every visible widget of a form, and writes the result to the instances. A failure
+ * gives the same state with an errored form health.
  *
  * @param localization - The translator of the host.
  * @param functions - The functions of the host, which an expression calls as `$fn.<name>(...)`.
@@ -74,21 +73,10 @@ function computeIntoState(
   onlyComputedWidgets: boolean,
 ): State {
   try {
-    const { $formIsInvalid, $errors } = validationVariablesOf();
     const instances = computeWidgets(
       state.instances,
       state.compiled.root,
-      {
-        $form: state.data,
-        $meta: state.meta,
-        $errors,
-        $formIsInvalid,
-        $log: Debug.log,
-        // Outside a repeater row the two names of a row have no value.
-        $item: undefined,
-        $index: undefined,
-        $fn: functions,
-      },
+      formExpressionScope(state, validationVariablesOf(), functions),
       {
         data: state.data,
         activeStates: new Set(state.currentStates),
@@ -98,7 +86,7 @@ function computeIntoState(
         onlyComputedWidgets,
       },
     );
-    return { ...state, instances, calculatedWidgets: calculatedRecordOfInstances(instances) };
+    return { ...state, instances };
   } catch (err) {
     const error = err as Error & { code?: number };
     const code = error.code ?? errorCodes.calculateWidgetPropsError;

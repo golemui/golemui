@@ -7,6 +7,7 @@ import {
 import { lintBooleanValidators } from '../shared/lint/boolean-validator';
 import { lintStringInterpolations, type InterpolationFinding } from './string-interpolation';
 import { findRepeatedUids } from './repeated-uids';
+import { findInvalidWrittenUids } from './written-uids';
 
 export type ValidateInput = {
   formDefinition: unknown;
@@ -61,6 +62,8 @@ export function runValidation(input: ValidateInput, validators: ValidatorLookup)
       params: { expression: finding.slot },
     });
   }
+  // The decoder of the form rejects these written uids. The schema of a uid accepts any text.
+  errors.push(...findInvalidWrittenUids(input.formDefinition));
   // The form keeps the state of a widget under its uid, so a repeated uid breaks it. The schema
   // cannot express this.
   errors.push(...findRepeatedUids(input.formDefinition));

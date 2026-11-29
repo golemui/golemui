@@ -900,23 +900,25 @@ describe('reducer end-to-end', () => {
   // ---------------------------------------------------------------------------
 
   describe('data-driven widget set', () => {
-    it('INITIALIZE decodes the form and builds flatForm without computing any widget', () => {
+    it('INITIALIZE decodes the form and builds the instances without computing any widget', () => {
       const state = drive([init(makeBaseFormDef())]);
 
       expect(state.formHealth.status).toBe('ok');
       expect(state.formName).toBe('test-form');
 
-      expect(state.flatForm).toHaveProperty('firstName');
-      expect(state.flatForm).toHaveProperty('bio');
-      expect(state.flatForm).toHaveProperty('users');
+      expect(decodedWidgetsByUid(state)).toHaveProperty('firstName');
+      expect(decodedWidgetsByUid(state)).toHaveProperty('bio');
+      expect(decodedWidgetsByUid(state)).toHaveProperty('users');
 
-      // Repeater template descendants are NOT flattened into flatForm; only the repeater widget
-      // itself is present (the template lives on its props).
-      expect(state.flatForm).not.toHaveProperty('usersRow');
-      expect(state.flatForm).not.toHaveProperty('name');
+      // The widgets of a row template are not below a layout of the form. Only the repeater
+      // widget itself is (the template lives on its props).
+      expect(decodedWidgetsByUid(state)).not.toHaveProperty('usersRow');
+      expect(decodedWidgetsByUid(state)).not.toHaveProperty('name');
 
-      // Without data there are no rows, so the instances are exactly the flatForm widgets.
-      expect(Object.keys(sourcesByUid(state)).sort()).toEqual(Object.keys(state.flatForm).sort());
+      // Without data there are no rows, so the instances are exactly these decoded widgets.
+      expect(Object.keys(sourcesByUid(state)).sort()).toEqual(
+        Object.keys(decodedWidgetsByUid(state)).sort(),
+      );
       expect(sourceOf(state, 'users')).toBe(decodedWidgetOf(state, 'users'));
       expect(innermostRowsByUid(state)).toEqual({});
 
@@ -945,7 +947,13 @@ describe('reducer end-to-end', () => {
       // Every repeater row is expanded from the array data next to the static widgets. The
       // template's own layout widget is expanded per row as well.
       expect(Object.keys(sourcesByUid(state)).sort()).toEqual(
-        [...Object.keys(state.flatForm), 'name[0]', 'name[1]', 'usersRow[0]', 'usersRow[1]'].sort(),
+        [
+          ...Object.keys(decodedWidgetsByUid(state)),
+          'name[0]',
+          'name[1]',
+          'usersRow[0]',
+          'usersRow[1]',
+        ].sort(),
       );
       expect((sourceOf(state, 'name[1]') as InputWidget<any, string>).path).toBe('users.1.name');
       expect(innermostRowOf(state, 'name[0]')).toEqual({ itemPath: 'users.0', index: 0 });
@@ -1309,11 +1317,9 @@ describe('reducer end-to-end', () => {
 
       expect(after.injectedValidations['firstName']).toEqual(['taken']);
 
-      // No derive ran, so every derived map keeps its identity.
-      expect(after.calculatedWidgets).toBe(before.calculatedWidgets);
-      expect(after.widgetFlags).toBe(before.widgetFlags);
-      expect(after.resolvedSources).toBe(before.resolvedSources);
-      expect(after.repeaterItemScopes).toBe(before.repeaterItemScopes);
+      // No derive ran: each derive gives a new list of the states of this form.
+      expect(after.currentStates).toBe(before.currentStates);
+      expect(after.instances).toBe(before.instances);
       expect(after.validations).toBe(before.validations);
     });
 
@@ -1381,8 +1387,8 @@ describe('reducer end-to-end', () => {
       const state = drive([init(makePositionUidFormDef()), setData({ rows: [{}, {}] })]);
 
       // Inputs are keyed `<path>-<type>` by the decoder; everything else gets a position uid.
-      expect(state.flatForm).toHaveProperty('#0.0');
-      expect(state.flatForm).toHaveProperty('rows-repeater');
+      expect(decodedWidgetsByUid(state)).toHaveProperty('#0.0');
+      expect(decodedWidgetsByUid(state)).toHaveProperty('rows-repeater');
 
       expect(Object.keys(innermostRowsByUid(state)).sort()).toEqual([
         '#0.1.t.0[0]',
@@ -1985,8 +1991,7 @@ describe('reducer end-to-end', () => {
       }
       // The data change is applied, nothing computed from it is.
       expect(errored.data).toEqual({});
-      expect(errored.calculatedWidgets).toBe(ok.calculatedWidgets);
-      expect(errored.widgetFlags).toBe(ok.widgetFlags);
+      expect(errored.instances).toBe(ok.instances);
 
       const healed = reduce(errored, setData({ missing: { deep: 2 } }));
       expect(healed.formHealth).toEqual({ status: 'ok' });
@@ -2024,8 +2029,7 @@ describe('reducer end-to-end', () => {
       // The data change is stored, nothing is computed from it.
       expect(state.formHealth).toEqual({ status: 'errored', code: 30, message: '[30] no widget' });
       expect(state.data).toEqual({ age: 10 });
-      expect(state.calculatedWidgets).toBe(frozen.calculatedWidgets);
-      expect(state.widgetFlags).toBe(frozen.widgetFlags);
+      expect(state.instances).toBe(frozen.instances);
       expect(state.currentStates).toEqual(['adult']);
     });
 
@@ -2040,8 +2044,7 @@ describe('reducer end-to-end', () => {
       });
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.calculatedWidgets).toBe(errored.calculatedWidgets);
-      expect(state.widgetFlags).toBe(errored.widgetFlags);
+      expect(state.instances).toBe(errored.instances);
     });
 
     it('reports code 12 when the translator throws, and recovers when it returns', () => {
@@ -2234,9 +2237,6 @@ describe('reducer end-to-end', () => {
 
       expect(sourcesByUid(oneRow)).not.toHaveProperty('name[1]');
       expect(sourcesByUid(oneRow)).not.toHaveProperty('usersRow[1]');
-      expect(oneRow.repeaterItemScopes).not.toHaveProperty('name[1]');
-      expect(oneRow.calculatedWidgets).not.toHaveProperty('name[1]');
-      expect(oneRow.calculatedWidgets).not.toHaveProperty('usersRow[1]');
       expect(oneRow.widgetPropOverrides).not.toHaveProperty('name[1]');
       expect(oneRow.touchedControls).not.toHaveProperty('users.1.name');
       expect(oneRow.validations).not.toHaveProperty('users.1.name');
@@ -2801,9 +2801,7 @@ describe('reducer end-to-end', () => {
       expect(after.lang).toBe('fr-FR');
       expect(after.data).toBe(before.data);
       expect(after.currentStates).toBe(before.currentStates);
-      expect(after.widgetFlags).toBe(before.widgetFlags);
-      expect(after.resolvedSources).toBe(before.resolvedSources);
-      expect(after.repeaterItemScopes).toBe(before.repeaterItemScopes);
+      expect(after.instances).toBe(before.instances);
       expect(after.validations).toBe(before.validations);
       // Nothing a prop depends on changed, so the widget entry keeps its reference.
       expect(calculatedOf(after, 'firstName')).toBe(calculatedOf(before, 'firstName'));
@@ -2867,7 +2865,9 @@ describe('reducer end-to-end', () => {
       expect(calculatedByUid(state)).toEqual({});
       expect(flagsByUid(state)).toEqual({});
       expect(innermostRowsByUid(state)).toEqual({});
-      expect(Object.keys(sourcesByUid(state)).sort()).toEqual(Object.keys(state.flatForm).sort());
+      expect(Object.keys(sourcesByUid(state)).sort()).toEqual(
+        Object.keys(decodedWidgetsByUid(state)).sort(),
+      );
       expect(state.currentStates).toEqual([]);
       expect(state.validations).toEqual({});
       expect(state.touched).toBe(false);
@@ -3539,9 +3539,7 @@ describe('reducer end-to-end', () => {
       }
       // The data change is stored, nothing computed from it is.
       expect(errored.data).toEqual({ users: [{ name: 'Ada' }] });
-      expect(errored.calculatedWidgets).toBe(ok.calculatedWidgets);
-      expect(errored.resolvedSources).toBe(ok.resolvedSources);
-      expect(errored.widgetFlags).toBe(ok.widgetFlags);
+      expect(errored.instances).toBe(ok.instances);
       // No entry for the row the failed pass was resolving, and no empty placeholder anywhere.
       expect(calculatedOf(errored, 'greeting[0]')).toBeUndefined();
       const currents = Object.values(calculatedByUid(errored)).map((entry) => entry.current);
@@ -4201,7 +4199,7 @@ describe('reducer end-to-end', () => {
           code: 22,
           message: `[22] ${location}: ${repeaterTypeMessage}`,
         });
-        expect(state.flatForm).toEqual({});
+        expect(sourcesByUid(state)).toEqual({});
       });
 
       it('keeps the error after the data arrives', () => {
@@ -4411,7 +4409,7 @@ describe('reducer end-to-end', () => {
         code: 22,
         message: `[22] ${location}: ${functionMessage}`,
       });
-      expect(state.flatForm).toEqual({});
+      expect(sourcesByUid(state)).toEqual({});
       expect(calculatedByUid(state)).toEqual({});
     });
 
@@ -4595,7 +4593,7 @@ describe('reducer end-to-end', () => {
         code: 22,
         message: '[22] The form definition cannot be read: getter failed',
       });
-      expect(state.flatForm).toEqual({});
+      expect(sourcesByUid(state)).toEqual({});
     });
 
     it('accepts a function in the data and in the meta, which are not the definition', () => {
@@ -4837,7 +4835,7 @@ describe('reducer end-to-end', () => {
       const afterTyping = reduce(failed, setWidgetData('email', 'x'));
 
       expect(afterTyping.data).toEqual({ email: 'x' });
-      expect(afterTyping.widgetFlags).toBe(failed.widgetFlags);
+      expect(afterTyping.instances).toBe(failed.instances);
       expect(afterTyping.formHealth).toBe(failed.formHealth);
     });
 
@@ -5118,7 +5116,7 @@ describe('reducer end-to-end', () => {
         message: `[20] ${parseMessage}`,
         code: 20,
       });
-      expect(state.flatForm).toEqual({});
+      expect(sourcesByUid(state)).toEqual({});
     });
 
     it('decodes a form definition given as a JSON string', () => {
@@ -5129,7 +5127,7 @@ describe('reducer end-to-end', () => {
       const state = drive([initFromString(formDef), setData({})]);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.flatForm).toHaveProperty('firstName');
+      expect(decodedWidgetsByUid(state)).toHaveProperty('firstName');
       expect(calculatedByUid(state)).toHaveProperty('firstName');
     });
 
@@ -5411,7 +5409,7 @@ describe('reducer end-to-end', () => {
       const replaced = reduce(before, init({ form: [{ ...firstName }] }));
       const state = reduce(replaced, setData(before.data));
 
-      expect(state.flatForm).not.toHaveProperty('nickname');
+      expect(decodedWidgetsByUid(state)).not.toHaveProperty('nickname');
       expect(state.data).toEqual(oldData);
       expect(pruneHiddenData(state)).toEqual(oldData);
     });

@@ -20,7 +20,7 @@ import { type DotPath, type ReactiveExpression, type Uid, type UiState } from '.
 import { functionInDefinitionMessage, noFunction, objectWithSuffix } from './utils/decoder';
 import { forbiddenPathSegmentIssue } from './utils/object';
 import { type AllSuffixable, type SomeSuffixable } from './utils/suffixable';
-import { derivedInputUid } from './utils/widget-uid';
+import { derivedInputUid, writtenUidIssue } from './utils/widget-uid';
 
 // --------------------------------
 //
@@ -196,13 +196,6 @@ export type FormWidget<
 //
 // --------------------------------
 
-export const isDisplayWidget = <
-  StateKeys extends string,
-  FormType extends Record<string, any> = any,
->(
-  widget: FormWidget<StateKeys, FormType>,
-): widget is DisplayWidget<StateKeys, FormType> => widget.kind === 'display';
-
 export const isActionWidget = <
   StateKeys extends string,
   FormType extends Record<string, any> = any,
@@ -264,8 +257,18 @@ const translationConfigDecoder = object<TranslationConfig>({
 });
 const localizableDecoder = oneOf<Localizable>([string(), translationConfigDecoder]);
 
-// Missing uids are assigned later by assignDeterministicUids (see formDefDecoder)
-const uidDecoder = optional(string());
+const optionalStringDecoder = optional(string());
+
+// A missing uid is filled in later: an input gets `<path>-<type>` (`inputWidgetDecoder`), and every
+// other widget a position uid (`assignDeterministicUids`). Rejecting a written uid at decode names
+// the widget in the form health message.
+const uidDecoder = new Decoder<Uid | undefined>((json: unknown) => {
+  if (typeof json !== 'string') {
+    return optionalStringDecoder.decode(json);
+  }
+  const issue = writtenUidIssue(json);
+  return issue === undefined ? ok(json) : err([{ message: issue, path: [] }]);
+});
 
 // Nothing calls a prop that is a function, so it is an issue. A function deeper inside a prop
 // value is not checked: what a list or an object of a prop holds belongs to the widget.
@@ -336,7 +339,7 @@ const actionWidgetDecoder = objectWithSuffix<ActionWidget<string>>({
 
 const inputWidgetDecoder = objectWithSuffix<InputWidget<any, string>>({
   kind: { decoder: literal('input') },
-  uid: { decoder: optional(string()) },
+  uid: { decoder: uidDecoder },
   type: { decoder: string() },
   size: { suffixed: true, decoder: optional(number()) },
   include: { decoder: optional(includeDecoder) },

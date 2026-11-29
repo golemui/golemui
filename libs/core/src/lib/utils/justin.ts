@@ -1,30 +1,12 @@
 import { compile, type Evaluator, parse } from 'subscript/justin';
 import { errorCodes } from '../errors';
-import { type $Errors, type ExpressionFunctions, type ReactiveExpression } from '../shared';
-import { type State } from '../store/model';
 import {
   checkParsedExpression,
   type ExpressionIssue,
   type ExpressionPolicy,
 } from './check-expression';
-import { Debug } from './debug';
 import { isDevMode } from './dev-mode';
 import { normalizeArrayIndexes } from './normalize-array-indexes';
-
-/**
- * Extra scope variables available to expressions evaluated inside a repeater `props.template`: the current item object and its position
- */
-export type RepeaterItemExpressionScope = {
-  $item?: unknown;
-  $index?: number;
-};
-
-/**
- * Extra scope available to expressions: repeater item variables and host-provided $fn functions.
- */
-export type ExpressionExtraScope = RepeaterItemExpressionScope & {
-  $fn?: ExpressionFunctions;
-};
 
 export const COMPILED_EXPRESSION_CACHE_LIMIT = 2000;
 // One cache per policy, because the same expression can fail with `strict` and run with `warn`.
@@ -96,26 +78,4 @@ export function compileExpression(
 export function expressionWarning(expression: string, issues: ExpressionIssue[]): string {
   const messages = issues.map((issue) => issue.message).join(' ');
   return `[GolemUI] Expression "${expression}" fails with expressionPolicy 'strict': ${messages}`;
-}
-
-export function expressionIsTrue(
-  expression: ReactiveExpression,
-  $form: State['data'],
-  $meta: State['meta'],
-  $errors: $Errors,
-  $formIsInvalid: boolean,
-  extraScope?: ExpressionExtraScope,
-  policy: ExpressionPolicy = 'warn',
-): boolean {
-  const evaluate = compileExpression(expression, policy);
-  const result = evaluate({
-    $form,
-    $meta,
-    $errors,
-    $formIsInvalid,
-    $log: Debug.log,
-    $fn: {},
-    ...extraScope,
-  });
-  return result === true;
 }

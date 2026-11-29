@@ -526,7 +526,7 @@ describe('reducer: the errors of the props', () => {
     // The translator works again, but the derive does not run while the code 77 stays.
     expect(next.formHealth).toEqual(expectedHealth);
     expect(next.data).toEqual({ n: 3 });
-    expect(next.calculatedWidgets).toBe(good.calculatedWidgets);
+    expect(next.instances).toBe(good.instances);
     expect(propsOf(next, 'title')['count']).toBe('1');
   });
 

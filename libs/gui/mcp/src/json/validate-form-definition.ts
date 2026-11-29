@@ -24,6 +24,9 @@ export const JSON_VALIDATE_FORM_DEFINITION_TOOL = {
     'must be a built-in layout (`accordion`, `grid`, `tabs`); a widget where it is not allowed is an error ' +
     'with keyword `position`. A repeated widget uid is an error with keyword `duplicateUid`. The uids of all ' +
     'widgets must differ in the whole definition, at any depth of layouts and inside repeater templates. ' +
+    'A written `uid` cannot be a name that every JavaScript object has (`toString`, `constructor`, `__proto__` and ' +
+    'the other members of `Object.prototype`), and it cannot end with an index in brackets such as `[0]`, because ' +
+    'the form adds the row indexes to the uids of a repeater row: such a uid is an error with keyword `invalidUid`. ' +
     'A widget without `uid` gets `<path>-<type>` ' +
     'when it is an input, and `#0.<index>` from its position otherwise. Likely-custom widgets (a `type` value that ' +
     "isn't a built-in and isn't close to one) and semantic validator traps (a boolean validator " +

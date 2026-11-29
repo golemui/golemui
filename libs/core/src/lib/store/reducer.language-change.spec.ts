@@ -168,7 +168,7 @@ describe('reducer: SET_LANGUAGE', () => {
 
     expect(next.formHealth).toEqual({ status: 'errored', code: 12, message: '[12] no catalog' });
     expect(next.lang).toBe('es-ES');
-    expect(next.calculatedWidgets).toBe(healthy.calculatedWidgets);
+    expect(next.instances).toBe(healthy.instances);
   });
 
   it('keeps the health with code 40 of a failed derive when the props of the language change compute', () => {

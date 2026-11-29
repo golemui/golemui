@@ -1,6 +1,5 @@
 import { isInputWidget } from '../../form-widget';
 import { buildWidgetInstances } from '../../instances/build-instances';
-import { recordsOfInstances } from '../../instances/instance-records';
 import { forEachInstance } from '../../instances/widget-instance';
 import { cloneObject, copyOnWriteSet, pathExists } from '../../utils/object';
 import { type State } from '../model';
@@ -18,10 +17,8 @@ const MAX_PASSES = 50;
  * parent objects that expressions like `$form.user.name` read.
  *
  * @param state - The state to derive the defaults for
- * @returns The state with `data` (only when something was written) and `instances`. When the
- *   instances changed, the records that `recordsOfInstances` writes are written again from them,
- *   with the flags that the instances have from the last derive. `touched` and `touchedControls`
- *   are never modified.
+ * @returns The state with `data` (only when something was written) and `instances`. `touched`
+ *   and `touchedControls` are never modified.
  */
 export const applyDefaultValues = (state: State): State => {
   const compiledRoot = state.compiled.root;
@@ -52,8 +49,5 @@ export const applyDefaultValues = (state: State): State => {
     instances = buildWidgetInstances(compiledRoot, data, instances, state.instances);
   }
 
-  if (instances === state.instances) {
-    return { ...state, data };
-  }
-  return { ...state, data, instances, ...recordsOfInstances(instances, compiledRoot) };
+  return { ...state, data, instances };
 };

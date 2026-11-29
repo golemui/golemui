@@ -390,22 +390,6 @@ describe('computeWidgetFlags', () => {
       expect(flagsOf(tree, 'shownRow[0]')).toBeUndefined();
       expect(flagsOf(tree, 'shownName[0]')).toBeUndefined();
     });
-
-    it('hides the children of a hidden layout whose written uid ends with an index', () => {
-      const tree = flagsFor(
-        compile({
-          form: [
-            layout('card[1]', [heading('title'), textInput('note', 'note')], {
-              include: { when: 'false' },
-            }),
-          ],
-        }),
-        {},
-      );
-
-      expect(flagsOf(tree, 'title')).toEqual({ hidden: true });
-      expect(flagsOf(tree, 'note')).toEqual({ hidden: true });
-    });
   });
 
   describe('a widget of a repeater row', () => {

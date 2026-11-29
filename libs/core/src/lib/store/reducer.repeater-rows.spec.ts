@@ -12,8 +12,7 @@ import { reducer } from './reducer';
 
 /**
  * The widgets that exist for the current data, checked through the reducer: each test sends
- * `INITIALIZE` and `SET_DATA`, and reads the widget instances of the state that results. Some
- * tests also read `resolvedSources`, `repeaterItemScopes` and `repeaterRows`.
+ * `INITIALIZE` and `SET_DATA`, and reads the widget instances of the state that results.
  *
  * Run: npx vitest run --config libs/core/vite.config.ts src/lib/store/reducer.repeater-rows.spec.ts
  */
@@ -238,7 +237,7 @@ describe('reducer: repeater rows', () => {
     expect(innermostRowsByUid(state)).toEqual({});
   });
 
-  it('rebuilds both maps from the data on every derive', () => {
+  it('builds the instances of the rows again from the data on every derive', () => {
     const initialized = drive([
       init(repeater('lineItems', 'lineItems', [displayChild('row-note')])),
     ]);
@@ -249,8 +248,6 @@ describe('reducer: repeater rows', () => {
 
     expect(sourcesByUid(twoRows)).toHaveProperty('row-note[1]');
     expect(sourcesByUid(oneRow)).not.toHaveProperty('row-note[1]');
-    expect(oneRow.repeaterItemScopes).not.toHaveProperty('row-note[1]');
-    expect(threeRows.resolvedSources).toHaveProperty('row-note[2]');
     expect(innermostRowOf(threeRows, 'row-note[2]')).toEqual({
       itemPath: 'lineItems.2',
       index: 2,
@@ -384,16 +381,13 @@ describe('reducer: nested repeater rows', () => {
     expect(pathOf(sources['dev-name[1][0]'])).toBe('teams.1.devs.0.name');
   });
 
-  it('records the rows that own every row widget, outermost first', () => {
+  it('gives every row widget the indexes of the rows that own it, outermost first', () => {
     const state = drive([init(teams()), setData(data())]);
 
-    expect(state.repeaterRows['dev-name[2][1]']).toEqual([
-      { declaredItemPath: 'teams.items', itemPath: 'teams.2', index: 2 },
-      { declaredItemPath: 'teams.items.devs.items', itemPath: 'teams.2.devs.1', index: 1 },
-    ]);
-    expect(state.repeaterRows['devs[2]']).toEqual([
-      { declaredItemPath: 'teams.items', itemPath: 'teams.2', index: 2 },
-    ]);
+    expect(instanceOf(state, 'dev-name[2][1]')?.rowIndexes).toEqual([2, 1]);
+    expect(instanceOf(state, 'teams-template[2]')?.itemPath).toBe('teams.2');
+    expect(instanceOf(state, 'devs-template[2][1]')?.itemPath).toBe('teams.2.devs.1');
+    expect(instanceOf(state, 'devs[2]')?.rowIndexes).toEqual([2]);
     // The top-level repeater is not owned by any row.
     expect(innermostRowOf(state, 'teams')).toBeUndefined();
   });

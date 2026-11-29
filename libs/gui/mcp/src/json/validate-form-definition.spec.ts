@@ -1180,4 +1180,93 @@ describe('json_validate_form_definition', () => {
       expect(duplicateUidErrors(result)).toEqual([]);
     });
   });
+
+  describe('written uids that the form rejects', () => {
+    const textInput = (path: string, uid?: string) => ({
+      kind: 'input',
+      type: 'textinput',
+      path,
+      ...(uid === undefined ? {} : { uid }),
+    });
+    const repeaterWith = (path: string, children: unknown[]) => ({
+      kind: 'input',
+      type: 'repeater',
+      path,
+      props: { template: { kind: 'layout', type: 'grid', children } },
+    });
+    const invalidUidErrors = (result: ReturnType<typeof validateFormDefinition>) =>
+      result.errors.filter((error) => error.keyword === 'invalidUid');
+
+    it.each([
+      {
+        name: 'a name that every JavaScript object has',
+        form: [textInput('name', 'toString')],
+        errorPath: '/form/0',
+        uid: 'toString',
+        rule: 'is a name that every JavaScript object has.',
+      },
+      {
+        name: 'the name __proto__ in a repeater template',
+        form: [repeaterWith('contacts', [textInput('contacts.items.phone', '__proto__')])],
+        errorPath: '/form/0/props/template/children/0',
+        uid: '__proto__',
+        rule: 'is a name that every JavaScript object has.',
+      },
+      {
+        name: 'a uid that ends with an index in brackets',
+        form: [
+          repeaterWith('contacts', [textInput('contacts.items.phone', 'phone')]),
+          textInput('outside', 'phone[0]'),
+        ],
+        errorPath: '/form/1',
+        uid: 'phone[0]',
+        rule: 'ends with an index in brackets.',
+      },
+      {
+        name: 'a uid with two indexes in a repeater template',
+        form: [repeaterWith('rows', [textInput('rows.items.cell', 'cell[0][1]')])],
+        errorPath: '/form/0/props/template/children/0',
+        uid: 'cell[0][1]',
+        rule: 'ends with an index in brackets.',
+      },
+    ])('reports $name as an error on that widget', ({ form, errorPath, uid, rule }) => {
+      const result = validateFormDefinition({ formDefinition: { form } });
+
+      expect(result.valid).toBe(false);
+      const errors = invalidUidErrors(result);
+      expect(errors.map((error) => error.path)).toEqual([errorPath]);
+      expect(errors[0]?.message).toContain(`Uid "${uid}" ${rule}`);
+      expect(errors[0]?.message).toContain('The form reports error code 22 when it starts.');
+      expect(errors[0]?.suggestion).toBe('Give this widget another `uid`.');
+      expect(errors[0]?.params).toEqual({ uid });
+    });
+
+    it('gives the message of the form for the uid', () => {
+      const result = validateFormDefinition({
+        formDefinition: { form: [textInput('outside', 'phone[0]')] },
+      });
+
+      expect(invalidUidErrors(result)[0]?.message).toBe(
+        'Uid "phone[0]" ends with an index in brackets. The form adds the row indexes to the uids of the widgets of a repeater row, so a written uid cannot end with one. The form reports error code 22 when it starts.',
+      );
+    });
+
+    it.each(['toStringField', 'name[x]', 'a[0]b', 'item0'])('accepts the uid %s', (uid) => {
+      const result = validateFormDefinition({
+        formDefinition: { form: [textInput('name', uid)] },
+      });
+
+      expect(result.valid).toBe(true);
+      expect(result.errors).toEqual([]);
+    });
+
+    it('checks no derived uid, as the form', () => {
+      // The derived uid `name-textinput[0]` ends with an index, and only a written uid is checked.
+      const result = validateFormDefinition({
+        formDefinition: { form: [{ kind: 'input', type: 'textinput[0]', path: 'name' }] },
+      });
+
+      expect(invalidUidErrors(result)).toEqual([]);
+    });
+  });
 });

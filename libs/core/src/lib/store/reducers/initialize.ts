@@ -12,10 +12,8 @@ import { errorCodes, errorMessage } from '../../errors';
 import { type Form, formDefDecoder } from '../../form';
 import { type FormWidget, isInputWidget, isLayoutWidget } from '../../form-widget';
 import { buildWidgetInstances } from '../../instances/build-instances';
-import { recordsOfInstances } from '../../instances/instance-records';
 import { type ExpressionPolicy } from '../../utils/check-expression';
 import { isDevMode } from '../../utils/dev-mode';
-import { flattenForm } from '../../utils/form';
 import { isRepeaterWidget } from '../../utils/repeater';
 import type { INITIALIZE } from '../actions';
 import { createInitialState, type FormHealth, type State } from '../model';
@@ -73,30 +71,11 @@ export const initialize = (
   }
 
   if (result.isOk()) {
-    formHealth = { status: 'ok' };
-    let flatForm = {} as State['flatForm'];
-    try {
-      flatForm = flattenForm([result.value.form] as FormWidget[]).reduce(
-        (acc, cur) => {
-          const uid = cur.uid as string;
-          if (acc[uid]) {
-            throw { existingWidget: acc[uid], newWidget: cur };
-          }
-          acc[uid] = cur;
-          return acc;
-        },
-        {} as State['flatForm'],
-      );
-    } catch (error: any) {
-      formHealth = uidCollisionError(error.existingWidget, error.newWidget);
-      flatForm = {};
-    }
-    // The check above reads only the widgets outside the row layouts of the repeaters.
-    const repeatedUid = formHealth.status === 'ok' ? findRepeatedUid(result.value.form) : undefined;
-    if (repeatedUid !== undefined) {
-      formHealth = uidCollisionError(repeatedUid.existingWidget, repeatedUid.newWidget);
-      flatForm = {};
-    }
+    const repeatedUid = findRepeatedUid(result.value.form);
+    formHealth =
+      repeatedUid === undefined
+        ? { status: 'ok' }
+        : uidCollisionError(repeatedUid.existingWidget, repeatedUid.newWidget);
 
     const decodedFormDef = result.value as Form;
     let compiled: CompiledForm;
@@ -128,8 +107,6 @@ export const initialize = (
       formDef: decodedFormDef,
       compiled,
       instances,
-      flatForm,
-      ...recordsOfInstances(instances, compiled.root),
       formHealth,
     };
   }
@@ -238,7 +215,6 @@ type RepeatedUid = { existingWidget: FormWidget<string>; newWidget: FormWidget<s
  * @returns The two widgets, or `undefined` when no uid repeats.
  */
 function findRepeatedUid(root: FormWidget<string>): RepeatedUid | undefined {
-  // A `Map`, so that a uid such as `toString` repeats only when two widgets have it.
   const widgetsByUid = new Map<string, FormWidget<string>>();
   const visit = (widget: FormWidget<string>): RepeatedUid | undefined => {
     const uid = widget.uid as string;

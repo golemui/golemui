@@ -2,7 +2,7 @@ import { type FormWidget, type InputWidget, type LayoutWidget } from '../form-wi
 import { instancesByUid } from '../instances/instances-by-uid';
 import { innermostRowIndex } from '../instances/widget-instance';
 import { type DotPath, type FormEventRow, type Uid } from '../shared';
-import { type RepeaterRow, type State } from '../store/model';
+import { type State } from '../store/model';
 
 /**
  * A repeater input widget as the core reads it: an input with a layout template under `props.template`.
@@ -43,6 +43,19 @@ export function getFormEventRow(state: State, uid: Uid): FormEventRow | undefine
 /** The path segment that stands for "the current row" in template paths, e.g. `users.items.name`. */
 export const ITEMS_TOKEN = 'items';
 
+/**
+ * One repeater row, as template paths write it and as the data holds it.
+ * Both paths have the same number of segments.
+ */
+export type RepeaterRow = {
+  /** The row path with its `items` token, as template paths write it, e.g. `teams.items.devs.items`. */
+  declaredItemPath: DotPath;
+  /** The same row with every index filled in, e.g. `teams.2.devs.1`. */
+  itemPath: DotPath;
+  /** Zero-based position of the row in its repeater array. */
+  index: number;
+};
+
 export function toRepeaterItemUid(uid: Uid, repeaterIndexes: readonly number[]): Uid {
   if (repeaterIndexes.length === 0) {
     throw new Error('Repeater indexes cannot be an empty array');
@@ -59,7 +72,7 @@ export function toRepeaterItemUid(uid: Uid, repeaterIndexes: readonly number[]):
  * segment, such as `$item.items` or a property named `items`, stays.
  *
  * @param expression - The `when` expression as the template writes it.
- * @param rows - The rows that own the widget, outermost first, see `State['repeaterRows']`.
+ * @param rows - The rows that own the widget, outermost first.
  * @returns The expression with every reference to those rows made concrete.
  *
  * @example

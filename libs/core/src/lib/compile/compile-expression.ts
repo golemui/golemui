@@ -1,6 +1,5 @@
 import { compile, parse } from 'subscript/justin';
 import { type DotPath } from '../shared';
-import { type RepeaterRow } from '../store/model';
 import {
   checkParsedExpression,
   type ExpressionIssue,
@@ -14,7 +13,11 @@ import {
   expressionWarning,
 } from '../utils/justin';
 import { normalizeArrayIndexes } from '../utils/normalize-array-indexes';
-import { ITEMS_TOKEN, transformRepeaterItemWhenExpression } from '../utils/repeater';
+import {
+  ITEMS_TOKEN,
+  type RepeaterRow,
+  transformRepeaterItemWhenExpression,
+} from '../utils/repeater';
 import { type CompiledExpression, type ExpressionScope, pathInRow } from './compiled-form';
 
 /**

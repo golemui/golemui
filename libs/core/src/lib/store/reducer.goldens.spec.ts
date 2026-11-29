@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
 import { type FormWidget } from '../form-widget';
 import { type I18nParams, type I18nTranslator, type TranslationKey } from '../i18n';
-import { calculatedRecordOfInstances, recordsOfInstances } from '../instances/instance-records';
 import { forEachInstance, type WidgetFlags } from '../instances/widget-instance';
 import { type DotPath, type ExpressionFunctions } from '../shared';
 import { inputPath } from '../utils/form';
@@ -232,9 +231,7 @@ type Snapshot = {
 /**
  * The parts of the state that a derive or a validation computes. No step writes
  * `widgetPropOverrides`, `injectedValidations` or `widgetReportedIssuePaths`, so they are not
- * recorded. `resolvedSources`, `widgetFlags`, `repeaterItemScopes`, `repeaterRows` and
- * `calculatedWidgets` are not recorded either, because the derive writes them from the widget
- * instances. {@link expectRecordsOfInstances} checks that they agree with the instances.
+ * recorded.
  *
  * Four records come from the widget instances: `flags`, `instances`, `rows` and
  * `computedWidgets`. `instances` and `computedWidgets` have the order of the document, except a
@@ -402,52 +399,6 @@ const expectUniqueInstanceUids = (state: State, stepName: string): void => {
   });
 };
 
-/** The record fields of the state that the derive writes from the widget instances. */
-const RECORD_NAMES = [
-  'resolvedSources',
-  'widgetFlags',
-  'repeaterItemScopes',
-  'repeaterRows',
-  'calculatedWidgets',
-] as const;
-
-/**
- * Checks that the record fields of the state hold the entries that the widget instances give, in
- * the same key order. Code outside the derive reads these records, and the output files do not
- * hold them.
- */
-const expectRecordsOfInstances = (state: State, stepName: string): void => {
-  const recordsFromInstances = {
-    ...recordsOfInstances(state.instances, state.compiled.root),
-    calculatedWidgets: calculatedRecordOfInstances(state.instances),
-  };
-  for (const name of RECORD_NAMES) {
-    const actual: Record<string, unknown> = state[name];
-    const expected: Record<string, unknown> = recordsFromInstances[name];
-    const place = `${name} after ${stepName}`;
-    expect(Object.keys(actual), `the keys of ${place}`).toEqual(Object.keys(expected));
-    for (const key of Object.keys(expected)) {
-      if (name === 'repeaterItemScopes' || name === 'repeaterRows') {
-        // Each write of the two row records makes new entry objects.
-        expect(actual[key], `${key} in ${place}`).toStrictEqual(expected[key]);
-      } else {
-        // The entries of the other records are the objects of the instances.
-        expect(actual[key], `${key} in ${place}`).toBe(expected[key]);
-      }
-    }
-  }
-};
-
-/**
- * The record fields of the state as one text. The output files do not hold them, so the check that
- * an action does not change the state before it compares this text too.
- */
-const recordsTextOf = (state: State): string =>
-  serialize(
-    RECORD_NAMES.map((name) => state[name]),
-    0,
-  );
-
 /**
  * The text of an output file. The first step has every part of the state. Each step after it has
  * only what differs from the step before it.
@@ -461,7 +412,7 @@ const record = (input: GoldenInput): string => {
   });
   const recorded: Record<string, unknown> = {};
   let state = createInitialState('en-US');
-  let previous: { state: State; text: string; recordsText: string; snapshot: Snapshot } | undefined;
+  let previous: { state: State; text: string; snapshot: Snapshot } | undefined;
 
   for (const step of stepsOf(input)) {
     state = step.actions.reduce(reduce, state);
@@ -469,15 +420,11 @@ const record = (input: GoldenInput): string => {
     expectInstancePaths(state, step.name);
     expectUniqueInstanceUids(state, step.name);
     expectComputedWidgets(state, step.name);
-    expectRecordsOfInstances(state, step.name);
 
     if (previous !== undefined) {
       // An action must not change an object of the state before it.
       expect(serialize(snapshotOf(previous.state), 0), `the state before ${step.name}`).toBe(
         previous.text,
-      );
-      expect(recordsTextOf(previous.state), `the records before ${step.name}`).toBe(
-        previous.recordsText,
       );
     }
 
@@ -488,7 +435,7 @@ const record = (input: GoldenInput): string => {
       previous === undefined
         ? { ...snapshot.values, ...snapshot.records }
         : differenceOf(previous.snapshot, snapshot);
-    previous = { state, text, recordsText: recordsTextOf(state), snapshot };
+    previous = { state, text, snapshot };
   }
 
   return `${serialize(recorded, 2)}\n`;
