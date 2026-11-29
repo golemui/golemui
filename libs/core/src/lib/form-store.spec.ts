@@ -180,59 +180,56 @@ describe('createFormStore', () => {
     });
   });
 
-  describe('which records an action replaces', () => {
-    type Records =
+  describe('which parts of the state an action replaces', () => {
+    type StatePart =
       | 'data'
-      | 'flatForm'
-      | 'resolvedSources'
-      | 'calculatedWidgets'
-      | 'widgetFlags'
-      | 'repeaterItemScopes'
-      | 'repeaterRows'
+      | 'formDef'
+      | 'instances'
+      | 'currentStates'
       | 'validations'
       | 'touchedControls';
 
-    const allRecords: Records[] = [
+    const allParts: StatePart[] = [
       'data',
-      'flatForm',
-      'resolvedSources',
-      'calculatedWidgets',
-      'widgetFlags',
-      'repeaterItemScopes',
-      'repeaterRows',
+      'formDef',
+      'instances',
+      'currentStates',
       'validations',
       'touchedControls',
     ];
 
-    // `kept` records are the same object after the action. `replaced` records are a new object.
-    // A record in neither list is not checked, because a new object there is not required.
-    const rows: { name: string; action: Action; kept: Records[]; replaced: Records[] }[] = [
+    // `kept` parts are the same object after the action. `replaced` parts are a new object. A part
+    // in neither list is not checked, because a new object there is not required. The payloads
+    // keep `age` at 20, so no condition gives a new result, and no prop of this form reads the
+    // data, the meta or a translation: only the override changes the instances. The form has a
+    // state, so each derive gives a new list of the active states.
+    const rows: { name: string; action: Action; kept: StatePart[]; replaced: StatePart[] }[] = [
       {
         name: 'SET_DATA',
         action: {
           type: 'SET_DATA',
           payload: { data: { name: 'Grace', age: 20, users: [{ name: 'Linus' }] } },
         },
-        kept: ['flatForm', 'validations', 'touchedControls'],
-        replaced: ['data', 'calculatedWidgets'],
+        kept: ['formDef', 'instances', 'validations', 'touchedControls'],
+        replaced: ['data', 'currentStates'],
       },
       {
         name: 'SET_WIDGET_DATA',
         action: { type: 'SET_WIDGET_DATA', payload: { path: 'name', data: 'Grace' } },
-        kept: ['flatForm', 'validations', 'touchedControls'],
-        replaced: ['data', 'calculatedWidgets'],
+        kept: ['formDef', 'instances', 'validations', 'touchedControls'],
+        replaced: ['data', 'currentStates'],
       },
       {
         name: 'SET_META',
         action: { type: 'SET_META', payload: { meta: { mode: 'dev' } } },
-        kept: ['data', 'flatForm', 'validations', 'touchedControls'],
-        replaced: ['calculatedWidgets'],
+        kept: ['data', 'formDef', 'instances', 'validations', 'touchedControls'],
+        replaced: ['currentStates'],
       },
       {
         name: 'SET_LANGUAGE',
         action: { type: 'SET_LANGUAGE', payload: { lang: 'fr-FR' } },
-        kept: allRecords.filter((record) => record !== 'calculatedWidgets'),
-        replaced: ['calculatedWidgets'],
+        kept: allParts,
+        replaced: [],
       },
       {
         name: 'OVERRIDE_WIDGET_PROP',
@@ -240,13 +237,13 @@ describe('createFormStore', () => {
           type: 'OVERRIDE_WIDGET_PROP',
           payload: { uid: 'name', prop: 'placeholder', value: 'Your name' },
         },
-        kept: ['data', 'flatForm', 'touchedControls'],
-        replaced: ['calculatedWidgets'],
+        kept: ['data', 'formDef', 'touchedControls'],
+        replaced: ['instances', 'currentStates'],
       },
       {
         name: 'INJECT_VALIDATION_ISSUES',
         action: { type: 'INJECT_VALIDATION_ISSUES', payload: { path: 'name', issues: ['taken'] } },
-        kept: allRecords.filter((record) => record !== 'touchedControls'),
+        kept: allParts.filter((part) => part !== 'touchedControls'),
         replaced: ['touchedControls'],
       },
       {
@@ -255,26 +252,26 @@ describe('createFormStore', () => {
           type: 'ATTEMPT_VALIDATION',
           payload: { reason: 'blur', path: 'name', uid: 'name' },
         },
-        kept: ['data', 'flatForm'],
+        kept: ['data', 'formDef'],
         replaced: ['validations', 'touchedControls'],
       },
       {
         name: 'VALIDATE_ALL',
         action: { type: 'VALIDATE_ALL' },
-        kept: ['data', 'flatForm'],
+        kept: ['data', 'formDef'],
         replaced: ['validations', 'touchedControls'],
       },
       {
         name: 'SET_FORM_HEALTH',
         action: { type: 'SET_FORM_HEALTH', payload: { formHealth: { status: 'ok' } } },
-        kept: allRecords,
+        kept: allParts,
         replaced: [],
       },
       {
         name: 'INITIALIZE',
         action: { type: 'INITIALIZE', payload: { formName: 'test', formDef: makeFormDef() } },
         kept: [],
-        replaced: allRecords,
+        replaced: allParts,
       },
     ];
 
@@ -296,11 +293,11 @@ describe('createFormStore', () => {
 
       expect(before).toBeDefined();
       expect(after).toBeDefined();
-      for (const record of kept) {
-        expect(after?.[record], `${record} is kept`).toBe(before?.[record]);
+      for (const part of kept) {
+        expect(after?.[part], `${part} is kept`).toBe(before?.[part]);
       }
-      for (const record of replaced) {
-        expect(after?.[record], `${record} is replaced`).not.toBe(before?.[record]);
+      for (const part of replaced) {
+        expect(after?.[part], `${part} is replaced`).not.toBe(before?.[part]);
       }
     });
   });

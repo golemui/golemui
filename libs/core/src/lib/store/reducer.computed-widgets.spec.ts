@@ -6,7 +6,6 @@ import { errorCodes } from '../errors';
 import { type ValidatorFn } from '../form-validator';
 import { type FormWidget } from '../form-widget';
 import { identityTranslator, type MutableI18nTranslator } from '../i18n';
-import { calculatedRecordOfInstances } from '../instances/instance-records';
 import { instancesByUid } from '../instances/instances-by-uid';
 import { forEachInstance, type WidgetInstance } from '../instances/widget-instance';
 import { type ExpressionFunctions } from '../shared';
@@ -16,8 +15,7 @@ import { reducer } from './reducer';
 
 /**
  * The computed widgets of the widget instances, checked through the reducer: each derive
- * computes them on the instances, a language change computes them again, and the record
- * `calculatedWidgets` is written from the instances.
+ * computes them on the instances, and a language change computes them again.
  *
  * Run: npx vitest run --config libs/core/vite.config.ts src/lib/store/reducer.computed-widgets.spec.ts
  */
@@ -166,16 +164,8 @@ const repeater = (
   ...more,
 });
 
-/**
- * Checks that the record of the computed widgets is exactly the record of the instances, and
- * that a hidden instance has no computed widget.
- */
-const expectComputedWidgetsOfInstances = (state: State): void => {
-  const calculatedWidgets = calculatedRecordOfInstances(state.instances);
-  expect(Object.keys(state.calculatedWidgets)).toEqual(Object.keys(calculatedWidgets));
-  for (const uid of Object.keys(calculatedWidgets)) {
-    expect(state.calculatedWidgets[uid]).toBe(calculatedWidgets[uid]);
-  }
+/** Checks that a hidden instance has no computed widget. */
+const expectNoComputedWidgetWhenHidden = (state: State): void => {
   for (const instance of instancesOf(state)) {
     if (instance.flags?.hidden === true) {
       expect(instance.calculated).toBeUndefined();
@@ -222,16 +212,14 @@ describe('reducer: the computed widgets of the widget instances', () => {
 
     expect(instancesOf(state).length).toBeGreaterThan(0);
     expect(instancesOf(state).every((instance) => instance.calculated === undefined)).toBe(true);
-    expect(state.calculatedWidgets).toEqual({});
   });
 
-  it('writes the computed widgets of a derive to the instances and to the record', () => {
+  it('writes the computed widgets of a derive to the instances', () => {
     const state = drive([initialize(cardForm), setData({ name: 'Ada' })]);
 
     expect(Object.keys(calculatedByUid(state))).toEqual(['#0', 'card', 'note', 'plain']);
     expect(currentOf(state, 'note')['label']).toBe('Note for Ada');
-    expect(state.calculatedWidgets['note']).toBe(instanceOf(state, 'note').calculated);
-    expectComputedWidgetsOfInstances(state);
+    expectNoComputedWidgetWhenHidden(state);
   });
 
   it('gives a hidden widget and the widgets below it no computed widget', () => {
@@ -240,7 +228,7 @@ describe('reducer: the computed widgets of the widget instances', () => {
     expect(Object.keys(calculatedByUid(state))).toEqual(['#0', 'plain']);
     expect(instanceOf(state, 'card').calculated).toBeUndefined();
     expect(instanceOf(state, 'note').calculated).toBeUndefined();
-    expectComputedWidgetsOfInstances(state);
+    expectNoComputedWidgetWhenHidden(state);
   });
 
   it('computes a widget that is shown again, as a new computed widget', () => {
@@ -252,21 +240,18 @@ describe('reducer: the computed widgets of the widget instances', () => {
     expect(currentOf(shownAgain, 'note')).toEqual(currentOf(shown, 'note'));
     expect(calculatedOf(shownAgain, 'note')).not.toBe(calculatedOf(shown, 'note'));
     expect(calculatedOf(shownAgain, 'plain')).toBe(calculatedOf(shown, 'plain'));
-    expectComputedWidgetsOfInstances(shownAgain);
+    expectNoComputedWidgetWhenHidden(shownAgain);
   });
 
   describe('an action that changes no value of a widget', () => {
-    it('keeps the instances and every computed widget, and writes a new record', () => {
+    it('keeps the instances and every computed widget', () => {
       const state = drive([initialize(cardForm), setData({ name: 'Ada' })]);
 
       const next = drive([setMeta({ unused: true })], state);
 
+      // The derive ran: each derive gives a new list of the active states.
+      expect(next.currentStates).not.toBe(state.currentStates);
       expect(next.instances).toBe(state.instances);
-      expect(next.calculatedWidgets).not.toBe(state.calculatedWidgets);
-      expect(next.calculatedWidgets).toEqual(state.calculatedWidgets);
-      for (const uid of Object.keys(state.calculatedWidgets)) {
-        expect(next.calculatedWidgets[uid]).toBe(state.calculatedWidgets[uid]);
-      }
     });
   });
 
@@ -281,7 +266,7 @@ describe('reducer: the computed widgets of the widget instances', () => {
       expect(calculatedOf(next, 'card')).toBe(calculatedOf(state, 'card'));
       expect(calculatedOf(next, 'plain')).toBe(calculatedOf(state, 'plain'));
       expect(instanceOf(next, 'plain')).toBe(instanceOf(state, 'plain'));
-      expectComputedWidgetsOfInstances(next);
+      expectNoComputedWidgetWhenHidden(next);
     });
 
     it('keeps the list of the children of a layout when a state changes another value of the layout', () => {
@@ -341,7 +326,7 @@ describe('reducer: the computed widgets of the widget instances', () => {
       expect(calculatedOf(next, 'name[0]')).toBe(calculatedOf(state, 'name[0]'));
       expect(calculatedOf(next, 'usersRow[0]')).toBe(calculatedOf(state, 'usersRow[0]'));
       expect(calculatedOf(next, 'name[1]')).not.toBe(calculatedOf(state, 'name[1]'));
-      expectComputedWidgetsOfInstances(next);
+      expectNoComputedWidgetWhenHidden(next);
     });
 
     it('keeps the computed widgets of the rows when new data has no list and the default value writes it again', () => {
@@ -356,7 +341,7 @@ describe('reducer: the computed widgets of the widget instances', () => {
       for (const uid of ['users', 'usersRow[0]', 'name[0]', 'usersRow[1]', 'name[1]']) {
         expect(calculatedOf(next, uid)).toBe(calculatedOf(state, uid));
       }
-      expectComputedWidgetsOfInstances(next);
+      expectNoComputedWidgetWhenHidden(next);
     });
 
     it('removes the computed widgets of a row that is gone', () => {
@@ -365,7 +350,7 @@ describe('reducer: the computed widgets of the widget instances', () => {
       const next = drive([setData({ users: [{ team: 'Core' }] })], state);
 
       expect(Object.keys(calculatedByUid(next))).toEqual(['#0', 'users', 'usersRow[0]', 'name[0]']);
-      expectComputedWidgetsOfInstances(next);
+      expectNoComputedWidgetWhenHidden(next);
     });
   });
 
@@ -387,7 +372,6 @@ describe('reducer: the computed widgets of the widget instances', () => {
         code: errorCodes.resolveStringInterpolationError,
       });
       expect(failed.instances).toBe(state.instances);
-      expect(failed.calculatedWidgets).toBe(state.calculatedWidgets);
       expect(currentOf(failed, 'total')['props'].text).toBe('Total: 5');
     });
 
@@ -400,7 +384,7 @@ describe('reducer: the computed widgets of the widget instances', () => {
       expect(repaired.formHealth).toEqual({ status: 'ok' });
       expect(currentOf(repaired, 'total')['props'].text).toBe('Total: 7');
       expect(calculatedOf(repaired, 'name')).toBe(calculatedOf(state, 'name'));
-      expectComputedWidgetsOfInstances(repaired);
+      expectNoComputedWidgetWhenHidden(repaired);
     });
 
     it('gives code 40 with the slot text when the result of a slot cannot become a text', () => {
@@ -421,7 +405,6 @@ describe('reducer: the computed widgets of the widget instances', () => {
       const failed = drive([initialize(failingForm), setData({})]);
 
       expect(failed.formHealth.status).toBe('errored');
-      expect(failed.calculatedWidgets).toEqual({});
       expect(instancesOf(failed).every((instance) => instance.calculated === undefined)).toBe(true);
     });
   });
@@ -451,16 +434,14 @@ describe('reducer: the computed widgets of the widget instances', () => {
       expect(Object.keys(calculatedByUid(spanish))).toEqual(['#0', 'name', 'plain']);
       expect(calculatedOf(spanish, 'plain')).toBe(calculatedOf(state, 'plain'));
       expect(instanceOf(spanish, 'box')).toBe(instanceOf(state, 'box'));
-      expectComputedWidgetsOfInstances(spanish);
+      expectNoComputedWidgetWhenHidden(spanish);
     });
 
-    it('writes a new record, also when no text changes', () => {
+    it('keeps the instances when no text changes', () => {
       const state = drive([initialize(translatedForm), setData({})]);
 
       const again = drive([setLanguage('en-US')], state);
 
-      expect(again.calculatedWidgets).not.toBe(state.calculatedWidgets);
-      expect(again.calculatedWidgets).toEqual(state.calculatedWidgets);
       expect(again.instances).toBe(state.instances);
     });
 
@@ -478,7 +459,7 @@ describe('reducer: the computed widgets of the widget instances', () => {
       expect(spanish.lang).toBe('es');
     });
 
-    it('keeps the previous instances and record when a translation fails', () => {
+    it('keeps the previous instances when a translation fails', () => {
       const { translator } = createTranslator();
       const reduceWith = createReduce(translator);
       const formDef = {
@@ -499,7 +480,6 @@ describe('reducer: the computed widgets of the widget instances', () => {
       });
       expect(failed.lang).toBe('es');
       expect(failed.instances).toBe(state.instances);
-      expect(failed.calculatedWidgets).toBe(state.calculatedWidgets);
       expect(currentOf(failed, 'name')['label']).toBe('en-US:name');
     });
 
@@ -671,24 +651,24 @@ describe('reducer: the computed widgets of the widget instances', () => {
     });
 
     it.each(exampleForms)(
-      'writes the record of the computed widgets of the form %s from its instances',
+      'gives no hidden instance of the form %s a computed widget',
       (_name, { formDef, data }) => {
         const withoutData = drive([initialize(formDef), setData({})]);
         expect(withoutData.formHealth).toEqual({ status: 'ok' });
-        expectComputedWidgetsOfInstances(withoutData);
+        expectNoComputedWidgetWhenHidden(withoutData);
 
         const withData = drive([setData(data)], withoutData);
         expect(withData.formHealth).toEqual({ status: 'ok' });
-        expectComputedWidgetsOfInstances(withData);
+        expectNoComputedWidgetWhenHidden(withData);
 
         // The same data again changes no value, so every instance stays.
         const again = drive([setData(withData.data)], withData);
         expect(again.instances).toBe(withData.instances);
-        expectComputedWidgetsOfInstances(again);
+        expectNoComputedWidgetWhenHidden(again);
 
         const otherLanguage = drive([setLanguage('es')], again);
         expect(otherLanguage.formHealth).toEqual({ status: 'ok' });
-        expectComputedWidgetsOfInstances(otherLanguage);
+        expectNoComputedWidgetWhenHidden(otherLanguage);
       },
     );
   });

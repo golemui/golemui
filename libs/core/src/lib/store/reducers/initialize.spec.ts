@@ -196,12 +196,14 @@ describe('initialize - deterministic uids across re-initializes', () => {
       }),
     );
 
-  it('produces identical flatForm uids for two copies of the same definition', () => {
+  it('produces identical widget uids for two copies of the same definition', () => {
     const firstRun = init(makeRawFormDef());
     const secondRun = init(makeRawFormDef());
 
     expect(firstRun.formHealth.status).toBe('ok');
-    expect(Object.keys(firstRun.flatForm)).toEqual(Object.keys(secondRun.flatForm));
+    expect(Object.keys(decodedWidgetsByUid(firstRun))).toEqual(
+      Object.keys(decodedWidgetsByUid(secondRun)),
+    );
   });
 
   it('produces identical repeater template uids for two copies of the same definition', () => {
@@ -272,7 +274,7 @@ describe('initialize - the dispatched form definition', () => {
       code: errorCodes.initializeUnknownError,
       message: '[22] The form definition cannot be read: getter failed',
     });
-    expect(result.flatForm).toEqual({});
+    expect(result.instances.root).toBeUndefined();
   });
 });
 

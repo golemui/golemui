@@ -213,7 +213,6 @@ describe('reducer: default values', () => {
 
     expect(state.data).toEqual({ users: [{ name: 'anon' }, { name: 'anon' }] });
     expect(sourceOf(state, 'name[0]')).toBeDefined();
-    expect(state.resolvedSources['name[1]']).toBeDefined();
     expect(innermostRowOf(state, 'name[1]')).toEqual({ itemPath: 'users.1', index: 1 });
   });
 
@@ -242,7 +241,6 @@ describe('reducer: default values', () => {
     expect(state.data).toEqual({
       teams: [{ devs: [{ name: 'dev' }] }, { devs: [{ name: 'dev' }] }],
     });
-    expect(state.resolvedSources['devName[1][0]']).toBeDefined();
     expect(innermostRowOf(state, 'devName[1][0]')).toEqual({
       itemPath: 'teams.1.devs.0',
       index: 0,

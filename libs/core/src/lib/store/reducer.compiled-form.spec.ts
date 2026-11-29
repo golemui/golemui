@@ -14,7 +14,7 @@ import { inputPath } from '../utils/form';
 import { ExpressionRejectedError } from '../utils/justin';
 import { get } from '../utils/object';
 import { type Action } from './actions';
-import { createInitialState, type DerivedWidget, type RepeaterRow, type State } from './model';
+import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
 
 /**
@@ -145,7 +145,10 @@ const exampleForms = readdirSync(GOLDENS_DIRECTORY)
     JSON.parse(readFileSync(join(GOLDENS_DIRECTORY, fileName), 'utf8')) as ExampleForm,
   ]);
 
-type WidgetOfData = { uid: string; path: string | undefined; rows: RepeaterRow[] | undefined };
+/** One row around a widget: the path of the item of the row, and its index. */
+type RowOfData = { itemPath: string; index: number };
+
+type WidgetOfData = { uid: string; path: string | undefined; rows: RowOfData[] | undefined };
 
 /**
  * The widgets that a compiled form gives for the data, in the order of the definition: a
@@ -156,7 +159,7 @@ const widgetsOfData = (
   widget: CompiledWidget,
   data: Record<string, unknown>,
   rowIndexes: number[] = [],
-  rows: RepeaterRow[] = [],
+  rows: RowOfData[] = [],
 ): WidgetOfData[] => {
   const uid = `${widget.source.uid}${rowIndexes.map((index) => `[${index}]`).join('')}`;
   const path =
@@ -171,11 +174,7 @@ const widgetsOfData = (
   const rowValues: unknown = path === undefined ? undefined : get(data, path);
   if (repeater !== undefined && Array.isArray(rowValues)) {
     rowValues.forEach((_rowValue, index) => {
-      const row: RepeaterRow = {
-        declaredItemPath: repeater.declaredItemPath,
-        itemPath: `${path}.${index}`,
-        index,
-      };
+      const row: RowOfData = { itemPath: `${path}.${index}`, index };
       widgets.push(
         ...widgetsOfData(repeater.rowLayout, data, [...rowIndexes, index], [...rows, row]),
       );
@@ -229,7 +228,12 @@ describe('reducer: the compiled form', () => {
       expect(widgets.map((widget) => widget.uid)).toEqual(Object.keys(sourcesByUid(state)));
       for (const { uid, path, rows } of widgets) {
         expect(path, `the path of ${uid}`).toBe(inputPath(sourceOf(state, uid)));
-        expect(rows, `the rows of ${uid}`).toEqual(state.repeaterRows[uid]);
+        // The item path of an outer row is the item path of the row layout of that row.
+        const instance = instanceOf(state, uid);
+        expect(rows?.map((row) => row.index) ?? [], `the row indexes of ${uid}`).toEqual(
+          instance?.rowIndexes,
+        );
+        expect(rows?.at(-1)?.itemPath, `the item path of ${uid}`).toBe(instance?.itemPath);
       }
     },
   );

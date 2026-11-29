@@ -1017,13 +1017,14 @@ describe('reducer: widget props', () => {
         type: 'heading',
         props: { text: 'hello' },
       };
-      const { state, reduce } = start({ form: [source] });
+      const { state, reduce } = start({ form: [source], states: { always: 'true' } });
       const overridden = reduce(state, overrideProp('d', 'newKey', 'new value'));
 
       const next = reduce(overridden, setData({}));
 
       expect(next.formHealth).toEqual({ status: 'ok' });
-      expect(next.calculatedWidgets).not.toBe(overridden.calculatedWidgets);
+      // The derive ran: each derive gives a new list of the active states.
+      expect(next.currentStates).not.toBe(overridden.currentStates);
       expect(calculatedOf(next, 'd')).toBe(calculatedOf(overridden, 'd'));
     });
   });
@@ -1313,11 +1314,12 @@ describe('reducer: widget props', () => {
         label: 'Go',
         disabled: false,
       } satisfies ActionWidget<string>;
-      const { state: first, reduce } = start({ form: [source] });
+      const { state: first, reduce } = start({ form: [source], states: { always: 'true' } });
 
       const second = reduce(first, setData({}));
 
-      expect(second.calculatedWidgets).not.toBe(first.calculatedWidgets);
+      // The derive ran: each derive gives a new list of the active states.
+      expect(second.currentStates).not.toBe(first.currentStates);
       expect(calculatedOf(second, 'a')).toBe(calculatedOf(first, 'a'));
     });
 
@@ -1329,11 +1331,12 @@ describe('reducer: widget props', () => {
         type: 'flex',
         children: [child],
       } satisfies LayoutWidget<string>;
-      const { state: first, reduce } = start({ form: [source] });
+      const { state: first, reduce } = start({ form: [source], states: { always: 'true' } });
 
       const second = reduce(first, setData({}));
 
-      expect(second.calculatedWidgets).not.toBe(first.calculatedWidgets);
+      // The derive ran: each derive gives a new list of the active states.
+      expect(second.currentStates).not.toBe(first.currentStates);
       expect(calculatedOf(second, 'l')).toBe(calculatedOf(first, 'l'));
     });
   });

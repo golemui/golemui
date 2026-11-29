@@ -1,26 +1,22 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { errorCodes } from '../errors';
 import { type ValidatorFn } from '../form-validator';
 import { type FormWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
-import { flagsRecordOfInstances } from '../instances/instance-records';
 import { instancesByUid } from '../instances/instances-by-uid';
 import {
   forEachInstance,
   type WidgetFlags,
   type WidgetInstance,
 } from '../instances/widget-instance';
-import { type ExpressionFunctions } from '../shared';
 import { type Action } from './actions';
 import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
 
 /**
  * The flags of the widget instances, checked through the reducer: each derive computes them on
- * the instances, and the record `widgetFlags` is written from the instances.
+ * the instances.
  *
  * Run: npx vitest run --config libs/core/vite.config.ts src/lib/store/reducer.instance-flags.spec.ts
  */
@@ -69,26 +65,11 @@ const validators: ValidatorFn<unknown> = (): StandardSchemaV1 => ({
   },
 });
 
-type LineItem = { quantity?: number; unitPrice?: number };
-
-const lineTotal = (item: LineItem | undefined): number =>
-  (item?.quantity ?? 0) * (item?.unitPrice ?? 0);
-
-/** The functions that the expressions of the example forms call as `$fn.<name>(...)`. */
-const functions: ExpressionFunctions = {
-  lineTotal,
-  grandTotal: (items: LineItem[] | undefined) =>
-    (items ?? []).reduce((total, item) => total + lineTotal(item), 0),
-  hasItems: (items: unknown[] | undefined) => (items?.length ?? 0) > 0,
-  formatMoney: (amount: number, currency: string | undefined) =>
-    `${currency ?? 'USD'} ${amount.toFixed(2)}`,
-};
-
 const reduce = reducer({
   validators,
   validateOn: 'eager',
   localization: identityTranslator('en-US'),
-  functions,
+  functions: {},
 });
 
 const initialize = (formDef: unknown): Action => ({
@@ -147,32 +128,6 @@ const repeater = (
   ...more,
 });
 
-/** Checks that the flags record of a state is exactly the record of its instances. */
-const expectFlagsOfInstances = (state: State): void => {
-  const widgetFlags = flagsRecordOfInstances(state.instances);
-  expect(state.widgetFlags).toEqual(widgetFlags);
-  expect(Object.keys(state.widgetFlags)).toEqual(Object.keys(widgetFlags));
-  for (const instance of instancesOf(state)) {
-    if (instance.flags !== undefined) {
-      expect(state.widgetFlags[instance.uid]).toBe(instance.flags);
-    }
-  }
-};
-
-const GOLDENS_DIRECTORY = join(__dirname, 'goldens');
-const INPUT_SUFFIX = '.input.json';
-
-type ExampleForm = { formDef: unknown; data: Record<string, unknown> };
-
-/** The example forms that `reducer.goldens.spec.ts` records, each with its file name. */
-const exampleForms = readdirSync(GOLDENS_DIRECTORY)
-  .filter((fileName) => fileName.endsWith(INPUT_SUFFIX))
-  .sort()
-  .map((fileName): [string, ExampleForm] => [
-    fileName.slice(0, -INPUT_SUFFIX.length),
-    JSON.parse(readFileSync(join(GOLDENS_DIRECTORY, fileName), 'utf8')) as ExampleForm,
-  ]);
-
 const cardForm = {
   form: [
     layout('card', [textInput('note', 'note', { disabled: { when: '$form.locked === true' } })], {
@@ -203,10 +158,9 @@ describe('reducer: the flags of the widget instances', () => {
       'plain',
     ]);
     expect(instancesOf(state).every((instance) => instance.flags === undefined)).toBe(true);
-    expect(state.widgetFlags).toEqual({});
   });
 
-  it('writes the flags of a derive to the instances and to the record', () => {
+  it('writes the flags of a derive to the instances', () => {
     const state = drive([initialize(cardForm), setData({ locked: true })]);
 
     expect(flagsByUid(state)).toEqual({
@@ -214,17 +168,15 @@ describe('reducer: the flags of the widget instances', () => {
       note: { disabled: true },
       hint: { hidden: true },
     });
-    expectFlagsOfInstances(state);
   });
 
   describe('references', () => {
-    it('keeps the instances and the record when an action changes no flag', () => {
+    it('keeps the instances when an action changes no flag', () => {
       const before = drive([initialize(cardForm), setData({ locked: true })]);
 
       const after = drive([setData({ locked: true, other: 1 })], before);
 
       expect(after.instances).toBe(before.instances);
-      expect(after.widgetFlags).toBe(before.widgetFlags);
     });
 
     it('keeps the flags object of a widget whose flags did not change', () => {
@@ -232,7 +184,7 @@ describe('reducer: the flags of the widget instances', () => {
 
       const after = drive([setData({ locked: true, showHint: true })], before);
 
-      expect(after.widgetFlags).not.toBe(before.widgetFlags);
+      expect(after.instances).not.toBe(before.instances);
       expect(flagsOf(after, 'hint')).toEqual({ hidden: false });
       expect(flagsOf(after, 'card')).toBe(flagsOf(before, 'card'));
       expect(flagsOf(after, 'note')).toBe(flagsOf(before, 'note'));
@@ -253,7 +205,6 @@ describe('reducer: the flags of the widget instances', () => {
         code: errorCodes.calculateWidgetFlagsError,
       });
       expect(after.instances).toBe(before.instances);
-      expect(after.widgetFlags).toBe(before.widgetFlags);
       expect(flagsOf(after, 'title')).toEqual({ hidden: false });
     });
   });
@@ -280,7 +231,6 @@ describe('reducer: the flags of the widget instances', () => {
       const after = drive([setData({ showUsers: false, users: [{}] })], before);
 
       expect(Object.keys(flagsByUid(after))).toEqual(['users', 'usersRow[0]', 'name[0]']);
-      expectFlagsOfInstances(after);
     });
 
     it('keeps only the flags of the repeater when it is shown again with two rows', () => {
@@ -352,26 +302,6 @@ describe('reducer: the flags of the widget instances', () => {
       expect((shown.formHealth as { message: string }).message).toContain(
         '[50] Rejected expression "$form.tags.pop() === 1"',
       );
-    });
-
-    it('hides the widgets of a hidden layout whose written uid ends with an index', () => {
-      const state = drive([
-        initialize({
-          form: [
-            layout('card[1]', [heading('title'), textInput('note', 'note')], {
-              include: { when: '$form.showCard === true' },
-            }),
-          ],
-        }),
-        setData({ showCard: false }),
-      ]);
-
-      expect(flagsByUid(state)).toEqual({
-        'card[1]': { hidden: true },
-        title: { hidden: true },
-        note: { hidden: true },
-      });
-      expect(Object.keys(calculatedByUid(state))).toEqual(['#0']);
     });
   });
 
@@ -469,29 +399,5 @@ describe('reducer: the flags of the widget instances', () => {
       );
       expect(error.mock.calls[0][0]).toContain('Declared states: known.');
     });
-  });
-
-  describe('the example forms', () => {
-    it('has example forms', () => {
-      expect(exampleForms.length).toBeGreaterThan(0);
-    });
-
-    it.each(exampleForms)(
-      'writes the flags record of the form %s from its instances',
-      (_name, { formDef, data }) => {
-        const withoutData = drive([initialize(formDef), setData({})]);
-        expect(withoutData.formHealth).toEqual({ status: 'ok' });
-        expectFlagsOfInstances(withoutData);
-
-        const withData = drive([setData(data)], withoutData);
-        expect(withData.formHealth).toEqual({ status: 'ok' });
-        expectFlagsOfInstances(withData);
-
-        // The same data again changes no flag, so nothing is written again.
-        const again = drive([setData(withData.data)], withData);
-        expect(again.instances).toBe(withData.instances);
-        expect(again.widgetFlags).toBe(withData.widgetFlags);
-      },
-    );
   });
 });

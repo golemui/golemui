@@ -12,8 +12,7 @@ import { reducer } from './reducer';
 
 /**
  * The widgets of the repeater rows, checked through the reducer: each test sends `INITIALIZE` and
- * `SET_DATA`, and reads the widget instances of the state that results. One test also reads
- * `repeaterRows`.
+ * `SET_DATA`, and reads the widget instances of the state that results.
  *
  * Run: npx vitest run --config libs/core/vite.config.ts src/lib/store/reducer.row-widgets.spec.ts
  */
@@ -144,6 +143,17 @@ const innermostRowsByUid = (state: State) => {
   return rows;
 };
 
+/** The indexes of the rows around every instance in a repeater row, the outermost first, by uid. */
+const rowIndexesByUid = (state: State) => {
+  const rowIndexes: Record<string, readonly number[]> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.rowIndexes.length > 0) {
+      rowIndexes[uid] = instance.rowIndexes;
+    }
+  }
+  return rowIndexes;
+};
+
 /**
  * The widgets of the decoded definition, by uid: the root layout and every widget below its
  * layouts. The row template of a repeater is not below a layout, so its widgets are not here.
@@ -249,19 +259,6 @@ describe('reducer: the content of the row widgets', () => {
   it('gives each row widget the scope of its innermost row and every row around it, outermost first', () => {
     const state = drive([teamsForm(), setData({ teams: [{ devs: [] }, { devs: [{}, {}] }] })]);
 
-    const team0 = { declaredItemPath: 'teams.items', itemPath: 'teams.0', index: 0 };
-    const team1 = { declaredItemPath: 'teams.items', itemPath: 'teams.1', index: 1 };
-    const dev0 = {
-      declaredItemPath: 'teams.items.devs.items',
-      itemPath: 'teams.1.devs.0',
-      index: 0,
-    };
-    const dev1 = {
-      declaredItemPath: 'teams.items.devs.items',
-      itemPath: 'teams.1.devs.1',
-      index: 1,
-    };
-
     expect(state.formHealth).toEqual({ status: 'ok' });
     // The static widgets, the repeater and the template are not in a row, so they have no entry.
     expect(innermostRowsByUid(state)).toEqual({
@@ -278,19 +275,20 @@ describe('reducer: the content of the row widgets', () => {
       'dname[1][1]': { itemPath: 'teams.1.devs.1', index: 1 },
       'tnote[1]': { itemPath: 'teams.1', index: 1 },
     });
-    expect(state.repeaterRows).toEqual({
-      'teamRow[0]': [team0],
-      'tname[0]': [team0],
-      'devs[0]': [team0],
-      'tnote[0]': [team0],
-      'teamRow[1]': [team1],
-      'tname[1]': [team1],
-      'devs[1]': [team1],
-      'devRow[1][0]': [team1, dev0],
-      'dname[1][0]': [team1, dev0],
-      'devRow[1][1]': [team1, dev1],
-      'dname[1][1]': [team1, dev1],
-      'tnote[1]': [team1],
+    // The item path of an outer row is the item path of its row layout, `teamRow[1]` above.
+    expect(rowIndexesByUid(state)).toEqual({
+      'teamRow[0]': [0],
+      'tname[0]': [0],
+      'devs[0]': [0],
+      'tnote[0]': [0],
+      'teamRow[1]': [1],
+      'tname[1]': [1],
+      'devs[1]': [1],
+      'devRow[1][0]': [1, 0],
+      'dname[1][0]': [1, 0],
+      'devRow[1][1]': [1, 1],
+      'dname[1][1]': [1, 1],
+      'tnote[1]': [1],
     });
   });
 

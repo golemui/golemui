@@ -6,7 +6,6 @@ import { errorCodes } from '../errors';
 import { type ValidatorFn } from '../form-validator';
 import { type FormWidget, isLayoutWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
-import { recordsOfInstances } from '../instances/instance-records';
 import { instancesByUid } from '../instances/instances-by-uid';
 import {
   forEachInstance,
@@ -19,9 +18,8 @@ import { createInitialState, type State } from './model';
 import { reducer } from './reducer';
 
 /**
- * The widget instances of the state, checked through the reducer: `INITIALIZE` builds them, each
- * derive builds them again for its data, and the records that list the widgets by uid are
- * written from them.
+ * The widget instances of the state, checked through the reducer: `INITIALIZE` builds them, and
+ * each derive builds them again for its data.
  *
  * Run: npx vitest run --config libs/core/vite.config.ts src/lib/store/reducer.widget-instances.spec.ts
  */
@@ -182,18 +180,6 @@ const exampleForms = readdirSync(GOLDENS_DIRECTORY)
     JSON.parse(readFileSync(join(GOLDENS_DIRECTORY, fileName), 'utf8')) as ExampleForm,
   ]);
 
-/** Checks that the three records of a state are exactly the records of its instances. */
-const expectRecordsOfInstances = (state: State): void => {
-  const records = recordsOfInstances(state.instances, state.compiled.root);
-  for (const name of ['resolvedSources', 'repeaterItemScopes', 'repeaterRows'] as const) {
-    expect(state[name]).toEqual(records[name]);
-    expect(Object.keys(state[name])).toEqual(Object.keys(records[name]));
-  }
-  for (const instance of instancesOf(state)) {
-    expect(state.resolvedSources[instance.uid]).toBe(instance.source);
-  }
-};
-
 // -----------------------------------------------------------------------------
 // Tests
 // -----------------------------------------------------------------------------
@@ -208,7 +194,6 @@ describe('reducer: the widget instances', () => {
 
     expect(uidsOf(state)).toEqual(['#0', 'title', 'users']);
     expect(state.instances.root?.source).toBe(state.formDef.form);
-    expectRecordsOfInstances(state);
   });
 
   it('has the instances of the rows after the first data', () => {
@@ -223,7 +208,6 @@ describe('reducer: the widget instances', () => {
       'usersRow[1]',
       'name[1]',
     ]);
-    expectRecordsOfInstances(state);
   });
 
   it.each([
@@ -237,7 +221,6 @@ describe('reducer: the widget instances', () => {
 
     expect(state.formHealth.status).toBe('errored');
     expect(state.instances.root).toBeUndefined();
-    expect(state.resolvedSources).toEqual({});
   });
 
   it('starts with new instances when a form gets a new definition', () => {
@@ -246,12 +229,10 @@ describe('reducer: the widget instances', () => {
     const second = drive([initialize({ form: [textInput('email', 'email')] })], first);
 
     expect(uidsOf(second)).toEqual(['#0', 'email']);
-    expect(Object.keys(second.resolvedSources)).toEqual(['#0', 'email']);
-    expect(second.repeaterRows).toEqual({});
   });
 
   describe('an action that changes no row', () => {
-    it('keeps the instances and the three records', () => {
+    it('keeps the instances', () => {
       const before = drive([initialize(usersForm), setData({ users: [{ name: 'Ada' }] })]);
 
       const after = drive(
@@ -261,23 +242,19 @@ describe('reducer: the widget instances', () => {
 
       expect(after.data).toEqual({ title: 'Team', users: [{ name: 'Grace' }] });
       expect(after.instances).toBe(before.instances);
-      expect(after.resolvedSources).toBe(before.resolvedSources);
-      expect(after.repeaterItemScopes).toBe(before.repeaterItemScopes);
-      expect(after.repeaterRows).toBe(before.repeaterRows);
     });
 
-    it('keeps them when new data has the same rows', () => {
+    it('keeps the instances when new data has the same rows', () => {
       const before = drive([initialize(usersForm), setData({ users: [{ name: 'Ada' }] })]);
 
       const after = drive([setData({ title: 'Team', users: [{ name: 'Edsger' }] })], before);
 
       expect(after.instances).toBe(before.instances);
-      expect(after.resolvedSources).toBe(before.resolvedSources);
     });
   });
 
   describe('an action that changes the rows', () => {
-    it('builds the instances of the new row and writes the three records again', () => {
+    it('builds the instances of the new row', () => {
       const before = drive([initialize(usersForm), setData({ users: [{}] })]);
 
       const after = drive([setWidgetData('users', [{}, {}])], before);
@@ -292,10 +269,6 @@ describe('reducer: the widget instances', () => {
         'name[1]',
       ]);
       expect(after.instances).not.toBe(before.instances);
-      expect(after.resolvedSources).not.toBe(before.resolvedSources);
-      expect(after.repeaterItemScopes).not.toBe(before.repeaterItemScopes);
-      expect(after.repeaterRows).not.toBe(before.repeaterRows);
-      expectRecordsOfInstances(after);
     });
 
     it('keeps the source object of a widget whose row stays', () => {
@@ -316,7 +289,6 @@ describe('reducer: the widget instances', () => {
       expect(uidsOf(after)).toEqual(['#0', 'title', 'users', 'usersRow[0]', 'name[0]']);
       expect(sourcesByUid(after)).not.toHaveProperty(['name[1]']);
       expect(innermostRowsByUid(after)).not.toHaveProperty(['name[1]']);
-      expectRecordsOfInstances(after);
     });
   });
 
@@ -325,7 +297,7 @@ describe('reducer: the widget instances', () => {
       form: [repeater('users', 'users', [textInput('name', 'people.items.name')])],
     };
 
-    it('keeps the previous instances and records', () => {
+    it('keeps the previous instances', () => {
       const before = drive([initialize(formWithWrongRowPath), setData({ users: [] })]);
       expect(before.formHealth).toEqual({ status: 'ok' });
 
@@ -337,7 +309,6 @@ describe('reducer: the widget instances', () => {
         message: '[11] Path "people.items.name" is not inside the repeater row "users.items".',
       });
       expect(after.instances).toBe(before.instances);
-      expect(after.resolvedSources).toBe(before.resolvedSources);
       expect(uidsOf(after)).toEqual(['#0', 'users']);
     });
 
@@ -360,7 +331,6 @@ describe('reducer: the widget instances', () => {
 
       expect(recovered.formHealth).toEqual({ status: 'ok' });
       expect(uidsOf(recovered)).toEqual(['#0', 'users', 'teams', 'teamsRow[0]', 'teamName[0]']);
-      expectRecordsOfInstances(recovered);
     });
   });
 
@@ -391,10 +361,9 @@ describe('reducer: the widget instances', () => {
         'usersRow[1]',
         'name[1]',
       ]);
-      expectRecordsOfInstances(state);
     });
 
-    it('keeps the instances and the records when new data has no list and the default value writes it again', () => {
+    it('keeps the instances when new data has no list and the default value writes it again', () => {
       const formDef = {
         form: [
           repeater('users', 'users', [textInput('name', 'users.items.name')], {
@@ -424,8 +393,6 @@ describe('reducer: the widget instances', () => {
       });
       expect(sourceOf(next, 'name[1]')).toBe(sourceOf(loaded, 'name[1]'));
       expect(next.instances).toBe(loaded.instances);
-      expect(next.resolvedSources).toBe(loaded.resolvedSources);
-      expect(next.repeaterRows).toBe(loaded.repeaterRows);
     });
 
     it('keeps the row instances of a repeater inside a row when the default value of that repeater is written again', () => {
@@ -492,23 +459,17 @@ describe('reducer: the widget instances', () => {
     });
 
     it.each(exampleForms)(
-      'writes the three records of the form %s from its instances',
+      'keeps the instances of the form %s when the same data comes again',
       (_name, { formDef, data }) => {
-        const initialized = drive([initialize(formDef)]);
-        expectRecordsOfInstances(initialized);
-
-        const withoutData = drive([setData({})], initialized);
+        const withoutData = drive([initialize(formDef), setData({})]);
         expect(withoutData.formHealth).toEqual({ status: 'ok' });
-        expectRecordsOfInstances(withoutData);
 
         const withData = drive([setData(data)], withoutData);
         expect(withData.formHealth).toEqual({ status: 'ok' });
-        expectRecordsOfInstances(withData);
 
         // The same data again has the same rows, so nothing is built again.
         const again = drive([setData(withData.data)], withData);
         expect(again.instances).toBe(withData.instances);
-        expect(again.resolvedSources).toBe(withData.resolvedSources);
       },
     );
   });
