@@ -1,16 +1,19 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, it } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
+import { type FormWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
+import { type WidgetFlags } from '../instances/widget-instance';
 import { type ExpressionFunctions } from '../shared';
 import { type Action } from './actions';
-import { createInitialState, type State } from './model';
+import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
 
 /**
  * The flags of widgets inside repeater rows and of conditions that call `$fn`, checked through
- * the reducer: each test sends `INITIALIZE` and `SET_DATA`, and reads `widgetFlags` of the state
- * that results.
+ * the reducer: each test sends `INITIALIZE` and `SET_DATA`, and reads the flags of the widget
+ * instances of the state that results.
  *
  * Run: npx vitest run --config libs/core/vite.config.ts src/lib/store/reducer.flags.spec.ts
  */
@@ -18,6 +21,23 @@ import { reducer } from './reducer';
 // -----------------------------------------------------------------------------
 // Test helpers
 // -----------------------------------------------------------------------------
+
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The widget of the definition that the instance of a uid was made from. */
+const sourceOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.source as FormWidget<string>;
+
+/** The computed widget of a uid. `undefined` while the widget is hidden. */
+const calculatedOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.calculated as DerivedWidget<FormWidget<string>>;
+
+/** The flags of a uid. `undefined` for a widget without flags. */
+const flagsOf = (state: State, uid: string) => instanceOf(state, uid)?.flags as WidgetFlags;
 
 /** No test of this file validates an input, so the validator accepts every value. */
 const validators: ValidatorFn<unknown> = (): StandardSchemaV1 => ({
@@ -80,10 +100,7 @@ const runFlagsPipeline = (
 
 /** The `hidden` flag of the widget `uid` in each of the first `rowCount` rows. */
 const hiddenInRows = (state: State, uid: string, rowCount: number): (boolean | undefined)[] =>
-  Array.from(
-    { length: rowCount },
-    (_, rowIndex) => state.widgetFlags[`${uid}[${rowIndex}]`]?.hidden,
-  );
+  Array.from({ length: rowCount }, (_, rowIndex) => flagsOf(state, `${uid}[${rowIndex}]`)?.hidden);
 
 describe('reducer: $item / $index in item when conditions', () => {
   it('evaluates include.when with $item per item', () => {
@@ -96,8 +113,8 @@ describe('reducer: $item / $index in item when conditions', () => {
       { lineItems: [{ active: true }, { active: false }] },
     );
 
-    expect(next.widgetFlags['row-note[0]'].hidden).toBe(false);
-    expect(next.widgetFlags['row-note[1]'].hidden).toBe(true);
+    expect(flagsOf(next, 'row-note[0]').hidden).toBe(false);
+    expect(flagsOf(next, 'row-note[1]').hidden).toBe(true);
   });
 
   it('evaluates include.when with $index per item', () => {
@@ -110,8 +127,8 @@ describe('reducer: $item / $index in item when conditions', () => {
       { lineItems: [{}, {}] },
     );
 
-    expect(next.widgetFlags['row-note[0]'].hidden).toBe(false);
-    expect(next.widgetFlags['row-note[1]'].hidden).toBe(true);
+    expect(flagsOf(next, 'row-note[0]').hidden).toBe(false);
+    expect(flagsOf(next, 'row-note[1]').hidden).toBe(true);
   });
 
   it('evaluates exclude.when and disabled.when with $item', () => {
@@ -136,10 +153,10 @@ describe('reducer: $item / $index in item when conditions', () => {
       },
     );
 
-    expect(next.widgetFlags['row-note[0]'].hidden).toBe(true);
-    expect(next.widgetFlags['row-note[1]'].hidden).toBe(false);
-    expect(next.widgetFlags['row-qty[0]'].disabled).toBe(false);
-    expect(next.widgetFlags['row-qty[1]'].disabled).toBe(true);
+    expect(flagsOf(next, 'row-note[0]').hidden).toBe(true);
+    expect(flagsOf(next, 'row-note[1]').hidden).toBe(false);
+    expect(flagsOf(next, 'row-qty[0]').disabled).toBe(false);
+    expect(flagsOf(next, 'row-qty[1]').disabled).toBe(true);
   });
 
   it('keeps the legacy items path token working alongside $item', () => {
@@ -154,8 +171,8 @@ describe('reducer: $item / $index in item when conditions', () => {
       { lineItems: [{ active: true }, { active: false }] },
     );
 
-    expect(next.widgetFlags['row-note[0]'].hidden).toBe(false);
-    expect(next.widgetFlags['row-note[1]'].hidden).toBe(true);
+    expect(flagsOf(next, 'row-note[0]').hidden).toBe(false);
+    expect(flagsOf(next, 'row-note[1]').hidden).toBe(true);
   });
 
   it('evaluates the include.when of a nested repeater container per outer item', () => {
@@ -175,8 +192,8 @@ describe('reducer: $item / $index in item when conditions', () => {
       },
     );
 
-    expect(next.widgetFlags['devs[0]']).toEqual({ hidden: false });
-    expect(next.widgetFlags['devs[1]']).toEqual({ hidden: true });
+    expect(flagsOf(next, 'devs[0]')).toEqual({ hidden: false });
+    expect(flagsOf(next, 'devs[1]')).toEqual({ hidden: true });
   });
 
   it('creates no flag entry for repeater item widgets without reactive flags', () => {
@@ -186,8 +203,8 @@ describe('reducer: $item / $index in item when conditions', () => {
     );
 
     expect(next.formHealth).toEqual({ status: 'ok' });
-    expect(next.widgetFlags['row-note[0]']).toBeUndefined();
-    expect(next.widgetFlags['row-note[1]']).toBeUndefined();
+    expect(flagsOf(next, 'row-note[0]')).toBeUndefined();
+    expect(flagsOf(next, 'row-note[1]')).toBeUndefined();
   });
 });
 
@@ -200,11 +217,11 @@ describe('reducer: $fn in when conditions', () => {
   it('evaluates include.when with a $fn call outside a repeater', () => {
     const widgets = [displayChild('summary', { include: { when: '$fn.hasItems($form.items)' } })];
 
-    expect(runFlagsPipeline(widgets, { items: [] }, functions).widgetFlags['summary'].hidden).toBe(
+    expect(flagsOf(runFlagsPipeline(widgets, { items: [] }, functions), 'summary').hidden).toBe(
       true,
     );
 
-    expect(runFlagsPipeline(widgets, { items: [1] }, functions).widgetFlags['summary'].hidden).toBe(
+    expect(flagsOf(runFlagsPipeline(widgets, { items: [1] }, functions), 'summary').hidden).toBe(
       false,
     );
   });
@@ -220,8 +237,8 @@ describe('reducer: $fn in when conditions', () => {
       functions,
     );
 
-    expect(next.widgetFlags['row-note[0]'].hidden).toBe(false);
-    expect(next.widgetFlags['row-note[1]'].hidden).toBe(true);
+    expect(flagsOf(next, 'row-note[0]').hidden).toBe(false);
+    expect(flagsOf(next, 'row-note[1]').hidden).toBe(true);
   });
 });
 
@@ -300,9 +317,9 @@ describe('reducer: references to the row in when conditions', () => {
     );
 
     expect(next.formHealth).toEqual({ status: 'ok' });
-    expect(next.widgetFlags['dev-note[0][0]']).toEqual({ hidden: false });
-    expect(next.widgetFlags['dev-note[0][1]']).toEqual({ hidden: true });
-    expect(next.widgetFlags['dev-note[1][0]']).toEqual({ hidden: true });
+    expect(flagsOf(next, 'dev-note[0][0]')).toEqual({ hidden: false });
+    expect(flagsOf(next, 'dev-note[0][1]')).toEqual({ hidden: true });
+    expect(flagsOf(next, 'dev-note[1][0]')).toEqual({ hidden: true });
   });
 
   it('keeps an items segment after the reference to the row as a property name', () => {
@@ -353,9 +370,9 @@ describe('reducer: references to the row in when conditions', () => {
       );
 
       expect(next.formHealth).toEqual({ status: 'ok' });
-      expect(next.widgetFlags['dev-note[0][0]']).toEqual({ hidden: false });
-      expect(next.widgetFlags['dev-note[0][1]']).toEqual({ hidden: true });
-      expect(next.widgetFlags['dev-note[0][2]']).toEqual({ hidden: true });
+      expect(flagsOf(next, 'dev-note[0][0]')).toEqual({ hidden: false });
+      expect(flagsOf(next, 'dev-note[0][1]')).toEqual({ hidden: true });
+      expect(flagsOf(next, 'dev-note[0][2]')).toEqual({ hidden: true });
     });
 
     it('keeps the ?. separators of a reference that is written without $form', () => {
@@ -384,8 +401,8 @@ describe('reducer: references to the row in when conditions', () => {
       );
 
       expect(next.formHealth).toEqual({ status: 'ok' });
-      expect(next.widgetFlags['dev-note[0][0]']).toEqual({ hidden: true });
-      expect(next.widgetFlags['dev-note[0][1]']).toEqual({ hidden: true });
+      expect(flagsOf(next, 'dev-note[0][0]')).toEqual({ hidden: true });
+      expect(flagsOf(next, 'dev-note[0][1]')).toEqual({ hidden: true });
     });
   });
 
@@ -480,20 +497,20 @@ describe('reducer: references to the row in when conditions', () => {
     );
 
     expect(next.formHealth).toEqual({ status: 'ok' });
-    expect(next.widgetFlags['row-note[0]']).toEqual({ hidden: false });
-    expect(next.widgetFlags['row-note[1]']).toEqual({ hidden: true });
-    expect(next.widgetFlags['row-qty[0]']).toEqual({
+    expect(flagsOf(next, 'row-note[0]')).toEqual({ hidden: false });
+    expect(flagsOf(next, 'row-note[1]')).toEqual({ hidden: true });
+    expect(flagsOf(next, 'row-qty[0]')).toEqual({
       hidden: false,
       disabled: true,
       readonly: false,
     });
-    expect(next.widgetFlags['row-qty[1]']).toEqual({
+    expect(flagsOf(next, 'row-qty[1]')).toEqual({
       hidden: true,
       disabled: false,
       readonly: true,
     });
     // The widget of the row keeps the conditions as the form definition writes them.
-    expect(next.resolvedSources['row-qty[1]']).toMatchObject({
+    expect(sourceOf(next, 'row-qty[1]')).toMatchObject({
       exclude: { when: '$form.users.items.done' },
       disabled: { when: '$form.users.items.locked' },
       readonly: { when: '$form.users.items.frozen' },
@@ -530,15 +547,15 @@ describe('reducer: references to the row in when conditions', () => {
     );
 
     expect(next.formHealth).toEqual({ status: 'ok' });
-    expect(next.widgetFlags['row-qty[0]']).toEqual({ hidden: false });
-    expect(next.widgetFlags['row-note[0]']).toEqual({ hidden: true });
-    expect(next.widgetFlags['row-hint[0]']).toEqual({ hidden: true });
-    expect(next.widgetFlags['row-total[0]']).toEqual({ hidden: false });
-    expect(next.calculatedWidgets['row-qty[0]'].current).toMatchObject({
+    expect(flagsOf(next, 'row-qty[0]')).toEqual({ hidden: false });
+    expect(flagsOf(next, 'row-note[0]')).toEqual({ hidden: true });
+    expect(flagsOf(next, 'row-hint[0]')).toEqual({ hidden: true });
+    expect(flagsOf(next, 'row-total[0]')).toEqual({ hidden: false });
+    expect(calculatedOf(next, 'row-qty[0]').current).toMatchObject({
       include: { in: ['editing'] },
       disabled: true,
     });
-    expect(next.calculatedWidgets['row-total[0]'].current).toMatchObject({
+    expect(calculatedOf(next, 'row-total[0]').current).toMatchObject({
       exclude: { from: ['summary'] },
     });
   });
