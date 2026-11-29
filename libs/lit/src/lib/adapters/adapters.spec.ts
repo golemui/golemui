@@ -134,6 +134,26 @@ const mountForm = async (
 };
 
 /**
+ * The widgets of the decoded definition, by uid: the root layout and every widget below its
+ * layouts. The row template of a repeater is not below a layout, so its widgets are not here.
+ * Outside a repeater, a widget is the same object as the source of its widget instance.
+ */
+const decodedWidgetsByUid = (state: State) => {
+  const widgets: Record<string, FormWidget<string>> = {};
+  const visit = (widget: FormWidget<string>): void => {
+    widgets[widget.uid as string] = widget;
+    if (widget.kind === 'layout') {
+      widget.children.forEach(visit);
+    }
+  };
+  visit(state.formDef.form);
+  return widgets;
+};
+
+/** The widget of the decoded definition with a uid, outside the row templates. */
+const decodedWidgetOf = (state: State, uid: string) => decodedWidgetsByUid(state)[uid];
+
+/**
  * Renders the widgets with these uids directly inside a form context, without their layout. A
  * layout removes a hidden child, so this is the only way to see what an adapter holds while its
  * widget is hidden.
@@ -148,7 +168,7 @@ const mountWidgetsWithoutLayout = async (
   context.initialize(loaders, [], noopValidators, 'eager', {}, undefined, {});
   context.store.dispatch({ type: 'INITIALIZE', payload: { formName: 'adapters', formDef } });
   context.store.dispatch({ type: 'SET_DATA', payload: { data } });
-  const sources = context.store.getState().resolvedSources;
+  const sources = decodedWidgetsByUid(context.store.getState());
   host.widgets = uids.map((uid) => sources[uid]);
   document.body.append(host);
   await afterLitRenderSchedule();
@@ -839,7 +859,7 @@ describe('an input adapter whose init does not call setWidget', () => {
     context.events$.subscribe((event) => formEventNames.push(event.name));
     const adapter = new InputAdapterWithoutSetWidget();
     adapter.context = context;
-    adapter.init(context.store.getState().resolvedSources['firstName'] as InputWidget<string>);
+    adapter.init(decodedWidgetOf(context.store.getState(), 'firstName') as InputWidget<string>);
     actions.length = 0;
 
     adapter.valueChanged('Grace');
