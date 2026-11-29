@@ -1,10 +1,10 @@
 import { type CompiledExpression, type ExpressionScope } from '../../compile/compiled-form';
 import { errorCodes } from '../../errors';
 import { type ExpressionFunctions } from '../../shared';
-import { Debug } from '../../utils/debug';
 import { type ValidationVariables } from '../../utils/form';
 import { ExpressionRejectedError } from '../../utils/justin';
 import { type State } from '../model';
+import { formExpressionScope } from './form-scope';
 
 /**
  * Evaluates the expressions of the declared states and writes the names of the active states to
@@ -20,20 +20,13 @@ import { type State } from '../model';
  */
 export const calculateCurrentState =
   (functions: ExpressionFunctions) =>
-  (state: State, { $formIsInvalid, $errors }: ValidationVariables): State => {
+  (state: State, validationVariables: ValidationVariables): State => {
     const compiledStates = state.compiled.states;
     if (compiledStates.length === 0) {
       return state;
     }
 
-    const scope: ExpressionScope = {
-      $form: state.data,
-      $meta: state.meta,
-      $errors,
-      $formIsInvalid,
-      $log: Debug.log,
-      $fn: functions,
-    };
+    const scope = formExpressionScope(state, validationVariables, functions);
     try {
       const currentStates = compiledStates
         .filter((compiledState) => isTrue(compiledState.condition, scope))

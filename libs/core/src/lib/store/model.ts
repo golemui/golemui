@@ -1,11 +1,7 @@
 import { type CompiledForm, emptyCompiledForm } from '../compile/compiled-form';
 import { type Form, formDefDecoder } from '../form';
 import type { FormWidget } from '../form-widget';
-import {
-  emptyWidgetInstanceTree,
-  type WidgetFlags,
-  type WidgetInstanceTree,
-} from '../instances/widget-instance';
+import { emptyWidgetInstanceTree, type WidgetInstanceTree } from '../instances/widget-instance';
 import { type DotPath, type Uid, type ValidationStatus } from '../shared';
 
 // ------------------------------
@@ -45,31 +41,9 @@ export type State = {
   instances: WidgetInstanceTree;
 
   /**
-   * Flattened representation of `formDef` as a map from UID to widget definition.
-   * Enables more efficient lookup and processing in downstream operations.
-   */
-  flatForm: Record<Uid, FormWidget<string>>;
-
-  /**
-   * `flatForm` plus one entry per repeater row widget, keyed by concrete uid.
-   * Row entries carry the row indexes in `uid` and (for inputs) `path`, and include the row layout node
-   * and nested repeater containers. `when` expressions are not rewritten.
-   * Written from `instances` when a derive changes them. Only the specs read it.
-   *
-   * @example { 'quantity-number[0]': { uid: 'quantity-number[0]', path: 'lineItems.0.quantity', ... } }
-   */
-  resolvedSources: Record<Uid, FormWidget<string>>;
-
-  /**
    * List of states computed for the current form state.
    */
   currentStates: string[];
-
-  /**
-   * The resolved widget for every visible widget in `resolvedSources`, recomputed from the data on
-   * every derive. Independent of which components are mounted. Hidden widgets have no entry.
-   */
-  calculatedWidgets: Record<Uid, DerivedWidget<FormWidget<string>>>;
 
   /**
    * Validations statuses derived from the schema validators expressed declaratively.
@@ -104,36 +78,6 @@ export type State = {
    * `injectedValidations`, and only the paths of visible inputs count.
    */
   isFormValid: boolean;
-
-  /**
-   * The hidden, readonly and disabled flags for every widget in `resolvedSources`, recomputed on
-   * every derive. A hidden layout propagates its flag to its descendants.
-   * Written from `instances`, where each instance has its flags.
-   */
-  widgetFlags: Record<Uid, WidgetFlags>;
-
-  /**
-   * Maps every widget produced by a repeater item (by its concrete uid) to the repeater item that owns it.
-   * Only the specs read it. The `$item` and `$index` of a row come from the instances.
-   * For nested repeaters the entry points to the innermost enclosing item.
-   * Written from `instances` together with `resolvedSources`.
-   *
-   * @example { 'quantity-number[0]': { itemPath: 'lineItems.0', index: 0 } }
-   * @example Nested repeater, keyed by the innermost item: { 'dev-name[2][0]': { itemPath: 'teams.2.devs.0', index: 0 } }
-   */
-  repeaterItemScopes: Record<Uid, RepeaterItemScope>;
-
-  /**
-   * Maps every widget produced by a repeater item (by its concrete uid) to the rows that own it,
-   * outermost first. Only the specs read it.
-   * Written from `instances` together with `resolvedSources`.
-   *
-   * @example Nested repeater: { 'dev-name[2][0]': [
-   *   { declaredItemPath: 'teams.items', itemPath: 'teams.2', index: 2 },
-   *   { declaredItemPath: 'teams.items.devs.items', itemPath: 'teams.2.devs.0', index: 0 },
-   * ] }
-   */
-  repeaterRows: Record<Uid, RepeaterRow[]>;
 
   /**
    * Allows overriding a widget's `prop` properties externally via its event handler mechanism.
@@ -189,18 +133,12 @@ export const createInitialState = (lang: string): State => ({
   }) as Form,
   compiled: emptyCompiledForm(),
   instances: emptyWidgetInstanceTree(),
-  flatForm: {},
-  resolvedSources: {},
   currentStates: [],
-  calculatedWidgets: {},
   validations: {},
   touchedControls: {},
   injectedValidations: {},
   widgetReportedIssuePaths: {},
   isFormValid: true,
-  widgetFlags: {},
-  repeaterItemScopes: {},
-  repeaterRows: {},
   widgetPropOverrides: {},
   data: {},
   meta: {},
@@ -224,29 +162,6 @@ export type MiddlewareAPI<S, A> = {
 export type Middleware<S, A> = (
   api: MiddlewareAPI<S, A>,
 ) => (next: (action: A) => void) => (action: A) => void;
-
-/**
- * Identifies the repeater item that owns a widget rendered inside a repeater `props.template`.
- */
-export type RepeaterItemScope = {
-  /** Data path of the owning item, e.g. `lineItems.0` */
-  itemPath: DotPath;
-  /** Zero-based position of the owning item in the repeater array */
-  index: number;
-};
-
-/**
- * One repeater row, as template paths write it and as the data holds it.
- * Both paths have the same number of segments.
- */
-export type RepeaterRow = {
-  /** The row path with its `items` token, as template paths write it, e.g. `teams.items.devs.items`. */
-  declaredItemPath: DotPath;
-  /** The same row with every index filled in, e.g. `teams.2.devs.1`. */
-  itemPath: DotPath;
-  /** Zero-based position of the row in its repeater array. */
-  index: number;
-};
 
 /**
  * Represents the current operational state of the form.
