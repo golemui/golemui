@@ -1,16 +1,17 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, it } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
-import { type ActionWidget } from '../form-widget';
+import { type ActionWidget, type FormWidget } from '../form-widget';
 import { type I18nParams, type I18nTranslator, type TranslationKey } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
 import { type Action } from './actions';
-import { createInitialState, type State } from './model';
+import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
 
 /**
  * The values of `current.props` of a computed widget, and the errors of the props, checked
  * through the reducer: each test sends `INITIALIZE` and `SET_DATA`, sometimes more actions, and
- * reads `calculatedWidgets` and the form health of the state that results.
+ * reads the computed widgets and the form health of the state that results.
  *
  * Run: npx vitest run --config libs/core/vite.config.ts src/lib/store/reducer.prop-values.spec.ts
  */
@@ -18,6 +19,27 @@ import { reducer } from './reducer';
 // -----------------------------------------------------------------------------
 // Test helpers
 // -----------------------------------------------------------------------------
+
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The computed widget of a uid. `undefined` while the widget is hidden. */
+const calculatedOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.calculated as DerivedWidget<FormWidget<string>>;
+
+/** The computed widget of every instance that has one, by uid. */
+const calculatedByUid = (state: State) => {
+  const calculated: Record<string, DerivedWidget<FormWidget<string>>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.calculated !== undefined) {
+      calculated[uid] = instance.calculated;
+    }
+  }
+  return calculated;
+};
 
 type RecordedCall = { key: TranslationKey; params?: I18nParams; defaultValue?: string };
 
@@ -102,7 +124,7 @@ const run = (scenario: Scenario, translator?: I18nTranslator): State =>
   start(scenario, translator).state;
 
 const propsOf = (state: State, uid: string): Record<string, unknown> =>
-  state.calculatedWidgets[uid].current.props as Record<string, unknown>;
+  calculatedOf(state, uid).current.props as Record<string, unknown>;
 
 const heading = (
   uid: string,
@@ -189,7 +211,7 @@ describe('reducer: the names of the props', () => {
       code: 12,
       message: `[12] Path "props.${name}" has the segment "${name}". A path cannot contain the segments __proto__, constructor or prototype.`,
     });
-    expect(next.calculatedWidgets).toEqual({});
+    expect(calculatedByUid(next)).toEqual({});
   });
 
   it.each(['constructor', 'prototype'])(
@@ -345,7 +367,7 @@ describe('reducer: the values of the props', () => {
       const hidden = reduce(shown, setData({ show: false }));
       const shownAgain = reduce(hidden, setData({ show: true }));
 
-      expect(hidden.calculatedWidgets).not.toHaveProperty('title');
+      expect(calculatedByUid(hidden)).not.toHaveProperty('title');
       expect(shownAgain.formHealth).toEqual({ status: 'ok' });
       expect(propsOf(shownAgain, 'title')['options']).toBe(options);
     });
@@ -404,7 +426,7 @@ describe('reducer: the overrides of the props', () => {
 
     expect(next.formHealth).toEqual({ status: 'ok' });
     expect(propsOf(next, 'title')['date']).toBe(date);
-    expect(next.calculatedWidgets['title']).toBe(overridden.calculatedWidgets['title']);
+    expect(calculatedOf(next, 'title')).toBe(calculatedOf(overridden, 'title'));
   });
 });
 
@@ -418,7 +440,7 @@ describe('reducer: translations in props', () => {
     );
 
     expect(next.formHealth).toEqual({ status: 'ok' });
-    expect((next.calculatedWidgets['save'].current as ActionWidget<string>).label).toBe(5);
+    expect((calculatedOf(next, 'save').current as ActionWidget<string>).label).toBe(5);
   });
 
   it('passes the default of a translation config to the translator as written', () => {
@@ -443,7 +465,7 @@ describe('reducer: translations in props', () => {
     expect(translator.calls).toEqual([
       { key: 'greeting', params: undefined, defaultValue: 'Hi {{ $form.n }}' },
     ]);
-    expect((next.calculatedWidgets['save'].current as ActionWidget<string>).label).toBe(
+    expect((calculatedOf(next, 'save').current as ActionWidget<string>).label).toBe(
       'Hi {{ $form.n }}',
     );
   });
