@@ -1,12 +1,34 @@
 import { describe, expect, it, vi } from 'vitest';
+import { Debug } from './debug';
 import { enableDevMode } from './dev-mode';
 import {
   COMPILED_EXPRESSION_CACHE_LIMIT,
   compileExpression,
   ExpressionRejectedError,
-  expressionIsTrue,
 } from './justin';
 import { normalizeArrayIndexes } from './normalize-array-indexes';
+
+/**
+ * Evaluates a condition with the names that a form gives its expressions. The extra scope holds
+ * the names of a repeater row and the functions of the host.
+ */
+const conditionIsTrue = (
+  expression: string,
+  $form: Record<string, unknown>,
+  $meta: Record<string, unknown>,
+  $errors: Record<string, unknown>,
+  $formIsInvalid: boolean,
+  extraScope: Record<string, unknown> = {},
+): boolean =>
+  compileExpression(expression)({
+    $form,
+    $meta,
+    $errors,
+    $formIsInvalid,
+    $log: Debug.log,
+    $fn: {},
+    ...extraScope,
+  }) === true;
 
 describe('justin', () => {
   const $form = {
@@ -16,22 +38,22 @@ describe('justin', () => {
     ],
   };
 
-  describe('expressionIsTrue with numeric dot indexes', () => {
+  describe('a condition with numeric dot indexes', () => {
     it('resolves a single numeric index', () => {
       expect(
-        expressionIsTrue('$form.teams.0.developers.0.firstName === "Alice"', $form, {}, {}, false),
+        conditionIsTrue('$form.teams.0.developers.0.firstName === "Alice"', $form, {}, {}, false),
       ).toBe(true);
     });
 
     it('resolves nested numeric indexes', () => {
       expect(
-        expressionIsTrue('$form.teams.1.developers.0.firstName === "Bob"', $form, {}, {}, false),
+        conditionIsTrue('$form.teams.1.developers.0.firstName === "Bob"', $form, {}, {}, false),
       ).toBe(true);
     });
 
     it('handles optional chaining before a numeric index', () => {
       expect(
-        expressionIsTrue(
+        conditionIsTrue(
           '$form.teams.0.developers?.1?.firstName === undefined',
           $form,
           {},
@@ -43,12 +65,12 @@ describe('justin', () => {
 
     it('returns false when the value does not match', () => {
       expect(
-        expressionIsTrue('$form.teams.0.developers.0.firstName === "Bob"', $form, {}, {}, false),
+        conditionIsTrue('$form.teams.0.developers.0.firstName === "Bob"', $form, {}, {}, false),
       ).toBe(false);
     });
   });
 
-  describe('expressionIsTrue with $meta parameter', () => {
+  describe('a condition with $meta parameter', () => {
     const $meta = {
       userId: '12345',
       role: 'admin',
@@ -56,22 +78,22 @@ describe('justin', () => {
     };
 
     it('evaluates $meta properties', () => {
-      expect(expressionIsTrue('$meta.userId === "12345"', {}, $meta, {}, false)).toBe(true);
+      expect(conditionIsTrue('$meta.userId === "12345"', {}, $meta, {}, false)).toBe(true);
     });
 
     it('evaluates $meta array properties', () => {
-      expect(expressionIsTrue('$meta.permissions.includes("write")', {}, $meta, {}, false)).toBe(
+      expect(conditionIsTrue('$meta.permissions.includes("write")', {}, $meta, {}, false)).toBe(
         true,
       );
     });
 
     it('returns false when $meta value does not match', () => {
-      expect(expressionIsTrue('$meta.role === "user"', {}, $meta, {}, false)).toBe(false);
+      expect(conditionIsTrue('$meta.role === "user"', {}, $meta, {}, false)).toBe(false);
     });
 
     it('combines $meta and $form in a single expression', () => {
       expect(
-        expressionIsTrue(
+        conditionIsTrue(
           '$form.teams.0.developers.0.firstName === "Alice" && $meta.role === "admin"',
           $form,
           $meta,
@@ -82,7 +104,7 @@ describe('justin', () => {
     });
   });
 
-  describe('expressionIsTrue with $errors parameter', () => {
+  describe('a condition with $errors parameter', () => {
     const $errors = {
       name: ['Required'],
       email: ['Invalid format', 'Already taken'],
@@ -93,25 +115,23 @@ describe('justin', () => {
     };
 
     it('detects a field with errors', () => {
-      expect(expressionIsTrue('$errors.name !== null', {}, {}, $errors, false)).toBe(true);
+      expect(conditionIsTrue('$errors.name !== null', {}, {}, $errors, false)).toBe(true);
     });
 
     it('detects a field with no errors (null)', () => {
-      expect(expressionIsTrue('$errors.address.city === null', {}, {}, $errors, false)).toBe(true);
+      expect(conditionIsTrue('$errors.address.city === null', {}, {}, $errors, false)).toBe(true);
     });
 
     it('checks the number of errors on a field', () => {
-      expect(expressionIsTrue('$errors.email.length === 2', {}, {}, $errors, false)).toBe(true);
+      expect(conditionIsTrue('$errors.email.length === 2', {}, {}, $errors, false)).toBe(true);
     });
 
     it('returns false when a field has no errors but expression expects errors', () => {
-      expect(expressionIsTrue('$errors.address.city !== null', {}, {}, $errors, false)).toBe(false);
+      expect(conditionIsTrue('$errors.address.city !== null', {}, {}, $errors, false)).toBe(false);
     });
 
     it('accesses nested field errors', () => {
-      expect(expressionIsTrue('$errors.address.street !== null', {}, {}, $errors, false)).toBe(
-        true,
-      );
+      expect(conditionIsTrue('$errors.address.street !== null', {}, {}, $errors, false)).toBe(true);
     });
   });
 
@@ -150,37 +170,37 @@ describe('justin', () => {
 
     it('evaluates a decimal multiplication end to end', () => {
       expect(
-        expressionIsTrue('($form.subtotal ?? 0) * 0.5 === 17.5', { subtotal: 35 }, {}, {}, false),
+        conditionIsTrue('($form.subtotal ?? 0) * 0.5 === 17.5', { subtotal: 35 }, {}, {}, false),
       ).toBe(true);
     });
   });
 
-  describe('expressionIsTrue with $item / $index extra scope', () => {
+  describe('a condition with $item / $index extra scope', () => {
     const extraScope = { $item: { quantity: 2, unitPrice: 10 }, $index: 1 };
 
     it('reads an $item property', () => {
-      expect(expressionIsTrue('$item.quantity === 2', {}, {}, {}, false, extraScope)).toBe(true);
+      expect(conditionIsTrue('$item.quantity === 2', {}, {}, {}, false, extraScope)).toBe(true);
     });
 
     it('computes with $item values', () => {
       expect(
-        expressionIsTrue('$item.quantity * $item.unitPrice === 20', {}, {}, {}, false, extraScope),
+        conditionIsTrue('$item.quantity * $item.unitPrice === 20', {}, {}, {}, false, extraScope),
       ).toBe(true);
     });
 
     it('reads $index', () => {
-      expect(expressionIsTrue('$index === 1', {}, {}, {}, false, extraScope)).toBe(true);
+      expect(conditionIsTrue('$index === 1', {}, {}, {}, false, extraScope)).toBe(true);
     });
 
     it('guards a missing $item leaf with nullish coalescing', () => {
-      expect(expressionIsTrue('($item.missing ?? 0) === 0', {}, {}, {}, false, extraScope)).toBe(
+      expect(conditionIsTrue('($item.missing ?? 0) === 0', {}, {}, {}, false, extraScope)).toBe(
         true,
       );
     });
 
     it('combines $item with $form in a single expression', () => {
       expect(
-        expressionIsTrue(
+        conditionIsTrue(
           '$item.quantity === 2 && $form.teams.0.developers.0.firstName === "Alice"',
           $form,
           {},
@@ -192,11 +212,11 @@ describe('justin', () => {
     });
 
     it('treats $item as undefined when no extra scope is provided', () => {
-      expect(expressionIsTrue('$item?.quantity === undefined', {}, {}, {}, false)).toBe(true);
+      expect(conditionIsTrue('$item?.quantity === undefined', {}, {}, {}, false)).toBe(true);
     });
   });
 
-  describe('expressionIsTrue with $fn extra scope', () => {
+  describe('a condition with $fn extra scope', () => {
     const $fn = {
       isAdult: (age: number) => age >= 18,
       total: (items: Array<{ price?: number }> = []) =>
@@ -204,20 +224,20 @@ describe('justin', () => {
     };
 
     it('calls a host function with a $form argument', () => {
-      expect(expressionIsTrue('$fn.isAdult($form.age)', { age: 21 }, {}, {}, false, { $fn })).toBe(
+      expect(conditionIsTrue('$fn.isAdult($form.age)', { age: 21 }, {}, {}, false, { $fn })).toBe(
         true,
       );
     });
 
     it('returns false when the host function result does not match', () => {
-      expect(expressionIsTrue('$fn.isAdult($form.age)', { age: 12 }, {}, {}, false, { $fn })).toBe(
+      expect(conditionIsTrue('$fn.isAdult($form.age)', { age: 12 }, {}, {}, false, { $fn })).toBe(
         false,
       );
     });
 
     it('combines $fn with $item and $index in the same extra scope', () => {
       expect(
-        expressionIsTrue('$fn.total($item.lines) === 30 && $index === 0', {}, {}, {}, false, {
+        conditionIsTrue('$fn.total($item.lines) === 30 && $index === 0', {}, {}, {}, false, {
           $item: { lines: [{ price: 10 }, { price: 20 }] },
           $index: 0,
           $fn,
@@ -226,32 +246,32 @@ describe('justin', () => {
     });
 
     it('treats a missing $fn entry as undefined when no functions are configured', () => {
-      expect(expressionIsTrue('$fn.missing === undefined', {}, {}, {}, false)).toBe(true);
+      expect(conditionIsTrue('$fn.missing === undefined', {}, {}, {}, false)).toBe(true);
     });
 
     it('throws when calling a function the host did not provide', () => {
-      expect(() => expressionIsTrue('$fn.missing()', {}, {}, {}, false, { $fn })).toThrow();
+      expect(() => conditionIsTrue('$fn.missing()', {}, {}, {}, false, { $fn })).toThrow();
     });
   });
 
-  describe('expressionIsTrue with $formIsInvalid parameter', () => {
+  describe('a condition with $formIsInvalid parameter', () => {
     it('evaluates $formIsInvalid as true', () => {
-      expect(expressionIsTrue('$formIsInvalid === true', {}, {}, {}, true)).toBe(true);
+      expect(conditionIsTrue('$formIsInvalid === true', {}, {}, {}, true)).toBe(true);
     });
 
     it('evaluates $formIsInvalid as false', () => {
-      expect(expressionIsTrue('$formIsInvalid === false', {}, {}, {}, false)).toBe(true);
+      expect(conditionIsTrue('$formIsInvalid === false', {}, {}, {}, false)).toBe(true);
     });
 
     it('combines $formIsInvalid with $errors in an expression', () => {
       const $errors = { name: ['Required'] };
       expect(
-        expressionIsTrue('$formIsInvalid === true && $errors.name !== null', {}, {}, $errors, true),
+        conditionIsTrue('$formIsInvalid === true && $errors.name !== null', {}, {}, $errors, true),
       ).toBe(true);
     });
 
     it('returns false when $formIsInvalid does not match expected value', () => {
-      expect(expressionIsTrue('$formIsInvalid === true', {}, {}, {}, false)).toBe(false);
+      expect(conditionIsTrue('$formIsInvalid === true', {}, {}, {}, false)).toBe(false);
     });
   });
 
@@ -280,8 +300,8 @@ describe('justin', () => {
     });
 
     it('re-evaluates a cached expression against new scope values', () => {
-      expect(expressionIsTrue('$form.age >= 18', { age: 21 }, {}, {}, false)).toBe(true);
-      expect(expressionIsTrue('$form.age >= 18', { age: 12 }, {}, {}, false)).toBe(false);
+      expect(conditionIsTrue('$form.age >= 18', { age: 21 }, {}, {}, false)).toBe(true);
+      expect(conditionIsTrue('$form.age >= 18', { age: 12 }, {}, {}, false)).toBe(false);
     });
 
     it('clears the cache at the limit and recompiles a working evaluator', () => {
@@ -311,10 +331,10 @@ describe('justin', () => {
       },
     );
 
-    it('rejects a write in an expressionIsTrue condition and leaves the data unchanged', () => {
+    it('rejects a write in a condition and leaves the data unchanged', () => {
       const $form = { tags: [1] };
 
-      expect(() => expressionIsTrue('$form.tags.push(2) > 0', $form, {}, {}, false)).toThrow(
+      expect(() => conditionIsTrue('$form.tags.push(2) > 0', $form, {}, {}, false)).toThrow(
         ExpressionRejectedError,
       );
       expect($form).toEqual({ tags: [1] });
@@ -324,7 +344,7 @@ describe('justin', () => {
       const $meta = { cache: new Map<string, string>() };
 
       expect(() =>
-        expressionIsTrue("$meta.cache.set('role', 'admin').size > 0", {}, $meta, {}, false),
+        conditionIsTrue("$meta.cache.set('role', 'admin').size > 0", {}, $meta, {}, false),
       ).toThrow(ExpressionRejectedError);
       expect($meta.cache.size).toBe(0);
     });
