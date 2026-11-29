@@ -1,9 +1,13 @@
+import {
+  forEachInstance,
+  innermostRowIndex,
+  type WidgetInstance,
+} from '../../instances/widget-instance';
 import { type DotPath, type Uid } from '../../shared';
-import { inputPath } from '../../utils/form';
 import { setOwnKey } from '../../utils/object';
 import { toRepeaterItemUid } from '../../utils/repeater';
 import { type RepeaterRowChange } from '../actions';
-import { type RepeaterRow, type State } from '../model';
+import { type State } from '../model';
 
 /**
  * Moves the state of the rows of one repeater after a row was removed, so the state stays with its
@@ -13,8 +17,7 @@ import { type RepeaterRow, type State } from '../model';
  * An issue that a widget reported itself stays at its position with its touched state, because
  * rejected text stays in the web component at that position.
  *
- * @param state - The state whose `repeaterRows` and `resolvedSources` still describe the rows before
- *   the removal.
+ * @param state - The state whose `instances` still describe the rows before the removal.
  * @param repeaterPath - The concrete path of the repeater array.
  * @param rowChange - The row that was removed.
  * @returns The same state when no entry moved, otherwise a new one. Each record is also returned by
@@ -65,6 +68,10 @@ export const moveRowState = (
 /** The new key of each key that changes. An undefined value deletes the entry. */
 type KeyMoves = Map<string, string | undefined>;
 
+/**
+ * The keys of every widget below the rows of each repeater instance at the path. Two repeaters can
+ * have one path, and a repeater inside a row has one instance for each row around it.
+ */
 function collectKeyMoves(
   state: State,
   repeaterPath: DotPath,
@@ -73,37 +80,47 @@ function collectKeyMoves(
   const uidMoves: KeyMoves = new Map();
   const pathMoves: KeyMoves = new Map();
 
-  for (const [uid, rows] of Object.entries(state.repeaterRows)) {
-    const level = rows.findIndex((row) => row.itemPath === `${repeaterPath}.${row.index}`);
-    if (level === -1 || rows[level].index < removedIndex) {
-      continue;
+  forEachInstance(state.instances.root, (repeater) => {
+    if (repeater.path !== repeaterPath) {
+      return;
     }
-    const row = rows[level];
-    const path = inputPath(state.resolvedSources[uid as Uid]);
-
-    if (row.index === removedIndex) {
-      uidMoves.set(uid, undefined);
-      if (path !== undefined) {
-        pathMoves.set(path, undefined);
+    // The index of a row of this repeater is at this level of the indexes of each widget below it.
+    const level = repeater.rowIndexes.length;
+    for (const row of repeater.rows) {
+      const index = innermostRowIndex(row);
+      if (index < removedIndex) {
+        continue;
       }
-      continue;
+      // A row layout always has the path of its row.
+      const itemPath = row.itemPath as DotPath;
+      forEachInstance(row, (widget) => {
+        if (index === removedIndex) {
+          uidMoves.set(widget.uid, undefined);
+          if (widget.path !== undefined) {
+            pathMoves.set(widget.path, undefined);
+          }
+          return;
+        }
+        const newIndex = index - 1;
+        uidMoves.set(widget.uid, uidAtRowIndex(widget, level, newIndex));
+        if (widget.path !== undefined) {
+          pathMoves.set(
+            widget.path,
+            `${repeaterPath}.${newIndex}${widget.path.slice(itemPath.length)}`,
+          );
+        }
+      });
     }
-
-    const newIndex = row.index - 1;
-    uidMoves.set(uid, uidAtRowIndex(uid, rows, level, newIndex));
-    if (path !== undefined) {
-      pathMoves.set(path, `${repeaterPath}.${newIndex}${path.slice(row.itemPath.length)}`);
-    }
-  }
+  });
 
   return { uidMoves, pathMoves };
 }
 
 /** `name[1]` -> `name[0]`. The uid of the template can have brackets, so only its end changes. */
-function uidAtRowIndex(uid: string, rows: RepeaterRow[], level: number, newIndex: number): string {
-  const indexes = rows.map((row) => row.index);
-  const indexSuffix = toRepeaterItemUid('' as Uid, indexes);
-  const templateUid = uid.slice(0, uid.length - indexSuffix.length);
+function uidAtRowIndex(widget: WidgetInstance, level: number, newIndex: number): string {
+  const indexSuffix = toRepeaterItemUid('' as Uid, widget.rowIndexes);
+  const templateUid = widget.uid.slice(0, widget.uid.length - indexSuffix.length);
+  const indexes = [...widget.rowIndexes];
   indexes[level] = newIndex;
   return toRepeaterItemUid(templateUid as Uid, indexes);
 }

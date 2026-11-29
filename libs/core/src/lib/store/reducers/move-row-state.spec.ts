@@ -1,26 +1,71 @@
+import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, it } from 'vitest';
-import { type FormWidget } from '../../form-widget';
+import { type ValidatorFn } from '../../form-validator';
+import { identityTranslator } from '../../i18n';
+import { type Action, type RepeaterRowChange } from '../actions';
 import { createInitialState, type State } from '../model';
+import { reducer } from '../reducer';
 import { moveRowState } from './move-row-state';
-import { type RepeaterRowChange } from '../actions';
 
-const rowInput = (uid: string, path: string) =>
-  ({ kind: 'input', uid, type: 'text', path, props: {} }) as unknown as FormWidget<string>;
+const validators: ValidatorFn<unknown> = (): StandardSchemaV1 => ({
+  '~standard': {
+    version: 1,
+    vendor: 'move-row-state-spec',
+    validate: (value: unknown) => ({ value }),
+  },
+});
 
-const stateWithRows = (): State => ({
-  ...createInitialState('en-US'),
+/** Dispatches a sequence of actions from a fresh initial state and returns the final state. */
+const drive = (actions: Action[]): State => {
+  const reduce = reducer({
+    validators: validators as ValidatorFn<any>,
+    validateOn: 'eager',
+    localization: identityTranslator('en-US'),
+    functions: {},
+  });
+  return actions.reduce((state, action) => reduce(state, action), createInitialState('en-US'));
+};
+
+const init = (formDef: Record<string, any>): Action => ({
+  type: 'INITIALIZE',
+  payload: { formName: 'move-row-state-form', formDef },
+});
+
+const setData = (data: Record<string, any>): Action => ({
+  type: 'SET_DATA',
+  payload: { data },
+});
+
+/** A repeater `users` whose row template holds one input. */
+const makeUsersFormDef = (nameUid = 'name') => ({
+  form: [
+    {
+      uid: 'users',
+      kind: 'input',
+      type: 'repeater',
+      path: 'users',
+      props: {
+        template: {
+          uid: 'usersRow',
+          kind: 'layout',
+          type: 'flex',
+          children: [{ uid: nameUid, kind: 'input', type: 'textinput', path: 'users.items.name' }],
+        },
+      },
+    },
+  ],
+});
+
+/** The reducer state of the form with `rowCount` empty rows, and the keyed state of the test rows. */
+const stateWithRows = (rowCount = 2, nameUid?: string): State => ({
+  ...drive([
+    init(makeUsersFormDef(nameUid)),
+    setData({ users: Array.from({ length: rowCount }, () => ({})) }),
+  ]),
   touchedControls: { 'users.1.name': true, other: true },
   validations: { 'users.1.name': ['required'], other: null },
   injectedValidations: { 'users.1.name': ['taken'] },
   widgetPropOverrides: { 'name[1]': { placeholder: 'Second' }, other: { placeholder: 'Other' } },
-  resolvedSources: {
-    'name[0]': rowInput('name[0]', 'users.0.name'),
-    'name[1]': rowInput('name[1]', 'users.1.name'),
-  },
-  repeaterRows: {
-    'name[0]': [{ declaredItemPath: 'users.items', itemPath: 'users.0', index: 0 }],
-    'name[1]': [{ declaredItemPath: 'users.items', itemPath: 'users.1', index: 1 }],
-  },
 });
 
 const removed = (index: number): RepeaterRowChange => ({ type: 'removed', index });
@@ -55,17 +100,11 @@ describe('moveRowState', () => {
   });
 
   it('moves an issue that the app sent while a reported issue of a later row stays', () => {
-    const three = stateWithRows();
     const before: State = {
-      ...three,
+      ...stateWithRows(3),
       injectedValidations: { 'users.1.name': ['taken'], 'users.2.name': ['Invalid date'] },
       widgetReportedIssuePaths: { 'users.2.name': true },
       touchedControls: { 'users.1.name': true, 'users.2.name': true },
-      resolvedSources: { ...three.resolvedSources, 'name[2]': rowInput('name[2]', 'users.2.name') },
-      repeaterRows: {
-        ...three.repeaterRows,
-        'name[2]': [{ declaredItemPath: 'users.items', itemPath: 'users.2', index: 2 }],
-      },
     };
 
     const state = moveRowState(before, 'users', removed(0));
@@ -149,12 +188,8 @@ describe('moveRowState', () => {
 
   it('keeps the brackets of a template uid', () => {
     const before: State = {
-      ...stateWithRows(),
+      ...stateWithRows(2, 'name[x]'),
       widgetPropOverrides: { 'name[x][1]': { placeholder: 'Second' } },
-      resolvedSources: { 'name[x][1]': rowInput('name[x][1]', 'users.1.name') },
-      repeaterRows: {
-        'name[x][1]': [{ declaredItemPath: 'users.items', itemPath: 'users.1', index: 1 }],
-      },
     };
 
     const state = moveRowState(before, 'users', removed(0));
