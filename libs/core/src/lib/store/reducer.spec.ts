@@ -5,11 +5,15 @@ import { type ValidatorFn } from '../form-validator';
 import {
   type ActionWidget,
   type DisplayWidget,
+  type FormWidget,
   type InputWidget,
+  isLayoutWidget,
   type LayoutWidget,
 } from '../form-widget';
 import { identityTranslator } from '../i18n';
-import { type ExpressionFunctions, type ValidateOn } from '../shared';
+import { instancesByUid } from '../instances/instances-by-uid';
+import { innermostRowIndex, type WidgetFlags } from '../instances/widget-instance';
+import { type DotPath, type ExpressionFunctions, type ValidateOn } from '../shared';
 import {
   EXPRESSION_LIMITS,
   type ExpressionPolicy,
@@ -17,7 +21,7 @@ import {
 } from '../utils/check-expression';
 import { pruneHiddenData } from '../utils/form';
 import { type Action } from './actions';
-import { createInitialState, type State } from './model';
+import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
 
 /**
@@ -25,8 +29,8 @@ import { reducer } from './reducer';
  * asserts the resulting state.
  *
  * The store computes the whole widget set from the data on every input-changing action (one
- * derive), so nothing here mounts a component: `calculatedWidgets` holds every visible widget as
- * soon as `SET_DATA` runs.
+ * derive), so nothing here mounts a component: the instance of every visible widget has its
+ * computed widget as soon as `SET_DATA` runs.
  *
  * Run: npx vitest run --config libs/core/vite.config.ts src/lib/store/reducer.spec.ts
  */
@@ -113,12 +117,102 @@ const overrideByPath = (path: string, value: unknown): Action => ({
   payload: { path, prop: 'placeholder', value },
 });
 
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The widget of the definition that the instance of a uid was made from. */
+const sourceOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.source as FormWidget<string>;
+
+/** The computed widget of a uid. `undefined` while the widget is hidden. */
+const calculatedOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.calculated as DerivedWidget<FormWidget<string>>;
+
+/** The flags of a uid. `undefined` for a widget without flags. */
+const flagsOf = (state: State, uid: string) => instanceOf(state, uid)?.flags as WidgetFlags;
+
+/** The item path and the index of the innermost row around an instance. */
+type InnermostRow = { itemPath: DotPath; index: number };
+
+/** The innermost row around the instance of a uid. `undefined` outside a repeater row. */
+const innermostRowOf = (state: State, uid: string) => {
+  const instance = instanceOf(state, uid);
+  if (instance === undefined || instance.rowIndexes.length === 0) {
+    return undefined as unknown as InnermostRow;
+  }
+  return { itemPath: instance.itemPath, index: innermostRowIndex(instance) } as InnermostRow;
+};
+
+/** The source of every instance, by uid. */
+const sourcesByUid = (state: State) => {
+  const sources: Record<string, FormWidget<string>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    sources[uid] = instance.source;
+  }
+  return sources;
+};
+
+/** The computed widget of every instance that has one, by uid. */
+const calculatedByUid = (state: State) => {
+  const calculated: Record<string, DerivedWidget<FormWidget<string>>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.calculated !== undefined) {
+      calculated[uid] = instance.calculated;
+    }
+  }
+  return calculated;
+};
+
+/** The flags of every instance that has flags, by uid. */
+const flagsByUid = (state: State) => {
+  const flags: Record<string, WidgetFlags> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.flags !== undefined) {
+      flags[uid] = instance.flags;
+    }
+  }
+  return flags;
+};
+
+/** The innermost row around every instance in a repeater row, by uid. */
+const innermostRowsByUid = (state: State) => {
+  const rows: Record<string, InnermostRow> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    if (instance.rowIndexes.length > 0) {
+      rows[uid] = { itemPath: instance.itemPath as DotPath, index: innermostRowIndex(instance) };
+    }
+  }
+  return rows;
+};
+
+/**
+ * The widgets of the decoded definition, by uid: the root layout and every widget below its
+ * layouts. The row template of a repeater is not below a layout, so its widgets are not here.
+ */
+const decodedWidgetsByUid = (state: State) => {
+  const widgets: Record<string, FormWidget<string>> = {};
+  const visit = (widget: FormWidget<string>): void => {
+    widgets[widget.uid as string] = widget;
+    if (isLayoutWidget(widget)) {
+      widget.children.forEach(visit);
+    }
+  };
+  visit(state.formDef.form);
+  return widgets;
+};
+
+/** The widget of the decoded definition with a uid, outside the row templates. */
+const decodedWidgetOf = (state: State, uid: string) => decodedWidgetsByUid(state)[uid];
+
 const propsOf = (state: State, uid: string): Record<string, any> =>
-  state.calculatedWidgets[uid].current.props ?? {};
+  calculatedOf(state, uid).current.props ?? {};
 
 /** The uids a layout reports as its children, in order. */
 const childUidsOf = (state: State, uid: string): (string | undefined)[] =>
-  (state.calculatedWidgets[uid].current as LayoutWidget<string>).children.map(
+  (calculatedOf(state, uid).current as LayoutWidget<string>).children.map(
     (child) => child.uid as string | undefined,
   );
 
@@ -821,16 +915,16 @@ describe('reducer end-to-end', () => {
       expect(state.flatForm).not.toHaveProperty('usersRow');
       expect(state.flatForm).not.toHaveProperty('name');
 
-      // Without data there are no rows, so `resolvedSources` holds exactly the flatForm widgets.
-      expect(Object.keys(state.resolvedSources).sort()).toEqual(Object.keys(state.flatForm).sort());
-      expect(state.resolvedSources['users']).toBe(state.flatForm['users']);
-      expect(state.repeaterItemScopes).toEqual({});
+      // Without data there are no rows, so the instances are exactly the flatForm widgets.
+      expect(Object.keys(sourcesByUid(state)).sort()).toEqual(Object.keys(state.flatForm).sort());
+      expect(sourceOf(state, 'users')).toBe(decodedWidgetOf(state, 'users'));
+      expect(innermostRowsByUid(state)).toEqual({});
 
       // The first derive runs on the SET_DATA every binding dispatches next, so an interpolation
       // that reads through data which is not there yet cannot error the form here.
-      expect(state.calculatedWidgets).toEqual({});
+      expect(calculatedByUid(state)).toEqual({});
       expect(state.currentStates).toEqual([]);
-      expect(state.widgetFlags).toEqual({});
+      expect(flagsByUid(state)).toEqual({});
       expect(state.validations).toEqual({});
       expect(state.data).toEqual({});
     });
@@ -846,45 +940,43 @@ describe('reducer end-to-end', () => {
 
       // `age` is undefined, so the `adult` state is inactive and the gated display is hidden.
       expect(state.currentStates).toEqual([]);
-      expect(state.widgetFlags['bio']).toEqual({ hidden: true });
+      expect(flagsOf(state, 'bio')).toEqual({ hidden: true });
 
       // Every repeater row is expanded from the array data next to the static widgets. The
       // template's own layout widget is expanded per row as well.
-      expect(Object.keys(state.resolvedSources).sort()).toEqual(
+      expect(Object.keys(sourcesByUid(state)).sort()).toEqual(
         [...Object.keys(state.flatForm), 'name[0]', 'name[1]', 'usersRow[0]', 'usersRow[1]'].sort(),
       );
-      expect((state.resolvedSources['name[1]'] as InputWidget<any, string>).path).toBe(
-        'users.1.name',
-      );
-      expect(state.repeaterItemScopes['name[0]']).toEqual({ itemPath: 'users.0', index: 0 });
-      expect(state.repeaterItemScopes['name[1]']).toEqual({ itemPath: 'users.1', index: 1 });
+      expect((sourceOf(state, 'name[1]') as InputWidget<any, string>).path).toBe('users.1.name');
+      expect(innermostRowOf(state, 'name[0]')).toEqual({ itemPath: 'users.0', index: 0 });
+      expect(innermostRowOf(state, 'name[1]')).toEqual({ itemPath: 'users.1', index: 1 });
 
       // The flags map only holds widgets that actually declare a reactive flag. Row leaves
       // without one get no entry at all (no empty `{}` placeholders).
-      expect(state.widgetFlags).not.toHaveProperty('name[0]');
-      expect(state.widgetFlags).not.toHaveProperty('name[1]');
+      expect(flagsByUid(state)).not.toHaveProperty('name[0]');
+      expect(flagsByUid(state)).not.toHaveProperty('name[1]');
 
       // Every visible widget is computed, rows and row layout nodes included, without any
       // component having mounted. The root layout is `#0`. The hidden `bio` has no entry.
-      expect(Object.keys(state.calculatedWidgets).sort()).toEqual(
+      expect(Object.keys(calculatedByUid(state)).sort()).toEqual(
         ['#0', 'firstName', 'users', 'usersRow[0]', 'usersRow[1]', 'name[0]', 'name[1]'].sort(),
       );
-      const firstName = state.calculatedWidgets['firstName'].current as InputWidget<any, string>;
+      const firstName = calculatedOf(state, 'firstName').current as InputWidget<any, string>;
       expect(firstName.uid).toBe('firstName');
       expect(firstName.kind).toBe('input');
       expect(firstName.type).toBe('textinput');
       expect(firstName.path).toBe('firstName');
-      const rowName = state.calculatedWidgets['name[1]'].current as InputWidget<any, string>;
+      const rowName = calculatedOf(state, 'name[1]').current as InputWidget<any, string>;
       expect(rowName.uid).toBe('name[1]');
       expect(rowName.path).toBe('users.1.name');
-      expect(state.calculatedWidgets['usersRow[1]'].current.uid).toBe('usersRow[1]');
+      expect(calculatedOf(state, 'usersRow[1]').current.uid).toBe('usersRow[1]');
     });
 
     it('activates a declared state when its expression becomes true', () => {
       const state = drive([init(makeBaseFormDef()), setData({ age: 21, users: [{}] })]);
 
       expect(state.currentStates).toEqual(['adult']);
-      expect(state.widgetFlags['bio']).toEqual({ hidden: false });
+      expect(flagsOf(state, 'bio')).toEqual({ hidden: false });
     });
   });
 
@@ -901,11 +993,11 @@ describe('reducer end-to-end', () => {
       expect('street' in state.data['address']).toBe(true);
       expect(state.data['address']['street']).toBeUndefined();
       // The hidden input's default lands in the data too.
-      expect(state.widgetFlags['secret']).toEqual({ hidden: true });
+      expect(flagsOf(state, 'secret')).toEqual({ hidden: true });
       expect(state.data['secret']).toBe('shh');
       // The repeater default creates a row, and the row input's default lands in that row.
       expect(state.data['users']).toEqual([{ name: 'New user' }]);
-      expect(state.calculatedWidgets).toHaveProperty('name[0]');
+      expect(calculatedByUid(state)).toHaveProperty('name[0]');
 
       // A hidden input's default is stripped from the submit payload.
       expect(pruneHiddenData(state)).not.toHaveProperty('secret');
@@ -978,15 +1070,15 @@ describe('reducer end-to-end', () => {
     it('computes per-row flags from an $item expression', () => {
       const state = drive([init(makeRowScopeFormDef()), setData(rowScopeData)]);
 
-      expect(state.widgetFlags['quantity[0]']).toEqual({ hidden: false });
-      expect(state.widgetFlags['quantity[1]']).toEqual({ hidden: true });
+      expect(flagsOf(state, 'quantity[0]')).toEqual({ hidden: false });
+      expect(flagsOf(state, 'quantity[1]')).toEqual({ hidden: true });
     });
 
     it('computes per-row flags from an $index expression', () => {
       const state = drive([init(makeRowScopeFormDef()), setData(rowScopeData)]);
 
-      expect(state.widgetFlags['firstRowBadge[0]']).toEqual({ hidden: false });
-      expect(state.widgetFlags['firstRowBadge[1]']).toEqual({ hidden: true });
+      expect(flagsOf(state, 'firstRowBadge[0]')).toEqual({ hidden: false });
+      expect(flagsOf(state, 'firstRowBadge[1]')).toEqual({ hidden: true });
     });
 
     it('resolves an interpolated row prop per row', () => {
@@ -1004,7 +1096,7 @@ describe('reducer end-to-end', () => {
       ]);
 
       expect(propsOf(state, 'rowTotal[0]')['text']).toBe('Row 1: 9');
-      expect(state.widgetFlags['quantity[0]']).toEqual({ hidden: true });
+      expect(flagsOf(state, 'quantity[0]')).toEqual({ hidden: true });
     });
 
     it('translates a row label config with the row in scope and leaves the template alone', () => {
@@ -1040,7 +1132,7 @@ describe('reducer end-to-end', () => {
         ],
       };
       const labelOf = (state: State, uid: string) =>
-        (state.calculatedWidgets[uid].current as InputWidget<unknown, string>).label;
+        (calculatedOf(state, uid).current as InputWidget<unknown, string>).label;
 
       const state = [
         init(formDef),
@@ -1063,7 +1155,7 @@ describe('reducer end-to-end', () => {
       const adult = drive([init(makeHostFunctionsFormDef()), setData({ age: 21, count: 4 })]);
 
       expect(adult.currentStates).toEqual(['adult']);
-      expect(adult.widgetFlags['adultsOnly']).toEqual({ hidden: false });
+      expect(flagsOf(adult, 'adultsOnly')).toEqual({ hidden: false });
       expect(propsOf(adult, 'doubled')['text']).toBe('Double: 8');
 
       const minor = drive([
@@ -1073,7 +1165,7 @@ describe('reducer end-to-end', () => {
       ]);
 
       expect(minor.currentStates).toEqual([]);
-      expect(minor.widgetFlags['adultsOnly']).toEqual({ hidden: true });
+      expect(flagsOf(minor, 'adultsOnly')).toEqual({ hidden: true });
       expect(propsOf(minor, 'doubled')['text']).toBe('Double: 10');
     });
   });
@@ -1086,12 +1178,12 @@ describe('reducer end-to-end', () => {
     it('rewrites the token to the row index for every materialized row', () => {
       const state = drive([init(makeRowScopeFormDef()), setData(rowScopeData)]);
 
-      expect(state.widgetFlags['legacyGate[0]']).toEqual({ hidden: false });
-      expect(state.widgetFlags['legacyGate[1]']).toEqual({ hidden: true });
+      expect(flagsOf(state, 'legacyGate[0]')).toEqual({ hidden: false });
+      expect(flagsOf(state, 'legacyGate[1]')).toEqual({ hidden: true });
 
       // The row entry keeps the template expression. The flags stage rewrites it for the row
       // when it evaluates the condition.
-      const rowEntry = state.resolvedSources['legacyGate[1]'] as DisplayWidget<string>;
+      const rowEntry = sourceOf(state, 'legacyGate[1]') as DisplayWidget<string>;
       expect(rowEntry.include).toEqual({ when: '$form.lineItems.items.active === true' });
     });
 
@@ -1116,10 +1208,10 @@ describe('reducer end-to-end', () => {
       ]);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.widgetFlags['badge[0][0]']).toEqual({ hidden: false });
-      expect(state.widgetFlags['badge[0][1]']).toEqual({ hidden: true });
-      expect(state.widgetFlags['badge[1][0]']).toEqual({ hidden: true });
-      expect(state.widgetFlags['badge[1][1]']).toEqual({ hidden: false });
+      expect(flagsOf(state, 'badge[0][0]')).toEqual({ hidden: false });
+      expect(flagsOf(state, 'badge[0][1]')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'badge[1][0]')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'badge[1][1]')).toEqual({ hidden: false });
     });
 
     // Only `when` expressions keep the old token. A row prop reads the row through `$item`.
@@ -1292,7 +1384,7 @@ describe('reducer end-to-end', () => {
       expect(state.flatForm).toHaveProperty('#0.0');
       expect(state.flatForm).toHaveProperty('rows-repeater');
 
-      expect(Object.keys(state.repeaterItemScopes).sort()).toEqual([
+      expect(Object.keys(innermostRowsByUid(state)).sort()).toEqual([
         '#0.1.t.0[0]',
         '#0.1.t.0[1]',
         '#0.1.t.1[0]',
@@ -1306,8 +1398,8 @@ describe('reducer end-to-end', () => {
       expect(propsOf(state, '#0.1.t.0[0]')['text']).toBe('Row 0');
       expect(propsOf(state, '#0.1.t.0[1]')['text']).toBe('Row 1');
 
-      expect(state.widgetFlags['#0.1.t.1[0]']).toEqual({ hidden: false });
-      expect(state.widgetFlags['#0.1.t.1[1]']).toEqual({ hidden: true });
+      expect(flagsOf(state, '#0.1.t.1[0]')).toEqual({ hidden: false });
+      expect(flagsOf(state, '#0.1.t.1[1]')).toEqual({ hidden: true });
     });
   });
 
@@ -1316,27 +1408,27 @@ describe('reducer end-to-end', () => {
   // ---------------------------------------------------------------------------
 
   describe('hidden widgets', () => {
-    it('leaves calculatedWidgets while hidden and re-enters when visible again', () => {
+    it('has no computed widget while hidden and has one again when visible', () => {
       const visible = drive([init(makeBaseFormDef()), setData({ age: 21 })]);
-      expect(visible.calculatedWidgets).toHaveProperty('bio');
+      expect(calculatedByUid(visible)).toHaveProperty('bio');
 
       const reduce = makeReducer();
       const hidden = reduce(visible, setData({ age: 10 }));
 
-      expect(hidden.widgetFlags['bio']).toEqual({ hidden: true });
-      expect(hidden.calculatedWidgets).not.toHaveProperty('bio');
+      expect(flagsOf(hidden, 'bio')).toEqual({ hidden: true });
+      expect(calculatedByUid(hidden)).not.toHaveProperty('bio');
 
       const visibleAgain = reduce(hidden, setData({ age: 30 }));
-      expect(visibleAgain.widgetFlags['bio']).toEqual({ hidden: false });
-      expect(visibleAgain.calculatedWidgets['bio'].current.uid).toBe('bio');
+      expect(flagsOf(visibleAgain, 'bio')).toEqual({ hidden: false });
+      expect(calculatedOf(visibleAgain, 'bio').current.uid).toBe('bio');
     });
 
     it('never validates a hidden input, even when it is required and empty', () => {
       const state = drive([init(makeGatedInputFormDef()), setData({ age: 10 })]);
 
-      // Hidden: it never reaches calculatedWidgets, which is what validateAll reads.
-      expect(state.widgetFlags['secret']).toEqual({ hidden: true });
-      expect(state.calculatedWidgets).not.toHaveProperty('secret');
+      // Hidden: it never gets a computed widget, which is what validateAll reads.
+      expect(flagsOf(state, 'secret')).toEqual({ hidden: true });
+      expect(calculatedByUid(state)).not.toHaveProperty('secret');
 
       const reduce = makeReducer();
       const validated = reduce(state, validateAllAction);
@@ -1349,14 +1441,14 @@ describe('reducer end-to-end', () => {
     it('prunes a hidden plain input and a hidden repeater row input', () => {
       const plain = drive([init(makeGatedInputFormDef()), setData({ age: 10, secret: 'shh' })]);
 
-      expect(plain.widgetFlags['secret']).toEqual({ hidden: true });
+      expect(flagsOf(plain, 'secret')).toEqual({ hidden: true });
       expect(pruneHiddenData(plain)).toEqual({ age: 10 });
 
       const rows = drive([init(makeRowScopeFormDef()), setData(rowScopeData)]);
 
-      expect(rows.widgetFlags['quantity[1]']).toEqual({ hidden: true });
-      // `pruneHiddenData` looks the flagged uid up in `resolvedSources`, which holds row widgets
-      // with their concrete path, so the hidden row value is removed.
+      expect(flagsOf(rows, 'quantity[1]')).toEqual({ hidden: true });
+      // `pruneHiddenData` reads the flags and the path of each instance. A row instance has the
+      // concrete path of its row, so the hidden row value is removed.
       const pruned = pruneHiddenData(rows);
       expect(pruned['lineItems'][1]).not.toHaveProperty('quantity');
       expect(pruned['lineItems'][0]).toEqual(rowScopeData.lineItems[0]);
@@ -1395,8 +1487,8 @@ describe('reducer end-to-end', () => {
       const state = drive([init(makeSubmitRevealFormDef()), setData({}), validateAllAction]);
 
       // `afterSubmitOnly` was hidden until `$formIsInvalid` became true.
-      expect(state.widgetFlags['afterSubmitOnly']).toEqual({ hidden: false });
-      expect(state.calculatedWidgets).toHaveProperty('afterSubmitOnly');
+      expect(flagsOf(state, 'afterSubmitOnly')).toEqual({ hidden: false });
+      expect(calculatedByUid(state)).toHaveProperty('afterSubmitOnly');
       expect(state.touchedControls).toEqual({ firstName: true, afterSubmitOnly: true });
       expect(state.validations).toEqual({ firstName: ['required'], afterSubmitOnly: ['required'] });
       expect(state.isFormValid).toBe(false);
@@ -1412,18 +1504,18 @@ describe('reducer end-to-end', () => {
       const initial = drive([init(makeValidationDrivenFormDef()), setData({})]);
 
       expect(initial.currentStates).toEqual([]);
-      expect(initial.widgetFlags['nameHint']).toEqual({ hidden: true });
-      expect(initial.widgetFlags['submit']).toEqual({ disabled: false });
+      expect(flagsOf(initial, 'nameHint')).toEqual({ hidden: true });
+      expect(flagsOf(initial, 'submit')).toEqual({ disabled: false });
 
       const reduce = makeReducer();
       const blurred = reduce(initial, blur('firstName', 'firstName'));
 
       expect(blurred.validations).toEqual({ firstName: ['required'] });
       expect(blurred.currentStates).toEqual(['broken']);
-      expect(blurred.widgetFlags['nameHint']).toEqual({ hidden: false });
-      expect(blurred.widgetFlags['submit']).toEqual({ disabled: true });
+      expect(flagsOf(blurred, 'nameHint')).toEqual({ hidden: false });
+      expect(flagsOf(blurred, 'submit')).toEqual({ disabled: true });
       // The `disabled: { when }` field of a computed widget mirrors its flag.
-      const submit = blurred.calculatedWidgets['submit'].current as ActionWidget<string>;
+      const submit = calculatedOf(blurred, 'submit').current as ActionWidget<string>;
       expect(submit.disabled).toBe(true);
       expect(blurred.isFormValid).toBe(false);
     });
@@ -1442,7 +1534,7 @@ describe('reducer end-to-end', () => {
       // and everything derived from it still reads as invalid.
       expect(filledIn.validations).toEqual({ firstName: ['required'] });
       expect(filledIn.currentStates).toEqual(['broken']);
-      expect(filledIn.widgetFlags['submit']).toEqual({ disabled: true });
+      expect(flagsOf(filledIn, 'submit')).toEqual({ disabled: true });
       expect(filledIn.isFormValid).toBe(false);
 
       const revalidated = reduce(filledIn, {
@@ -1452,7 +1544,7 @@ describe('reducer end-to-end', () => {
 
       expect(revalidated.validations).toEqual({ firstName: null });
       expect(revalidated.currentStates).toEqual([]);
-      expect(revalidated.widgetFlags['submit']).toEqual({ disabled: false });
+      expect(flagsOf(revalidated, 'submit')).toEqual({ disabled: false });
       expect(revalidated.isFormValid).toBe(true);
     });
 
@@ -1483,7 +1575,7 @@ describe('reducer end-to-end', () => {
 
       // The action computes isFormValid and runs no derive.
       expect(injected.isFormValid).toBe(false);
-      expect(injected.widgetFlags['submit']).toEqual({ disabled: false });
+      expect(flagsOf(injected, 'submit')).toEqual({ disabled: false });
 
       const reduce = makeReducer();
       const state = reduce(injected, validateAllAction);
@@ -1493,8 +1585,8 @@ describe('reducer end-to-end', () => {
       expect(state.validations).toEqual({ firstName: null });
       expect(state.isFormValid).toBe(false);
       expect(state.currentStates).toEqual([]);
-      expect(state.widgetFlags['nameHint']).toEqual({ hidden: true });
-      expect(state.widgetFlags['submit']).toEqual({ disabled: false });
+      expect(flagsOf(state, 'nameHint')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'submit')).toEqual({ disabled: false });
     });
   });
 
@@ -1599,8 +1691,8 @@ describe('reducer end-to-end', () => {
       const state = drive([init(makeHiddenVatFormDef()), setData({ isCompany: true }), vatBlur]);
 
       expect(state.currentStates).toEqual(['broken']);
-      expect(state.widgetFlags['vatHint']).toEqual({ hidden: false });
-      expect(state.widgetFlags['pay']).toEqual({ disabled: true });
+      expect(flagsOf(state, 'vatHint')).toEqual({ hidden: false });
+      expect(flagsOf(state, 'pay')).toEqual({ disabled: true });
       expect(propsOf(state, 'status')['text']).toBe('true');
       expect(state.isFormValid).toBe(false);
     });
@@ -1608,10 +1700,10 @@ describe('reducer end-to-end', () => {
     it('removes the error from states, flags and props at once when a data change hides the input', () => {
       const state = hiddenAfterError();
 
-      expect(state.widgetFlags['vatNumber']).toEqual({ hidden: true });
+      expect(flagsOf(state, 'vatNumber')).toEqual({ hidden: true });
       expect(state.currentStates).toEqual([]);
-      expect(state.widgetFlags['vatHint']).toEqual({ hidden: true });
-      expect(state.widgetFlags['pay']).toEqual({ disabled: false });
+      expect(flagsOf(state, 'vatHint')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'pay')).toEqual({ disabled: false });
       expect(propsOf(state, 'status')['text']).toBe('false');
       expect(state.isFormValid).toBe(true);
     });
@@ -1622,8 +1714,8 @@ describe('reducer end-to-end', () => {
 
       expect(state.validations['vatNumber']).toEqual(['required']);
       expect(state.currentStates).toEqual(['broken']);
-      expect(state.widgetFlags['vatHint']).toEqual({ hidden: false });
-      expect(state.widgetFlags['pay']).toEqual({ disabled: true });
+      expect(flagsOf(state, 'vatHint')).toEqual({ hidden: false });
+      expect(flagsOf(state, 'pay')).toEqual({ disabled: true });
       expect(propsOf(state, 'status')['text']).toBe('true');
       expect(state.isFormValid).toBe(false);
     });
@@ -1716,7 +1808,7 @@ describe('reducer end-to-end', () => {
       const reduce = makeReducer();
       const state = reduce(failed, setWidgetData('isCompany', false));
 
-      expect(state.widgetFlags['companyVat']).toEqual({ hidden: true });
+      expect(flagsOf(state, 'companyVat')).toEqual({ hidden: true });
       expect(propsOf(state, 'status')['text']).toBe('true');
     });
 
@@ -1802,14 +1894,14 @@ describe('reducer end-to-end', () => {
         blur('second', 'second'),
       ]);
       expect(failed.validations).toEqual({ first: ['required'], second: ['required'] });
-      expect(failed.widgetFlags['submit']).toEqual({ disabled: true });
+      expect(flagsOf(failed, 'submit')).toEqual({ disabled: true });
 
       const reduce = makeReducer();
       const state = reduce(failed, setWidgetData('showFirst', false));
 
-      expect(state.widgetFlags['first']).toEqual({ hidden: true });
-      expect(state.widgetFlags['second']).toEqual({ hidden: true });
-      expect(state.widgetFlags['submit']).toEqual({ disabled: false });
+      expect(flagsOf(state, 'first')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'second')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'submit')).toEqual({ disabled: false });
     });
 
     it('keeps the form healthy and the input stable when the error of the input hides it', () => {
@@ -1836,8 +1928,8 @@ describe('reducer end-to-end', () => {
       const second = reduce(first, setData({ other: 2 }));
 
       expect(first.formHealth).toEqual({ status: 'ok' });
-      expect(second.widgetFlags['selfHiding']).toEqual(first.widgetFlags['selfHiding']);
-      expect(first.widgetFlags['selfHiding']).toEqual(failed.widgetFlags['selfHiding']);
+      expect(flagsOf(second, 'selfHiding')).toEqual(flagsOf(first, 'selfHiding'));
+      expect(flagsOf(first, 'selfHiding')).toEqual(flagsOf(failed, 'selfHiding'));
     });
   });
 
@@ -1859,7 +1951,7 @@ describe('reducer end-to-end', () => {
       // The failed derive publishes nothing, so this first one leaves the form with no widgets
       // and no states rather than with the placeholder entries the props pass was filling.
       expect(state.currentStates).toEqual([]);
-      expect(state.calculatedWidgets).toEqual({});
+      expect(calculatedByUid(state)).toEqual({});
       expect(state.data).toEqual({ age: 21 });
     });
 
@@ -1880,7 +1972,7 @@ describe('reducer end-to-end', () => {
     it('reports code 11 when a when condition throws, keeps the last good widgets, and recovers', () => {
       const ok = drive([init(makeBrokenWhenFormDef()), setData({ missing: { deep: 1 } })]);
       expect(ok.formHealth).toEqual({ status: 'ok' });
-      expect(ok.widgetFlags['gate']).toEqual({ hidden: false });
+      expect(flagsOf(ok, 'gate')).toEqual({ hidden: false });
       expect(propsOf(ok, 'fine')['text']).toBe('plain');
 
       const reduce = makeReducer();
@@ -1898,7 +1990,7 @@ describe('reducer end-to-end', () => {
 
       const healed = reduce(errored, setData({ missing: { deep: 2 } }));
       expect(healed.formHealth).toEqual({ status: 'ok' });
-      expect(healed.widgetFlags['gate']).toEqual({ hidden: true });
+      expect(flagsOf(healed, 'gate')).toEqual({ hidden: true });
     });
 
     it('recovers from a state error set through SET_FORM_HEALTH on the next derive', () => {
@@ -2042,7 +2134,7 @@ describe('reducer end-to-end', () => {
       const state = drive([init(formDef), setData({ order: null })]);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(Object.keys(state.calculatedWidgets).filter((uid) => uid.startsWith('sku['))).toEqual(
+      expect(Object.keys(calculatedByUid(state)).filter((uid) => uid.startsWith('sku['))).toEqual(
         [],
       );
 
@@ -2050,12 +2142,12 @@ describe('reducer end-to-end', () => {
       for (const data of [{ order: 5 }, { order: { lines: null } }]) {
         const other = drive([init(formDef), setData(data)]);
         expect(other.formHealth).toEqual({ status: 'ok' });
-        expect(other.calculatedWidgets).not.toHaveProperty('sku[0]');
+        expect(calculatedByUid(other)).not.toHaveProperty('sku[0]');
       }
 
       // Positive control: with an array the same form renders a row.
       const withRows = drive([init(formDef), setData({ order: { lines: [{ sku: 'a' }] } })]);
-      expect(withRows.calculatedWidgets).toHaveProperty('sku[0]');
+      expect(calculatedByUid(withRows)).toHaveProperty('sku[0]');
     });
 
     it('reports code 11 for a row input whose path is outside its repeater', () => {
@@ -2111,7 +2203,7 @@ describe('reducer end-to-end', () => {
 
         expect(state.formHealth).toBe(initialized.formHealth);
         expect(state.data).toEqual({ first: 'Ada' });
-        expect(state.calculatedWidgets).toEqual({});
+        expect(calculatedByUid(state)).toEqual({});
       },
     );
   });
@@ -2140,8 +2232,8 @@ describe('reducer end-to-end', () => {
       const reduce = makeReducer();
       const oneRow = reduce(twoRows, setData({ users: [{}] }));
 
-      expect(oneRow.resolvedSources).not.toHaveProperty('name[1]');
-      expect(oneRow.resolvedSources).not.toHaveProperty('usersRow[1]');
+      expect(sourcesByUid(oneRow)).not.toHaveProperty('name[1]');
+      expect(sourcesByUid(oneRow)).not.toHaveProperty('usersRow[1]');
       expect(oneRow.repeaterItemScopes).not.toHaveProperty('name[1]');
       expect(oneRow.calculatedWidgets).not.toHaveProperty('name[1]');
       expect(oneRow.calculatedWidgets).not.toHaveProperty('usersRow[1]');
@@ -2150,8 +2242,8 @@ describe('reducer end-to-end', () => {
       expect(oneRow.validations).not.toHaveProperty('users.1.name');
       expect(oneRow.injectedValidations).not.toHaveProperty('users.1.name');
 
-      expect(oneRow.calculatedWidgets).toHaveProperty('name[0]');
-      expect(oneRow.calculatedWidgets).toHaveProperty('usersRow[0]');
+      expect(calculatedByUid(oneRow)).toHaveProperty('name[0]');
+      expect(calculatedByUid(oneRow)).toHaveProperty('usersRow[0]');
       expect(oneRow.touchedControls['users.0.name']).toBe(true);
       expect(oneRow.validations['users.0.name']).toBeNull();
     });
@@ -2218,7 +2310,7 @@ describe('reducer end-to-end', () => {
         'users.1.name': ['required'],
       });
       expect(twoRows.widgetPropOverrides).toEqual({ 'name[0]': { placeholder: 'First' } });
-      expect(Object.keys(twoRows.calculatedWidgets).sort()).toEqual(
+      expect(Object.keys(calculatedByUid(twoRows)).sort()).toEqual(
         ['#0', 'users', 'usersRow[0]', 'name[0]', 'usersRow[1]', 'name[1]'].sort(),
       );
     });
@@ -2588,7 +2680,7 @@ describe('reducer end-to-end', () => {
     it('filters a row layout by the row flags and lists the widgets of the row', () => {
       const state = drive([init(makeRowScopeFormDef()), setData(rowScopeData)]);
 
-      expect((state.calculatedWidgets['lineItemsRow[0]'].current as LayoutWidget<string>).uid).toBe(
+      expect((calculatedOf(state, 'lineItemsRow[0]').current as LayoutWidget<string>).uid).toBe(
         'lineItemsRow[0]',
       );
       // The children are the widgets of the row, each one with the row index in its uid.
@@ -2613,29 +2705,27 @@ describe('reducer end-to-end', () => {
       expect(state.formHealth.status).toBe('ok');
 
       // The inner repeater widget itself belongs to the OUTER item.
-      expect(state.repeaterItemScopes['devs[0]']).toEqual({ itemPath: 'teams.0', index: 0 });
+      expect(innermostRowOf(state, 'devs[0]')).toEqual({ itemPath: 'teams.0', index: 0 });
       // Its template descendants belong to the inner item, and $index is the inner position.
-      expect(state.repeaterItemScopes['devName[0][1]']).toEqual({
+      expect(innermostRowOf(state, 'devName[0][1]')).toEqual({
         itemPath: 'teams.0.devs.1',
         index: 1,
       });
-      expect(state.repeaterItemScopes['devName[1][0]']).toEqual({
+      expect(innermostRowOf(state, 'devName[1][0]')).toEqual({
         itemPath: 'teams.1.devs.0',
         index: 0,
       });
 
       // The inner repeater container is an entry of its own with a concrete path.
-      expect((state.resolvedSources['devs[0]'] as InputWidget<any, string>).path).toBe(
-        'teams.0.devs',
-      );
-      expect((state.resolvedSources['devName[0][1]'] as InputWidget<any, string>).path).toBe(
+      expect((sourceOf(state, 'devs[0]') as InputWidget<any, string>).path).toBe('teams.0.devs');
+      expect((sourceOf(state, 'devName[0][1]') as InputWidget<any, string>).path).toBe(
         'teams.0.devs.1.name',
       );
 
       // `$item` resolves against the inner item at both levels.
-      expect(state.widgetFlags['devName[0][0]']).toEqual({ hidden: false });
-      expect(state.widgetFlags['devName[0][1]']).toEqual({ hidden: true });
-      expect(state.widgetFlags['devName[1][0]']).toEqual({ hidden: false });
+      expect(flagsOf(state, 'devName[0][0]')).toEqual({ hidden: false });
+      expect(flagsOf(state, 'devName[0][1]')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'devName[1][0]')).toEqual({ hidden: false });
     });
 
     it('resolves an interpolated prop of an inner row', () => {
@@ -2657,20 +2747,18 @@ describe('reducer end-to-end', () => {
         }),
       ]);
 
-      // The outer repeater is in flatForm, so its `include.when` is evaluated.
-      expect(state.widgetFlags['teams']).toEqual({ hidden: false });
+      // The outer repeater is outside every repeater row, so its `include.when` is evaluated.
+      expect(flagsOf(state, 'teams')).toEqual({ hidden: false });
 
-      // The nested repeater container is an entry of `resolvedSources` (scoped to the outer
+      // The nested repeater container has an instance in each outer row (scoped to the outer
       // item), so the flags stage evaluates its `include.when` against `$item` per outer row.
-      expect(state.repeaterItemScopes['devs[0]']).toEqual({ itemPath: 'teams.0', index: 0 });
-      expect((state.resolvedSources['devs[0]'] as InputWidget<any, string>).path).toBe(
-        'teams.0.devs',
-      );
-      expect(state.widgetFlags['devs[0]']).toEqual({ hidden: true });
-      expect(state.widgetFlags['devs[1]']).toEqual({ hidden: false });
+      expect(innermostRowOf(state, 'devs[0]')).toEqual({ itemPath: 'teams.0', index: 0 });
+      expect((sourceOf(state, 'devs[0]') as InputWidget<any, string>).path).toBe('teams.0.devs');
+      expect(flagsOf(state, 'devs[0]')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'devs[1]')).toEqual({ hidden: false });
 
       // Its rows are expanded regardless of the gate.
-      expect((state.resolvedSources['devName[0][0]'] as InputWidget<any, string>).path).toBe(
+      expect((sourceOf(state, 'devName[0][0]') as InputWidget<any, string>).path).toBe(
         'teams.0.devs.0.name',
       );
     });
@@ -2688,7 +2776,7 @@ describe('reducer end-to-end', () => {
       ]);
 
       expect(dev.currentStates).toEqual(['debug']);
-      expect(dev.widgetFlags['debugOnly']).toEqual({ hidden: false });
+      expect(flagsOf(dev, 'debugOnly')).toEqual({ hidden: false });
       expect(propsOf(dev, 'banner')['text']).toBe('Mode dev');
 
       const reduce = makeReducer();
@@ -2697,7 +2785,7 @@ describe('reducer end-to-end', () => {
       // The payload is the new meta, not a patch: `debug` is gone.
       expect(prod.meta).toEqual({ mode: 'prod' });
       expect(prod.currentStates).toEqual([]);
-      expect(prod.widgetFlags['debugOnly']).toEqual({ hidden: true });
+      expect(flagsOf(prod, 'debugOnly')).toEqual({ hidden: true });
       expect(propsOf(prod, 'banner')['text']).toBe('Mode prod');
     });
 
@@ -2718,7 +2806,7 @@ describe('reducer end-to-end', () => {
       expect(after.repeaterItemScopes).toBe(before.repeaterItemScopes);
       expect(after.validations).toBe(before.validations);
       // Nothing a prop depends on changed, so the widget entry keeps its reference.
-      expect(after.calculatedWidgets['firstName']).toBe(before.calculatedWidgets['firstName']);
+      expect(calculatedOf(after, 'firstName')).toBe(calculatedOf(before, 'firstName'));
     });
 
     it('SET_LANGUAGE does run the props stage', () => {
@@ -2757,14 +2845,14 @@ describe('reducer end-to-end', () => {
     it('SET_WIDGET_DATA on a path no input owns writes the value and runs a derive', () => {
       // No input of the base form owns `age`. The `adult` state reads it.
       const before = drive([init(makeBaseFormDef()), setData({})]);
-      expect(before.widgetFlags['bio']).toEqual({ hidden: true });
+      expect(flagsOf(before, 'bio')).toEqual({ hidden: true });
 
       const reduce = makeReducer();
       const state = reduce(before, setWidgetData('age', 21));
 
       expect(state.data).toEqual({ age: 21 });
       expect(state.currentStates).toEqual(['adult']);
-      expect(state.widgetFlags['bio']).toEqual({ hidden: false });
+      expect(flagsOf(state, 'bio')).toEqual({ hidden: false });
     });
 
     it('INITIALIZE starts over: data and every derived map are reset', () => {
@@ -2776,10 +2864,10 @@ describe('reducer end-to-end', () => {
       ]);
 
       expect(state.data).toEqual({});
-      expect(state.calculatedWidgets).toEqual({});
-      expect(state.widgetFlags).toEqual({});
-      expect(state.repeaterItemScopes).toEqual({});
-      expect(Object.keys(state.resolvedSources).sort()).toEqual(Object.keys(state.flatForm).sort());
+      expect(calculatedByUid(state)).toEqual({});
+      expect(flagsByUid(state)).toEqual({});
+      expect(innermostRowsByUid(state)).toEqual({});
+      expect(Object.keys(sourcesByUid(state)).sort()).toEqual(Object.keys(state.flatForm).sort());
       expect(state.currentStates).toEqual([]);
       expect(state.validations).toEqual({});
       expect(state.touched).toBe(false);
@@ -2810,8 +2898,8 @@ describe('reducer end-to-end', () => {
 
       // The input is now visible and empty, but nothing submitted yet, so it stays untouched and
       // shows no error.
-      expect(state.widgetFlags['secret']).toEqual({ hidden: false });
-      expect(state.calculatedWidgets).toHaveProperty('secret');
+      expect(flagsOf(state, 'secret')).toEqual({ hidden: false });
+      expect(calculatedByUid(state)).toHaveProperty('secret');
       expect(state.touchedControls).toEqual({ nickname: true });
       expect(state.validations['secret']).toBeUndefined();
     });
@@ -2900,14 +2988,14 @@ describe('reducer end-to-end', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // 19. Actions that address a widget calculatedWidgets does not hold
+  // 19. Actions that address a uid without a computed widget
   // ---------------------------------------------------------------------------
 
-  describe('actions that address a widget calculatedWidgets does not hold', () => {
+  describe('actions that address a uid without a computed widget', () => {
     // Both actions carry a uid. A widget that is not in the form has no entry, and neither action
     // may throw for it: OVERRIDE_WIDGET_PROP is a public API called from event handlers, and
     // ATTEMPT_VALIDATION rides on DOM events that can outlive a mount. A HIDDEN widget is a
-    // different case, it is still in `resolvedSources` and both actions reach it (section 26).
+    // different case, it still has an instance and both actions reach it (section 26).
     it('OVERRIDE_WIDGET_PROP warns and returns the same state for a uid no form produces', () => {
       const initial = drive([init(makeBaseFormDef()), setData({})]);
 
@@ -2992,13 +3080,13 @@ describe('reducer end-to-end', () => {
 
       // The translation gives a new array on every recompute, so only its content can decide this.
       expect(propsOf(state, 'rowTags[0]')['tags']).toEqual(['row.tag']);
-      expect(state.calculatedWidgets['rowTags[0]']).toBe(initial.calculatedWidgets['rowTags[0]']);
-      expect(state.calculatedWidgets['rowTags[1]']).toBe(initial.calculatedWidgets['rowTags[1]']);
-      expect(state.calculatedWidgets['usersRow[0]']).toBe(initial.calculatedWidgets['usersRow[0]']);
-      expect(state.calculatedWidgets['users']).toBe(initial.calculatedWidgets['users']);
+      expect(calculatedOf(state, 'rowTags[0]')).toBe(calculatedOf(initial, 'rowTags[0]'));
+      expect(calculatedOf(state, 'rowTags[1]')).toBe(calculatedOf(initial, 'rowTags[1]'));
+      expect(calculatedOf(state, 'usersRow[0]')).toBe(calculatedOf(initial, 'usersRow[0]'));
+      expect(calculatedOf(state, 'users')).toBe(calculatedOf(initial, 'users'));
 
       // The widget that does depend on the changed value gets a new reference.
-      expect(state.calculatedWidgets['firstName']).not.toBe(initial.calculatedWidgets['firstName']);
+      expect(calculatedOf(state, 'firstName')).not.toBe(calculatedOf(initial, 'firstName'));
       expect(propsOf(state, 'firstName')['hint']).toBe('Hi Grace');
     });
 
@@ -3011,9 +3099,7 @@ describe('reducer end-to-end', () => {
       const reduce = makeReducer();
       const state = reduce(initial, setData({ firstName: 'Joan', users: [{ name: 'Grace' }] }));
 
-      expect(state.calculatedWidgets['rowTags[0]']).not.toBe(
-        initial.calculatedWidgets['rowTags[0]'],
-      );
+      expect(calculatedOf(state, 'rowTags[0]')).not.toBe(calculatedOf(initial, 'rowTags[0]'));
       expect(propsOf(state, 'rowTags[0]')['text']).toBe('Grace');
     });
 
@@ -3029,14 +3115,14 @@ describe('reducer end-to-end', () => {
 
       // The blur gives the input an error. No prop of the input reads it.
       expect(first.validations['firstName']).toEqual(['required']);
-      expect(first.calculatedWidgets['firstName']).toBe(initial.calculatedWidgets['firstName']);
-      expect(second.calculatedWidgets['firstName']).toBe(first.calculatedWidgets['firstName']);
+      expect(calculatedOf(first, 'firstName')).toBe(calculatedOf(initial, 'firstName'));
+      expect(calculatedOf(second, 'firstName')).toBe(calculatedOf(first, 'firstName'));
 
       const rowFirst = reduce(second, blur('users.0.name', 'name[0]'));
       const rowSecond = reduce(rowFirst, blur('users.0.name', 'name[0]'));
 
-      expect(rowFirst.calculatedWidgets['name[0]']).toBe(initial.calculatedWidgets['name[0]']);
-      expect(rowSecond.calculatedWidgets['name[0]']).toBe(rowFirst.calculatedWidgets['name[0]']);
+      expect(calculatedOf(rowFirst, 'name[0]')).toBe(calculatedOf(initial, 'name[0]'));
+      expect(calculatedOf(rowSecond, 'name[0]')).toBe(calculatedOf(rowFirst, 'name[0]'));
     });
 
     it('keeps the reference of a static prop when a state changes another prop', () => {
@@ -3059,7 +3145,7 @@ describe('reducer end-to-end', () => {
       const on = reduce(off, setData({ on: true }));
 
       expect(propsOf(on, 'choice')['label']).toBe('On');
-      expect(on.calculatedWidgets['choice']).not.toBe(off.calculatedWidgets['choice']);
+      expect(calculatedOf(on, 'choice')).not.toBe(calculatedOf(off, 'choice'));
       expect(propsOf(on, 'choice')['options']).toBe(propsOf(off, 'choice')['options']);
     });
 
@@ -3086,7 +3172,7 @@ describe('reducer end-to-end', () => {
       const big = reduce(small, setData({ big: true }));
 
       const sizeOf = (state: State) =>
-        (state.calculatedWidgets['card'].current as LayoutWidget<string>).size;
+        (calculatedOf(state, 'card').current as LayoutWidget<string>).size;
       expect(sizeOf(small)).toBe(6);
       expect(sizeOf(big)).toBe(12);
       expect(childUidsOf(small, 'card')).toEqual(['title', 'subtitle']);
@@ -3104,8 +3190,8 @@ describe('reducer end-to-end', () => {
       const reduce = makeReducer();
       const after = reduce(before, { type: 'SET_META', payload: { meta: { mode: 'edit' } } });
 
-      expect(after.widgetFlags['debugOnly']).toEqual({ hidden: true });
-      expect(after.widgetFlags['debugOnly']).toEqual(before.widgetFlags['debugOnly']);
+      expect(flagsOf(after, 'debugOnly')).toEqual({ hidden: true });
+      expect(flagsOf(after, 'debugOnly')).toEqual(flagsOf(before, 'debugOnly'));
     });
 
     it('keeps the validation array when VALIDATE_ALL finds the same failure again', () => {
@@ -3258,22 +3344,22 @@ describe('reducer end-to-end', () => {
     it('hides every widget below a hidden layout, transitively', () => {
       const state = drive([init(makeGatedSectionFormDef()), setData({ mode: 'personal' })]);
 
-      expect(state.widgetFlags['section']).toEqual({ hidden: true });
-      expect(state.widgetFlags['vatNumber']).toEqual({ hidden: true });
-      expect(state.widgetFlags['bankDetails']).toEqual({ hidden: true });
-      expect(state.widgetFlags['iban']).toEqual({ hidden: true });
-      expect(state.calculatedWidgets).not.toHaveProperty('vatNumber');
-      expect(state.calculatedWidgets).not.toHaveProperty('bankDetails');
-      expect(state.calculatedWidgets).not.toHaveProperty('iban');
+      expect(flagsOf(state, 'section')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'vatNumber')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'bankDetails')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'iban')).toEqual({ hidden: true });
+      expect(calculatedByUid(state)).not.toHaveProperty('vatNumber');
+      expect(calculatedByUid(state)).not.toHaveProperty('bankDetails');
+      expect(calculatedByUid(state)).not.toHaveProperty('iban');
     });
 
     it('leaves the descendants unflagged while the layout is visible', () => {
       const state = drive([init(makeGatedSectionFormDef()), setData({ mode: 'business' })]);
 
-      expect(state.widgetFlags['section']).toEqual({ hidden: false });
-      expect(state.widgetFlags).not.toHaveProperty('vatNumber');
-      expect(state.calculatedWidgets['vatNumber'].current.uid).toBe('vatNumber');
-      expect(state.calculatedWidgets['iban'].current.uid).toBe('iban');
+      expect(flagsOf(state, 'section')).toEqual({ hidden: false });
+      expect(flagsByUid(state)).not.toHaveProperty('vatNumber');
+      expect(calculatedOf(state, 'vatNumber').current.uid).toBe('vatNumber');
+      expect(calculatedOf(state, 'iban').current.uid).toBe('iban');
     });
 
     it('a submit with a hidden section ignores its required inputs', () => {
@@ -3305,9 +3391,9 @@ describe('reducer end-to-end', () => {
         validateAllAction,
       ]);
 
-      expect(state.widgetFlags['branches']).toEqual({ hidden: true });
-      expect(state.widgetFlags['branchName[0]']).toEqual({ hidden: true });
-      expect(state.calculatedWidgets).not.toHaveProperty('branchName[0]');
+      expect(flagsOf(state, 'branches')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'branchName[0]')).toEqual({ hidden: true });
+      expect(calculatedByUid(state)).not.toHaveProperty('branchName[0]');
       expect(state.isFormValid).toBe(true);
       expect(pruneHiddenData(state)).toEqual({ mode: 'personal' });
     });
@@ -3323,11 +3409,11 @@ describe('reducer end-to-end', () => {
         }),
       ]);
 
-      expect(state.widgetFlags['extra[0]']).toEqual({ hidden: false });
-      expect(state.widgetFlags['extra[1]']).toEqual({ hidden: true });
-      expect(state.widgetFlags['extraNote[1]']).toEqual({ hidden: true });
-      expect(state.calculatedWidgets['extraNote[0]'].current.uid).toBe('extraNote[0]');
-      expect(state.calculatedWidgets).not.toHaveProperty('extraNote[1]');
+      expect(flagsOf(state, 'extra[0]')).toEqual({ hidden: false });
+      expect(flagsOf(state, 'extra[1]')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'extraNote[1]')).toEqual({ hidden: true });
+      expect(calculatedOf(state, 'extraNote[0]').current.uid).toBe('extraNote[0]');
+      expect(calculatedByUid(state)).not.toHaveProperty('extraNote[1]');
     });
 
     it('touches and validates a revealed section immediately after a submit attempt', () => {
@@ -3457,8 +3543,8 @@ describe('reducer end-to-end', () => {
       expect(errored.resolvedSources).toBe(ok.resolvedSources);
       expect(errored.widgetFlags).toBe(ok.widgetFlags);
       // No entry for the row the failed pass was resolving, and no empty placeholder anywhere.
-      expect(errored.calculatedWidgets['greeting[0]']).toBeUndefined();
-      const currents = Object.values(errored.calculatedWidgets).map((entry) => entry.current);
+      expect(calculatedOf(errored, 'greeting[0]')).toBeUndefined();
+      const currents = Object.values(calculatedByUid(errored)).map((entry) => entry.current);
       expect(currents.every((current) => Object.keys(current).length > 0)).toBe(true);
     });
 
@@ -3474,7 +3560,7 @@ describe('reducer end-to-end', () => {
       const healed = reduce(errored, setData({ users: [] }));
 
       expect(healed.formHealth).toEqual({ status: 'ok' });
-      expect(healed.calculatedWidgets['greeting[0]']).toBeUndefined();
+      expect(calculatedOf(healed, 'greeting[0]')).toBeUndefined();
       expect(propsOf(healed, 'title')['text']).toBe('Users');
     });
 
@@ -3511,7 +3597,7 @@ describe('reducer end-to-end', () => {
       expect(errored.touchedControls['users.1.name']).toBe(true);
       expect(errored.widgetPropOverrides['name[1]']).toEqual({ placeholder: 'Second' });
       expect(errored.validations).toHaveProperty('users.1.name');
-      expect(errored.calculatedWidgets).toHaveProperty('name[1]');
+      expect(calculatedByUid(errored)).toHaveProperty('name[1]');
 
       const healed = reduce(errored, setData({ missing: { deep: 1 }, users: [{}] }));
 
@@ -3519,8 +3605,8 @@ describe('reducer end-to-end', () => {
       expect(healed.touchedControls).not.toHaveProperty('users.1.name');
       expect(healed.widgetPropOverrides).not.toHaveProperty('name[1]');
       expect(healed.validations).not.toHaveProperty('users.1.name');
-      expect(healed.calculatedWidgets).not.toHaveProperty('name[1]');
-      expect(healed.calculatedWidgets).toHaveProperty('name[0]');
+      expect(calculatedByUid(healed)).not.toHaveProperty('name[1]');
+      expect(calculatedByUid(healed)).toHaveProperty('name[0]');
     });
   });
 
@@ -3528,9 +3614,9 @@ describe('reducer end-to-end', () => {
   // 26. Overrides on a hidden widget
   // ---------------------------------------------------------------------------
 
-  // A hidden widget has no `calculatedWidgets` entry, but it is still in `resolvedSources` and an
-  // override stored while it was visible is deliberately kept. Accepting a new one is the same
-  // contract. An override only reaches `props`, so it can never reveal the widget by itself.
+  // A hidden widget has no computed widget, but it still has an instance. An override stored
+  // while the widget was visible is deliberately kept. Accepting a new one is the same contract.
+  // An override only reaches `props`, so it can never reveal the widget by itself.
   describe('overrides on a hidden widget', () => {
     // A test that fails before its own `mockRestore` would otherwise leak the spy into the next one.
     afterEach(() => {
@@ -3539,8 +3625,8 @@ describe('reducer end-to-end', () => {
 
     it('stores an override by uid and applies it when the widget is revealed', () => {
       const hidden = drive([init(makeBaseFormDef()), setData({ age: 10 })]);
-      expect(hidden.widgetFlags['bio']).toEqual({ hidden: true });
-      expect(hidden.calculatedWidgets).not.toHaveProperty('bio');
+      expect(flagsOf(hidden, 'bio')).toEqual({ hidden: true });
+      expect(calculatedByUid(hidden)).not.toHaveProperty('bio');
 
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const reduce = makeReducer();
@@ -3552,8 +3638,8 @@ describe('reducer end-to-end', () => {
 
       expect(warn).not.toHaveBeenCalled();
       expect(overridden.widgetPropOverrides['bio']).toEqual({ text: 'About you' });
-      expect(overridden.widgetFlags['bio']).toEqual({ hidden: true });
-      expect(overridden.calculatedWidgets).not.toHaveProperty('bio');
+      expect(flagsOf(overridden, 'bio')).toEqual({ hidden: true });
+      expect(calculatedByUid(overridden)).not.toHaveProperty('bio');
 
       const revealed = reduce(overridden, setData({ age: 21 }));
 
@@ -3562,8 +3648,8 @@ describe('reducer end-to-end', () => {
 
     it('stores an override by path and applies it when the input is revealed', () => {
       const hidden = drive([init(makeGatedInputFormDef()), setData({ age: 10 })]);
-      expect(hidden.widgetFlags['secret']).toEqual({ hidden: true });
-      expect(hidden.calculatedWidgets).not.toHaveProperty('secret');
+      expect(flagsOf(hidden, 'secret')).toEqual({ hidden: true });
+      expect(calculatedByUid(hidden)).not.toHaveProperty('secret');
 
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const reduce = makeReducer();
@@ -3638,8 +3724,8 @@ describe('reducer end-to-end', () => {
       const state = drive([init(makeItemsPropertyFormDef()), setData(itemsPropertyData)]);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      const name = state.calculatedWidgets['name[1]'].current as InputWidget<any, string>;
-      const total = state.calculatedWidgets['itemsTotal[0]'].current as InputWidget<any, string>;
+      const name = calculatedOf(state, 'name[1]').current as InputWidget<any, string>;
+      const total = calculatedOf(state, 'itemsTotal[0]').current as InputWidget<any, string>;
       expect(name.path).toBe('invoice.items.1.name');
       expect(total.path).toBe('invoice.items.0.itemsTotal');
     });
@@ -3668,17 +3754,17 @@ describe('reducer end-to-end', () => {
 
       expect(state.formHealth).toEqual({ status: 'ok' });
       // `$form.invoice.items.items.priced`: the second `items` is the row token.
-      expect(state.widgetFlags['pricedNote[0]']).toEqual({ hidden: false });
-      expect(state.widgetFlags['pricedNote[1]']).toEqual({ hidden: true });
+      expect(flagsOf(state, 'pricedNote[0]')).toEqual({ hidden: false });
+      expect(flagsOf(state, 'pricedNote[1]')).toEqual({ hidden: true });
       // `$item.items`: the row's own `items` array, not a token.
-      expect(state.widgetFlags['partsNote[0]']).toEqual({ hidden: false });
-      expect(state.widgetFlags['partsNote[1]']).toEqual({ hidden: true });
+      expect(flagsOf(state, 'partsNote[0]')).toEqual({ hidden: false });
+      expect(flagsOf(state, 'partsNote[1]')).toEqual({ hidden: true });
     });
 
     it('prunes a hidden row field whose name starts with items', () => {
       const state = drive([init(makeItemsPropertyFormDef()), setData(itemsPropertyData)]);
 
-      expect(state.widgetFlags['itemsTotal[1]']).toEqual({ hidden: true });
+      expect(flagsOf(state, 'itemsTotal[1]')).toEqual({ hidden: true });
       const pruned = pruneHiddenData(state);
       expect(pruned['invoice'].items[1]).not.toHaveProperty('itemsTotal');
       expect(pruned['invoice'].items[0].itemsTotal).toBe(3);
@@ -3784,7 +3870,7 @@ describe('reducer end-to-end', () => {
 
       const warned = driveWithPolicy('warn', actions);
       expect(warned.formHealth).toEqual({ status: 'ok' });
-      expect(warned.widgetFlags['title']).toEqual({ hidden: false });
+      expect(flagsOf(warned, 'title')).toEqual({ hidden: false });
 
       const strict = driveWithPolicy('strict', [init(formDef), setData({ name: 'Ada' })]);
       expect(strict.formHealth.status).toBe('errored');
@@ -3839,7 +3925,7 @@ describe('reducer end-to-end', () => {
 
           expect(state.formHealth).toEqual({ status: 'ok' });
           // The widget is shown, so the expression ran to the end and gave true.
-          expect(state.widgetFlags['title']).toEqual({ hidden: false });
+          expect(flagsOf(state, 'title')).toEqual({ hidden: false });
         },
       );
 
@@ -3865,7 +3951,7 @@ describe('reducer end-to-end', () => {
         const state = driveWithPolicy('strict', [init(showWhen(expression)), setData({ a: 1 })]);
 
         expect(state.formHealth).toEqual({ status: 'ok' });
-        expect(state.widgetFlags['title']).toEqual({ hidden: false });
+        expect(flagsOf(state, 'title')).toEqual({ hidden: false });
       });
 
       it('runs expressions with exactly the maximum nodes and depth with the strict policy', () => {
@@ -3879,7 +3965,7 @@ describe('reducer end-to-end', () => {
           const state = driveWithPolicy('strict', [init(showWhen(expression)), setData({ a: 1 })]);
 
           expect(state.formHealth).toEqual({ status: 'ok' });
-          expect(state.widgetFlags['title']).toEqual({ hidden: false });
+          expect(flagsOf(state, 'title')).toEqual({ hidden: false });
         }
       });
 
@@ -3891,7 +3977,7 @@ describe('reducer end-to-end', () => {
         ]);
 
         expect(state.formHealth).toEqual({ status: 'ok' });
-        expect(state.widgetFlags['title']).toEqual({ hidden: false });
+        expect(flagsOf(state, 'title')).toEqual({ hidden: false });
       });
     });
   });
@@ -3971,11 +4057,11 @@ describe('reducer end-to-end', () => {
       });
 
       expect(display.formHealth).toEqual({ status: 'ok' });
-      expect(display.flatForm['title']).not.toHaveProperty('on');
-      expect(display.calculatedWidgets['title'].current).not.toHaveProperty('on');
+      expect(decodedWidgetOf(display, 'title')).not.toHaveProperty('on');
+      expect(calculatedOf(display, 'title').current).not.toHaveProperty('on');
       // The same key stays on a kind that has it.
-      expect(action.flatForm['save']).toHaveProperty('on');
-      expect(action.calculatedWidgets['save'].current).toHaveProperty('on', {
+      expect(decodedWidgetOf(action, 'save')).toHaveProperty('on');
+      expect(calculatedOf(action, 'save').current).toHaveProperty('on', {
         click: 'saveClicked',
       });
     });
@@ -3984,8 +4070,8 @@ describe('reducer end-to-end', () => {
       const state = driveWidget({ uid: 'title', kind: 'display', type: 'heading', label: 'Title' });
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.flatForm['title']).not.toHaveProperty('label');
-      expect(state.calculatedWidgets['title'].current).not.toHaveProperty('label');
+      expect(decodedWidgetOf(state, 'title')).not.toHaveProperty('label');
+      expect(calculatedOf(state, 'title').current).not.toHaveProperty('label');
     });
 
     it('drops defaultValue from an action widget, and keeps it on an input widget', () => {
@@ -4004,9 +4090,9 @@ describe('reducer end-to-end', () => {
       });
 
       expect(action.formHealth).toEqual({ status: 'ok' });
-      expect(action.flatForm['save']).not.toHaveProperty('defaultValue');
-      expect(action.calculatedWidgets['save'].current).not.toHaveProperty('defaultValue');
-      expect(input.flatForm['name']).toHaveProperty('defaultValue', 'x');
+      expect(decodedWidgetOf(action, 'save')).not.toHaveProperty('defaultValue');
+      expect(calculatedOf(action, 'save').current).not.toHaveProperty('defaultValue');
+      expect(decodedWidgetOf(input, 'name')).toHaveProperty('defaultValue', 'x');
     });
   });
 
@@ -4129,7 +4215,7 @@ describe('reducer end-to-end', () => {
           code: 22,
           message: `[22] form.children[0].type: ${repeaterTypeMessage}`,
         });
-        expect(state.calculatedWidgets).toEqual({});
+        expect(calculatedByUid(state)).toEqual({});
       });
 
       it('accepts a type that only contains the word repeater', () => {
@@ -4144,7 +4230,7 @@ describe('reducer end-to-end', () => {
         ]);
 
         expect(state.formHealth).toEqual({ status: 'ok' });
-        expect(Object.keys(state.calculatedWidgets)).toEqual(['#0', 'header', 'list']);
+        expect(Object.keys(calculatedByUid(state))).toEqual(['#0', 'header', 'list']);
       });
 
       it('keeps the message of a type that is not a text', () => {
@@ -4172,7 +4258,7 @@ describe('reducer end-to-end', () => {
       ]);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect((state.flatForm['users'] as { props: unknown }).props).toMatchObject({
+      expect((decodedWidgetOf(state, 'users') as { props: unknown }).props).toMatchObject({
         addLabel: 'Add',
         template: { uid: 'row' },
       });
@@ -4326,7 +4412,7 @@ describe('reducer end-to-end', () => {
         message: `[22] ${location}: ${functionMessage}`,
       });
       expect(state.flatForm).toEqual({});
-      expect(state.calculatedWidgets).toEqual({});
+      expect(calculatedByUid(state)).toEqual({});
     });
 
     it.each([
@@ -4452,9 +4538,9 @@ describe('reducer end-to-end', () => {
       expect(propsOf(state, 'name')['items']).toBe(items);
       expect(propsOf(state, 'name')['items'][1].label).toBe(formatLabel);
       expect(propsOf(state, 'name')['minimum']).toBe(minimum);
-      const current = state.calculatedWidgets['name'].current as InputWidget<any, string>;
+      const current = calculatedOf(state, 'name').current as InputWidget<any, string>;
       expect(current.validator).toEqual({ required: true, matches: startsWithA });
-      expect(state.flatForm['name']).not.toHaveProperty('onClick');
+      expect(decodedWidgetOf(state, 'name')).not.toHaveProperty('onClick');
       for (const spy of [formatAmount, startsWithA, formatLabel, onClick]) {
         expect(spy).not.toHaveBeenCalled();
       }
@@ -4678,7 +4764,7 @@ describe('reducer end-to-end', () => {
         validateAllAction,
       ].reduce(reduce, createInitialState('en-US'));
       const afterTyping = reduce(failed, setWidgetData('more', false));
-      expect(afterTyping.widgetFlags['name']?.hidden).not.toBe(true);
+      expect(flagsOf(afterTyping, 'name')?.hidden).not.toBe(true);
 
       isBroken = false;
       const cleared = reduce(afterTyping, {
@@ -4686,7 +4772,7 @@ describe('reducer end-to-end', () => {
         payload: { formHealth: { status: 'ok' } },
       });
 
-      expect(cleared.widgetFlags['name']?.hidden).toBe(true);
+      expect(flagsOf(cleared, 'name')?.hidden).toBe(true);
       expect(cleared.isFormValid).toBe(true);
 
       const validated = reduce(cleared, validateAllAction);
@@ -4872,8 +4958,8 @@ describe('reducer end-to-end', () => {
         setData({ tags: ['a', 'hidden', 'hidden', 'd'] }),
       ]);
 
-      expect(state.widgetFlags['tag[1]']).toEqual({ hidden: true });
-      expect(state.widgetFlags['tag[2]']).toEqual({ hidden: true });
+      expect(flagsOf(state, 'tag[1]')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'tag[2]')).toEqual({ hidden: true });
       const pruned = pruneHiddenData(state);
       expect(pruned).toEqual({ tags: ['a', undefined, undefined, 'd'] });
       expect(Object.keys(pruned['tags'])).toEqual(['0', '3']);
@@ -4910,7 +4996,7 @@ describe('reducer end-to-end', () => {
         setData({ matrix: [['a', 'hidden', 'c'], ['d'], ['hidden', 'f']] }),
       ]);
 
-      expect(state.widgetFlags['cells[1]']).toEqual({ hidden: true });
+      expect(flagsOf(state, 'cells[1]')).toEqual({ hidden: true });
       const pruned = pruneHiddenData(state);
       expect(pruned).toEqual({ matrix: [['a', undefined, 'c'], undefined, [undefined, 'f']] });
       expect(Object.keys(pruned['matrix'])).toEqual(['0', '2']);
@@ -4972,8 +5058,8 @@ describe('reducer end-to-end', () => {
     it('shows a widget whose when reads a default written in the same derive', () => {
       const state = drive([init(makeNamedFormDef()), setData({})]);
 
-      expect(state.widgetFlags['anonNote']).toEqual({ hidden: false });
-      expect(state.calculatedWidgets).toHaveProperty('anonNote');
+      expect(flagsOf(state, 'anonNote')).toEqual({ hidden: false });
+      expect(calculatedByUid(state)).toHaveProperty('anonNote');
     });
 
     it('drops the validation of a removed row before $formIsInvalid is computed', () => {
@@ -4994,14 +5080,14 @@ describe('reducer end-to-end', () => {
         validateAllAction,
       ]);
       expect(twoRows.validations['users.1.name']).toEqual(['required']);
-      expect(twoRows.widgetFlags['invalidNote']).toEqual({ hidden: false });
+      expect(flagsOf(twoRows, 'invalidNote')).toEqual({ hidden: false });
 
       const reduce = makeReducer();
       const oneRow = reduce(twoRows, setData({ users: [{ name: 'Ada' }] }));
 
       expect(oneRow.validations).not.toHaveProperty('users.1.name');
-      expect(oneRow.widgetFlags['invalidNote']).toEqual({ hidden: true });
-      expect(oneRow.calculatedWidgets).not.toHaveProperty('invalidNote');
+      expect(flagsOf(oneRow, 'invalidNote')).toEqual({ hidden: true });
+      expect(calculatedByUid(oneRow)).not.toHaveProperty('invalidNote');
     });
   });
 
@@ -5044,7 +5130,7 @@ describe('reducer end-to-end', () => {
 
       expect(state.formHealth).toEqual({ status: 'ok' });
       expect(state.flatForm).toHaveProperty('firstName');
-      expect(state.calculatedWidgets).toHaveProperty('firstName');
+      expect(calculatedByUid(state)).toHaveProperty('firstName');
     });
 
     it('reports code 22 with the issue path for an unknown widget kind', () => {
@@ -5080,7 +5166,7 @@ describe('reducer end-to-end', () => {
 
       expect(state.formHealth).toEqual({ status: 'ok' });
       expect(state.currentStates).toEqual(['always']);
-      expect(state.widgetFlags['brokenOnly']).toEqual({ hidden: true });
+      expect(flagsOf(state, 'brokenOnly')).toEqual({ hidden: true });
     });
   });
 
@@ -5312,7 +5398,7 @@ describe('reducer end-to-end', () => {
 
       const state = reduce(initialized, setData({ age: 21 }));
       expect(state.currentStates).toEqual(['adult']);
-      expect(state.calculatedWidgets).toHaveProperty('bio');
+      expect(calculatedByUid(state)).toHaveProperty('bio');
     });
 
     it('keeps and submits the data of a removed input when the host sets the old data again', () => {
@@ -5409,7 +5495,7 @@ describe('reducer end-to-end', () => {
         overrideByPath('x', 'Shared'),
       ]);
 
-      expect(state.widgetFlags['first']).toEqual({ hidden: true });
+      expect(flagsOf(state, 'first')).toEqual({ hidden: true });
       expect(state.widgetPropOverrides).toEqual({ second: { placeholder: 'Shared' } });
       expect(propsOf(state, 'second')['placeholder']).toBe('Shared');
     });
@@ -5507,7 +5593,7 @@ describe('reducer end-to-end', () => {
     });
 
     const labelOf = (state: State) =>
-      (state.calculatedWidgets['save'].current as ActionWidget<string>).label;
+      (calculatedOf(state, 'save').current as ActionWidget<string>).label;
 
     it('uses the base value when no declared state is active', () => {
       const state = drive([init(makeLabelFormDef({ bb: 'false' })), setData({})]);
