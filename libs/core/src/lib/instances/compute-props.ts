@@ -11,7 +11,7 @@ import {
   type ExpressionScope,
 } from '../compile/compiled-form';
 import { errorCodes, errorMessage } from '../errors';
-import { type FormWidget, isLayoutWidget, type LayoutWidget } from '../form-widget';
+import { type FormWidget, isLayoutWidget } from '../form-widget';
 import { type I18nParams, type I18nTranslator } from '../i18n';
 import { type DerivedWidget } from '../store/model';
 import { deepEqual } from '../store/reducers/utils';
@@ -181,7 +181,7 @@ function computeWidget(
   computeProps(computation, widget.propFields);
   computeEvents(computation, widget.onFields);
   if (isLayoutWidget(source)) {
-    computeChildren(computation, source);
+    computeChildren(computation);
   }
 
   if (!computation.hasChanged && instance.calculated !== undefined) {
@@ -370,26 +370,43 @@ function computeEvents(computation: Computation, fields: CompiledField[]): void 
 }
 
 /**
- * The children of a layout are the definition widgets of its visible children. While the uids
- * of that list are the uids of the previous list, the layout keeps the previous list, and the
- * children are no change.
+ * The children of a layout are the sources of its child instances that are not hidden, in the
+ * order of the definition. Outside a repeater these are the widgets of the definition, and in a
+ * row they are the widgets of that row. While the previous list holds exactly these objects, the
+ * layout keeps it, and the children are no change.
  */
-function computeChildren(computation: Computation, layout: LayoutWidget<string>): void {
+function computeChildren(computation: Computation): void {
   const { instance, current, previous } = computation;
-  const visibleChildren = layout.children.filter(
-    (_child, position) => instance.children[position].flags?.hidden !== true,
-  );
   const previousChildren = previous['children'] as FormWidget<string>[] | undefined;
-  const hasSameUids =
+  if (
     previousChildren !== undefined &&
-    previousChildren.length === visibleChildren.length &&
-    visibleChildren.every((child, position) => previousChildren[position].uid === child.uid);
-  if (hasSameUids) {
+    holdsVisibleChildSources(previousChildren, instance.children)
+  ) {
     current['children'] = previousChildren;
     return;
   }
-  current['children'] = visibleChildren;
+  current['children'] = instance.children
+    .filter((child) => child.flags?.hidden !== true)
+    .map((child) => child.source);
   computation.hasChanged = true;
+}
+
+/** Compares by identity and builds no list, because it runs for every layout on every derive. */
+function holdsVisibleChildSources(
+  list: FormWidget<string>[],
+  children: readonly WidgetInstance[],
+): boolean {
+  let position = 0;
+  for (const child of children) {
+    if (child.flags?.hidden === true) {
+      continue;
+    }
+    if (list[position] !== child.source) {
+      return false;
+    }
+    position += 1;
+  }
+  return position === list.length;
 }
 
 // -----------------------------------------------------------------------------

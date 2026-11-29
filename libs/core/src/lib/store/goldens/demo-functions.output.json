@@ -376,10 +376,10 @@
             "gap": "sm"
           },
           "children": [
-            "lineItems.items.description-textinput",
-            "lineItems.items.quantity-number",
-            "lineItems.items.unitPrice-number",
-            "#0.3.t.3"
+            "lineItems.items.description-textinput[0]",
+            "lineItems.items.quantity-number[0]",
+            "lineItems.items.unitPrice-number[0]",
+            "#0.3.t.3[0]"
           ],
           "keysWithUndefined": "size include exclude"
         },
@@ -455,10 +455,10 @@
             "gap": "sm"
           },
           "children": [
-            "lineItems.items.description-textinput",
-            "lineItems.items.quantity-number",
-            "lineItems.items.unitPrice-number",
-            "#0.3.t.3"
+            "lineItems.items.description-textinput[1]",
+            "lineItems.items.quantity-number[1]",
+            "lineItems.items.unitPrice-number[1]",
+            "#0.3.t.3[1]"
           ],
           "keysWithUndefined": "size include exclude"
         },

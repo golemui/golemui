@@ -339,11 +339,11 @@ type WidgetParts = { children?: unknown[]; props?: Record<string, unknown> };
 
 /**
  * Checks the parts of each computed widget that an output file does not hold, because they are the
- * objects of another widget: the source of the instance, the child widgets of a layout and the row
- * template of a repeater.
+ * objects of another widget: the source of the instance, the child widgets of a layout (the sources
+ * of its child instances that are not hidden) and the row template of a repeater.
  */
 const expectCopiedParts = (state: State, stepName: string): void => {
-  forEachInstance(state.instances.root, ({ uid, source, calculated }) => {
+  forEachInstance(state.instances.root, ({ uid, source, children, calculated }) => {
     if (calculated === undefined) {
       return;
     }
@@ -352,8 +352,14 @@ const expectCopiedParts = (state: State, stepName: string): void => {
 
     const current: WidgetParts = calculated.current;
     const sourceParts: WidgetParts = calculated.source;
-    for (const child of current.children ?? []) {
-      expect(sourceParts.children, `a child of ${place}`).toContain(child);
+    if (current.children !== undefined) {
+      const visibleChildSources = children
+        .filter((child) => child.flags?.hidden !== true)
+        .map((child) => child.source);
+      expect(current.children, `the children of ${place}`).toHaveLength(visibleChildSources.length);
+      current.children.forEach((child, position) => {
+        expect(child, `child ${position} of ${place}`).toBe(visibleChildSources[position]);
+      });
     }
     if (calculated.source.type === 'repeater') {
       expect(current.props?.['template'], `the row template of ${place}`).toBe(

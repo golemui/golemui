@@ -541,7 +541,7 @@ describe('computeWidgets', () => {
       expect(children[1]).toBe(definitionChildren[2]);
     });
 
-    it('lists the children of a row layout with the uids of the definition', () => {
+    it('lists the children of a row layout with the uids of the row', () => {
       const compiledRoot = compile({
         form: [
           repeater('users', 'users', 'row', [
@@ -555,8 +555,12 @@ describe('computeWidgets', () => {
 
       const uidsOfRow = (uid: string): string[] =>
         currentOf(tree, uid)['children'].map((child: { uid: string }) => child.uid);
-      expect(uidsOfRow('row[0]')).toEqual(['name']);
-      expect(uidsOfRow('row[1]')).toEqual(['name', 'note']);
+      expect(uidsOfRow('row[0]')).toEqual(['name[0]']);
+      expect(uidsOfRow('row[1]')).toEqual(['name[1]', 'note[1]']);
+      const childrenOfSecondRow = currentOf(tree, 'row[1]')['children'];
+      expect(childrenOfSecondRow[0]).toBe(instanceOf(tree, 'name[1]').source);
+      expect(childrenOfSecondRow[1]).toBe(instanceOf(tree, 'note[1]').source);
+      expect(currentOf(tree, 'row[0]')['children'][0]).toBe(instanceOf(tree, 'name[0]').source);
     });
   });
 
