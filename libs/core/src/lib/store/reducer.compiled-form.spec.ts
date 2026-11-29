@@ -7,13 +7,14 @@ import { errorCodes } from '../errors';
 import { type ValidatorFn } from '../form-validator';
 import { type FormWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
 import { type ExpressionFunctions } from '../shared';
 import { type ExpressionPolicy } from '../utils/check-expression';
 import { inputPath } from '../utils/form';
 import { ExpressionRejectedError } from '../utils/justin';
 import { get } from '../utils/object';
 import { type Action } from './actions';
-import { createInitialState, type RepeaterRow, type State } from './model';
+import { createInitialState, type DerivedWidget, type RepeaterRow, type State } from './model';
 import { reducer } from './reducer';
 
 /**
@@ -105,6 +106,29 @@ const definedWidgets = (widget: FormWidget<string>): FormWidget<string>[] => {
     ...children.flatMap(definedWidgets),
     ...(template === undefined ? [] : definedWidgets(template as FormWidget<string>)),
   ];
+};
+
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The widget of the definition that the instance of a uid was made from. */
+const sourceOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.source as FormWidget<string>;
+
+/** The computed widget of a uid. `undefined` while the widget is hidden. */
+const calculatedOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.calculated as DerivedWidget<FormWidget<string>>;
+
+/** The source of every instance, by uid. */
+const sourcesByUid = (state: State) => {
+  const sources: Record<string, FormWidget<string>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    sources[uid] = instance.source;
+  }
+  return sources;
 };
 
 const GOLDENS_DIRECTORY = join(__dirname, 'goldens');
@@ -202,9 +226,9 @@ describe('reducer: the compiled form', () => {
 
       const widgets = widgetsOfData(root, state.data);
 
-      expect(widgets.map((widget) => widget.uid)).toEqual(Object.keys(state.resolvedSources));
+      expect(widgets.map((widget) => widget.uid)).toEqual(Object.keys(sourcesByUid(state)));
       for (const { uid, path, rows } of widgets) {
-        expect(path, `the path of ${uid}`).toBe(inputPath(state.resolvedSources[uid]));
+        expect(path, `the path of ${uid}`).toBe(inputPath(sourceOf(state, uid)));
         expect(rows, `the rows of ${uid}`).toEqual(state.repeaterRows[uid]);
       }
     },
@@ -380,7 +404,7 @@ describe('reducer: the compiled form', () => {
     ]);
 
     expect(state.formHealth).toEqual({ status: 'ok' });
-    expect(state.calculatedWidgets['title'].current.props).toEqual({ text: 'Hello' });
+    expect(calculatedOf(state, 'title').current.props).toEqual({ text: 'Hello' });
   });
 
   it('keeps the error of an expression for the derive, and INITIALIZE stays healthy', () => {

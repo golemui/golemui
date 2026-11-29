@@ -1,7 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { errorCodes } from '../../errors';
-import { createInitialState } from '../model';
+import { type FormWidget, isLayoutWidget } from '../../form-widget';
+import { createInitialState, type State } from '../model';
 import { initialize } from './initialize';
+
+/**
+ * The widgets of the decoded definition, by uid: the root layout and every widget below its
+ * layouts. The row template of a repeater is not below a layout, so its widgets are not here.
+ */
+const decodedWidgetsByUid = (state: State) => {
+  const widgets: Record<string, FormWidget<string>> = {};
+  const visit = (widget: FormWidget<string>): void => {
+    widgets[widget.uid as string] = widget;
+    if (isLayoutWidget(widget)) {
+      widget.children.forEach(visit);
+    }
+  };
+  visit(state.formDef.form);
+  return widgets;
+};
+
+/** The widget of the decoded definition with a uid, outside the row templates. */
+const decodedWidgetOf = (state: State, uid: string) => decodedWidgetsByUid(state)[uid];
 
 // A double-wrapped form `{ form: { states, form: [...] } }` type-checks but the decoder rejects it;
 // the reducer must fail with a clear message, not a raw decode dump.
@@ -186,7 +206,7 @@ describe('initialize - deterministic uids across re-initializes', () => {
 
   it('produces identical repeater template uids for two copies of the same definition', () => {
     const collectTemplateUids = (state: ReturnType<typeof init>): string[] => {
-      const repeater = state.flatForm['items-repeater'] as Record<string, any>;
+      const repeater = decodedWidgetOf(state, 'items-repeater') as Record<string, any>;
       const template = repeater['props']['template'];
       return [template.uid, ...template.children.map((child: any) => child.uid)];
     };

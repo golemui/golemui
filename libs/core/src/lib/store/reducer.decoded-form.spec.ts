@@ -1,8 +1,9 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, it } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
-import { type FormWidget } from '../form-widget';
+import { type FormWidget, isLayoutWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
 import { type Action } from './actions';
 import { createInitialState, type State } from './model';
 import { reducer } from './reducer';
@@ -79,9 +80,37 @@ const repeater = (uid: string, path: string, rowWidgets: Record<string, unknown>
   props: { template: { kind: 'layout', type: 'grid', children: rowWidgets } },
 });
 
-/** The widget of `flatForm` as a plain record, so a test can read any key of it. */
+/** The source of every instance, by uid. */
+const sourcesByUid = (state: State) => {
+  const sources: Record<string, FormWidget<string>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    sources[uid] = instance.source;
+  }
+  return sources;
+};
+
+/**
+ * The widgets of the decoded definition, by uid: the root layout and every widget below its
+ * layouts. The row template of a repeater is not below a layout, so its widgets are not here.
+ */
+const decodedWidgetsByUid = (state: State) => {
+  const widgets: Record<string, FormWidget<string>> = {};
+  const visit = (widget: FormWidget<string>): void => {
+    widgets[widget.uid as string] = widget;
+    if (isLayoutWidget(widget)) {
+      widget.children.forEach(visit);
+    }
+  };
+  visit(state.formDef.form);
+  return widgets;
+};
+
+/** The widget of the decoded definition with a uid, outside the row templates. */
+const decodedWidgetOf = (state: State, uid: string) => decodedWidgetsByUid(state)[uid];
+
+/** The widget of the decoded definition as a plain record, so a test can read any key of it. */
 const decodedWidget = (state: State, uid: string): Record<string, any> =>
-  state.flatForm[uid] as unknown as Record<string, any>;
+  decodedWidgetOf(state, uid) as unknown as Record<string, any>;
 
 // `#0` is the root layout that holds the widgets of the form.
 const ROOT_UID = '#0';
@@ -421,7 +450,7 @@ describe('reducer: two widgets with one uid', () => {
       message: '[21] Duplicate UID "title": Assigned to widget "markdownText" and "markdownText".',
     });
     expect(state.flatForm).toEqual({});
-    expect(state.resolvedSources).toEqual({});
+    expect(sourcesByUid(state)).toEqual({});
     expect(state.formDef.form.uid).toBe(ROOT_UID);
     expect(state.formDef.form.children.map((child: FormWidget<string>) => child.uid)).toEqual([
       'title',
@@ -498,7 +527,7 @@ describe('reducer: two widgets with one uid', () => {
     const state = reduce(cleared, setData({ role: 'admin' }));
 
     expect(state.formHealth).toEqual({ status: 'ok' });
-    expect(state.resolvedSources).toEqual({});
+    expect(sourcesByUid(state)).toEqual({});
     expect(state.calculatedWidgets).toEqual({});
     // No input exists, so no default value is written.
     expect(Object.keys(state.data)).toEqual(['role']);
