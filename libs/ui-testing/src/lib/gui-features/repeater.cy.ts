@@ -1794,6 +1794,60 @@ export const runRepeaterComponentTests = (baseMountFn: MountComponentFn) => {
       });
     });
 
+    describe('a form that recovers from an errored derive', () => {
+      it('shows every row of the data after the derive that recovers', () => {
+        let handle!: FormHandle;
+        mountFn({
+          data: { config: { title: 'a' }, users: [{ name: 'Ada' }] },
+          formDef: defineForm({
+            form: [
+              { uid: 'title', kind: 'input', type: 'textinput', path: 'config.title' },
+              {
+                uid: 'banner',
+                kind: 'display',
+                type: 'alert',
+                props: { text: '{{ $form.config.title.toUpperCase() }}' },
+              },
+              {
+                uid: 'users',
+                kind: 'input',
+                type: 'repeater',
+                path: 'users',
+                props: {
+                  template: {
+                    kind: 'layout',
+                    type: 'grid',
+                    children: [
+                      { uid: 'name', kind: 'input', type: 'textinput', path: 'users.items.name' },
+                    ],
+                  },
+                },
+              } as FormWidget<string>,
+            ],
+          }),
+          onFormReady: (formHandle) => {
+            handle = formHandle;
+          },
+        });
+        cy.get('[data-cy="name[0]_textinput"]').should('have.value', 'Ada');
+
+        // A number has no `toUpperCase`, so this derive fails and the new row gets no widgets.
+        cy.then(() =>
+          handle.setData({ config: { title: 5 }, users: [{ name: 'Ada' }, { name: 'Bob' }] }),
+        );
+        cy.get('.gui-form-health-error').should('exist');
+        cy.get('[data-cy="name[1]_textinput"]').should('not.exist');
+
+        // The title is text again, so the derive succeeds. The array of the rows is the array of
+        // the failed derive, because a write of the title does not copy it.
+        cy.get('[data-cy="title_textinput"]').clear().type('b');
+
+        cy.get('.gui-form-health-error').should('not.exist');
+        cy.get('[data-cy="name[0]_textinput"]').should('have.value', 'Ada');
+        cy.get('[data-cy="name[1]_textinput"]').should('have.value', 'Bob');
+      });
+    });
+
     describe('keyboard focus when rows are removed', () => {
       const MEMBERS_PATH = 'members';
       const THREE_MEMBERS = [{ name: 'Alice' }, { name: 'Bob' }, { name: 'Carol' }];

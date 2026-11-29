@@ -1,5 +1,5 @@
-import { type DotPath } from '../../shared';
-import { inputPath } from '../../utils/form';
+import { forEachInstance, type WidgetInstanceTree } from '../../instances/widget-instance';
+import { type DotPath, type Uid } from '../../shared';
 import { type State } from '../model';
 
 /**
@@ -9,17 +9,16 @@ import { type State } from '../model';
  * `widgetPropOverrides` is keyed by uid, the others are keyed by the input path, so a path that no
  * live input owns is dropped from them.
  *
- * @param state - The state to clean, after `resolvedSources` has been rebuilt
+ * @param state - The state to clean, after `instances` has been built for the current data
  * @returns The same state object when nothing was removed, otherwise a new one. Each record is
  *   also returned by reference when it did not lose an entry.
  */
 export const dropRemovedWidgetEntries = (state: State): State => {
-  const livePaths = collectLivePaths(state.resolvedSources);
+  // Only the overrides are keyed by uid, and most forms have none.
+  const withUids = Object.keys(state.widgetPropOverrides).length > 0;
+  const { liveUids, livePaths } = collectLiveKeys(state.instances, withUids);
 
-  const widgetPropOverrides = keepLiveKeys(
-    state.widgetPropOverrides,
-    (uid) => uid in state.resolvedSources,
-  );
+  const widgetPropOverrides = keepLiveKeys(state.widgetPropOverrides, (uid) => liveUids.has(uid));
   const touchedControls = keepLiveKeys(state.touchedControls, (path) => livePaths.has(path));
   const validations = keepLiveKeys(state.validations, (path) => livePaths.has(path));
   const injectedValidations = keepLiveKeys(state.injectedValidations, (path) =>
@@ -49,16 +48,30 @@ export const dropRemovedWidgetEntries = (state: State): State => {
   };
 };
 
-/** The path of every input. */
-function collectLivePaths(resolvedSources: State['resolvedSources']): Set<DotPath> {
-  const paths = new Set<DotPath>();
-  for (const widget of Object.values(resolvedSources)) {
-    const path = inputPath(widget);
-    if (path !== undefined) {
-      paths.add(path);
+/**
+ * The uid of every widget instance and the path of every input. A visit and no map by uid,
+ * because this runs inside every derive.
+ *
+ * @param withUids - False gives no uids, for a state without overrides.
+ */
+function collectLiveKeys(
+  tree: WidgetInstanceTree,
+  withUids: boolean,
+): {
+  liveUids: Set<Uid>;
+  livePaths: Set<DotPath>;
+} {
+  const liveUids = new Set<Uid>();
+  const livePaths = new Set<DotPath>();
+  forEachInstance(tree.root, ({ uid, path }) => {
+    if (withUids) {
+      liveUids.add(uid);
     }
-  }
-  return paths;
+    if (path !== undefined) {
+      livePaths.add(path);
+    }
+  });
+  return { liveUids, livePaths };
 }
 
 function keepLiveKeys<T>(

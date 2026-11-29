@@ -688,8 +688,8 @@
             "gap": "sm"
           },
           "children": [
-            "#0.1.t.0",
-            "pallet_repeater"
+            "#0.1.t.0[0]",
+            "pallet_repeater[0]"
           ],
           "keysWithUndefined": "size include exclude"
         },
@@ -701,7 +701,7 @@
             "direction": "row"
           },
           "children": [
-            "container_id"
+            "container_id[0]"
           ],
           "keysWithUndefined": "size include exclude"
         },

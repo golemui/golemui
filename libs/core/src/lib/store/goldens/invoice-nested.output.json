@@ -466,9 +466,9 @@
             "gap": "sm"
           },
           "children": [
-            "projects.items.name-textinput",
-            "projects.items.tasks-repeater",
-            "#0.2.t.2"
+            "projects.items.name-textinput[0]",
+            "projects.items.tasks-repeater[0]",
+            "#0.2.t.2[0]"
           ],
           "keysWithUndefined": "size include exclude"
         },
@@ -518,10 +518,10 @@
             "gap": "sm"
           },
           "children": [
-            "projects.items.tasks.items.description-textinput",
-            "projects.items.tasks.items.hours-number",
-            "projects.items.tasks.items.rate-currency",
-            "#0.2.t.1.t.3"
+            "projects.items.tasks.items.description-textinput[0][0]",
+            "projects.items.tasks.items.hours-number[0][0]",
+            "projects.items.tasks.items.rate-currency[0][0]",
+            "#0.2.t.1.t.3[0][0]"
           ],
           "keysWithUndefined": "size include exclude"
         },
@@ -597,10 +597,10 @@
             "gap": "sm"
           },
           "children": [
-            "projects.items.tasks.items.description-textinput",
-            "projects.items.tasks.items.hours-number",
-            "projects.items.tasks.items.rate-currency",
-            "#0.2.t.1.t.3"
+            "projects.items.tasks.items.description-textinput[0][1]",
+            "projects.items.tasks.items.hours-number[0][1]",
+            "projects.items.tasks.items.rate-currency[0][1]",
+            "#0.2.t.1.t.3[0][1]"
           ],
           "keysWithUndefined": "size include exclude"
         },
@@ -686,9 +686,9 @@
             "gap": "sm"
           },
           "children": [
-            "projects.items.name-textinput",
-            "projects.items.tasks-repeater",
-            "#0.2.t.2"
+            "projects.items.name-textinput[1]",
+            "projects.items.tasks-repeater[1]",
+            "#0.2.t.2[1]"
           ],
           "keysWithUndefined": "size include exclude"
         },
@@ -738,10 +738,10 @@
             "gap": "sm"
           },
           "children": [
-            "projects.items.tasks.items.description-textinput",
-            "projects.items.tasks.items.hours-number",
-            "projects.items.tasks.items.rate-currency",
-            "#0.2.t.1.t.3"
+            "projects.items.tasks.items.description-textinput[1][0]",
+            "projects.items.tasks.items.hours-number[1][0]",
+            "projects.items.tasks.items.rate-currency[1][0]",
+            "#0.2.t.1.t.3[1][0]"
           ],
           "keysWithUndefined": "size include exclude"
         },

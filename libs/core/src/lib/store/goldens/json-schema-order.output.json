@@ -384,8 +384,8 @@
             "gap": "sm"
           },
           "children": [
-            "lines.items.product-select",
-            "lines.items.quantity-number"
+            "lines.items.product-select[0]",
+            "lines.items.quantity-number[0]"
           ],
           "keysWithUndefined": "size include exclude"
         },

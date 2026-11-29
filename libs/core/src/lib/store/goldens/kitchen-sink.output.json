@@ -12204,9 +12204,9 @@
             "direction": "row"
           },
           "children": [
-            "repeaters.users.items.firstName-textinput",
-            "repeaters.users.items.lastName-textinput",
-            "userRowMenu"
+            "repeaters.users.items.firstName-textinput[0]",
+            "repeaters.users.items.lastName-textinput[0]",
+            "userRowMenu[0]"
           ],
           "keysWithUndefined": "size include exclude"
         },
@@ -12269,9 +12269,9 @@
             "direction": "row"
           },
           "children": [
-            "repeaters.users.items.firstName-textinput",
-            "repeaters.users.items.lastName-textinput",
-            "userRowMenu"
+            "repeaters.users.items.firstName-textinput[1]",
+            "repeaters.users.items.lastName-textinput[1]",
+            "userRowMenu[1]"
           ],
           "keysWithUndefined": "size include exclude"
         },
@@ -12334,9 +12334,9 @@
             "direction": "row"
           },
           "children": [
-            "repeaters.users.items.firstName-textinput",
-            "repeaters.users.items.lastName-textinput",
-            "userRowMenu"
+            "repeaters.users.items.firstName-textinput[2]",
+            "repeaters.users.items.lastName-textinput[2]",
+            "userRowMenu[2]"
           ],
           "keysWithUndefined": "size include exclude"
         },
@@ -12399,9 +12399,9 @@
             "direction": "row"
           },
           "children": [
-            "repeaters.users.items.firstName-textinput",
-            "repeaters.users.items.lastName-textinput",
-            "userRowMenu"
+            "repeaters.users.items.firstName-textinput[3]",
+            "repeaters.users.items.lastName-textinput[3]",
+            "userRowMenu[3]"
           ],
           "keysWithUndefined": "size include exclude"
         },

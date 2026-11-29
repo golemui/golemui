@@ -7,8 +7,9 @@ import {
 } from '../../form-validator';
 import { type InputWidget, isInputWidget } from '../../form-widget';
 import { type I18nTranslator } from '../../i18n';
+import { forEachInstance } from '../../instances/widget-instance';
 import { type ValidationStatus } from '../../shared';
-import { filterMap, SKIP, zipEvery } from '../../utils/array';
+import { zipEvery } from '../../utils/array';
 import { get } from '../../utils/object';
 import { type State } from '../model';
 
@@ -50,12 +51,24 @@ export const validateAll = (validators: ValidatorFn<any>, localization: I18nTran
 export const hasValidationError = ({ formHealth }: State): boolean =>
   formHealth.status === 'errored' && formHealth.code === errorCodes.validationError;
 
+/**
+ * The computed inputs, in the order of the document. When two inputs have one path, the last one
+ * gives the result of that path.
+ */
+function computedInputsOf(state: State): InputWidget<unknown, string>[] {
+  const inputs: InputWidget<unknown, string>[] = [];
+  forEachInstance(state.instances.root, ({ calculated }) => {
+    if (calculated !== undefined && isInputWidget(calculated.current)) {
+      inputs.push(calculated.current);
+    }
+  });
+  return inputs;
+}
+
 const runValidators =
   (validators: ValidatorFn<any>, localization: I18nTranslator) =>
   (state: State): State => {
-    const controls = filterMap(Object.values(state.calculatedWidgets), ({ current }) =>
-      isInputWidget(current) ? current : SKIP,
-    );
+    const controls = computedInputsOf(state);
 
     const oldValidations = state.validations;
 

@@ -146,6 +146,66 @@ export const runSidebarComponentTests = (baseMountFn: MountComponentFn) => {
         });
       });
 
+      it('puts the side and the main child of a sidebar in a repeater row in their regions', () => {
+        const rowInput = (uid: string, type: string, field: string) => ({
+          uid,
+          kind: 'input',
+          type,
+          path: `shells.items.${field}`,
+          label: field,
+        });
+        mountFn({
+          data: {
+            shells: [
+              { filter: 'first', notes: 'One' },
+              { filter: 'second', notes: 'Two' },
+            ],
+          },
+          formDef: defineForm({
+            form: [
+              {
+                uid: 'shells',
+                kind: 'input',
+                type: 'repeater',
+                path: 'shells',
+                props: {
+                  template: {
+                    uid: 'shellRow',
+                    kind: 'layout',
+                    type: 'grid',
+                    children: [
+                      sidebarWidget({
+                        children: [
+                          {
+                            uid: 'rowNav',
+                            kind: 'layout',
+                            type: 'grid',
+                            children: [rowInput('rowFilter', 'textinput', 'filter')],
+                          },
+                          {
+                            uid: 'rowContent',
+                            kind: 'layout',
+                            type: 'grid',
+                            children: [rowInput('rowNotes', 'textarea', 'notes')],
+                          },
+                        ],
+                      }),
+                    ],
+                  },
+                },
+              },
+            ],
+          }),
+        });
+
+        // A sidebar in a row has the index of its row in its uid, and so do the parts that it renders.
+        cy.get(`[data-cy="${UID}[0]_side"]`).find('input').should('have.value', 'first');
+        cy.get(`[data-cy="${UID}[0]_main"]`).find('textarea').should('have.value', 'One');
+        cy.get(`[data-cy="${UID}[1]_side"]`).find('input').should('have.value', 'second');
+        cy.get(`[data-cy="${UID}[1]_main"]`).find('textarea').should('have.value', 'Two');
+        expectNoDuplicateIds();
+      });
+
       it('translates the names', () => {
         const translator = dictionaryTranslator('en-US', {
           'en-US': { 'nav.side': 'Workspace' },

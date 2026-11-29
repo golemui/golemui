@@ -1,4 +1,5 @@
 import { type FormWidget, isInputWidget, isLayoutWidget } from '../form-widget';
+import { forEachInstance } from '../instances/widget-instance';
 import { type $Errors, type DotPath } from '../shared';
 import { type State } from '../store/model';
 import { cloneObject, isPlainObject, set, unset } from './object';
@@ -76,24 +77,24 @@ export function calculateValidationVariables(state: State): ValidationVariables 
  * Collects the paths that at least one visible input owns. Two inputs can own the same path, so
  * a hidden input does not remove a path that another input shows.
  *
- * @param state - The form state, with `resolvedSources` and the `widgetFlags` to read.
+ * @param state - The form state, with the widget instances and their flags to read.
  * @returns The paths of the visible inputs.
  */
 export function visibleInputPaths(state: State): Set<DotPath> {
   const paths = new Set<DotPath>();
-  for (const [uid, widget] of Object.entries(state.resolvedSources)) {
-    const path = inputPath(widget);
-    if (path !== undefined && state.widgetFlags[uid]?.hidden !== true) {
+  forEachInstance(state.instances.root, ({ path, flags }) => {
+    if (path !== undefined && flags?.hidden !== true) {
       paths.add(path);
     }
-  }
+  });
   return paths;
 }
 
 /**
  * The data path a widget owns: the `path` of an input widget.
  *
- * @param widget - A `resolvedSources` entry, or a `calculatedWidgets` `current` / `source`.
+ * @param widget - The `source` of a widget instance, or the `current` or `source` of a computed
+ *   widget.
  * @returns The path, or `undefined` for a widget that owns none.
  */
 export function inputPath(widget: FormWidget<string> | undefined): DotPath | undefined {
@@ -102,8 +103,8 @@ export function inputPath(widget: FormWidget<string> | undefined): DotPath | und
 
 /**
  * Returns a copy of the form data with values for currently-hidden input widgets removed.
- * Paths come from `resolvedSources`, so hidden repeater row inputs are pruned too and hidden
- * widgets absent from calculatedWidgets are still covered.
+ * Paths come from the widget instances, so hidden repeater row inputs are pruned too, and so are
+ * the hidden widgets that have no computed widget.
  * A hidden row of plain values leaves an empty slot at its index, so a row index in the pruned
  * data names the same row as in the form.
  * A hidden path stays when a visible input has the same path, a path below it, or a path above
@@ -112,29 +113,28 @@ export function inputPath(widget: FormWidget<string> | undefined): DotPath | und
 export function pruneHiddenData(state: State): Record<string, any> {
   const pruned = cloneObject(state.data);
 
-  const hiddenInputs: { uid: string; path: DotPath }[] = [];
+  // `rowItemPath` is the path of the innermost row around the input.
+  const hiddenInputs: { path: DotPath; rowItemPath: DotPath | undefined }[] = [];
   const visiblePaths = new Set<DotPath>();
   const pathsAboveVisiblePaths = new Set<DotPath>();
-  for (const [uid, widget] of Object.entries(state.resolvedSources)) {
-    const path = inputPath(widget);
+  forEachInstance(state.instances.root, ({ path, flags, itemPath }) => {
     if (path === undefined) {
-      continue;
+      return;
     }
-    if (state.widgetFlags[uid]?.hidden === true) {
-      hiddenInputs.push({ uid, path });
+    if (flags?.hidden === true) {
+      hiddenInputs.push({ path, rowItemPath: itemPath });
     } else {
       visiblePaths.add(path);
       for (const pathAbove of pathsAbove(path)) {
         pathsAboveVisiblePaths.add(pathAbove);
       }
     }
-  }
+  });
 
-  for (const { uid, path } of hiddenInputs) {
+  for (const { path, rowItemPath } of hiddenInputs) {
     if (visiblePaths.has(path) || pathsAboveVisiblePaths.has(path)) {
       continue;
     }
-    const rowItemPath = state.repeaterItemScopes[uid]?.itemPath;
     const isBelowVisibleValue = pathsAbove(path).some(
       (pathAbove) =>
         visiblePaths.has(pathAbove) &&

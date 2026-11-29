@@ -1141,7 +1141,7 @@ describe('reducer: widget props', () => {
 
       expect(next.widgetFlags['cell1[0]']).toEqual({ hidden: true });
       expect(children).toHaveLength(1);
-      expect(children[0].uid).toBe('cell2');
+      expect(children[0].uid).toBe('cell2[0]');
     });
 
     it('repeater children: nested indexes append [i][j]', () => {
@@ -1171,7 +1171,7 @@ describe('reducer: widget props', () => {
 
       expect(next.widgetFlags['leaf1[2][3]']).toEqual({ hidden: true });
       expect(children).toHaveLength(1);
-      expect(children[0].uid).toBe('leaf2');
+      expect(children[0].uid).toBe('leaf2[2][3]');
       // A row whose first child is visible keeps both children.
       expect(
         (next.calculatedWidgets['grid[2][2]'].current as LayoutWidget<string>).children,

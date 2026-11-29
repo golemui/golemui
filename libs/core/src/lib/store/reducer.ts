@@ -1,6 +1,8 @@
 import { errorCodes } from '../errors';
 import { type ValidatorFn } from '../form-validator';
 import { type I18nTranslator } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
+import { forEachInstance, type WidgetInstanceTree } from '../instances/widget-instance';
 import { type DotPath, type ExpressionFunctions, type ValidateOn } from '../shared';
 import { assertNever } from '../utils/assert-never';
 import { type ExpressionPolicy } from '../utils/check-expression';
@@ -231,14 +233,13 @@ function validateInputsAppearingAfterSubmit(
   derive: (state: State) => State,
   validate: (state: State) => State,
 ): State {
-  const previousSources = state.resolvedSources;
-  const previousFlags = state.widgetFlags;
+  const previousInstances = state.instances;
   let next = derive(state);
   if (!next.allControlsValidated || next.formHealth.status !== 'ok') {
     return calculateIsFormValid(next);
   }
 
-  const appearing = pathsOfInputsAppearingIn(next, previousSources, previousFlags);
+  const appearing = pathsOfInputsAppearingIn(next, previousInstances);
   if (appearing.length === 0) {
     return calculateIsFormValid(next);
   }
@@ -251,30 +252,26 @@ function validateInputsAppearingAfterSubmit(
   return calculateIsFormValid(derive(validate(next)));
 }
 
-/** The paths of the visible, untouched inputs that are new or were hidden before this derive. */
-function pathsOfInputsAppearingIn(
-  next: State,
-  previousSources: State['resolvedSources'],
-  previousFlags: State['widgetFlags'],
-): DotPath[] {
+/**
+ * The paths of the visible, untouched inputs that are new or were hidden before this derive. An
+ * instance is new when the tree before has no instance with its uid.
+ */
+function pathsOfInputsAppearingIn(next: State, previousInstances: WidgetInstanceTree): DotPath[] {
+  // A derive that changed no instance gives the same tree.
+  if (next.instances === previousInstances) {
+    return [];
+  }
+  const previousByUid = instancesByUid(previousInstances);
   const appearing: DotPath[] = [];
-  for (const [uid, widget] of Object.entries(next.resolvedSources)) {
-    const path = inputPath(widget);
-    if (path === undefined) {
-      continue;
+  forEachInstance(next.instances.root, ({ uid, path, flags }) => {
+    if (path === undefined || flags?.hidden === true || next.touchedControls[path] === true) {
+      return;
     }
-    if (next.widgetFlags[uid]?.hidden === true) {
-      continue;
-    }
-    if (next.touchedControls[path] === true) {
-      continue;
-    }
-    const isNew = previousSources[uid] === undefined;
-    const becameVisible = previousFlags[uid]?.hidden === true;
-    if (isNew || becameVisible) {
+    const previous = previousByUid.get(uid);
+    if (previous === undefined || previous.flags?.hidden === true) {
       appearing.push(path);
     }
-  }
+  });
   return appearing;
 }
 
@@ -286,17 +283,20 @@ function pathsOfInputsAppearingIn(
  * Marks the form submitted and replaces the touched set with every visible input path.
  *
  * `current` is what `validateAll` keys the validations by, so it is read first and the touched
- * key always matches the validation key. The props pass gives every entry a `current`, so
- * `source` is only a fallback.
+ * key always matches the validation key. The props pass gives every computed widget a `current`,
+ * so `source` is only a fallback.
  */
 function touchAllInputs(state: State): State {
   const touchedControls: State['touchedControls'] = {};
-  for (const { source, current } of Object.values(state.calculatedWidgets)) {
-    const path = inputPath(current) ?? inputPath(source);
+  forEachInstance(state.instances.root, ({ calculated }) => {
+    if (calculated === undefined) {
+      return;
+    }
+    const path = inputPath(calculated.current) ?? inputPath(calculated.source);
     if (path !== undefined) {
       touchedControls[path] = true;
     }
-  }
+  });
   return { ...state, touched: true, allControlsValidated: true, touchedControls };
 }
 
@@ -351,7 +351,7 @@ function overrideTargetsTouchedInput(state: State, action: OVERRIDE_WIDGET_PROP)
   if ('path' in action.payload) {
     path = action.payload.path;
   } else {
-    const current = state.calculatedWidgets[action.payload.uid]?.current;
+    const current = instancesByUid(state.instances).get(action.payload.uid)?.calculated?.current;
     if (current && isInputWidget(current)) {
       path = current.path;
     }

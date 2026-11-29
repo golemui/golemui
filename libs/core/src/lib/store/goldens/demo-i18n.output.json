@@ -317,7 +317,7 @@
             "gap": "sm"
           },
           "children": [
-            "travellers.items.name-textinput"
+            "travellers.items.name-textinput[0]"
           ],
           "keysWithUndefined": "size include exclude"
         },
@@ -339,7 +339,7 @@
             "gap": "sm"
           },
           "children": [
-            "travellers.items.name-textinput"
+            "travellers.items.name-textinput[1]"
           ],
           "keysWithUndefined": "size include exclude"
         },

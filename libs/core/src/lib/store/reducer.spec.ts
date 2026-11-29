@@ -2585,22 +2585,20 @@ describe('reducer end-to-end', () => {
       expect(childUidsOf(adult, 'card')).toEqual(['firstName', 'bio']);
     });
 
-    it('filters a row layout by the row flags but leaves the child uids unstamped', () => {
+    it('filters a row layout by the row flags and lists the widgets of the row', () => {
       const state = drive([init(makeRowScopeFormDef()), setData(rowScopeData)]);
 
-      // The layout's own uid carries the row index...
       expect((state.calculatedWidgets['lineItemsRow[0]'].current as LayoutWidget<string>).uid).toBe(
         'lineItemsRow[0]',
       );
-      // ...while its children keep the template uids. Visibility is still resolved per row: the
-      // lookup stamps the index on before reading widgetFlags.
+      // The children are the widgets of the row, each one with the row index in its uid.
       expect(childUidsOf(state, 'lineItemsRow[0]')).toEqual([
-        'quantity',
-        'firstRowBadge',
-        'rowTotal',
-        'legacyGate',
+        'quantity[0]',
+        'firstRowBadge[0]',
+        'rowTotal[0]',
+        'legacyGate[0]',
       ]);
-      expect(childUidsOf(state, 'lineItemsRow[1]')).toEqual(['rowTotal']);
+      expect(childUidsOf(state, 'lineItemsRow[1]')).toEqual(['rowTotal[1]']);
     });
   });
 

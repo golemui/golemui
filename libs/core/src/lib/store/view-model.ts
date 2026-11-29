@@ -1,9 +1,14 @@
 import { distinctUntilChanged, map, type Observable } from 'rxjs';
 import { type FormWidget, isLayoutWidget } from '../form-widget';
+import { instancesByUid } from '../instances/instances-by-uid';
+import {
+  innermostRowIndex,
+  type WidgetInstance,
+  type WidgetInstanceTree,
+} from '../instances/widget-instance';
 import { type DotPath, type Uid } from '../shared';
 import { get } from '../utils/object';
-import { extractRepeaterIndexes, isRepeaterWidget, toRepeaterItemUid } from '../utils/repeater';
-import { type State } from './model';
+import { type DerivedWidget, type State } from './model';
 
 /**
  * One render-ready snapshot of everything a widget component needs from the store, so a binding
@@ -18,8 +23,8 @@ export type WidgetViewModel<T = unknown> = {
   uid: Uid;
 
   /**
-   * The fully calculated widget (`calculatedWidgets[uid].current`), `undefined` while the widget
-   * is hidden or absent from the current derive.
+   * The fully calculated widget (`calculated.current` of the widget instance of the uid),
+   * `undefined` while the widget is hidden or absent from the current derive.
    */
   widget: FormWidget<string> | undefined;
 
@@ -78,7 +83,8 @@ export type WidgetViewModel<T = unknown> = {
  * vm.errors; // [] until the form is touched
  */
 export function widgetViewModel<T = unknown>(state: State, uid: Uid): WidgetViewModel<T> {
-  return buildViewModel(state, uid, collectSlices(state, uid), undefined) as WidgetViewModel<T>;
+  const instance = instancesByUid(state.instances).get(uid);
+  return buildViewModel(uid, collectSlices(state, instance), undefined) as WidgetViewModel<T>;
 }
 
 /**
@@ -100,16 +106,28 @@ export function createWidgetViewModelReader(): <T = unknown>(
   uid: Uid,
 ) => WidgetViewModel<T> {
   const cacheByUid = new Map<Uid, CacheEntry>();
+  // The map of the last tree that the reader read, so it asks for the map of a tree one time.
+  let lastTree: WidgetInstanceTree | undefined;
+  let lastInstances: ReadonlyMap<Uid, WidgetInstance> = new Map();
 
   return <T = unknown>(state: State, uid: Uid): WidgetViewModel<T> => {
-    const slices = collectSlices(state, uid);
+    if (lastTree !== state.instances) {
+      lastTree = state.instances;
+      lastInstances = instancesByUid(state.instances);
+    }
+    const slices = collectSlices(state, lastInstances.get(uid));
     const cached = cacheByUid.get(uid);
 
     if (cached && sameSlices(cached.slices, slices)) {
       return cached.viewModel as WidgetViewModel<T>;
     }
+    if (cached && listsTheSameRows(cached, slices)) {
+      // The new row instances are kept, so the next read takes the first return.
+      cacheByUid.set(uid, { slices, viewModel: cached.viewModel });
+      return cached.viewModel as WidgetViewModel<T>;
+    }
 
-    const viewModel = buildViewModel(state, uid, slices, cached);
+    const viewModel = buildViewModel(uid, slices, cached);
     cacheByUid.set(uid, { slices, viewModel });
     return viewModel as WidgetViewModel<T>;
   };
@@ -148,10 +166,12 @@ type CacheEntry = {
 
 /**
  * The state slices a widget's view model is built from, in a fixed order so two collections can be
- * compared position by position with `Object.is`.
+ * compared position by position with `Object.is`. The instance of the widget is no slice: it is a
+ * new object whenever a widget below it changed, and that must not give its layout a new view
+ * model.
  */
 type Slices = [
-  derived: State['calculatedWidgets'][Uid] | undefined,
+  derived: DerivedWidget<FormWidget<string>> | undefined,
   lang: string,
   value: unknown,
   validation: State['validations'][DotPath] | null,
@@ -159,23 +179,26 @@ type Slices = [
   touched: boolean,
   formInvalid: boolean,
   hidden: boolean,
+  rowInstances: readonly WidgetInstance[] | undefined,
 ];
 
 const NO_CHILDREN: FormWidget<string>[] = [];
 const NO_ROWS: FormWidget<string>[] = [];
 const NO_ERRORS: string[] = [];
 
-function collectSlices(state: State, uid: Uid): Slices {
-  const path = widgetPath(state, uid);
+/** @param instance - The instance of the widget. `undefined` for a uid that the tree has not. */
+function collectSlices(state: State, instance: WidgetInstance | undefined): Slices {
+  const path = instance?.path;
   return [
-    state.calculatedWidgets[uid],
+    instance?.calculated,
     state.lang,
     path === undefined ? undefined : get(state.data, path),
     path !== undefined && state.touched ? state.validations[path] : null,
     path !== undefined && state.touched ? state.injectedValidations[path] : null,
     path !== undefined && state.touchedControls[path] === true,
     state.touched && !state.isFormValid,
-    state.widgetFlags[uid]?.hidden === true,
+    instance?.flags?.hidden === true,
+    instance?.rows,
   ];
 }
 
@@ -183,17 +206,41 @@ function sameSlices(previous: Slices, next: Slices): boolean {
   return previous.every((slice, index) => Object.is(slice, next[index]));
 }
 
-function buildViewModel(
-  state: State,
-  uid: Uid,
-  slices: Slices,
-  cached: CacheEntry | undefined,
-): WidgetViewModel {
-  const [derived, lang, value, validation, injectedValidation, touched, formInvalid, hidden] =
-    slices;
+/** The position of `rowInstances` in {@link Slices}. */
+const ROW_INSTANCES_SLICE = 8;
+
+/**
+ * A change inside a row gives a repeater a new list of row instances. When that is the only new
+ * slice and the list gives the row widgets of the cached view model, the binding keeps its object.
+ */
+function listsTheSameRows(cached: CacheEntry, slices: Slices): boolean {
+  const onlyRowInstancesChanged = cached.slices.every(
+    (slice, index) => index === ROW_INSTANCES_SLICE || Object.is(slice, slices[index]),
+  );
+  if (!onlyRowInstancesChanged) {
+    return false;
+  }
+  const [derived, , value, , , , , , rowInstances] = slices;
+  const rows = cached.viewModel.rows;
+  return rowsInValue(derived?.current, value, rowInstances, rows) === rows;
+}
+
+function buildViewModel(uid: Uid, slices: Slices, cached: CacheEntry | undefined): WidgetViewModel {
+  const [
+    derived,
+    lang,
+    value,
+    validation,
+    injectedValidation,
+    touched,
+    formInvalid,
+    hidden,
+    rowInstances,
+  ] = slices;
 
   const derivedChanged = cached === undefined || !Object.is(cached.slices[0], derived);
   const valueChanged = cached === undefined || !Object.is(cached.slices[2], value);
+  const rowInstancesChanged = cached === undefined || !Object.is(cached.slices[8], rowInstances);
   const validationChanged =
     cached === undefined ||
     !Object.is(cached.slices[3], validation) ||
@@ -204,12 +251,11 @@ function buildViewModel(
   return {
     uid,
     widget: current,
-    children: derivedChanged
-      ? stampedChildren(state, uid, current)
-      : (cached as CacheEntry).viewModel.children,
+    // The same computed widget gives the same list, so this needs no cache.
+    children: childrenOf(current),
     rows:
-      derivedChanged || valueChanged
-        ? repeaterRows(state, uid, current, value)
+      derivedChanged || valueChanged || rowInstancesChanged
+        ? rowsInValue(current, value, rowInstances, cached?.viewModel.rows)
         : (cached as CacheEntry).viewModel.rows,
     lang,
     value,
@@ -222,68 +268,43 @@ function buildViewModel(
   };
 }
 
-function widgetPath(state: State, uid: Uid): DotPath | undefined {
-  const source = state.resolvedSources[uid] as { path?: DotPath } | undefined;
-  return source?.path;
-}
-
 /**
- * A layout's calculated `children` hold the raw template nodes, whose uids carry no repeater row
- * indexes. Widgets inside a repeater row need the indexed nodes, which `expandSources` already
- * produced into `resolvedSources`, so this looks them up by appending the layout's own row indexes
- * to each child uid. Outside a repeater the suffix is empty and the calculated children pass
- * through unchanged (the same array reference the calculated layout widget holds).
+ * The calculated `children` of a layout hold the widgets of its visible child instances. In a
+ * repeater row they have the row indexes in their `uid` and their `path` already.
  */
-function stampedChildren(
-  state: State,
-  uid: Uid,
-  current: FormWidget<string> | undefined,
-): FormWidget<string>[] {
-  if (current === undefined || !isLayoutWidget(current)) {
-    return NO_CHILDREN;
-  }
-  const children: FormWidget<string>[] = current.children;
-  const rowIndexes = extractRepeaterIndexes(uid);
-  if (rowIndexes.length === 0) {
-    return children;
-  }
-  const suffix = rowIndexes.map((index) => `[${index}]`).join('');
-  // The indexed node always exists because `resolvedSources` and the calculated children come from
-  // the same derive. The fallback only guards a reader holding an older snapshot.
-  return children.map((child) => state.resolvedSources[`${child.uid}${suffix}`] ?? child);
+function childrenOf(current: FormWidget<string> | undefined): FormWidget<string>[] {
+  return current !== undefined && isLayoutWidget(current) ? current.children : NO_CHILDREN;
 }
 
 /**
- * Builds the list of row layout nodes for a repeater input: one per entry of its array value, each
- * looked up in `resolvedSources` by the template uid plus the full row index chain. A nested
- * repeater's own row indexes are read back from its uid, which is what makes the chain line up
- * with the keys `expandSources` writes.
+ * The row layouts of a repeater whose index its array value has, in the order of the array.
  *
- * A row with no node is dropped. That happens on an errored derive, which publishes the new `data`
- * with the previous derive's `resolvedSources`, so the value array can be longer than the rows the
- * store knows. The next successful derive lists them all again.
+ * An errored derive publishes the new `data` with the instances of the last derive that
+ * succeeded. An entry of the array that has no row yet gets no row layout until the form
+ * recovers. A row of the tree whose index the array no longer has is left out.
+ *
+ * @param previousRows - The rows of the view model before. They are kept when they hold the same
+ *   widgets, so that the list of rows of a binding is the same object.
  */
-function repeaterRows(
-  state: State,
-  uid: Uid,
+function rowsInValue(
   current: FormWidget<string> | undefined,
   value: unknown,
+  rowInstances: readonly WidgetInstance[] | undefined,
+  previousRows: FormWidget<string>[] | undefined,
 ): FormWidget<string>[] {
-  if (current === undefined || !Array.isArray(value)) {
+  if (current === undefined || !Array.isArray(value) || rowInstances === undefined) {
     return NO_ROWS;
   }
-  const source = state.resolvedSources[uid];
-  if (source === undefined || !isRepeaterWidget(source)) {
-    return NO_ROWS;
-  }
-  const templateUid = source.props.template.uid as Uid;
-  const ownIndexes = extractRepeaterIndexes(uid);
-  return value
-    .map((_, rowIndex) => {
-      const rowUid = toRepeaterItemUid(templateUid, [...ownIndexes, rowIndex]);
-      return state.resolvedSources[rowUid];
-    })
-    .filter((row): row is FormWidget<string> => row !== undefined);
+  const rows = rowInstances
+    .filter((row) => innermostRowIndex(row) in value)
+    .map((row) => row.source);
+  return previousRows !== undefined && hasSameWidgets(previousRows, rows) ? previousRows : rows;
+}
+
+function hasSameWidgets(first: FormWidget<string>[], second: FormWidget<string>[]): boolean {
+  return (
+    first.length === second.length && second.every((widget, position) => widget === first[position])
+  );
 }
 
 function mergedErrors(

@@ -60,8 +60,8 @@ function createForm(
   const events: FormEvent[] = [];
   context.events$.subscribe((event) => events.push(event));
 
-  // Adapters emit with the node they render: a layout passes its children from `resolvedSources`
-  // (`stampedChildren` in view-model.ts), not the calculated widget.
+  // Adapters emit with the node they render: the source of the widget instance, which a layout
+  // passes in its calculated children, not the calculated widget.
   const emitFrom = (eventType: EventType, uid: string, detail?: unknown) => {
     const widget = context.store.getState().resolvedSources[uid];
     if (widget === undefined) {

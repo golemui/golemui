@@ -2,8 +2,9 @@ import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
-import { type LayoutWidget } from '../form-widget';
+import { type InputWidget, type LayoutWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
 import { type ExpressionFunctions, type ValidateOn } from '../shared';
 import { type Action } from './actions';
 import { createInitialState, type State } from './model';
@@ -85,6 +86,8 @@ const injectIssues = (path: string, issues: string[] | null): Action => ({
 
 const uidsOf = (widgets: { uid?: string }[]): (string | undefined)[] =>
   widgets.map((widget) => widget.uid);
+
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
 
 // -----------------------------------------------------------------------------
 // Fixtures
@@ -349,15 +352,17 @@ describe('widgetViewModel', () => {
       expect(uidsOf(vm.children as { uid?: string }[])).toEqual(['firstName', 'save']);
     });
 
-    it('applies the row indexes to the children of a row layout', () => {
+    it('passes a row layout its calculated children by reference', () => {
       const state = drive([init(makeBaseFormDef()), setData({ users: [{}, {}] })]);
       const vm = widgetViewModel(state, 'usersRow[1]');
 
       expect(uidsOf(vm.children as { uid?: string }[])).toEqual(['name[1]']);
-      // The nodes are the indexed sources `expandSources` produced, so a binding can hand them
-      // straight to its renderer.
-      expect(vm.children[0]).toBe(state.resolvedSources['name[1]']);
+      // The nodes are the widgets of the row, so a binding can pass them unchanged to its renderer.
+      expect(vm.children[0]).toBe(instanceOf(state, 'name[1]')?.source);
       expect((vm.children[0] as { path?: string }).path).toBe('users.1.name');
+      expect(vm.children).toBe(
+        (instanceOf(state, 'usersRow[1]')?.calculated?.current as LayoutWidget<string>).children,
+      );
     });
   });
 
@@ -421,6 +426,93 @@ describe('widgetViewModel', () => {
       const vm = widgetViewModel(errored, 'users');
       expect(vm.rows).not.toContain(undefined);
       expect(uidsOf(vm.rows)).toEqual(['usersRow[0]']);
+    });
+  });
+
+  describe('a hidden repeater', () => {
+    it('lists no rows for a hidden repeater that has rows', () => {
+      const formDef = makeBaseFormDef();
+      const users = { ...formDef.form[1], include: { when: '$form.showUsers === true' } };
+      const state = drive([
+        init({ form: [users] }),
+        setData({ showUsers: false, users: [{}, {}] }),
+      ]);
+
+      expect(instanceOf(state, 'users')?.rows).toHaveLength(2);
+      const vm = widgetViewModel(state, 'users');
+      expect(vm.hidden).toBe(true);
+      expect(vm.rows).toEqual([]);
+    });
+  });
+
+  // A written uid can end with an index, such as `list[1]`. The view model must not read row
+  // indexes from such a uid.
+  describe('a written uid that ends with an index', () => {
+    it('lists the rows of a repeater whose uid ends with an index', () => {
+      const state = drive([
+        init({
+          form: [
+            {
+              uid: 'list[1]',
+              kind: 'input',
+              type: 'repeater',
+              path: 'list',
+              props: {
+                template: {
+                  uid: 'listRow',
+                  kind: 'layout',
+                  type: 'flex',
+                  children: [
+                    { uid: 'item', kind: 'input', type: 'textinput', path: 'list.items.x' },
+                  ],
+                },
+              },
+            },
+          ],
+        }),
+        setData({ list: [{}, {}] }),
+      ]);
+
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(uidsOf(widgetViewModel(state, 'list[1]').rows)).toEqual(['listRow[0]', 'listRow[1]']);
+    });
+
+    it('gives a layout in a row whose uid ends with an index the widgets of its row', () => {
+      const state = drive([
+        init({
+          form: [
+            {
+              uid: 'users',
+              kind: 'input',
+              type: 'repeater',
+              path: 'users',
+              props: {
+                template: {
+                  uid: 'usersRow',
+                  kind: 'layout',
+                  type: 'flex',
+                  children: [
+                    {
+                      uid: 'box[2]',
+                      kind: 'layout',
+                      type: 'flex',
+                      children: [
+                        { uid: 'name', kind: 'input', type: 'textinput', path: 'users.items.name' },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        }),
+        setData({ users: [{}] }),
+      ]);
+
+      const vm = widgetViewModel(state, 'box[2][0]');
+
+      expect(uidsOf(vm.children as { uid?: string }[])).toEqual(['name[0]']);
+      expect((vm.children[0] as { path?: string }).path).toBe('users.0.name');
     });
   });
 });
@@ -585,6 +677,277 @@ describe('createWidgetViewModelReader', () => {
     const secondRowAfter = read(state, 'rowTotal[1]');
     expect(secondRowAfter).not.toBe(secondRowBefore);
     expect(secondRowAfter.widget?.props?.['text']).toBe('Row 2: 9');
+  });
+
+  it('keeps the view model of a layout when a widget below it gets a new computed widget', () => {
+    const reduce = makeReducer();
+    const formDef = {
+      form: [
+        {
+          uid: 'box',
+          kind: 'layout',
+          type: 'flex',
+          children: [
+            {
+              uid: 'title',
+              kind: 'input',
+              type: 'textinput',
+              path: 'title',
+              label: '{{ $form.t }}',
+            },
+          ],
+        },
+      ],
+    };
+    let state = drive([init(formDef), setData({ t: 'A' })]);
+    const read = createWidgetViewModelReader();
+    const before = read(state, 'box');
+    const titleBefore = read(state, 'title');
+    const boxInstanceBefore = instanceOf(state, 'box');
+
+    state = reduce(state, setData({ t: 'B' }));
+
+    expect(read(state, 'title')).not.toBe(titleBefore);
+    expect((read(state, 'title').widget as InputWidget<unknown, string>).label).toBe('B');
+    // The instance of the layout is a new object, because an instance below it changed.
+    expect(instanceOf(state, 'box')).not.toBe(boxInstanceBefore);
+    expect(read(state, 'box')).toBe(before);
+  });
+
+  it('keeps the view model of a repeater when a widget in a row gets a new computed widget', () => {
+    const reduce = makeReducer();
+    const formDef = {
+      form: [
+        { uid: 'title', kind: 'input', type: 'textinput', path: 'title' },
+        {
+          uid: 'users',
+          kind: 'input',
+          type: 'repeater',
+          path: 'users',
+          props: {
+            template: {
+              uid: 'usersRow',
+              kind: 'layout',
+              type: 'flex',
+              children: [
+                {
+                  uid: 'name',
+                  kind: 'input',
+                  type: 'textinput',
+                  path: 'users.items.name',
+                  label: '{{ $form.title }}',
+                },
+              ],
+            },
+          },
+        },
+      ],
+    };
+    let state = drive([init(formDef), setData({ title: 'A', users: [{}, {}] })]);
+    const read = createWidgetViewModelReader();
+    const before = read(state, 'users');
+    const rowInstancesBefore = instanceOf(state, 'users')?.rows;
+
+    state = reduce(state, setWidgetData('title', 'B'));
+
+    expect((read(state, 'name[1]').widget as InputWidget<unknown, string>).label).toBe('B');
+    // A row instance changed, so the repeater has a new list of row instances.
+    expect(instanceOf(state, 'users')?.rows).not.toBe(rowInstancesBefore);
+    expect(read(state, 'users')).toBe(before);
+  });
+
+  it('lists every row after the form recovers from an errored derive', () => {
+    const reduce = makeReducer();
+    const formDef = {
+      form: [
+        { uid: 'title', kind: 'input', type: 'textinput', path: 'config.title' },
+        {
+          uid: 'banner',
+          kind: 'display',
+          type: 'heading',
+          props: { text: '{{ $form.config.title.toUpperCase() }}' },
+        },
+        ...makeBaseFormDef().form.slice(1),
+      ],
+    };
+    const ok = drive([
+      init(formDef),
+      setData({ config: { title: 'a' }, users: [{ name: 'Ada' }] }),
+    ]);
+    const read = createWidgetViewModelReader();
+    expect(uidsOf(read(ok, 'users').rows)).toEqual(['usersRow[0]']);
+
+    // A number has no `toUpperCase`, so this derive fails. Each row has a name, so the derive that
+    // recovers writes no default value into the array.
+    const errored = reduce(
+      ok,
+      setData({ config: { title: 5 }, users: [{ name: 'Ada' }, { name: 'Bob' }] }),
+    );
+    expect(errored.formHealth.status).toBe('errored');
+    expect(uidsOf(read(errored, 'users').rows)).toEqual(['usersRow[0]']);
+
+    const recovered = reduce(errored, setWidgetData('config.title', 'b'));
+
+    expect(recovered.formHealth).toEqual({ status: 'ok' });
+    // The array of the rows and the computed widget of the repeater are the objects of before.
+    expect(recovered.data['users']).toBe(errored.data['users']);
+    expect(instanceOf(recovered, 'users')?.calculated).toBe(
+      instanceOf(errored, 'users')?.calculated,
+    );
+    expect(uidsOf(read(recovered, 'users').rows)).toEqual(['usersRow[0]', 'usersRow[1]']);
+  });
+
+  it('lists the rows of data written while a health of the host stopped the derive, after the next change', () => {
+    const reduce = makeReducer();
+    const formHealth = (health: State['formHealth']): Action => ({
+      type: 'SET_FORM_HEALTH',
+      payload: { formHealth: health },
+    });
+    let state = drive([
+      init(makeBaseFormDef()),
+      setData({ firstName: 'Ann', users: [{ name: 'Ada' }] }),
+    ]);
+    const read = createWidgetViewModelReader();
+    expect(uidsOf(read(state, 'users').rows)).toEqual(['usersRow[0]']);
+
+    // A health of the host stops the derive, so the second row gets no instance yet.
+    state = reduce(state, formHealth({ status: 'errored', code: 10_001, message: 'Offline' }));
+    state = reduce(state, setData({ firstName: 'Ann', users: [{ name: 'Ada' }, { name: 'Bob' }] }));
+    expect(uidsOf(read(state, 'users').rows)).toEqual(['usersRow[0]']);
+    state = reduce(state, formHealth({ status: 'ok' }));
+    const usersBefore = state.data['users'];
+
+    state = reduce(state, setWidgetData('firstName', 'Bea'));
+
+    expect(state.data['users']).toBe(usersBefore);
+    expect(uidsOf(read(state, 'users').rows)).toEqual(['usersRow[0]', 'usersRow[1]']);
+  });
+
+  it('lists no rows after a repeater is hidden, also when each row is hidden by its own condition', () => {
+    const reduce = makeReducer();
+    const formDef = {
+      form: [
+        { uid: 'showUsers', kind: 'input', type: 'textinput', path: 'showUsers' },
+        {
+          uid: 'users',
+          kind: 'input',
+          type: 'repeater',
+          path: 'users',
+          include: { when: "$form.showUsers === 'yes'" },
+          props: {
+            template: {
+              uid: 'usersRow',
+              kind: 'layout',
+              type: 'flex',
+              include: { when: 'false' },
+              children: [
+                { uid: 'name', kind: 'input', type: 'textinput', path: 'users.items.name' },
+              ],
+            },
+          },
+        },
+      ],
+    };
+    const shown = drive([init(formDef), setData({ showUsers: 'yes', users: [{}, {}] })]);
+    const read = createWidgetViewModelReader();
+    expect(uidsOf(read(shown, 'users').rows)).toEqual(['usersRow[0]', 'usersRow[1]']);
+
+    const hidden = reduce(shown, setWidgetData('showUsers', 'no'));
+
+    // Only the computed widget of the repeater changed: the hidden rows keep their instances.
+    expect(instanceOf(hidden, 'users')?.rows).toBe(instanceOf(shown, 'users')?.rows);
+    expect(hidden.data['users']).toBe(shown.data['users']);
+    expect(read(hidden, 'users').rows).toEqual([]);
+  });
+
+  it('lists only the rows that the value has after an errored derive removed one', () => {
+    const reduce = makeReducer();
+    const formDef = {
+      form: [
+        { uid: 'title', kind: 'input', type: 'textinput', path: 'config.title' },
+        {
+          uid: 'banner',
+          kind: 'display',
+          type: 'heading',
+          props: { text: '{{ $form.config.title.toUpperCase() }}' },
+        },
+        ...makeBaseFormDef().form.slice(1),
+      ],
+    };
+    const ok = drive([
+      init(formDef),
+      setData({ config: { title: 'a' }, users: [{ name: 'Ada' }, { name: 'Bob' }] }),
+    ]);
+    const read = createWidgetViewModelReader();
+    expect(uidsOf(read(ok, 'users').rows)).toEqual(['usersRow[0]', 'usersRow[1]']);
+
+    const errored = reduce(ok, setData({ config: { title: 5 }, users: [{ name: 'Ada' }] }));
+
+    expect(errored.formHealth.status).toBe('errored');
+    // The failed derive keeps the instances of the derive before, with two rows.
+    expect(instanceOf(errored, 'users')?.rows).toBe(instanceOf(ok, 'users')?.rows);
+    expect(uidsOf(read(errored, 'users').rows)).toEqual(['usersRow[0]']);
+  });
+
+  it('lists no rows when an errored derive wrote a text at the path of a repeater with rows', () => {
+    const reduce = makeReducer();
+    const formDef = {
+      form: [
+        { uid: 'title', kind: 'input', type: 'textinput', path: 'config.title' },
+        {
+          uid: 'banner',
+          kind: 'display',
+          type: 'heading',
+          props: { text: '{{ $form.config.title.toUpperCase() }}' },
+        },
+        ...makeBaseFormDef().form.slice(1),
+      ],
+    };
+    const ok = drive([
+      init(formDef),
+      setData({ config: { title: 'a' }, users: [{ name: 'Ada' }] }),
+    ]);
+
+    const errored = reduce(ok, setData({ config: { title: 5 }, users: 'none' }));
+
+    expect(errored.formHealth.status).toBe('errored');
+    expect(instanceOf(errored, 'users')?.rows).toHaveLength(1);
+    expect(widgetViewModel(errored, 'users').rows).toEqual([]);
+  });
+
+  it('gives the new row widget when a row is removed and added again between two reads', () => {
+    const reduce = makeReducer();
+    const first = drive([
+      init(makeBaseFormDef()),
+      setData({ users: [{ name: 'a' }, { name: 'b' }] }),
+    ]);
+    const read = createWidgetViewModelReader();
+    const before = read(first, 'users');
+
+    const removed = reduce(first, setWidgetData('users', [{ name: 'a' }]));
+    const addedAgain = reduce(removed, setWidgetData('users', [{ name: 'a' }, { name: 'c' }]));
+    const after = read(addedAgain, 'users');
+
+    expect(after.rows[0]).toBe(before.rows[0]);
+    expect(after.rows[1]).not.toBe(before.rows[1]);
+    expect(after.rows[1]).toBe(instanceOf(addedAgain, 'usersRow[1]')?.source);
+  });
+
+  it('keeps the list of rows when a value inside a row changes', () => {
+    const reduce = makeReducer();
+    let state = drive([
+      init(makeBaseFormDef()),
+      setData({ users: [{ name: 'a' }, { name: 'b' }] }),
+    ]);
+    const read = createWidgetViewModelReader();
+    const before = read(state, 'users');
+
+    state = reduce(state, setWidgetData('users.0.name', 'c'));
+    const after = read(state, 'users');
+
+    expect(after).not.toBe(before);
+    expect(after.value).toEqual([{ name: 'c' }, { name: 'b' }]);
+    expect(after.rows).toBe(before.rows);
   });
 });
 
