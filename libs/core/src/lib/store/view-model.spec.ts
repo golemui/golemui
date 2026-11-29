@@ -176,7 +176,7 @@ const makeRowScopeFormDef = () => ({
 
 /**
  * A repeater whose row prop throws when the row has no `name`. Adding such a row fails the props
- * pass, and the errored state then carries a `users` array longer than `resolvedSources` knows.
+ * pass, and the errored state then carries a `users` array with more rows than its instances.
  */
 const makeThrowingRowPropFormDef = () => ({
   form: [
@@ -419,7 +419,7 @@ describe('widgetViewModel', () => {
       expect((innerRow.children[0] as { path?: string }).path).toBe('teams.2.devs.0.devName');
     });
 
-    // A derive-owned error publishes the new `data` with the previous derive's `resolvedSources`,
+    // A derive-owned error publishes the new `data` with the instances of the previous derive,
     // so the value array can be longer than the rows the store knows. A row renderer reads `.uid`
     // off every entry, so an `undefined` entry crashes the binding.
     it('skips the rows an errored derive never resolved', () => {
@@ -432,7 +432,7 @@ describe('widgetViewModel', () => {
 
       expect(errored.formHealth.status).toBe('errored');
       expect(errored.data['users']).toHaveLength(2);
-      expect(errored.resolvedSources).toBe(ok.resolvedSources);
+      expect(errored.instances).toBe(ok.instances);
 
       const vm = widgetViewModel(errored, 'users');
       expect(vm.rows).not.toContain(undefined);
@@ -453,77 +453,6 @@ describe('widgetViewModel', () => {
       const vm = widgetViewModel(state, 'users');
       expect(vm.hidden).toBe(true);
       expect(vm.rows).toEqual([]);
-    });
-  });
-
-  // A written uid can end with an index, such as `list[1]`. The view model must not read row
-  // indexes from such a uid.
-  describe('a written uid that ends with an index', () => {
-    it('lists the rows of a repeater whose uid ends with an index', () => {
-      const state = drive([
-        init({
-          form: [
-            {
-              uid: 'list[1]',
-              kind: 'input',
-              type: 'repeater',
-              path: 'list',
-              props: {
-                template: {
-                  uid: 'listRow',
-                  kind: 'layout',
-                  type: 'flex',
-                  children: [
-                    { uid: 'item', kind: 'input', type: 'textinput', path: 'list.items.x' },
-                  ],
-                },
-              },
-            },
-          ],
-        }),
-        setData({ list: [{}, {}] }),
-      ]);
-
-      expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(uidsOf(widgetViewModel(state, 'list[1]').rows)).toEqual(['listRow[0]', 'listRow[1]']);
-    });
-
-    it('gives a layout in a row whose uid ends with an index the widgets of its row', () => {
-      const state = drive([
-        init({
-          form: [
-            {
-              uid: 'users',
-              kind: 'input',
-              type: 'repeater',
-              path: 'users',
-              props: {
-                template: {
-                  uid: 'usersRow',
-                  kind: 'layout',
-                  type: 'flex',
-                  children: [
-                    {
-                      uid: 'box[2]',
-                      kind: 'layout',
-                      type: 'flex',
-                      children: [
-                        { uid: 'name', kind: 'input', type: 'textinput', path: 'users.items.name' },
-                      ],
-                    },
-                  ],
-                },
-              },
-            },
-          ],
-        }),
-        setData({ users: [{}] }),
-      ]);
-
-      const vm = widgetViewModel(state, 'box[2][0]');
-
-      expect(uidsOf(vm.children as { uid?: string }[])).toEqual(['name[0]']);
-      expect((vm.children[0] as { path?: string }).path).toBe('users.0.name');
     });
   });
 });

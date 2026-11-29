@@ -116,12 +116,12 @@ const decodedWidget = (state: State, uid: string): Record<string, any> =>
 const ROOT_UID = '#0';
 
 describe('reducer: the decoded form definition', () => {
-  it('uses the decoded widgets of formDef as the widgets of flatForm', () => {
+  it('uses the decoded widgets of formDef as the sources of the instances', () => {
     const state = drive([init(display('title'))]);
 
     expect(state.formHealth).toEqual({ status: 'ok' });
-    expect(state.flatForm[ROOT_UID]).toBe(state.formDef.form);
-    expect(state.flatForm['title']).toBe(state.formDef.form.children[0]);
+    expect(sourcesByUid(state)[ROOT_UID]).toBe(state.formDef.form);
+    expect(sourcesByUid(state)['title']).toBe(state.formDef.form.children[0]);
   });
 
   it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
@@ -346,7 +346,7 @@ describe('reducer: values that the decoder rejects or changes', () => {
     const state = drive([init(widget)]);
 
     expect(state.formHealth).toEqual({ status: 'errored', code: 22, message });
-    expect(state.flatForm).toEqual({});
+    expect(sourcesByUid(state)).toEqual({});
   });
 
   it('decodes an include with both in and when as an include with in only', () => {
@@ -449,7 +449,6 @@ describe('reducer: two widgets with one uid', () => {
       code: 21,
       message: '[21] Duplicate UID "title": Assigned to widget "markdownText" and "markdownText".',
     });
-    expect(state.flatForm).toEqual({});
     expect(sourcesByUid(state)).toEqual({});
     expect(state.formDef.form.uid).toBe(ROOT_UID);
     expect(state.formDef.form.children.map((child: FormWidget<string>) => child.uid)).toEqual([
@@ -468,7 +467,7 @@ describe('reducer: two widgets with one uid', () => {
     });
   });
 
-  it('names a repeated uid outside the row layouts before one inside a row layout', () => {
+  it('names the first repeated uid in the order of the document, also inside a row layout', () => {
     const state = drive([
       init(
         repeater('contacts', 'contacts', [
@@ -477,6 +476,26 @@ describe('reducer: two widgets with one uid', () => {
         ]),
         display('title'),
         display('title'),
+      ),
+    ]);
+
+    expect(state.formHealth).toEqual({
+      status: 'errored',
+      code: 21,
+      message:
+        '[21] Duplicate UID "phone": Assigned to widget "textinput" at "contacts.items.home" and "textinput" at "contacts.items.mobile".',
+    });
+  });
+
+  it('names the first repeated uid in the order of the document, also outside a row layout', () => {
+    const state = drive([
+      init(
+        display('title'),
+        display('title'),
+        repeater('contacts', 'contacts', [
+          input('phone', 'contacts.items.home'),
+          input('phone', 'contacts.items.mobile'),
+        ]),
       ),
     ]);
 
@@ -499,8 +518,6 @@ describe('reducer: two widgets with one uid', () => {
     ]);
 
     expect(state.instances.root).toBeUndefined();
-    expect(state.calculatedWidgets).toEqual({});
-    expect(state.flatForm).toEqual({});
     expect(state.formHealth).toEqual({
       status: 'errored',
       code: 21,
@@ -528,9 +545,182 @@ describe('reducer: two widgets with one uid', () => {
 
     expect(state.formHealth).toEqual({ status: 'ok' });
     expect(sourcesByUid(state)).toEqual({});
-    expect(state.calculatedWidgets).toEqual({});
     // No input exists, so no default value is written.
     expect(Object.keys(state.data)).toEqual(['role']);
     expect(state.data).toEqual({ role: 'admin' });
+  });
+});
+
+describe('reducer: written uids that the decoder rejects', () => {
+  const memberNames = [
+    'constructor',
+    'hasOwnProperty',
+    'isPrototypeOf',
+    'propertyIsEnumerable',
+    'toLocaleString',
+    'toString',
+    'valueOf',
+    '__proto__',
+    '__defineGetter__',
+    '__defineSetter__',
+    '__lookupGetter__',
+    '__lookupSetter__',
+  ];
+  const memberNameRule =
+    'is a name that every JavaScript object has. A uid cannot be constructor, hasOwnProperty, isPrototypeOf, propertyIsEnumerable, toLocaleString, toString, valueOf, __proto__, __defineGetter__, __defineSetter__, __lookupGetter__ or __lookupSetter__.';
+  const indexRule =
+    'ends with an index in brackets. The form adds the row indexes to the uids of the widgets of a repeater row, so a written uid cannot end with one.';
+
+  it('gives code 22 for a uid that every JavaScript object has', () => {
+    const state = drive([init(display('toString'))]);
+
+    expect(state.formHealth).toEqual({
+      status: 'errored',
+      code: 22,
+      message: `[22] form.children[0].uid: Uid "toString" ${memberNameRule}`,
+    });
+    expect(sourcesByUid(state)).toEqual({});
+  });
+
+  it('names every own name of Object.prototype in the rule', () => {
+    expect([...memberNames].sort()).toEqual(Object.getOwnPropertyNames(Object.prototype).sort());
+  });
+
+  it.each(memberNames)('gives code 22 for the uid %s', (uid) => {
+    const state = drive([init(display(uid))]);
+
+    expect(state.formHealth).toEqual({
+      status: 'errored',
+      code: 22,
+      message: `[22] form.children[0].uid: Uid "${uid}" ${memberNameRule}`,
+    });
+  });
+
+  it('gives code 22 for a uid that ends with an index in brackets', () => {
+    const state = drive([
+      init(
+        repeater('contacts', 'contacts', [input('phone', 'contacts.items.phone')]),
+        input('phone[0]', 'outside'),
+      ),
+      setData({ contacts: [{}] }),
+    ]);
+
+    expect(state.formHealth).toEqual({
+      status: 'errored',
+      code: 22,
+      message: `[22] form.children[1].uid: Uid "phone[0]" ${indexRule}`,
+    });
+    expect(sourcesByUid(state)).toEqual({});
+  });
+
+  it.each<[string, Record<string, unknown>[], string, string]>([
+    ['an input', [input('valueOf', 'name')], 'form.children[0].uid', 'valueOf'],
+    [
+      'a layout',
+      [{ kind: 'layout', uid: '__proto__', type: 'flex', children: [] }],
+      'form.children[0].uid',
+      '__proto__',
+    ],
+    [
+      'a button',
+      [{ kind: 'action', uid: 'constructor', type: 'button', label: 'Send' }],
+      'form.children[0].uid',
+      'constructor',
+    ],
+    [
+      'a widget of a row layout',
+      [repeater('contacts', 'contacts', [input('hasOwnProperty', 'contacts.items.phone')])],
+      'form.children[0].props.template.children[0].uid',
+      'hasOwnProperty',
+    ],
+    [
+      'the row layout of a repeater',
+      [
+        {
+          ...repeater('contacts', 'contacts', []),
+          props: { template: { kind: 'layout', uid: 'toString', type: 'grid', children: [] } },
+        },
+      ],
+      'form.children[0].props.template.uid',
+      'toString',
+    ],
+  ])('gives code 22 for a uid that every object has on %s', (_place, form, location, uid) => {
+    const state = drive([init(...form)]);
+
+    expect(state.formHealth).toEqual({
+      status: 'errored',
+      code: 22,
+      message: `[22] ${location}: Uid "${uid}" ${memberNameRule}`,
+    });
+  });
+
+  it.each<[string, Record<string, unknown>[], string, string]>([
+    ['a display outside a repeater', [display('address[2]')], 'form.children[0].uid', 'address[2]'],
+    [
+      'a repeater',
+      [repeater('list[1]', 'list', [input('name', 'list.items.name')])],
+      'form.children[0].uid',
+      'list[1]',
+    ],
+    [
+      'a layout of a row layout',
+      [repeater('users', 'users', [{ kind: 'layout', uid: 'box[2]', type: 'flex', children: [] }])],
+      'form.children[0].props.template.children[0].uid',
+      'box[2]',
+    ],
+    [
+      'the row layout of a repeater',
+      [
+        {
+          ...repeater('users', 'users', []),
+          props: { template: { kind: 'layout', uid: 'row[0]', type: 'grid', children: [] } },
+        },
+      ],
+      'form.children[0].props.template.uid',
+      'row[0]',
+    ],
+    ['a display with two indexes', [display('cell[0][1]')], 'form.children[0].uid', 'cell[0][1]'],
+    [
+      'a display with a leading zero in its index',
+      [display('item[01]')],
+      'form.children[0].uid',
+      'item[01]',
+    ],
+  ])('gives code 22 for a uid that ends with an index on %s', (_place, form, location, uid) => {
+    const state = drive([init(...form)]);
+
+    expect(state.formHealth).toEqual({
+      status: 'errored',
+      code: 22,
+      message: `[22] ${location}: Uid "${uid}" ${indexRule}`,
+    });
+  });
+
+  it('gives code 22 for the uid of the root layout of a document', () => {
+    const state = drive([
+      initDocument({ form: { kind: 'layout', uid: 'valueOf', type: 'grid', children: [] } }),
+    ]);
+
+    expect(state.formHealth).toEqual({
+      status: 'errored',
+      code: 22,
+      message: `[22] form.uid: Uid "valueOf" ${memberNameRule}`,
+    });
+  });
+
+  it.each([
+    'toStringField',
+    'myConstructor',
+    'proto',
+    'name[x]',
+    'list[]',
+    'a[0]b',
+    'item0',
+    'phone[-1]',
+  ])('starts a form with the uid %s', (uid) => {
+    const state = drive([init(display(uid))]);
+
+    expect(state.formHealth).toEqual({ status: 'ok' });
+    expect(Object.keys(sourcesByUid(state))).toEqual([ROOT_UID, uid]);
   });
 });

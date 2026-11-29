@@ -37,6 +37,51 @@ export function derivedInputUid(path: string, type: string): string {
   return `${path}-${type}`;
 }
 
+// The own names of `Object.prototype`. The form keeps the state of a widget in plain objects keyed
+// by its uid, so a read of such a key finds the member, and a write of `__proto__` changes the
+// prototype of the object.
+const OBJECT_MEMBER_NAMES: ReadonlySet<string> = new Set([
+  'constructor',
+  'hasOwnProperty',
+  'isPrototypeOf',
+  'propertyIsEnumerable',
+  'toLocaleString',
+  'toString',
+  'valueOf',
+  '__proto__',
+  '__defineGetter__',
+  '__defineSetter__',
+  '__lookupGetter__',
+  '__lookupSetter__',
+]);
+
+// The form adds `[<row index>]` to the uid of each widget of a repeater row, and the layouts of the
+// widget set read their row indexes from the end of their uid.
+const INDEX_AT_END = /\[\d+\]$/;
+
+/**
+ * Checks a uid that a form author wrote. A uid cannot be the name of a member of every JavaScript
+ * object, such as `toString`, and it cannot end with an index in brackets, such as `[0]`.
+ *
+ * @param uid - The written uid. An empty text is no uid, so it breaks no rule.
+ * @returns The message of the rule that the uid breaks, or `undefined` when it breaks none.
+ *
+ * @example
+ * writtenUidIssue('phone');    // undefined
+ * writtenUidIssue('toString'); // 'Uid "toString" is a name that every JavaScript object has. ...'
+ * writtenUidIssue('phone[0]'); // 'Uid "phone[0]" ends with an index in brackets. ...'
+ */
+export function writtenUidIssue(uid: string): string | undefined {
+  if (OBJECT_MEMBER_NAMES.has(uid)) {
+    const names = [...OBJECT_MEMBER_NAMES];
+    return `Uid "${uid}" is a name that every JavaScript object has. A uid cannot be ${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}.`;
+  }
+  if (INDEX_AT_END.test(uid)) {
+    return `Uid "${uid}" ends with an index in brackets. The form adds the row indexes to the uids of the widgets of a repeater row, so a written uid cannot end with one.`;
+  }
+  return undefined;
+}
+
 /**
  * Where the uid of a widget comes from. `formRoot` is the root layout that the form creates
  * around the `form` array of a JSON definition.

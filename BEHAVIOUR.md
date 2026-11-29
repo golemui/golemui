@@ -223,6 +223,14 @@ from there. An exception instead stops the whole app or the framework render.
   `form.children[0].type`. The type `repeater` is an input with a `path` and a row layout in
   `props.template`. A display, a layout or an action with that type is an error, also inside
   the row layout of a repeater.
+- Example: a form author gives a widget the uid `toString`, `constructor` or `__proto__` ->
+  code 22 with the label `form.children[0].uid`. Every JavaScript object has these names, and
+  the form keeps the state of a widget in objects keyed by its uid. The 12 names of
+  `Object.prototype` are not allowed as a uid, also inside the row layout of a repeater.
+- Example: a form author writes the uid `phone[0]` on an input outside a repeater whose row
+  widget is `phone` -> code 22 with the label `form.children[1].uid`. The form adds the row
+  index to the uid of each widget of a row, so row 0 of `phone` has the key `phone[0]` too. A
+  written uid cannot end with an index in brackets, also when no row widget has its key.
 - Example: an app writes the definition as an object and puts a function in it. A function is
   not allowed as a widget, as the value of a widget key such as `label`, `validator` or `on`, or
   as a prop:
@@ -299,6 +307,8 @@ another repeater.
 
   -> code 21.
 
+- The message names the first uid that repeats in the order of the document: a widget, then its
+  children, then the row layout of a repeater.
 - Status: follows.
 
 ### 10. A definition error is the first form health value

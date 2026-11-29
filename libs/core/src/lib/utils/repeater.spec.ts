@@ -99,18 +99,4 @@ describe('getFormEventRow', () => {
 
     expect(getFormEventRow(state, 'name[1]')?.indexes).toEqual([1]);
   });
-
-  it('returns undefined for a written uid outside a repeater that is also the uid of a row widget', () => {
-    const state = loaded(
-      [
-        repeater('contacts', 'contacts', 'contactRow', [
-          textInput('phone', 'contacts.items.phone'),
-        ]),
-        textInput('phone[0]', 'outside'),
-      ],
-      { contacts: [{}] },
-    );
-
-    expect(getFormEventRow(state, 'phone[0]')).toBeUndefined();
-  });
 });

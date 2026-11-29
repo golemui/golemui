@@ -1,12 +1,11 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, it } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
-import { type InputWidget, type LayoutWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
 import { type Action } from '../store/actions';
 import { createInitialState, type State } from '../store/model';
 import { reducer } from '../store/reducer';
-import { calculateValidationVariables, flattenForm, pruneHiddenData } from './form';
+import { calculateValidationVariables, pruneHiddenData } from './form';
 
 // -----------------------------------------------------------------------------
 // Test helpers: the states come from the real reducer, as in view-model.spec.ts.
@@ -71,45 +70,6 @@ const repeaterJson = (path: string, children: WidgetJson[]): WidgetJson => ({
 const hidden: WidgetJson = { include: { when: 'false' } };
 
 describe('utils.form', () => {
-  describe('flattenForm', () => {
-    const textWidget = (uid: string) =>
-      ({ uid, kind: 'input', type: 'textinput', path: uid }) satisfies InputWidget<unknown>;
-
-    const layoutWidget = (uid: string, children: LayoutWidget['children']) =>
-      ({ uid, kind: 'layout', type: 'flex', children }) satisfies LayoutWidget;
-
-    it('returns an empty array for an empty form', () => {
-      expect(flattenForm([])).toEqual([]);
-    });
-
-    it('returns the same widgets when there are no layout widgets', () => {
-      const widgets = [textWidget('a'), textWidget('b')];
-      expect(flattenForm(widgets)).toEqual(widgets);
-    });
-
-    it('includes the layout widget itself followed by its children', () => {
-      const child1 = textWidget('street');
-      const child2 = textWidget('city');
-      const layout = layoutWidget('address', [child1, child2]);
-      expect(flattenForm([layout])).toEqual([layout, child1, child2]);
-    });
-
-    it('flattens nested layout widgets recursively', () => {
-      const leaf = textWidget('zip');
-      const inner = layoutWidget('inner', [leaf]);
-      const outer = layoutWidget('outer', [inner]);
-      expect(flattenForm([outer])).toEqual([outer, inner, leaf]);
-    });
-
-    it('preserves order of top-level and nested widgets', () => {
-      const first = textWidget('first');
-      const child = textWidget('child');
-      const last = textWidget('last');
-      const layout = layoutWidget('layout', [child]);
-      expect(flattenForm([first, layout, last])).toEqual([first, layout, child, last]);
-    });
-  });
-
   // The reducer gives `validations: {}` after SET_DATA, so each test sets the validations it reads.
   describe('calculateValidationVariables', () => {
     /** A visible text input at each path. */

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { compileForm } from '../compile/compile-form';
+import { formDefDecoder } from '../form';
 import { type ValidatorFn } from '../form-validator';
 import { identityTranslator } from '../i18n';
 import { type Action } from '../store/actions';
 import { createInitialState, type State } from '../store/model';
 import { reducer } from '../store/reducer';
+import { buildWidgetInstances } from './build-instances';
 import { instancesByUid } from './instances-by-uid';
 import { emptyWidgetInstanceTree, forEachInstance, type WidgetInstance } from './widget-instance';
 
@@ -142,14 +145,28 @@ describe('instancesByUid', () => {
   });
 
   it('gives the last instance in the order of the document when two instances have one uid', () => {
-    const state = drive([
-      init([usersRepeater(), textInput('name[0]', 'outside')]),
-      setData({ users: [{}] }),
-    ]);
-    expect(state.formHealth).toEqual({ status: 'ok' });
-    const withUid = instancesOf(state).filter((instance) => instance.uid === 'name[0]');
-    expect(withUid.map((instance) => instance.path)).toEqual(['users.0.name', 'outside']);
+    // INITIALIZE rejects a repeated uid, so the tree is built from the compiled form.
+    const formDef = formDefDecoder.parse({
+      form: {
+        uid: '',
+        kind: 'layout',
+        type: 'grid',
+        children: [textInput('name', 'first'), textInput('name', 'second')],
+      },
+    });
+    const tree = buildWidgetInstances(
+      compileForm(formDef, 'warn').root,
+      {},
+      emptyWidgetInstanceTree(),
+    );
+    const withUid: WidgetInstance[] = [];
+    forEachInstance(tree.root, (instance) => {
+      if (instance.uid === 'name') {
+        withUid.push(instance);
+      }
+    });
+    expect(withUid.map((instance) => instance.path)).toEqual(['first', 'second']);
 
-    expect(instancesByUid(state.instances).get('name[0]')).toBe(withUid[1]);
+    expect(instancesByUid(tree).get('name')).toBe(withUid[1]);
   });
 });

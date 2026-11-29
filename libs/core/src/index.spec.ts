@@ -45,6 +45,7 @@ describe('@golemui/core entry points', () => {
       'resolveItemRenderer',
       'shortUUID',
       'toDomId',
+      'writtenUidIssue',
     ]);
   });
 });

@@ -141,35 +141,4 @@ describe('dropRemovedWidgetEntries', () => {
     expect(result.touchedControls).toBe(state.touchedControls);
     expect(result.widgetPropOverrides).not.toBe(state.widgetPropOverrides);
   });
-
-  it('keeps the entries of both widgets when a written uid is also the uid of a row widget', () => {
-    const state: State = {
-      ...loaded(
-        [
-          {
-            uid: 'contacts',
-            kind: 'input',
-            type: 'repeater',
-            path: 'contacts',
-            props: {
-              template: {
-                uid: 'contactRow',
-                kind: 'layout',
-                type: 'flex',
-                children: [textInput('phone', 'contacts.items.phone')],
-              },
-            },
-          },
-          textInput('phone[0]', 'outside'),
-        ],
-        { contacts: [{}] },
-      ),
-      touchedControls: { 'contacts.0.phone': true, outside: true },
-      validations: { 'contacts.0.phone': ['Required'], outside: ['Required'] },
-    };
-
-    const result = dropRemovedWidgetEntries(state);
-
-    expect(result).toBe(state);
-  });
 });

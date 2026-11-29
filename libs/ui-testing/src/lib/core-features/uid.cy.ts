@@ -35,5 +35,76 @@ export const runUidTests = (mountFn: MountComponentFn) => {
           code: 21,
         } satisfies FormHealth);
     });
+
+    it('should send an error when a uid is a name that every JavaScript object has', () => {
+      mountFn({
+        formDef: defineForm({
+          form: [
+            {
+              uid: 'toString',
+              kind: 'input',
+              type: 'textinput',
+              label: 'Something',
+              path: 'something',
+            },
+          ],
+        }),
+      });
+
+      cy.get('@formHealth')
+        .its('firstCall.args.0')
+        .should('deep.equal', {
+          status: 'errored',
+          message:
+            '[22] form.children[0].uid: Uid "toString" is a name that every JavaScript object has. A uid cannot be constructor, hasOwnProperty, isPrototypeOf, propertyIsEnumerable, toLocaleString, toString, valueOf, __proto__, __defineGetter__, __defineSetter__, __lookupGetter__ or __lookupSetter__.',
+          code: 22,
+        } satisfies FormHealth);
+    });
+
+    it('should send an error when a written uid ends with an index in brackets', () => {
+      mountFn({
+        formDef: defineForm({
+          form: [
+            {
+              uid: 'contacts',
+              kind: 'input',
+              type: 'repeater',
+              path: 'contacts',
+              props: {
+                template: {
+                  kind: 'layout',
+                  type: 'grid',
+                  children: [
+                    {
+                      uid: 'phone',
+                      kind: 'input',
+                      type: 'textinput',
+                      label: 'Phone',
+                      path: 'contacts.items.phone',
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              uid: 'phone[0]',
+              kind: 'input',
+              type: 'textinput',
+              label: 'Other phone',
+              path: 'outside',
+            },
+          ],
+        }),
+      });
+
+      cy.get('@formHealth')
+        .its('firstCall.args.0')
+        .should('deep.equal', {
+          status: 'errored',
+          message:
+            '[22] form.children[1].uid: Uid "phone[0]" ends with an index in brackets. The form adds the row indexes to the uids of the widgets of a repeater row, so a written uid cannot end with one.',
+          code: 22,
+        } satisfies FormHealth);
+    });
   });
 };

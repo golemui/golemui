@@ -1,33 +1,8 @@
-import { type FormWidget, isInputWidget, isLayoutWidget } from '../form-widget';
+import { type FormWidget, isInputWidget } from '../form-widget';
 import { forEachInstance } from '../instances/widget-instance';
 import { type $Errors, type DotPath } from '../shared';
 import { type State } from '../store/model';
 import { cloneObject, isPlainObject, set, unset } from './object';
-
-/**
- * Flattens the hierarchical form structure into a single-level array of form widgets.
- *
- * @returns A flattened array of all form widgets, including nested ones from layout widgets
- *
- * @example
- * ```typescript
- * const hierarchicalWidgets = [
- *   { type: 'text', name: 'firstName' },
- *   { type: 'layout', children: [
- *     { type: 'text', name: 'street' },
- *     { type: 'text', name: 'city' }
- *   ]}
- * ];
- * const flatWidgets = flattenForm(hierarchicalWidgets);
- * // Result: [firstName, layout, street, city]
- * ```
- */
-export function flattenForm(widgets: FormWidget[]): FormWidget[] {
-  return widgets.flatMap((widget) => [
-    widget,
-    ...(isLayoutWidget(widget) ? flattenForm(widget.children) : []),
-  ]);
-}
 
 /**
  * The validation variables reactive expressions can read.
