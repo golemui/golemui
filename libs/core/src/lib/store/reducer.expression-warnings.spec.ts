@@ -1,11 +1,14 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
+import { type FormWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
+import { type WidgetFlags } from '../instances/widget-instance';
 import { ALLOWED_EXPRESSION_METHODS } from '../utils/check-expression';
 import { enableDevMode } from '../utils/dev-mode';
 import { type Action } from './actions';
-import { createInitialState } from './model';
+import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
 
 /**
@@ -35,6 +38,19 @@ const setData = (data: Record<string, unknown>): Action => ({
   type: 'SET_DATA',
   payload: { data },
 });
+
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The computed widget of a uid. `undefined` while the widget is hidden. */
+const calculatedOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.calculated as DerivedWidget<FormWidget<string>>;
+
+/** The flags of a uid. `undefined` for a widget without flags. */
+const flagsOf = (state: State, uid: string) => instanceOf(state, uid)?.flags as WidgetFlags;
 
 // -----------------------------------------------------------------------------
 // Tests
@@ -80,8 +96,8 @@ describe('reducer: expression warnings in dev mode', () => {
 
     expect(afterSecondData.formHealth).toEqual({ status: 'ok' });
     // 'ab' gives 'ab--' and 'abc' gives 'abc-', so the condition ran on each data.
-    expect(afterFirstData.widgetFlags['codeHint']).toEqual({ hidden: false });
-    expect(afterSecondData.widgetFlags['codeHint']).toEqual({ hidden: true });
+    expect(flagsOf(afterFirstData, 'codeHint')).toEqual({ hidden: false });
+    expect(flagsOf(afterSecondData, 'codeHint')).toEqual({ hidden: true });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
       `[GolemUI] Expression "${condition}" fails with expressionPolicy 'strict': The method "padEnd" is not in the list of allowed methods: ${ALLOWED_EXPRESSION_METHODS.join(', ')}.`,
@@ -133,7 +149,7 @@ describe('reducer: expression warnings in dev mode', () => {
     );
 
     expect(state.formHealth).toEqual({ status: 'ok' });
-    expect(state.calculatedWidgets['choice'].current.props).toEqual({
+    expect(calculatedOf(state, 'choice').current.props).toEqual({
       options: [{ value: 'a', label: 'greeting c---' }],
     });
     expect(warn).toHaveBeenCalledTimes(1);

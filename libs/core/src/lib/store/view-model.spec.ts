@@ -2,12 +2,12 @@ import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
-import { type InputWidget, type LayoutWidget } from '../form-widget';
+import { type FormWidget, type InputWidget, type LayoutWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
 import { instancesByUid } from '../instances/instances-by-uid';
 import { type ExpressionFunctions, type ValidateOn } from '../shared';
 import { type Action } from './actions';
-import { createInitialState, type State } from './model';
+import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
 import {
   createWidgetViewModelReader,
@@ -88,6 +88,17 @@ const uidsOf = (widgets: { uid?: string }[]): (string | undefined)[] =>
   widgets.map((widget) => widget.uid);
 
 const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The widget of the definition that the instance of a uid was made from. */
+const sourceOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.source as FormWidget<string>;
+
+/** The computed widget of a uid. `undefined` while the widget is hidden. */
+const calculatedOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.calculated as DerivedWidget<FormWidget<string>>;
 
 // -----------------------------------------------------------------------------
 // Fixtures
@@ -245,7 +256,7 @@ describe('widgetViewModel', () => {
     const vm = widgetViewModel<string>(state, 'firstName');
 
     expect(vm.uid).toBe('firstName');
-    expect(vm.widget).toBe(state.calculatedWidgets['firstName'].current);
+    expect(vm.widget).toBe(calculatedOf(state, 'firstName').current);
     expect(vm.value).toBe('Joan');
     expect(vm.lang).toBe('en-US');
     expect(vm.hidden).toBe(false);
@@ -309,7 +320,7 @@ describe('widgetViewModel', () => {
 
     state = reduce(state, setWidgetData('age', 30));
     const revealed = widgetViewModel(state, 'bio');
-    expect(revealed.widget).toBe(state.calculatedWidgets['bio'].current);
+    expect(revealed.widget).toBe(calculatedOf(state, 'bio').current);
     expect(revealed.hidden).toBe(false);
   });
 
@@ -332,12 +343,12 @@ describe('widgetViewModel', () => {
     const vm = widgetViewModel<string>(state, 'firstName');
     const box = widgetViewModel(state, 'box');
 
-    expect(vm.widget).toBe(state.calculatedWidgets['firstName'].current);
+    expect(vm.widget).toBe(calculatedOf(state, 'firstName').current);
     expect(vm.value).toBe(state.data['firstName']);
     expect(vm.errors).toEqual(state.validations['firstName']);
     expect(vm.touched).toBe(state.touchedControls['firstName']);
     expect(box.children).toBe(
-      (state.calculatedWidgets['box'].current as LayoutWidget<string>).children,
+      (calculatedOf(state, 'box').current as LayoutWidget<string>).children,
     );
   });
 
@@ -346,7 +357,7 @@ describe('widgetViewModel', () => {
       const state = drive([init(makeBaseFormDef()), setData({ users: [] })]);
       const vm = widgetViewModel(state, 'box');
 
-      const calculated = state.calculatedWidgets['box'].current as LayoutWidget<string>;
+      const calculated = calculatedOf(state, 'box').current as LayoutWidget<string>;
       expect(vm.children).toBe(calculated.children);
       // `bio` is hidden, so the visible children are the input and the button.
       expect(uidsOf(vm.children as { uid?: string }[])).toEqual(['firstName', 'save']);
@@ -372,8 +383,8 @@ describe('widgetViewModel', () => {
       const vm = widgetViewModel(state, 'users');
 
       expect(uidsOf(vm.rows)).toEqual(['usersRow[0]', 'usersRow[1]']);
-      expect(vm.rows[0]).toBe(state.resolvedSources['usersRow[0]']);
-      expect(vm.rows[1]).toBe(state.resolvedSources['usersRow[1]']);
+      expect(vm.rows[0]).toBe(sourceOf(state, 'usersRow[0]'));
+      expect(vm.rows[1]).toBe(sourceOf(state, 'usersRow[1]'));
     });
 
     it('reshapes the rows when a row is added or removed', () => {
@@ -401,7 +412,7 @@ describe('widgetViewModel', () => {
       // full chain.
       const inner = widgetViewModel(state, 'devs[2]');
       expect(uidsOf(inner.rows)).toEqual(['devRow[2][0]', 'devRow[2][1]']);
-      expect(inner.rows[0]).toBe(state.resolvedSources['devRow[2][0]']);
+      expect(inner.rows[0]).toBe(sourceOf(state, 'devRow[2][0]'));
 
       const innerRow = widgetViewModel(state, 'devRow[2][0]');
       expect(uidsOf(innerRow.children as { uid?: string }[])).toEqual(['devName[2][0]']);

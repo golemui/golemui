@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
-import { type ActionWidget, type InputWidget } from '../form-widget';
+import { type ActionWidget, type FormWidget, type InputWidget } from '../form-widget';
+import { instancesByUid } from '../instances/instances-by-uid';
+import { type WidgetFlags } from '../instances/widget-instance';
 import { type FormEvent, type FormSubmitEvent } from '../shared';
 import { type Action } from '../store/actions';
-import { type Middleware, type State } from '../store/model';
+import { type DerivedWidget, type Middleware, type State } from '../store/model';
 import { FormContext } from './form.context';
 
 /**
@@ -16,6 +18,23 @@ import { FormContext } from './form.context';
 // -----------------------------------------------------------------------------
 // Test helpers
 // -----------------------------------------------------------------------------
+
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The widget of the definition that the instance of a uid was made from. */
+const sourceOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.source as FormWidget<string>;
+
+/** The computed widget of a uid. `undefined` while the widget is hidden. */
+const calculatedOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.calculated as DerivedWidget<FormWidget<string>>;
+
+/** The flags of a uid. `undefined` for a widget without flags. */
+const flagsOf = (state: State, uid: string) => instanceOf(state, uid)?.flags as WidgetFlags;
 
 const acceptEveryValue: ValidatorFn<unknown> = () => ({
   '~standard': { version: 1, vendor: 'test', validate: (value) => ({ value }) },
@@ -63,7 +82,7 @@ function createForm(
   // Adapters emit with the node they render: the source of the widget instance, which a layout
   // passes in its calculated children, not the calculated widget.
   const emitFrom = (eventType: EventType, uid: string, detail?: unknown) => {
-    const widget = context.store.getState().resolvedSources[uid];
+    const widget = sourceOf(context.store.getState(), uid);
     if (widget === undefined) {
       throw new Error(`The form has no widget "${uid}"`);
     }
@@ -319,7 +338,7 @@ describe('FormContext.emitEvent', () => {
       expect(events.map((event) => event.name)).toEqual(['onA', 'onBB']);
       // The calculated widget holds the handler of the longest state name only.
       // An event is still sent for every active state that has a handler.
-      const calculated = context.store.getState().calculatedWidgets['save']
+      const calculated = calculatedOf(context.store.getState(), 'save')
         .current as ActionWidget<string>;
       expect(calculated.on?.click).toBe('onBB');
     });
@@ -537,7 +556,7 @@ describe('FormContext.emitEvent', () => {
 
       const state = context.store.getState();
       expect(state.widgetPropOverrides['name']).toEqual({ placeholder: 'Your name' });
-      const calculated = state.calculatedWidgets['name'].current as InputWidget<any, string>;
+      const calculated = calculatedOf(state, 'name').current as InputWidget<any, string>;
       expect(calculated.props?.['placeholder']).toBe('Your name');
     });
 
@@ -753,7 +772,7 @@ describe('FormContext.initialize', () => {
       const state = stateWithPolicy(expressionPolicy);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.widgetFlags['title']).toEqual({ hidden: false });
+      expect(flagsOf(state, 'title')).toEqual({ hidden: false });
     },
   );
 

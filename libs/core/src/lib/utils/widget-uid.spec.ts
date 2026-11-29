@@ -1,9 +1,11 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, it } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
+import { type FormWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
 import { type Action } from '../store/actions';
-import { createInitialState } from '../store/model';
+import { createInitialState, type State } from '../store/model';
 import { reducer } from '../store/reducer';
 import { collectWidgetUids, type WidgetUidEntry } from './widget-uid';
 
@@ -41,6 +43,15 @@ const repeater = (path: string, children: unknown[], fields: Record<string, unkn
   path,
   props: { template: flex(children), ...fields },
 });
+
+/** The source of every instance, by uid. */
+const sourcesByUid = (state: State) => {
+  const sources: Record<string, FormWidget<string>> = {};
+  for (const [uid, instance] of instancesByUid(state.instances)) {
+    sources[uid] = instance.source;
+  }
+  return sources;
+};
 
 describe('collectWidgetUids', () => {
   it('gives each widget its written uid, else its derived uid for an input, else its position uid', () => {
@@ -164,7 +175,7 @@ describe('collectWidgetUids', () => {
       rowSuffixes(entry.repeaterDepth).map((suffix) => `${entry.uid}${suffix}`),
     );
 
-    expect(Object.keys(state.resolvedSources).sort()).toEqual(expectedKeys.sort());
+    expect(Object.keys(sourcesByUid(state)).sort()).toEqual(expectedKeys.sort());
   });
 });
 

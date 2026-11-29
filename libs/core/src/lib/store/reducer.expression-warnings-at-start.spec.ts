@@ -2,10 +2,13 @@ import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { errorCodes } from '../errors';
 import { type ValidatorFn } from '../form-validator';
+import { type FormWidget } from '../form-widget';
 import { identityTranslator } from '../i18n';
+import { instancesByUid } from '../instances/instances-by-uid';
+import { type WidgetFlags } from '../instances/widget-instance';
 import { enableDevMode } from '../utils/dev-mode';
 import { type Action } from './actions';
-import { createInitialState, type State } from './model';
+import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
 
 /**
@@ -65,6 +68,19 @@ const heading = (uid: string, more: Record<string, unknown>) => ({
   ...more,
 });
 
+// A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
+// of a field of a missing widget throws.
+
+/** The instance of a uid, the hidden ones too. */
+const instanceOf = (state: State, uid: string) => instancesByUid(state.instances).get(uid);
+
+/** The computed widget of a uid. `undefined` while the widget is hidden. */
+const calculatedOf = (state: State, uid: string) =>
+  instanceOf(state, uid)?.calculated as DerivedWidget<FormWidget<string>>;
+
+/** The flags of a uid. `undefined` for a widget without flags. */
+const flagsOf = (state: State, uid: string) => instanceOf(state, uid)?.flags as WidgetFlags;
+
 // -----------------------------------------------------------------------------
 // Tests
 // -----------------------------------------------------------------------------
@@ -82,7 +98,7 @@ describe('reducer: expression warnings when the form starts', () => {
       setData({ off: 'ab' }),
     ]);
 
-    expect(state.widgetFlags['hint']).toEqual({ hidden: false });
+    expect(flagsOf(state, 'hint')).toEqual({ hidden: false });
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -169,8 +185,8 @@ describe('reducer: expression warnings when the form starts', () => {
     ]);
 
     expect(state.formHealth).toEqual({ status: 'ok' });
-    expect(state.widgetFlags['badge[0]']).toEqual({ hidden: false });
-    expect(state.widgetFlags['badge[1]']).toEqual({ hidden: true });
+    expect(flagsOf(state, 'badge[0]')).toEqual({ hidden: false });
+    expect(flagsOf(state, 'badge[1]')).toEqual({ hidden: true });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toContain(warningStart(condition));
   });
@@ -258,7 +274,7 @@ describe('reducer: expression warnings when the form starts', () => {
       setData({ users: [{ code: 'a' }, { code: 'b' }, { code: 'c' }] }),
     ]);
 
-    expect(state.calculatedWidgets['code[2]'].current.props).toEqual({ text: 'c---' });
+    expect(calculatedOf(state, 'code[2]').current.props).toEqual({ text: 'c---' });
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
@@ -314,7 +330,7 @@ describe('reducer: expression warnings when the form starts', () => {
     ]);
 
     expect(state.formHealth).toEqual({ status: 'ok' });
-    expect(state.calculatedWidgets['hint'].current.props).toEqual({ text: 'hint', title: 'title' });
+    expect(calculatedOf(state, 'hint').current.props).toEqual({ text: 'hint', title: 'title' });
     expect(warn).not.toHaveBeenCalled();
   });
 
