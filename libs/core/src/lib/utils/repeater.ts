@@ -1,4 +1,6 @@
 import { type FormWidget, type InputWidget, type LayoutWidget } from '../form-widget';
+import { instancesByUid } from '../instances/instances-by-uid';
+import { innermostRowIndex } from '../instances/widget-instance';
 import { type DotPath, type FormEventRow, type Uid } from '../shared';
 import { type RepeaterRow, type State } from '../store/model';
 
@@ -15,10 +17,6 @@ export type RepeaterTemplateWidget = InputWidget<string> & {
 export const isRepeaterWidget = (widget: FormWidget<string>): widget is RepeaterTemplateWidget =>
   widget.type === 'repeater';
 
-/** `"abc[0][1]"` -> `[0, 1]`, `"abc"` -> `[]`. */
-export const extractRepeaterIndexes = (uid: string): number[] =>
-  [...uid.matchAll(/\[(\d+)\]/g)].map((m) => parseInt(m[1], 10));
-
 /**
  * Returns the repeater row a form event carries for a widget, or undefined when the widget is not
  * inside a repeater.
@@ -29,15 +27,16 @@ export const extractRepeaterIndexes = (uid: string): number[] =>
  * getFormEventRow(state, 'save');          // undefined
  */
 export function getFormEventRow(state: State, uid: Uid): FormEventRow | undefined {
-  const rows = state.repeaterRows[uid];
-  if (rows === undefined || rows.length === 0) {
+  const instance = instancesByUid(state.instances).get(uid);
+  if (instance === undefined || instance.rowIndexes.length === 0) {
     return undefined;
   }
-  const innermostRow = rows[rows.length - 1];
   return {
-    index: innermostRow.index,
-    indexes: rows.map((row) => row.index),
-    path: innermostRow.itemPath,
+    index: innermostRowIndex(instance),
+    // A copy, because the widgets of a row share one list and the host gets this one.
+    indexes: [...instance.rowIndexes],
+    // An instance in a row always has the path of its row.
+    path: instance.itemPath as DotPath,
   };
 }
 

@@ -54,9 +54,7 @@ export type State = {
    * `flatForm` plus one entry per repeater row widget, keyed by concrete uid.
    * Row entries carry the row indexes in `uid` and (for inputs) `path`, and include the row layout node
    * and nested repeater containers. `when` expressions are not rewritten.
-   * Written from `instances` when a derive changes them.
-   * Read by the derive passes, the view model, `dropRemovedWidgetEntries`, `overrideWidgetProp`
-   * and `pruneHiddenData`.
+   * Written from `instances` when a derive changes them. Only the specs read it.
    *
    * @example { 'quantity-number[0]': { uid: 'quantity-number[0]', path: 'lineItems.0.quantity', ... } }
    */
@@ -116,7 +114,7 @@ export type State = {
 
   /**
    * Maps every widget produced by a repeater item (by its concrete uid) to the repeater item that owns it.
-   * Read by `pruneHiddenData`. The `$item` and `$index` of a row come from the instances.
+   * Only the specs read it. The `$item` and `$index` of a row come from the instances.
    * For nested repeaters the entry points to the innermost enclosing item.
    * Written from `instances` together with `resolvedSources`.
    *
@@ -127,7 +125,7 @@ export type State = {
 
   /**
    * Maps every widget produced by a repeater item (by its concrete uid) to the rows that own it,
-   * outermost first. Read by `getFormEventRow` and `moveRowState`.
+   * outermost first. Only the specs read it.
    * Written from `instances` together with `resolvedSources`.
    *
    * @example Nested repeater: { 'dev-name[2][0]': [

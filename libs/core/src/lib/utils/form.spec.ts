@@ -1,7 +1,74 @@
+import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, it } from 'vitest';
+import { type ValidatorFn } from '../form-validator';
 import { type InputWidget, type LayoutWidget } from '../form-widget';
-import { type State } from '../store/model';
+import { identityTranslator } from '../i18n';
+import { type Action } from '../store/actions';
+import { createInitialState, type State } from '../store/model';
+import { reducer } from '../store/reducer';
 import { calculateValidationVariables, flattenForm, pruneHiddenData } from './form';
+
+// -----------------------------------------------------------------------------
+// Test helpers: the states come from the real reducer, as in view-model.spec.ts.
+// -----------------------------------------------------------------------------
+
+// No form of this file has a validator, so every value is valid.
+const validators: ValidatorFn<unknown> = (): StandardSchemaV1 => ({
+  '~standard': {
+    version: 1,
+    vendor: 'form-spec',
+    validate: (value: unknown) => ({ value }),
+  },
+});
+
+const makeReducer = () =>
+  reducer({
+    validators: validators as ValidatorFn<any>,
+    validateOn: 'eager',
+    localization: identityTranslator('en-US'),
+    functions: {},
+  });
+
+/** Dispatches a sequence of actions from a fresh initial state and returns the final state. */
+const drive = (actions: Action[]): State => {
+  const reduce = makeReducer();
+  return actions.reduce((state, action) => reduce(state, action), createInitialState('en-US'));
+};
+
+const init = (formDef: Record<string, any>): Action => ({
+  type: 'INITIALIZE',
+  payload: { formName: 'form-spec', formDef },
+});
+
+const setData = (data: Record<string, any>): Action => ({
+  type: 'SET_DATA',
+  payload: { data },
+});
+
+type WidgetJson = Record<string, unknown>;
+
+/** The state after `INITIALIZE` with `form` and `SET_DATA` with `data`. */
+const stateWithData = (form: WidgetJson[], data: Record<string, any>): State =>
+  drive([init({ form }), setData(data)]);
+
+const textInputJson = (uid: string, path: string, fields: WidgetJson = {}): WidgetJson => ({
+  uid,
+  kind: 'input',
+  type: 'textinput',
+  path,
+  ...fields,
+});
+
+/** A repeater at `path` whose row template is a flex layout with `children`. */
+const repeaterJson = (path: string, children: WidgetJson[]): WidgetJson => ({
+  uid: path,
+  kind: 'input',
+  type: 'repeater',
+  path,
+  props: { template: { uid: `${path}Row`, kind: 'layout', type: 'flex', children } },
+});
+
+const hidden: WidgetJson = { include: { when: 'false' } };
 
 describe('utils.form', () => {
   describe('flattenForm', () => {
@@ -43,67 +110,76 @@ describe('utils.form', () => {
     });
   });
 
+  // The reducer gives `validations: {}` after SET_DATA, so each test sets the validations it reads.
   describe('calculateValidationVariables', () => {
-    const makeState = (
-      validations: State['validations'],
-      resolvedSources: State['resolvedSources'] = Object.fromEntries(
-        Object.keys(validations).map((path) => [path, inputWidget(path)]),
-      ),
-      widgetFlags: State['widgetFlags'] = {},
-    ) =>
-      ({ validations, resolvedSources, widgetFlags }) satisfies Pick<
-        State,
-        'validations' | 'resolvedSources' | 'widgetFlags'
-      > as unknown as State;
+    /** A visible text input at each path. */
+    const inputsAt = (...paths: string[]) => paths.map((path) => textInputJson(path, path));
 
-    const inputWidget = (path: string) =>
-      ({ uid: path, kind: 'input', type: 'textinput', path }) satisfies InputWidget<
-        unknown,
-        string
-      >;
+    /** A repeater `users` with one text input in each row, at `users.<index>.name`. */
+    const usersRepeater = () => [
+      repeaterJson('users', [textInputJson('name', 'users.items.name')]),
+    ];
 
     it('skips the error of a hidden input', () => {
-      const result = calculateValidationVariables(
-        makeState({ vat: ['required'] }, { vat: inputWidget('vat') }, { vat: { hidden: true } }),
-      );
+      const state: State = {
+        ...stateWithData([textInputJson('vat', 'vat', hidden)], {}),
+        validations: { vat: ['required'] },
+      };
+      const result = calculateValidationVariables(state);
       expect(result).toEqual({ $formIsInvalid: false, $errors: {} });
     });
 
     it('skips an error on a path that no input owns', () => {
-      const result = calculateValidationVariables(makeState({ ghost: ['required'] }, {}));
+      const state: State = {
+        ...stateWithData(inputsAt('name'), {}),
+        validations: { ghost: ['required'] },
+      };
+      const result = calculateValidationVariables(state);
       expect(result).toEqual({ $formIsInvalid: false, $errors: {} });
     });
 
     it('keeps the error when a visible input has the same path as a hidden input', () => {
-      const result = calculateValidationVariables(
-        makeState(
-          { vat: ['required'] },
-          { companyVat: inputWidget('vat'), personVat: inputWidget('vat') },
-          { companyVat: { hidden: true } },
+      const state: State = {
+        ...stateWithData(
+          [textInputJson('companyVat', 'vat', hidden), textInputJson('personVat', 'vat')],
+          {},
         ),
-      );
+        validations: { vat: ['required'] },
+      };
+      const result = calculateValidationVariables(state);
       expect(result).toEqual({ $formIsInvalid: true, $errors: { vat: ['required'] } });
     });
 
     it('returns $formIsInvalid: false and empty $errors when validations is empty', () => {
-      const result = calculateValidationVariables(makeState({}));
+      const state: State = { ...stateWithData(inputsAt('name'), {}), validations: {} };
+      const result = calculateValidationVariables(state);
       expect(result).toEqual({ $formIsInvalid: false, $errors: {} });
     });
 
     it('returns $formIsInvalid: false when all validations are null (valid)', () => {
-      const result = calculateValidationVariables(makeState({ age: null, name: null }));
+      const state: State = {
+        ...stateWithData(inputsAt('age', 'name'), {}),
+        validations: { age: null, name: null },
+      };
+      const result = calculateValidationVariables(state);
       expect(result).toEqual({ $formIsInvalid: false, $errors: {} });
     });
 
     it('sets $formIsInvalid: true when any field has errors', () => {
-      const result = calculateValidationVariables(makeState({ age: ['Too young'] }));
+      const state: State = {
+        ...stateWithData(inputsAt('age'), {}),
+        validations: { age: ['Too young'] },
+      };
+      const result = calculateValidationVariables(state);
       expect(result.$formIsInvalid).toBe(true);
     });
 
     it('populates $errors with the dot path of each invalid field', () => {
-      const result = calculateValidationVariables(
-        makeState({ age: ['Too young'], 'address.zip': ['Invalid zip'] }),
-      );
+      const state: State = {
+        ...stateWithData(inputsAt('age', 'address.zip'), {}),
+        validations: { age: ['Too young'], 'address.zip': ['Invalid zip'] },
+      };
+      const result = calculateValidationVariables(state);
       expect(result.$errors).toMatchObject({
         age: ['Too young'],
         address: { zip: ['Invalid zip'] },
@@ -111,19 +187,25 @@ describe('utils.form', () => {
     });
 
     it('ignores null entries in $errors', () => {
-      const result = calculateValidationVariables(makeState({ age: ['Too young'], name: null }));
+      const state: State = {
+        ...stateWithData(inputsAt('age', 'name'), {}),
+        validations: { age: ['Too young'], name: null },
+      };
+      const result = calculateValidationVariables(state);
       expect(result.$errors).not.toHaveProperty('name');
       expect(result.$errors).toMatchObject({ age: ['Too young'] });
     });
 
     it('replaces the message of a container with the errors of row 0 when that row has an error', () => {
-      const result = calculateValidationVariables(
-        makeState({
+      const state: State = {
+        ...stateWithData(usersRepeater(), { users: [{ name: '' }, { name: 'B' }] }),
+        validations: {
           users: ['min 2'],
           'users.0.name': ['required'],
           'users.1.name': ['too short'],
-        }),
-      );
+        },
+      };
+      const result = calculateValidationVariables(state);
       expect(result).toEqual({
         $formIsInvalid: true,
         $errors: { users: [{ name: ['required'] }, { name: ['too short'] }] },
@@ -131,131 +213,100 @@ describe('utils.form', () => {
     });
 
     it('keeps the message of a container at index 0 when only row 1 has an error', () => {
-      const result = calculateValidationVariables(
-        makeState({ users: ['min 2'], 'users.0.name': null, 'users.1.name': ['required'] }),
-      );
+      const state: State = {
+        ...stateWithData(usersRepeater(), { users: [{ name: 'Ann' }, { name: '' }] }),
+        validations: { users: ['min 2'], 'users.0.name': null, 'users.1.name': ['required'] },
+      };
+      const result = calculateValidationVariables(state);
       expect(result.$errors).toEqual({ users: ['min 2', { name: ['required'] }] });
     });
   });
 
   describe('pruneHiddenData', () => {
-    const inputWidget = (path: string) =>
-      ({ uid: '', kind: 'input', type: 'textinput', path }) satisfies InputWidget<unknown, string>;
-
-    const layoutWidget = () =>
-      ({ uid: '', kind: 'layout', type: 'flex', children: [] }) satisfies LayoutWidget<string>;
-
-    const makeState = (
-      data: State['data'],
-      widgetFlags: State['widgetFlags'],
-      resolvedSources: State['resolvedSources'],
-      repeaterItemScopes: State['repeaterItemScopes'] = {},
-    ) =>
-      ({ data, widgetFlags, resolvedSources, repeaterItemScopes }) satisfies Pick<
-        State,
-        'data' | 'widgetFlags' | 'resolvedSources' | 'repeaterItemScopes'
-      > as unknown as State;
-
     it('returns data unchanged when no widgets are hidden', () => {
-      const state = makeState(
-        { name: 'Alice' },
-        { nameField: {} },
-        { nameField: inputWidget('name') },
-      );
+      const state = stateWithData([textInputJson('nameField', 'name')], { name: 'Alice' });
       expect(pruneHiddenData(state)).toEqual({ name: 'Alice' });
     });
 
     it('removes the path of a hidden input widget', () => {
-      const state = makeState(
-        { name: 'Alice', extra: 'hidden value' },
-        { extraField: { hidden: true } },
-        { extraField: inputWidget('extra') },
-      );
+      const state = stateWithData([textInputJson('extraField', 'extra', hidden)], {
+        name: 'Alice',
+        extra: 'hidden value',
+      });
       expect(pruneHiddenData(state)).toEqual({ name: 'Alice' });
     });
 
+    // SET_DATA stores a copy of the data, so the test checks the data of the state.
     it('does not mutate state.data', () => {
-      const data = { name: 'Alice', extra: 'hidden value' };
-      const state = makeState(
-        data,
-        { extraField: { hidden: true } },
-        { extraField: inputWidget('extra') },
-      );
+      const state = stateWithData([textInputJson('extraField', 'extra', hidden)], {
+        name: 'Alice',
+        extra: 'hidden value',
+      });
       pruneHiddenData(state);
-      expect(data).toEqual({ name: 'Alice', extra: 'hidden value' });
+      expect(state.data).toEqual({ name: 'Alice', extra: 'hidden value' });
     });
 
     it('removes a nested dot-path for a hidden widget', () => {
-      const state = makeState(
-        { user: { name: 'Alice', age: 30 } },
-        { ageField: { hidden: true } },
-        { ageField: inputWidget('user.age') },
-      );
+      const state = stateWithData([textInputJson('ageField', 'user.age', hidden)], {
+        user: { name: 'Alice', age: 30 },
+      });
       expect(pruneHiddenData(state)).toEqual({ user: { name: 'Alice' } });
     });
 
     it('prunes empty ancestor objects after removing the only nested value', () => {
-      const state = makeState(
-        { user: { age: 30 } },
-        { ageField: { hidden: true } },
-        { ageField: inputWidget('user.age') },
-      );
+      const state = stateWithData([textInputJson('ageField', 'user.age', hidden)], {
+        user: { age: 30 },
+      });
       expect(pruneHiddenData(state)).toEqual({});
     });
 
     it('removes paths for all hidden widgets', () => {
-      const state = makeState(
+      const state = stateWithData(
+        [
+          textInputJson('cityField', 'city', hidden),
+          textInputJson('countryField', 'country', hidden),
+        ],
         { name: 'Alice', city: 'BCN', country: 'ES' },
-        { cityField: { hidden: true }, countryField: { hidden: true } },
-        { cityField: inputWidget('city'), countryField: inputWidget('country') },
       );
       expect(pruneHiddenData(state)).toEqual({ name: 'Alice' });
     });
 
     it('keeps the value of a hidden input when a visible input has the same path', () => {
-      const state = makeState(
+      const state = stateWithData(
+        [textInputJson('euCountry', 'country', hidden), textInputJson('otherCountry', 'country')],
         { region: 'us', country: 'Canada' },
-        { euCountry: { hidden: true }, otherCountry: {} },
-        { euCountry: inputWidget('country'), otherCountry: inputWidget('country') },
       );
       expect(pruneHiddenData(state)).toEqual({ region: 'us', country: 'Canada' });
     });
 
     it('keeps the value of a hidden input when a visible input has a path below it', () => {
-      const state = makeState(
+      const state = stateWithData(
+        [
+          textInputJson('search', 'address', hidden),
+          textInputJson('street', 'address.street'),
+          textInputJson('city', 'address.city'),
+        ],
         { address: { street: 'Main St', city: 'Oslo' } },
-        { search: { hidden: true }, street: {}, city: {} },
-        {
-          search: inputWidget('address'),
-          street: inputWidget('address.street'),
-          city: inputWidget('address.city'),
-        },
       );
       expect(pruneHiddenData(state)).toEqual({ address: { street: 'Main St', city: 'Oslo' } });
     });
 
     it('keeps the value of a hidden input when a visible input has a path above it', () => {
-      const state = makeState(
+      const state = stateWithData(
+        [textInputJson('search', 'address'), textInputJson('city', 'address.city', hidden)],
         { address: { street: 'Main St', city: 'Oslo' } },
-        { search: {}, city: { hidden: true } },
-        { search: inputWidget('address'), city: inputWidget('address.city') },
       );
       expect(pruneHiddenData(state)).toEqual({ address: { street: 'Main St', city: 'Oslo' } });
     });
 
     it('removes a hidden row input of a visible repeater', () => {
-      const state = makeState(
+      const state = stateWithData(
+        [
+          repeaterJson('users', [
+            textInputJson('name', 'users.items.name', { include: { when: '$index !== 1' } }),
+          ]),
+        ],
         { users: [{ name: 'Alice' }, { name: 'Bob' }] },
-        { users: {}, 'name[1]': { hidden: true } },
-        {
-          users: inputWidget('users'),
-          'name[0]': inputWidget('users.0.name'),
-          'name[1]': inputWidget('users.1.name'),
-        },
-        {
-          'name[0]': { itemPath: 'users.0', index: 0 },
-          'name[1]': { itemPath: 'users.1', index: 1 },
-        },
       );
       expect(pruneHiddenData(state)).toEqual({ users: [{ name: 'Alice' }, {}] });
     });
@@ -268,99 +319,91 @@ describe('utils.form', () => {
         ) {}
       }
       const profile = new Profile('Ann', 'Annie');
-      const state = makeState(
-        { profile },
-        { nickname: { hidden: true } },
-        { nickname: inputWidget('profile.nickname') },
-      );
+      const state = stateWithData([textInputJson('nickname', 'profile.nickname', hidden)], {
+        profile,
+      });
       const pruned = pruneHiddenData(state);
       expect(pruned['profile']).toBe(profile);
       expect(profile.nickname).toBe('Annie');
     });
 
     it('removes the value of a hidden input when a visible path only starts with the same text', () => {
-      const state = makeState(
+      const state = stateWithData(
+        [textInputJson('search', 'address', hidden), textInputJson('note', 'addressNote')],
         { address: 'Main St', addressNote: 'Ring twice' },
-        { search: { hidden: true }, note: {} },
-        { search: inputWidget('address'), note: inputWidget('addressNote') },
       );
       expect(pruneHiddenData(state)).toEqual({ addressNote: 'Ring twice' });
     });
 
+    // A widget with only a `disabled` condition has flags with no `hidden` key.
     it('skips entries with hidden not strictly true', () => {
-      const state = makeState(
+      const state = stateWithData(
+        [textInputJson('nameField', 'name', { disabled: { when: 'true' } })],
         { name: 'Alice' },
-        { nameField: { hidden: undefined } },
-        { nameField: inputWidget('name') },
       );
       expect(pruneHiddenData(state)).toEqual({ name: 'Alice' });
     });
 
     it('skips hidden layout widgets (no path to prune)', () => {
-      const state = makeState(
+      const state = stateWithData(
+        [{ uid: 'section', kind: 'layout', type: 'flex', children: [], ...hidden }],
         { name: 'Alice' },
-        { section: { hidden: true } },
-        { section: layoutWidget() },
       );
       expect(pruneHiddenData(state)).toEqual({ name: 'Alice' });
     });
 
-    it('skips uid entries absent from resolvedSources', () => {
-      const state = makeState(
+    it('skips a hidden row widget that owns no path', () => {
+      const state = stateWithData(
+        [repeaterJson('items', [{ uid: 'itemName', kind: 'display', type: 'heading', ...hidden }])],
         { items: [{ name: 'Alice' }] },
-        { 'itemName[0]': { hidden: true } },
-        {},
       );
       expect(pruneHiddenData(state)).toEqual({ items: [{ name: 'Alice' }] });
     });
 
     it('removes the path of a hidden repeater row input', () => {
-      const state = makeState(
+      const state = stateWithData(
+        [
+          repeaterJson('users', [
+            textInputJson('name', 'users.items.name', {
+              include: { when: "$item.name !== 'Bob'" },
+            }),
+          ]),
+        ],
         { users: [{ name: 'Alice' }, { name: 'Bob' }] },
-        { 'name[1]': { hidden: true } },
-        { 'name[0]': inputWidget('users.0.name'), 'name[1]': inputWidget('users.1.name') },
       );
       expect(pruneHiddenData(state)).toEqual({ users: [{ name: 'Alice' }, {}] });
     });
 
     // A template input bound to the whole row has the row as its path: `tags.items` -> `tags.1`.
-    const plainRowSources = (count: number) => {
-      const sources: State['resolvedSources'] = {};
-      for (let index = 0; index < count; index++) {
-        sources[`tag[${index}]`] = inputWidget(`tags.${index}`);
-      }
-      return sources;
-    };
+    const plainRowsRepeater = (includeWhen: string) => [
+      repeaterJson('tags', [
+        textInputJson('tag', 'tags.items', { include: { when: includeWhen } }),
+      ]),
+    ];
 
     // `toEqual` reads an empty slot as `undefined`. `Object.keys` lists the indexes with a value.
     it('leaves an empty slot for a hidden row of plain values and keeps the later rows', () => {
-      const state = makeState(
-        { tags: ['a', 'b', 'c'] },
-        { 'tag[1]': { hidden: true } },
-        plainRowSources(3),
-      );
+      const state = stateWithData(plainRowsRepeater('$index !== 1'), { tags: ['a', 'b', 'c'] });
       const pruned = pruneHiddenData(state);
       expect(pruned).toEqual({ tags: ['a', undefined, 'c'] });
       expect(Object.keys(pruned['tags'])).toEqual(['0', '2']);
     });
 
     it('keeps each visible row of plain values at its index when two rows are hidden', () => {
-      const state = makeState(
-        { tags: ['a', 'b', 'c', 'd'] },
-        { 'tag[1]': { hidden: true }, 'tag[2]': { hidden: true } },
-        plainRowSources(4),
-      );
+      const state = stateWithData(plainRowsRepeater('$index !== 1 && $index !== 2'), {
+        tags: ['a', 'b', 'c', 'd'],
+      });
       const pruned = pruneHiddenData(state);
       expect(pruned).toEqual({ tags: ['a', undefined, undefined, 'd'] });
       expect(Object.keys(pruned['tags'])).toEqual(['0', '3']);
     });
 
     it('keeps the data at paths no input owns', () => {
-      const state = makeState(
-        { extra: 'hidden value', notes: { draft: 'x' }, tags: ['a'] },
-        { extraField: { hidden: true } },
-        { extraField: inputWidget('extra') },
-      );
+      const state = stateWithData([textInputJson('extraField', 'extra', hidden)], {
+        extra: 'hidden value',
+        notes: { draft: 'x' },
+        tags: ['a'],
+      });
       expect(pruneHiddenData(state)).toEqual({ notes: { draft: 'x' }, tags: ['a'] });
     });
   });
