@@ -305,9 +305,8 @@ function hasKeyWithDot(source: FormWidget<string>): boolean {
  * @param comparedObjects - The pairs of objects that an earlier comparison of this compile
  *   compared.
  * @returns True when both widgets have the same keys in the same order, each with the same
- *   value. False also when a value cannot be compared, for example when a read of it throws,
- *   when it holds itself, or when it has a key that is not enumerable other than the `length`
- *   of a list.
+ *   value. False also when a value cannot be compared, for example when a read of it throws or
+ *   when it holds itself.
  */
 function hasSameOwnValues(
   previous: FormWidget<string>,
@@ -354,7 +353,14 @@ function hasSameValues(
   if (firstKeys.length !== secondKeys.length) {
     return false;
   }
-  if (!hasOnlyEnumerableKeys(first, firstKeys) || !hasOnlyEnumerableKeys(second, secondKeys)) {
+  // Most values have only enumerable string keys, and the loop below compares all of them.
+  const haveOnlyEnumerableStringKeys =
+    hasOnlyEnumerableStringKeys(first, firstKeys) &&
+    hasOnlyEnumerableStringKeys(second, secondKeys);
+  if (
+    !haveOnlyEnumerableStringKeys &&
+    !hasSameSymbolKeysAndAttributes(first, second, secondKeys, comparedObjects)
+  ) {
     return false;
   }
   return secondKeys.every((key, position) => {
@@ -378,29 +384,65 @@ function hasSameValues(
 }
 
 /**
- * The compile lists the keys of an object, and of a list that is the `props` of a widget, with
- * `Object.keys`, which skips a key that is not enumerable. So two such values with the same keys
- * and the same values can still give two compiled results. A value with such a key is not
- * compared. Any other list follows the same rule, because a new compile is always right.
- *
  * @param ownKeys - The result of `Object.getOwnPropertyNames` for the value.
- * @returns True when every own key of the value is enumerable, except the `length` of a list.
+ * @returns True when every own key of the value is an enumerable string, except the `length` of
+ *   a list.
  */
-function hasOnlyEnumerableKeys(value: Record<string, unknown>, ownKeys: string[]): boolean {
+function hasOnlyEnumerableStringKeys(value: Record<string, unknown>, ownKeys: string[]): boolean {
   // The `length` of a list is never enumerable.
   const expectedNotEnumerable = Array.isArray(value) ? 1 : 0;
-  return ownKeys.length - Object.keys(value).length === expectedNotEnumerable;
+  return (
+    ownKeys.length - Object.keys(value).length === expectedNotEnumerable &&
+    Object.getOwnPropertySymbols(value).length === 0
+  );
+}
+
+/**
+ * Compares what only a value with a symbol key, or with a key that is not enumerable, has. Both
+ * can change a result. The compile lists the keys of an object, and of a list that is the `props`
+ * of a widget, with `Object.keys`, which skips a key that is not enumerable. A widget can read a
+ * symbol key, because a compiled constant is the object of the definition.
+ *
+ * @param secondNames - The own keys of `second` that are strings. The caller compares their
+ *   values.
+ * @returns True when each own key is enumerable in both values or in neither, and when both
+ *   values have the same symbol keys in the same order, each with the same value.
+ */
+function hasSameSymbolKeysAndAttributes(
+  first: Record<string, unknown>,
+  second: Record<string, unknown>,
+  secondNames: string[],
+  comparedObjects: ComparedObjects,
+): boolean {
+  const isEnumerableInBothOrInNeither = (key: string | symbol): boolean =>
+    isEnumerableKey(first, key) === isEnumerableKey(second, key);
+  const firstSymbols = Object.getOwnPropertySymbols(first);
+  const secondSymbols = Object.getOwnPropertySymbols(second);
+  const firstBySymbol = first as Record<symbol, unknown>;
+  const secondBySymbol = second as Record<symbol, unknown>;
+  return (
+    secondNames.every(isEnumerableInBothOrInNeither) &&
+    firstSymbols.length === secondSymbols.length &&
+    secondSymbols.every(
+      (symbol, position) =>
+        firstSymbols[position] === symbol &&
+        isEnumerableInBothOrInNeither(symbol) &&
+        isSameDefinitionValue(firstBySymbol[symbol], secondBySymbol[symbol], comparedObjects),
+    )
+  );
+}
+
+function isEnumerableKey(value: object, key: string | symbol): boolean {
+  return Object.prototype.propertyIsEnumerable.call(value, key);
 }
 
 /**
  * Compares two values of two definitions. Two lists or two plain objects are the same when they
  * have the same prototype, the same own keys in the same order and the same values, and when
- * every key except the `length` of a list is enumerable. A list has no key at an empty place, so
- * an empty place is not the value `undefined`: a default value with an empty place gives a
- * repeater no row there. Any other object is the same only when it is the same object: a list
- * or a plain object with a key that is not enumerable, and a value such as a `Date`. A key that
- * is a symbol is not compared, so a compiled widget that is used again can hold a symbol value
- * of the definition before.
+ * each key is enumerable in both or in neither. The keys are the strings and the symbols. A list
+ * has no key at an empty place, so an empty place is not the value `undefined`: a default value
+ * with an empty place gives a repeater no row there. Any other object, such as a `Date`, is the
+ * same only when it is the same object.
  *
  * @param comparedObjects - The pairs of objects that an earlier comparison of this compile
  *   compared. A pair that it has is not compared again, and a pair that this call compares is

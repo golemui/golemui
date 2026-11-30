@@ -901,31 +901,217 @@ describe('compileForm for a form that had a definition before', () => {
       expect(widgetOf(second, 'title')).toBe(widgetOf(first, 'title'));
     });
 
-    it('compiles a widget again when a value has a key that is not enumerable in both definitions', () => {
-      // Such a value cannot be compared, so it counts as changed.
-      const withHiddenKey = () =>
-        formDefDecoder.parse({
-          form: {
-            uid: '',
-            kind: 'layout',
-            type: 'grid',
-            children: [
-              textInput('name', 'name', {
-                props: {
-                  format: Object.defineProperty({ trim: true }, 'case', { value: 'upper' }),
-                },
-              }),
-              heading('title'),
-            ],
-          },
-        });
-      const first = compileForm(withHiddenKey(), 'warn');
+    const tag = Symbol('tag');
+    const otherTag = Symbol('otherTag');
 
-      const second = compileForm(withHiddenKey(), 'warn', first);
+    /** Decodes a definition with the input `name`, which has `valuesOfInput`, and a heading. */
+    const withInput = (valuesOfInput: Record<string, unknown>) =>
+      formDefDecoder.parse({
+        form: {
+          uid: '',
+          kind: 'layout',
+          type: 'grid',
+          children: [textInput('name', 'name', valuesOfInput), heading('title')],
+        },
+      });
+
+    it.each<[string, () => Record<string, unknown>, () => Record<string, unknown>]>([
+      [
+        'the value of a symbol key of an object in a prop changed',
+        () => ({ props: { format: { case: 'upper', [tag]: 'old' } } }),
+        () => ({ props: { format: { case: 'upper', [tag]: 'new' } } }),
+      ],
+      [
+        'an object under a symbol key changed',
+        () => ({ props: { format: { case: 'upper', [tag]: { level: 1 } } } }),
+        () => ({ props: { format: { case: 'upper', [tag]: { level: 2 } } } }),
+      ],
+      [
+        'only the first definition has a symbol key',
+        () => ({ props: { format: { case: 'upper', [tag]: 'old' } } }),
+        () => ({ props: { format: { case: 'upper' } } }),
+      ],
+      [
+        'only the second definition has a symbol key',
+        () => ({ props: { format: { case: 'upper' } } }),
+        () => ({ props: { format: { case: 'upper', [tag]: 'new' } } }),
+      ],
+      [
+        'the value of a symbol key that is not enumerable changed',
+        () => ({
+          props: { format: Object.defineProperty({ case: 'upper' }, tag, { value: 'old' }) },
+        }),
+        () => ({
+          props: { format: Object.defineProperty({ case: 'upper' }, tag, { value: 'new' }) },
+        }),
+      ],
+      [
+        'a symbol key is enumerable in the first definition only',
+        () => ({ props: { format: { case: 'upper', [tag]: 'same' } } }),
+        () => ({
+          props: { format: Object.defineProperty({ case: 'upper' }, tag, { value: 'same' }) },
+        }),
+      ],
+      [
+        // Both keys are not enumerable and have no value, so only the two keys differ.
+        'the two definitions have another symbol key',
+        () => ({
+          props: { format: Object.defineProperty({ case: 'upper' }, tag, { value: undefined }) },
+        }),
+        () => ({
+          props: {
+            format: Object.defineProperty({ case: 'upper' }, otherTag, { value: undefined }),
+          },
+        }),
+      ],
+      [
+        'the value of a symbol key of a list in a prop changed',
+        () => ({ props: { items: Object.assign(['a'], { [tag]: 'old' }) } }),
+        () => ({ props: { items: Object.assign(['a'], { [tag]: 'new' }) } }),
+      ],
+      [
+        'the value of a symbol key of the props object changed',
+        () => ({ props: { text: 'Hello', [tag]: 'old' } }),
+        () => ({ props: { text: 'Hello', [tag]: 'new' } }),
+      ],
+      [
+        'the function under a symbol key of a param of a translation config changed',
+        () => ({
+          label: { key: 'greeting', params: { who: { [Symbol.toPrimitive]: () => 'Ada' } } },
+        }),
+        () => ({
+          label: { key: 'greeting', params: { who: { [Symbol.toPrimitive]: () => 'Eve' } } },
+        }),
+      ],
+      [
+        'the value of a symbol key of the default value changed',
+        () => ({ defaultValue: { city: 'Vic', [tag]: 'old' } }),
+        () => ({ defaultValue: { city: 'Vic', [tag]: 'new' } }),
+      ],
+      [
+        'the value of a symbol key of the validator changed',
+        () => ({ validator: { type: 'string', [tag]: 'old' } }),
+        () => ({ validator: { type: 'string', [tag]: 'new' } }),
+      ],
+      [
+        'another key is not enumerable in each definition',
+        () => ({
+          props: {
+            format: Object.defineProperty({ case: 'upper', trim: true }, 'case', {
+              enumerable: false,
+            }),
+          },
+        }),
+        () => ({
+          props: {
+            format: Object.defineProperty({ case: 'upper', trim: true }, 'trim', {
+              enumerable: false,
+            }),
+          },
+        }),
+      ],
+    ])('compiles a widget again when %s', (_name, before, after) => {
+      // A widget can read a symbol key, because a compiled constant is the object of the
+      // definition. A copy with a spread has a key only when the key is enumerable.
+      const first = compileForm(withInput(before()), 'warn');
+
+      const second = compileForm(withInput(after()), 'warn', first);
 
       expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'name']);
       expect(widgetOf(second, 'title')).toBe(widgetOf(first, 'title'));
     });
+
+    it.each<[string, () => Record<string, unknown>]>([
+      [
+        'a symbol key with the same value',
+        () => ({ props: { format: { case: 'upper', [tag]: 'same' } } }),
+      ],
+      [
+        'a symbol key with an object that has the same values',
+        () => ({ props: { format: { case: 'upper', [tag]: { level: 1 } } } }),
+      ],
+      [
+        'a symbol key that is not enumerable, with the same value',
+        () => ({
+          props: { format: Object.defineProperty({ case: 'upper' }, tag, { value: 'same' }) },
+        }),
+      ],
+      [
+        'a key that is not enumerable, with the same value',
+        () => ({
+          props: { format: Object.defineProperty({ trim: true }, 'case', { value: 'upper' }) },
+        }),
+      ],
+      [
+        'a list with a named key that is not enumerable, and the same items',
+        () => ({
+          props: { options: Object.defineProperty(['Vic', 'Olot'], 'isRaw', { value: true }) },
+        }),
+      ],
+    ])('keeps a widget whose two definitions have %s', (_name, valuesOfInput) => {
+      // Each call of `valuesOfInput` makes new objects.
+      const first = compileForm(withInput(valuesOfInput()), 'warn');
+
+      expect(compileForm(withInput(valuesOfInput()), 'warn', first)).toBe(first);
+    });
+
+    /** Decodes a definition with one repeater whose props have a symbol key. */
+    const withTaggedRepeater = (tagValue: string) => {
+      const users = repeater('users', 'users', [textInput('rowName', 'users.items.name')]);
+      return formDefDecoder.parse({
+        form: {
+          uid: '',
+          kind: 'layout',
+          type: 'grid',
+          children: [{ ...users, props: { ...users.props, [tag]: tagValue } }],
+        },
+      });
+    };
+
+    it('compiles a repeater again when the value of a symbol key of its props changed', () => {
+      // The decoder copies the props of a repeater, and the copy has the symbol key too.
+      const first = compileForm(withTaggedRepeater('old'), 'warn');
+
+      const second = compileForm(withTaggedRepeater('new'), 'warn', first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'users']);
+      expect(widgetOf(second, 'usersRow')).toBe(widgetOf(first, 'usersRow'));
+    });
+
+    it('keeps a repeater whose props have a symbol key with the same value', () => {
+      // Each decode makes a new copy of the props, so the two props are never the same object.
+      const first = compileForm(withTaggedRepeater('same'), 'warn');
+
+      expect(compileForm(withTaggedRepeater('same'), 'warn', first)).toBe(first);
+    });
+
+    it.each<[string, () => object, number]>([
+      ['an object', () => ({ case: 'upper', trim: true }), 2],
+      // A list also has the key `length`.
+      ['a list', () => ['a', 'b'], 3],
+    ])(
+      'reads the attributes of the keys of %s one time when each key is an enumerable string',
+      (_name, value, keyCount) => {
+        let attributeReads = 0;
+        const withCountedAttributeReads = (target: object) =>
+          new Proxy(target, {
+            getOwnPropertyDescriptor: (object, key) => {
+              attributeReads += 1;
+              return Reflect.getOwnPropertyDescriptor(object, key);
+            },
+          });
+        const definition = () =>
+          withInput({ props: { format: withCountedAttributeReads(value()) } });
+        const first = compileForm(definition(), 'warn');
+        const second = definition();
+        attributeReads = 0;
+
+        expect(compileForm(second, 'warn', first)).toBe(first);
+        // `Object.keys` reads the attribute of each key of both values one time. Only a value with
+        // a symbol key, or with a key that is not enumerable, needs a second read for each key.
+        expect(attributeReads).toBe(2 * keyCount);
+      },
+    );
 
     it('keeps a widget whose props hold a list with a named key and the same values', () => {
       // The `length` of a list is its one key that is not enumerable.
