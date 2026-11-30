@@ -1,0 +1,845 @@
+import { describe, expect, it } from 'vitest';
+import { formDefDecoder } from '../form';
+import { compileForm } from './compile-form';
+import { type CompiledForm, type CompiledWidget } from './compiled-form';
+
+/**
+ * The compiled form of a definition for a form that had a definition before: which compiled
+ * widgets and states of the definition before are used again, and which are compiled again.
+ *
+ * Run: npx vitest run --config libs/core/vite.config.ts src/lib/compile/compile-form.new-definition.spec.ts
+ */
+
+// -----------------------------------------------------------------------------
+// Test helpers
+// -----------------------------------------------------------------------------
+
+type Definition = { states?: Record<string, string>; form: unknown[] };
+
+/**
+ * Decodes a definition as the form does, with the root layout around the widgets. The definition
+ * goes through JSON text first, so two calls with equal definitions share no object.
+ */
+const decode = ({ states, form }: Definition) =>
+  formDefDecoder.parse(
+    JSON.parse(
+      JSON.stringify({
+        states,
+        form: { uid: '', kind: 'layout', type: 'grid', children: form },
+      }),
+    ),
+  );
+
+const compile = (definition: Definition, previous?: CompiledForm): CompiledForm =>
+  compileForm(decode(definition), 'warn', previous);
+
+/** Every compiled widget of a form, the widgets of row layouts included. */
+const allWidgets = (widget: CompiledWidget | undefined): CompiledWidget[] => {
+  if (widget === undefined) {
+    return [];
+  }
+  return [
+    widget,
+    ...widget.children.flatMap(allWidgets),
+    ...allWidgets(widget.repeater?.rowLayout),
+  ];
+};
+
+const widgetOf = (compiled: CompiledForm, uid: string): CompiledWidget => {
+  const widget = allWidgets(compiled.root).find((candidate) => candidate.source.uid === uid);
+  if (widget === undefined) {
+    throw new Error(`The compiled form has no widget with the uid ${uid}`);
+  }
+  return widget;
+};
+
+/** The uids of the compiled widgets of `next` that are not compiled widgets of `previous`. */
+const uidsCompiledAgain = (previous: CompiledForm, next: CompiledForm): string[] => {
+  const widgetsBefore = new Set(allWidgets(previous.root));
+  return allWidgets(next.root)
+    .filter((widget) => !widgetsBefore.has(widget))
+    .map((widget) => widget.source.uid as string);
+};
+
+const revisionsByUid = (compiled: CompiledForm): Record<string, number> => {
+  const revisions: Record<string, number> = {};
+  for (const widget of allWidgets(compiled.root)) {
+    revisions[widget.source.uid as string] = widget.revision;
+  }
+  return revisions;
+};
+
+const textInput = (uid: string, path: string, more: Record<string, unknown> = {}) => ({
+  uid,
+  kind: 'input',
+  type: 'textinput',
+  path,
+  ...more,
+});
+
+const heading = (uid: string, more: Record<string, unknown> = {}) => ({
+  uid,
+  kind: 'display',
+  type: 'heading',
+  ...more,
+});
+
+const button = (uid: string, more: Record<string, unknown> = {}) => ({
+  uid,
+  kind: 'action',
+  type: 'button',
+  ...more,
+});
+
+const layout = (uid: string, children: unknown[], more: Record<string, unknown> = {}) => ({
+  uid,
+  kind: 'layout',
+  type: 'grid',
+  children,
+  ...more,
+});
+
+/** A repeater whose row layout has the uid `<uid>Row`. */
+const repeater = (
+  uid: string,
+  path: string,
+  rowWidgets: unknown[],
+  more: Record<string, unknown> = {},
+) => ({
+  uid,
+  kind: 'input',
+  type: 'repeater',
+  path,
+  props: { template: layout(`${uid}Row`, rowWidgets) },
+  ...more,
+});
+
+/** A title, a section with two inputs, and a button. `nameLabel` is the label of the first input. */
+const contactForm = (nameLabel: string): Definition => ({
+  form: [
+    heading('title'),
+    layout('section', [
+      textInput('name', 'name', { label: nameLabel }),
+      textInput('email', 'email'),
+    ]),
+    button('save'),
+  ],
+});
+
+// -----------------------------------------------------------------------------
+// Tests
+// -----------------------------------------------------------------------------
+
+describe('compileForm for a form that had a definition before', () => {
+  describe('the revision of a compiled widget', () => {
+    it('is 1 for every widget of the first definition of a form', () => {
+      const compiled = compile(contactForm('Name'));
+
+      expect(revisionsByUid(compiled)).toEqual({
+        '#0': 1,
+        title: 1,
+        section: 1,
+        name: 1,
+        email: 1,
+        save: 1,
+      });
+    });
+
+    it('is 1 for every widget when the form before has no compiled root', () => {
+      const compiled = compile(contactForm('Name'), { root: undefined, states: [] });
+
+      expect(new Set(Object.values(revisionsByUid(compiled)))).toEqual(new Set([1]));
+    });
+
+    it('is one more than the revision of the root before, for each widget that is compiled again', () => {
+      const first = compile(contactForm('Name'));
+      const second = compile(contactForm('Full name'), first);
+      const third = compile(contactForm('Your name'), second);
+
+      expect(revisionsByUid(second)).toEqual({
+        '#0': 2,
+        title: 1,
+        section: 2,
+        name: 2,
+        email: 1,
+        save: 1,
+      });
+      expect(revisionsByUid(third)).toEqual({
+        '#0': 3,
+        title: 1,
+        section: 3,
+        name: 3,
+        email: 1,
+        save: 1,
+      });
+    });
+
+    it('continues after a definition that changed no widget', () => {
+      const first = compile(contactForm('Name'));
+      const second = compile(contactForm('Full name'), first);
+      const same = compile(contactForm('Full name'), second);
+      const fourth = compile(contactForm('Your name'), same);
+
+      expect(widgetOf(fourth, 'name').revision).toBe(3);
+    });
+  });
+
+  describe('a definition that changes nothing', () => {
+    it('returns the compiled form of before', () => {
+      const definition: Definition = {
+        states: { busy: '$meta.busy === true' },
+        form: [
+          heading('title', { props: { text: 'Team', 'text.busy': 'Loading' } }),
+          repeater('users', 'users', [textInput('name', 'users.items.name'), button('remove')]),
+        ],
+      };
+      const first = compile(definition);
+
+      expect(compile(definition, first)).toBe(first);
+    });
+
+    it('keeps a widget whose props hold a list and an object with the same values', () => {
+      const withItems = (): Definition => ({
+        form: [
+          textInput('color', 'color', {
+            props: {
+              items: [{ value: 'r', label: 'Red' }, { value: 'g' }],
+              format: { case: 'upper' },
+            },
+          }),
+        ],
+      });
+      const first = compile(withItems());
+
+      expect(compile(withItems(), first)).toBe(first);
+    });
+  });
+
+  describe('a changed widget', () => {
+    it('compiles the changed widget and each layout above it again, and keeps the other widgets', () => {
+      const first = compile(contactForm('Name'));
+
+      const second = compile(contactForm('Full name'), first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'section', 'name']);
+      for (const uid of ['title', 'email', 'save']) {
+        expect(widgetOf(second, uid)).toBe(widgetOf(first, uid));
+      }
+      expect(widgetOf(second, 'name').source).toMatchObject({ label: 'Full name' });
+    });
+
+    const completeInput = {
+      label: 'Name',
+      size: 6,
+      include: { when: '$form.showName === true' },
+      exclude: { when: '$form.hideName === true' },
+      disabled: false,
+      readonly: false,
+      validator: { type: 'string' },
+      defaultValue: 'Ada',
+      on: { change: 'nameChanged' },
+      props: {
+        placeholder: 'Your name',
+        'placeholder.busy': 'Wait',
+        suggestions: [{ value: 'Ada' }, { value: 'Grace' }],
+      },
+    };
+
+    it.each<[string, Record<string, unknown>]>([
+      ['label', { label: 'Full name' }],
+      ['label for one state', { 'label.busy': 'Wait' }],
+      ['size', { size: 12 }],
+      ['include rule', { include: { when: '$form.showName !== false' } }],
+      ['exclude rule', { exclude: undefined }],
+      ['disabled value', { disabled: { when: '$form.locked === true' } }],
+      ['readonly value', { readonly: true }],
+      ['validator', { validator: { type: 'string', required: true } }],
+      ['default value', { defaultValue: 'Grace' }],
+      ['event name', { on: { change: 'nameEdited' } }],
+      ['type', { type: 'textarea' }],
+      ['path', { path: 'fullName' }],
+      ['prop value', { props: { ...completeInput.props, placeholder: 'Full name' } }],
+      [
+        'prop value for one state',
+        { props: { ...completeInput.props, 'placeholder.busy': '...' } },
+      ],
+      [
+        'last value inside a list of a prop',
+        { props: { ...completeInput.props, suggestions: [{ value: 'Ada' }, { value: 'Linus' }] } },
+      ],
+      [
+        'first value inside a list of a prop',
+        { props: { ...completeInput.props, suggestions: [{ value: 'Bea' }, { value: 'Grace' }] } },
+      ],
+      [
+        'list of a prop, with one more entry',
+        {
+          props: {
+            ...completeInput.props,
+            suggestions: [{ value: 'Ada' }, { value: 'Grace' }, { value: 'Linus' }],
+          },
+        },
+      ],
+      [
+        'list of a prop, with one entry less',
+        { props: { ...completeInput.props, suggestions: [{ value: 'Ada' }] } },
+      ],
+      [
+        'list of a prop, which is an object with the same entries now',
+        {
+          props: {
+            ...completeInput.props,
+            suggestions: { 0: { value: 'Ada' }, 1: { value: 'Grace' }, length: 2 },
+          },
+        },
+      ],
+      ['list of props, with one more prop', { props: { ...completeInput.props, rows: 3 } }],
+      ['list of props, with one prop less', { props: { placeholder: 'Your name' } }],
+    ])('compiles an input again when the definition changes its %s', (_name, change) => {
+      const withInput = (more: Record<string, unknown>): Definition => ({
+        states: { busy: '$meta.busy === true' },
+        form: [textInput('name', 'name', { ...completeInput, ...more }), heading('title')],
+      });
+      const first = compile(withInput({}));
+
+      const second = compile(withInput(change), first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'name']);
+      expect(widgetOf(second, 'name').revision).toBe(2);
+      expect(widgetOf(second, 'title')).toBe(widgetOf(first, 'title'));
+    });
+
+    it.each<[string, Record<string, unknown>]>([
+      ['size', { size: 6 }],
+      ['include rule', { include: { when: '$form.showSection === true' } }],
+      ['prop', { props: { gap: 'large' } }],
+    ])('compiles a layout again when the definition changes its %s', (_name, change) => {
+      const withSection = (more: Record<string, unknown>): Definition => ({
+        form: [layout('section', [textInput('name', 'name')], more), heading('title')],
+      });
+      const first = compile(withSection({ props: { gap: 'small' } }));
+
+      const second = compile(withSection({ props: { gap: 'small' }, ...change }), first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'section']);
+      expect(widgetOf(second, 'section').children).toEqual([widgetOf(first, 'name')]);
+    });
+
+    it('compiles a widget again when its kind changed', () => {
+      const first = compile({
+        form: [heading('note', { props: { text: 'Note' } }), heading('title')],
+      });
+
+      const second = compile(
+        { form: [button('note', { props: { text: 'Note' } }), heading('title')] },
+        first,
+      );
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'note']);
+      expect(widgetOf(second, 'title')).toBe(widgetOf(first, 'title'));
+    });
+
+    it('compiles a widget again when the keys of a prop object have another order', () => {
+      const first = compile({
+        form: [
+          textInput('name', 'name', { props: { format: { case: 'upper', trim: true } } }),
+          heading('title'),
+        ],
+      });
+
+      const second = compile(
+        {
+          form: [
+            textInput('name', 'name', { props: { format: { trim: true, case: 'upper' } } }),
+            heading('title'),
+          ],
+        },
+        first,
+      );
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'name']);
+      expect(widgetOf(second, 'title')).toBe(widgetOf(first, 'title'));
+    });
+
+    it('compiles a widget again when a value of its props cannot be read', () => {
+      const withUnreadableProp = () =>
+        formDefDecoder.parse({
+          form: {
+            uid: '',
+            kind: 'layout',
+            type: 'grid',
+            children: [
+              textInput('name', 'name', {
+                props: {
+                  options: {
+                    get broken(): never {
+                      throw new Error('This value cannot be read');
+                    },
+                  },
+                },
+              }),
+              heading('title'),
+            ],
+          },
+        });
+      const first = compileForm(withUnreadableProp(), 'warn');
+
+      const second = compileForm(withUnreadableProp(), 'warn', first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'name']);
+      expect(widgetOf(second, 'title')).toBe(widgetOf(first, 'title'));
+    });
+
+    it('compiles a widget again when a value of its props holds itself', () => {
+      const withCycle = () => {
+        const options: Record<string, unknown> = { name: 'options' };
+        options['self'] = options;
+        return formDefDecoder.parse({
+          form: {
+            uid: '',
+            kind: 'layout',
+            type: 'grid',
+            children: [textInput('name', 'name', { props: { options } }), heading('title')],
+          },
+        });
+      };
+      const first = compileForm(withCycle(), 'warn');
+
+      const second = compileForm(withCycle(), 'warn', first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'name']);
+      expect(widgetOf(second, 'title')).toBe(widgetOf(first, 'title'));
+    });
+  });
+
+  describe('a widget that is added, removed or moved', () => {
+    it('compiles the new widget and the layouts above it, and keeps the widgets after it', () => {
+      const first = compile(contactForm('Name'));
+      const withPhone: Definition = {
+        form: [
+          heading('title'),
+          layout('section', [
+            textInput('phone', 'phone'),
+            textInput('name', 'name', { label: 'Name' }),
+            textInput('email', 'email'),
+          ]),
+          button('save'),
+        ],
+      };
+
+      const second = compile(withPhone, first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'section', 'phone']);
+      expect(widgetOf(second, 'section').children).toEqual([
+        widgetOf(second, 'phone'),
+        widgetOf(first, 'name'),
+        widgetOf(first, 'email'),
+      ]);
+    });
+
+    it('compiles only the layouts above a removed widget again', () => {
+      const first = compile(contactForm('Name'));
+      const withoutEmail: Definition = {
+        form: [
+          heading('title'),
+          layout('section', [textInput('name', 'name', { label: 'Name' })]),
+          button('save'),
+        ],
+      };
+
+      const second = compile(withoutEmail, first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'section']);
+      expect(widgetOf(second, 'section').children).toEqual([widgetOf(first, 'name')]);
+    });
+
+    it('keeps a widget that has another place in its layout', () => {
+      const first = compile({
+        form: [heading('title'), textInput('name', 'name'), button('save')],
+      });
+
+      const second = compile(
+        { form: [button('save'), textInput('name', 'name'), heading('title')] },
+        first,
+      );
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0']);
+      expect(second.root?.children).toEqual([
+        widgetOf(first, 'save'),
+        widgetOf(first, 'name'),
+        widgetOf(first, 'title'),
+      ]);
+    });
+
+    it('keeps a widget that moved to another layout, with every widget below it', () => {
+      const address = layout('address', [textInput('city', 'city'), textInput('street', 'street')]);
+      const first = compile({ form: [layout('left', [address]), layout('right', [])] });
+
+      const second = compile({ form: [layout('left', []), layout('right', [address])] }, first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'left', 'right']);
+      expect(widgetOf(second, 'right').children).toEqual([widgetOf(first, 'address')]);
+    });
+
+    it('keeps an input without a written uid when a widget is added before it', () => {
+      const emailWithoutUid = { kind: 'input', type: 'textinput', path: 'email' };
+      const first = compile({ form: [emailWithoutUid] });
+
+      const second = compile({ form: [heading('title'), emailWithoutUid] }, first);
+
+      expect(widgetOf(second, 'email-textinput')).toBe(widgetOf(first, 'email-textinput'));
+    });
+
+    it('compiles a display without a written uid again when a widget is added before it', () => {
+      const noteWithoutUid = { kind: 'display', type: 'heading', props: { text: 'Note' } };
+      const first = compile({ form: [noteWithoutUid] });
+
+      const second = compile({ form: [heading('title'), noteWithoutUid] }, first);
+
+      // The uid of such a widget is its position in the definition, and the position changed.
+      expect(widgetOf(first, '#0.0').source).toMatchObject({ props: { text: 'Note' } });
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'title', '#0.1']);
+      expect(widgetOf(second, '#0.1').revision).toBe(2);
+    });
+  });
+
+  describe('the widgets of a row layout', () => {
+    const usersForm = (nameLabel: string, repeaterPath = 'users'): Definition => ({
+      form: [
+        repeater('users', repeaterPath, [
+          textInput('name', `${repeaterPath}.items.name`, { label: nameLabel }),
+          button('remove', { include: { when: `$form.${repeaterPath}.items.canRemove` } }),
+        ]),
+      ],
+    });
+
+    it('keeps the other widgets of the row layout when one of its widgets changed', () => {
+      const first = compile(usersForm('Name'));
+
+      const second = compile(usersForm('Full name'), first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'users', 'usersRow', 'name']);
+      expect(widgetOf(second, 'remove')).toBe(widgetOf(first, 'remove'));
+    });
+
+    it('keeps the row layout and its widgets when only the repeater changed', () => {
+      const first = compile(usersForm('Name'));
+      const withLabel = usersForm('Name');
+      withLabel.form[0] = { ...(withLabel.form[0] as object), label: 'Team members' };
+
+      const second = compile(withLabel, first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'users']);
+      expect(widgetOf(second, 'users').repeater?.rowLayout).toBe(widgetOf(first, 'usersRow'));
+    });
+
+    it.each<[string, Record<string, unknown>]>([
+      ['prop value', { addLabel: 'Add a member' }],
+      ['list of props, with one more prop', { addLabel: 'Add', removeLabel: 'Remove' }],
+    ])('keeps the row layout when the definition changes a %s of the repeater', (_name, props) => {
+      const users = (moreProps: Record<string, unknown>): Definition => ({
+        form: [
+          {
+            uid: 'users',
+            kind: 'input',
+            type: 'repeater',
+            path: 'users',
+            props: {
+              ...moreProps,
+              template: layout('usersRow', [textInput('name', 'users.items.name')]),
+            },
+          },
+        ],
+      });
+      const first = compile(users({ addLabel: 'Add' }));
+
+      const second = compile(users(props), first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'users']);
+      expect(widgetOf(second, 'users').repeater?.rowLayout).toBe(widgetOf(first, 'usersRow'));
+    });
+
+    it('compiles a repeater again when its row layout changed and its rows cannot be compiled', () => {
+      // The path of the inner repeater is not inside the row around it, so its row layout is
+      // not compiled, and the comparison of the repeater itself must see the change.
+      const teams = (devLabel: string): Definition => ({
+        form: [
+          repeater('teams', 'teams', [
+            repeater('devs', 'devs', [
+              textInput('devName', 'devs.items.name', { label: devLabel }),
+            ]),
+          ]),
+          heading('title'),
+        ],
+      });
+      const first = compile(teams('Name'));
+      expect(widgetOf(first, 'devs').repeater).toBeUndefined();
+
+      const second = compile(teams('Full name'), first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'teams', 'teamsRow', 'devs']);
+      expect(widgetOf(second, 'devs').source).toMatchObject({
+        props: { template: { children: [{ label: 'Full name' }] } },
+      });
+      expect(widgetOf(second, 'title')).toBe(widgetOf(first, 'title'));
+    });
+
+    it('compiles every widget of the row layout again when the path of the repeater changed', () => {
+      const removeWithoutRule = button('remove');
+      const first = compile({
+        form: [repeater('users', 'users', [removeWithoutRule]), heading('title')],
+      });
+
+      const second = compile(
+        { form: [repeater('users', 'people', [removeWithoutRule]), heading('title')] },
+        first,
+      );
+
+      // The path of a row is a part of what a row widget is compiled with.
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'users', 'usersRow', 'remove']);
+      expect(widgetOf(second, 'title')).toBe(widgetOf(first, 'title'));
+    });
+
+    it('compiles a widget again when it moved into a row layout', () => {
+      const first = compile({
+        form: [heading('note'), repeater('users', 'users', [button('remove')])],
+      });
+
+      const second = compile(
+        { form: [repeater('users', 'users', [heading('note'), button('remove')])] },
+        first,
+      );
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'users', 'usersRow', 'note']);
+      expect(widgetOf(second, 'remove')).toBe(widgetOf(first, 'remove'));
+    });
+
+    it('keeps the repeater of a row layout, with its rows, when another widget of the row layout changed', () => {
+      const teams = (teamLabel: string): Definition => ({
+        form: [
+          repeater('teams', 'teams', [
+            textInput('teamName', 'teams.items.name', { label: teamLabel }),
+            repeater('devs', 'teams.items.devs', [
+              textInput('devName', 'teams.items.devs.items.name'),
+            ]),
+          ]),
+        ],
+      });
+      const first = compile(teams('Team'));
+
+      const second = compile(teams('Team name'), first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'teams', 'teamsRow', 'teamName']);
+      expect(widgetOf(second, 'devs')).toBe(widgetOf(first, 'devs'));
+    });
+
+    it('compiles the widgets of an inner row layout again when the path of the outer repeater changed', () => {
+      const teams = (teamsPath: string): Definition => ({
+        form: [
+          repeater('teams', teamsPath, [
+            repeater('devs', `${teamsPath}.items.devs`, [button('removeDev')]),
+          ]),
+          heading('title'),
+        ],
+      });
+      const first = compile(teams('teams'));
+
+      const second = compile(teams('groups'), first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual([
+        '#0',
+        'teams',
+        'teamsRow',
+        'devs',
+        'devsRow',
+        'removeDev',
+      ]);
+      expect(widgetOf(second, 'title')).toBe(widgetOf(first, 'title'));
+    });
+  });
+
+  describe('the comparison of two definitions', () => {
+    it('reads the values of each widget of the definition before one time', () => {
+      const reads = { ofInput: 0, ofRowInput: 0 };
+      // A prop that counts its reads. After the first compile, only the comparison with a new
+      // definition reads it.
+      const countedProps = (name: keyof typeof reads) =>
+        Object.defineProperty({}, 'counted', {
+          enumerable: true,
+          get: () => {
+            reads[name] += 1;
+            return 'value';
+          },
+        });
+      const withProps = (propsOfInput: object, propsOfRowInput: object) =>
+        formDefDecoder.parse({
+          form: {
+            uid: '',
+            kind: 'layout',
+            type: 'grid',
+            children: [
+              layout('outer', [
+                layout('inner', [textInput('name', 'name', { props: propsOfInput })]),
+              ]),
+              repeater('users', 'users', [
+                textInput('rowName', 'users.items.name', { props: propsOfRowInput }),
+              ]),
+            ],
+          },
+        });
+      const first = compileForm(
+        withProps(countedProps('ofInput'), countedProps('ofRowInput')),
+        'warn',
+      );
+      reads.ofInput = 0;
+      reads.ofRowInput = 0;
+
+      const same = compileForm(
+        withProps({ counted: 'value' }, { counted: 'value' }),
+        'warn',
+        first,
+      );
+
+      // A layout does not compare the widgets below it a second time, and a repeater does not
+      // compare its row layout a second time.
+      expect(same).toBe(first);
+      expect(reads).toEqual({ ofInput: 1, ofRowInput: 1 });
+    });
+  });
+
+  describe('the states', () => {
+    const withStates = (states: Record<string, string>): Definition => ({
+      states,
+      form: [
+        heading('plain', { props: { text: 'Plain' } }),
+        button('byLabel', { label: 'Save', 'label.busy': 'Saving' }),
+        heading('byProp', { props: { text: 'Ready', 'text.busy': 'Wait' } }),
+        button('byEvent', { on: { click: 'save', 'click.busy': 'cancel' } }),
+      ],
+    });
+
+    it('keeps every compiled widget when only the expression of a state changed', () => {
+      const first = compile(withStates({ busy: '$meta.busy === true' }));
+
+      const second = compile(withStates({ busy: '$meta.loading === true' }), first);
+
+      expect(second.root).toBe(first.root);
+      expect(second.states[0]).not.toBe(first.states[0]);
+      expect(second.states[0].condition.evaluate({ $meta: { loading: true } })).toBe(true);
+    });
+
+    it('keeps the compiled state whose expression did not change', () => {
+      const first = compile(
+        withStates({ busy: '$meta.busy === true', done: '$meta.done === true' }),
+      );
+
+      const second = compile(
+        withStates({ busy: '$meta.busy === true', done: '$meta.finished === true' }),
+        first,
+      );
+
+      expect(second.states[0]).toBe(first.states[0]);
+      expect(second.states[1]).not.toBe(first.states[1]);
+    });
+
+    it('compiles a state again when the expression of its parent state changed', () => {
+      const first = compile(withStates({ busy: '$meta.busy === true', 'busy:long': '$meta.slow' }));
+
+      const second = compile(
+        withStates({ busy: '$meta.loading === true', 'busy:long': '$meta.slow' }),
+        first,
+      );
+
+      expect(second.root).toBe(first.root);
+      expect(second.states[1]).not.toBe(first.states[1]);
+      expect(second.states[1].condition.evaluate({ $meta: { loading: true, slow: true } })).toBe(
+        true,
+      );
+    });
+
+    it('keeps the compiled states when only a widget changed', () => {
+      const first = compile({ states: { busy: '$meta.busy === true' }, form: [heading('title')] });
+
+      const second = compile(
+        { states: { busy: '$meta.busy === true' }, form: [heading('title', { size: 6 })] },
+        first,
+      );
+
+      expect(second.states).toBe(first.states);
+    });
+
+    it.each<[string, Record<string, string>]>([
+      ['is added', { busy: '$meta.busy === true', done: '$meta.done === true' }],
+      ['is removed', {}],
+      ['has another name', { loading: '$meta.busy === true' }],
+    ])(
+      'compiles the widgets with a key for one state again when a state name %s',
+      (_name, states) => {
+        const first = compile(withStates({ busy: '$meta.busy === true' }));
+
+        const second = compile(withStates(states), first);
+
+        expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'byLabel', 'byProp', 'byEvent']);
+        expect(widgetOf(second, 'plain')).toBe(widgetOf(first, 'plain'));
+      },
+    );
+
+    it('compiles the widgets with a key for one state again when the state names have another order', () => {
+      const first = compile(
+        withStates({ busy: '$meta.busy === true', done: '$meta.done === true' }),
+      );
+
+      const second = compile(
+        withStates({ done: '$meta.done === true', busy: '$meta.busy === true' }),
+        first,
+      );
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'byLabel', 'byProp', 'byEvent']);
+    });
+  });
+
+  describe('the sources of the new definition', () => {
+    it('gives a layout that is compiled again the sources of its widgets that stay', () => {
+      const first = compile(contactForm('Name'));
+
+      const second = compile(contactForm('Full name'), first);
+
+      const section = widgetOf(second, 'section').source;
+      expect(second.root?.source).not.toBe(first.root?.source);
+      expect(second.root?.source).toMatchObject({
+        children: [widgetOf(first, 'title').source, section, widgetOf(first, 'save').source],
+      });
+      expect((second.root?.source as { children: unknown[] }).children[0]).toBe(
+        widgetOf(first, 'title').source,
+      );
+      expect((section as { children: unknown[] }).children).toEqual([
+        widgetOf(second, 'name').source,
+        widgetOf(first, 'email').source,
+      ]);
+      expect((section as { children: unknown[] }).children[1]).toBe(
+        widgetOf(first, 'email').source,
+      );
+    });
+
+    it('gives a repeater that is compiled again the source of its row layout that stays', () => {
+      const users = (label: string): Definition => ({
+        form: [repeater('users', 'users', [textInput('name', 'users.items.name')], { label })],
+      });
+      const first = compile(users('Users'));
+
+      const second = compile(users('Team members'), first);
+
+      const rowLayoutSource = widgetOf(first, 'usersRow').source;
+      const repeaterOfSecond = widgetOf(second, 'users');
+      expect((repeaterOfSecond.source.props as { template: unknown }).template).toBe(
+        rowLayoutSource,
+      );
+      // The computed repeater gets its prop `template` from this value.
+      const templateField = repeaterOfSecond.propFields.find((field) => field.key === 'template');
+      expect(templateField?.candidates[0].value).toEqual({
+        kind: 'constant',
+        value: rowLayoutSource,
+      });
+    });
+  });
+});

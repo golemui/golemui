@@ -1,9 +1,10 @@
 import { type Form } from '../form';
 import { type FormWidget, isActionWidget, isInputWidget, isLayoutWidget } from '../form-widget';
-import { type DotPath } from '../shared';
+import { type DotPath, type Uid } from '../shared';
 import { expandStateExpressions } from '../store/reducers/calculate-current-state';
 import { hasWhen } from '../store/reducers/utils';
 import { type ExpressionPolicy } from '../utils/check-expression';
+import { isPlainObject } from '../utils/object';
 import { isRepeaterWidget, ITEMS_TOKEN, type RepeaterTemplateWidget } from '../utils/repeater';
 import { compileFormExpression, compileRowCondition, type RowLevel } from './compile-expression';
 import {
@@ -26,6 +27,23 @@ import {
 type WidgetCompileContext = FieldCompileContext & {
   /** The repeaters around the widget, the outermost first. Empty outside a row template. */
   rowLevels: RowLevel[];
+  /** The revision of each widget that this call compiles. */
+  revision: number;
+  /** The compiled widgets of the definition before. `undefined` for a first definition. */
+  previousWidgets: PreviousWidgets | undefined;
+};
+
+/** The compiled widgets of the definition that a form had before, for a new definition. */
+type PreviousWidgets = {
+  byUid: Map<Uid, PreviousWidget>;
+  /** True when the new definition declares the same state names, in the same order. */
+  hasSameStateNames: boolean;
+};
+
+type PreviousWidget = {
+  widget: CompiledWidget;
+  /** The declared item path of each repeater around the widget, the outermost first. */
+  declaredItemPaths: readonly DotPath[];
 };
 
 /**
@@ -33,48 +51,107 @@ type WidgetCompileContext = FieldCompileContext & {
  * expression that does not parse, keeps its error. The form reports that error when a widget
  * uses the part.
  *
+ * A form that had a definition before gives its compiled form as `previous`. A widget of the
+ * new definition then gets the compiled widget with the same uid of the definition before, the
+ * same object, when all of this is true:
+ *
+ * - The two widgets have the same keys in the same order, each with the same value. The children
+ *   of a layout and the compiled row layout of a repeater are not compared, because they are
+ *   compiled widgets of their own.
+ * - Every compiled widget below it is one of the definition before, in the same order.
+ * - The repeaters around it have the same paths.
+ * - The definition declares the same state names in the same order, or no key of the widget has
+ *   a dot. A key with a dot holds the value for one state.
+ *
+ * Every other widget is compiled again, with the next revision. So a changed widget is compiled
+ * again together with each layout and each repeater above it. A state is used again when its
+ * expression and the expressions of its parent states are the same texts.
+ *
  * @param formDef - The decoded form definition. Its `form` is the root layout.
- * @param policy - Which issues of the expression check make an expression fail.
- * @returns The compiled form.
+ * @param policy - Which issues of the expression check make an expression fail. A form uses one
+ *   policy for all its definitions.
+ * @param previous - The compiled form of the definition before, for a form that gets a new
+ *   definition. The widgets of the new definition must have a uid that no other widget has.
+ * @returns The compiled form. It is `previous` itself when no widget and no state changed. Its
+ *   `root.source` is the root layout of the new definition, in which each widget that was not
+ *   compiled again is the object of the definition before.
  *
  * @example
  * ```ts
  * const root = { uid: '', kind: 'layout', type: 'grid', children: widgets };
  * const compiled = compileForm(formDefDecoder.parse({ states, form: root }), 'warn');
  * // compiled.root is the compiled root layout, and compiled.states are the declared states
+ *
+ * const next = compileForm(formDefDecoder.parse(definitionWithNewLabel), 'warn', compiled);
+ * // Only the widget with the new label and the layouts above it are new objects.
  * ```
  */
-export function compileForm(formDef: Form<string>, policy: ExpressionPolicy): CompiledForm {
+export function compileForm(
+  formDef: Form<string>,
+  policy: ExpressionPolicy,
+  previous?: CompiledForm,
+): CompiledForm {
   const stateNames = Object.keys(formDef.states ?? {});
   const context: WidgetCompileContext = {
     ...createFieldCompileContext(stateNames, policy),
     rowLevels: [],
+    // The root is compiled again whenever a widget below it is. So no widget of the definition
+    // before has a higher revision than its root.
+    revision: (previous?.root?.revision ?? 0) + 1,
+    previousWidgets: previous === undefined ? undefined : previousWidgetsOf(previous, stateNames),
   };
-  return {
-    root: compileWidget(formDef.form, context),
-    states: compileStates(formDef.states, policy),
-  };
-}
-
-function compileStates(states: Form<string>['states'], policy: ExpressionPolicy): CompiledState[] {
-  if (!states) {
-    return [];
+  const root = compileWidget(formDef.form, context);
+  const states = compileStates(formDef.states, policy, previous?.states);
+  if (previous !== undefined && root === previous.root && states === previous.states) {
+    return previous;
   }
-  // Each expression gets the expressions of its parent states: `a:b` is `(a) && (b)`.
-  const expressions = expandStateExpressions(states);
-  return Object.keys(expressions).map((name) => ({
-    name,
-    condition: compileFormExpression(expressions[name], policy),
-  }));
+  return { root, states };
 }
 
-function compileWidget(source: FormWidget<string>, context: WidgetCompileContext): CompiledWidget {
-  const path = isInputWidget(source) ? compilePath(source.path, context.rowLevels) : undefined;
-  const children = isLayoutWidget(source)
-    ? source.children.map((child) => compileWidget(child, context))
+/**
+ * @param previous - The compiled states of the definition before.
+ * @returns The compiled states. It is `previous` itself when no state changed.
+ */
+function compileStates(
+  states: Form<string>['states'],
+  policy: ExpressionPolicy,
+  previous: CompiledState[] | undefined,
+): CompiledState[] {
+  // Each expression gets the expressions of its parent states: `a:b` is `(a) && (b)`.
+  const expressions = states ? expandStateExpressions(states) : {};
+  const previousByName = new Map((previous ?? []).map((state) => [state.name, state]));
+  const compiled = Object.keys(expressions).map((name): CompiledState => {
+    const previousState = previousByName.get(name);
+    // The compiled text holds the expressions of the parent states too.
+    if (previousState !== undefined && previousState.condition.source === expressions[name]) {
+      return previousState;
+    }
+    return { name, condition: compileFormExpression(expressions[name], policy) };
+  });
+  return previous !== undefined && hasSameEntries(previous, compiled) ? previous : compiled;
+}
+
+function compileWidget(
+  decodedSource: FormWidget<string>,
+  context: WidgetCompileContext,
+): CompiledWidget {
+  const path = isInputWidget(decodedSource)
+    ? compilePath(decodedSource.path, context.rowLevels)
+    : undefined;
+  const children = isLayoutWidget(decodedSource)
+    ? decodedSource.children.map((child) => compileWidget(child, context))
     : [];
   const repeater =
-    isRepeaterWidget(source) && path !== undefined ? compileRows(source, path, context) : undefined;
+    isRepeaterWidget(decodedSource) && path !== undefined
+      ? compileRows(decodedSource, path, context)
+      : undefined;
+
+  const previousWidget = unchangedPreviousWidget(decodedSource, children, repeater, context);
+  if (previousWidget !== undefined) {
+    return previousWidget;
+  }
+
+  const source = withSourcesOfCompiledWidgets(decodedSource, children, repeater);
   const conditions = compileConditions(source, context);
 
   const hasConditionsBelow =
@@ -84,6 +161,7 @@ function compileWidget(source: FormWidget<string>, context: WidgetCompileContext
 
   return {
     source,
+    revision: context.revision,
     children,
     repeater,
     path,
@@ -93,6 +171,209 @@ function compileWidget(source: FormWidget<string>, context: WidgetCompileContext
     propFields: compilePropFields(source, isRepeaterWidget(source), context),
     onFields: compileOnFields(source, context),
   };
+}
+
+// -----------------------------------------------------------------------------
+// The compiled widgets of the definition before
+// -----------------------------------------------------------------------------
+
+function previousWidgetsOf(previous: CompiledForm, stateNames: string[]): PreviousWidgets {
+  const byUid = new Map<Uid, PreviousWidget>();
+  const collect = (widget: CompiledWidget, declaredItemPaths: readonly DotPath[]): void => {
+    byUid.set(widget.source.uid, { widget, declaredItemPaths });
+    for (const child of widget.children) {
+      collect(child, declaredItemPaths);
+    }
+    if (widget.repeater !== undefined) {
+      collect(widget.repeater.rowLayout, [...declaredItemPaths, widget.repeater.declaredItemPath]);
+    }
+  };
+  if (previous.root !== undefined) {
+    collect(previous.root, []);
+  }
+  const previousStateNames = previous.states.map((state) => state.name);
+  return { byUid, hasSameStateNames: hasSameEntries(previousStateNames, stateNames) };
+}
+
+/**
+ * @param children - The compiled children of the widget in the new definition.
+ * @param repeater - The compiled rows of the widget in the new definition.
+ * @returns The compiled widget with the same uid of the definition before, when the new
+ *   definition does not change it. See {@link compileForm} for the rules.
+ */
+function unchangedPreviousWidget(
+  decodedSource: FormWidget<string>,
+  children: CompiledWidget[],
+  repeater: CompiledRepeater | undefined,
+  context: WidgetCompileContext,
+): CompiledWidget | undefined {
+  const { previousWidgets, rowLevels } = context;
+  const previous = previousWidgets?.byUid.get(decodedSource.uid);
+  if (previousWidgets === undefined || previous === undefined) {
+    return undefined;
+  }
+  const { widget, declaredItemPaths } = previous;
+  const isUnchanged =
+    hasSameEntries(widget.children, children) &&
+    widget.repeater?.rowLayout === repeater?.rowLayout &&
+    // The path of an input and a condition that names its row are compiled with these paths.
+    declaredItemPaths.length === rowLevels.length &&
+    rowLevels.every((level, depth) => level.declaredItemPath === declaredItemPaths[depth]) &&
+    // The declared state names decide which keys with a dot give a value, and in which order.
+    (previousWidgets.hasSameStateNames || !hasKeyWithDot(decodedSource)) &&
+    hasSameOwnValues(widget.source, decodedSource, repeater !== undefined);
+  return isUnchanged ? widget : undefined;
+}
+
+function hasSameEntries<Entry>(first: readonly Entry[], second: readonly Entry[]): boolean {
+  return first.length === second.length && second.every((entry, index) => entry === first[index]);
+}
+
+/** True when a key of the widget, of its props or of its events holds the value for one state. */
+function hasKeyWithDot(source: FormWidget<string>): boolean {
+  const hasDot = (key: string): boolean => key.includes('.');
+  // `props` can be any value, and only an action, an input or a layout has `on`.
+  const props: unknown = source.props;
+  const on: unknown = (source as { on?: unknown }).on;
+  return (
+    Object.keys(source).some(hasDot) ||
+    Object.keys(props ?? {}).some(hasDot) ||
+    Object.keys(on ?? {}).some(hasDot)
+  );
+}
+
+/**
+ * Compares two widgets of two definitions, without the compiled widgets below them: the children
+ * of a layout are not compared, and the row layout of a repeater is not compared when it is
+ * compiled.
+ *
+ * @param hasCompiledRowLayout - True for a repeater whose row layout is a compiled widget in
+ *   both definitions. A repeater whose path is outside the row around it has no compiled row
+ *   layout, so its row layout is compared here, as a value.
+ * @returns True when both widgets have the same keys in the same order, each with the same
+ *   value. False also when a value cannot be compared, for example when a read of it throws or
+ *   when it holds itself.
+ */
+function hasSameOwnValues(
+  previous: FormWidget<string>,
+  next: FormWidget<string>,
+  hasCompiledRowLayout: boolean,
+): boolean {
+  try {
+    return hasSameValues(previous, next, (key) => {
+      if (key === 'children' && isLayoutWidget(previous) && isLayoutWidget(next)) {
+        return 'not compared';
+      }
+      const arePropsWithCompiledRowLayout =
+        key === 'props' &&
+        hasCompiledRowLayout &&
+        isPlainObject(previous.props) &&
+        isPlainObject(next.props);
+      return arePropsWithCompiledRowLayout ? 'without template' : 'compared';
+    });
+  } catch {
+    // A new compiled widget is always right, so a value with no answer counts as changed.
+    return false;
+  }
+}
+
+type KeyComparison = 'compared' | 'not compared' | 'without template';
+
+/**
+ * @param comparisonOf - Says how the value of a key is compared. `without template` is for the
+ *   props of a repeater: every prop is compared except the row layout, `template`.
+ */
+function hasSameValues(
+  first: Record<string, unknown>,
+  second: Record<string, unknown>,
+  comparisonOf: (key: string) => KeyComparison = () => 'compared',
+): boolean {
+  const firstKeys = Object.keys(first);
+  const secondKeys = Object.keys(second);
+  if (firstKeys.length !== secondKeys.length) {
+    return false;
+  }
+  return secondKeys.every((key, position) => {
+    if (firstKeys[position] !== key) {
+      return false;
+    }
+    const comparison = comparisonOf(key);
+    if (comparison === 'not compared') {
+      return true;
+    }
+    if (comparison === 'without template') {
+      return hasSameValues(
+        first[key] as Record<string, unknown>,
+        second[key] as Record<string, unknown>,
+        (prop) => (prop === 'template' ? 'not compared' : 'compared'),
+      );
+    }
+    return isSameDefinitionValue(first[key], second[key]);
+  });
+}
+
+/**
+ * Compares two values of two definitions as JSON does: a list by its entries, and an object by
+ * its keys, in their order, and by its values. Any other value, such as a `Date`, is the same
+ * only when it is the same object.
+ */
+function isSameDefinitionValue(first: unknown, second: unknown): boolean {
+  if (Object.is(first, second)) {
+    return true;
+  }
+  if (Array.isArray(first) && Array.isArray(second)) {
+    if (first.length !== second.length) {
+      return false;
+    }
+    for (let index = 0; index < first.length; index += 1) {
+      // An empty place of a list is not the value `undefined`: a default value with an empty
+      // place gives a repeater no row there.
+      if (
+        index in first !== index in second ||
+        !isSameDefinitionValue(first[index], second[index])
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (isPlainObject(first) && isPlainObject(second)) {
+    return (
+      Object.getPrototypeOf(first) === Object.getPrototypeOf(second) && hasSameValues(first, second)
+    );
+  }
+  return false;
+}
+
+/**
+ * @returns The widget of the new definition whose children, or whose row layout, are the sources
+ *   of its compiled widgets. It is `decodedSource` itself when it holds these sources already,
+ *   which is true for every widget of a first definition.
+ */
+function withSourcesOfCompiledWidgets(
+  decodedSource: FormWidget<string>,
+  children: CompiledWidget[],
+  repeater: CompiledRepeater | undefined,
+): FormWidget<string> {
+  if (isLayoutWidget(decodedSource)) {
+    const holdsTheSources = children.every(
+      (child, position) => child.source === decodedSource.children[position],
+    );
+    if (holdsTheSources) {
+      return decodedSource;
+    }
+    const sources = children.map((child) => child.source);
+    return { ...decodedSource, children: sources } as FormWidget<string>;
+  }
+  if (
+    repeater !== undefined &&
+    isRepeaterWidget(decodedSource) &&
+    repeater.rowLayout.source !== decodedSource.props.template
+  ) {
+    const props = { ...decodedSource.props, template: repeater.rowLayout.source };
+    return { ...decodedSource, props } as FormWidget<string>;
+  }
+  return decodedSource;
 }
 
 // -----------------------------------------------------------------------------
