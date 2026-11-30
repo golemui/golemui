@@ -116,7 +116,14 @@ function buildForNewDefinition(
   previousByUid: ReadonlyMap<Uid, WidgetInstance>,
 ): WidgetInstance {
   const previous = previousByUid.get(uidOfInstance(widget, rowIndexes));
-  if (previous !== undefined && isBuiltFrom(previous, widget)) {
+  // The type of an input without a written uid ends its uid, so the uid can end with an index in
+  // brackets: `a-b[0]` is also the uid of the widget `a-b` in the first row. The number of rows
+  // around the instance tells the two apart.
+  if (
+    previous !== undefined &&
+    previous.rowIndexes.length === rowIndexes.length &&
+    isBuiltFrom(previous, widget)
+  ) {
     // Every compiled widget below an unchanged compiled widget is unchanged too. So the
     // instances below this one are at their places, as in a build for the same definition.
     return buildInstance(widget, data, previous.rowIndexes, previous.itemPath, previous, previous);
@@ -124,9 +131,13 @@ function buildForNewDefinition(
 
   // Created before the instances below it, so the error of its path comes first.
   const instance = createInstance(widget, rowIndexes, itemPath);
-  const children = widget.children.map((child) =>
-    buildForNewDefinition(child, data, rowIndexes, itemPath, previousByUid),
-  );
+  // The shared empty list, as in `buildInstance`.
+  const children =
+    widget.children.length === 0
+      ? NO_INSTANCES
+      : widget.children.map((child) =>
+          buildForNewDefinition(child, data, rowIndexes, itemPath, previousByUid),
+        );
   const rows = buildRowsForNewDefinition(widget, data, instance, previousByUid);
   // An instance without children and rows keeps the two shared empty lists.
   if (children.length === 0 && rows.length === 0) {

@@ -21,8 +21,9 @@ export type WidgetInstance = {
   /** The uid of the widget, with the index of each row around it, for example `name[2][1]`. */
   uid: Uid;
   /**
-   * The widget of the form definition. Outside a repeater it is the decoded widget, the same
-   * object. In a row it is a copy with the uid and the path of that row, made one time.
+   * The widget of the form definition. Outside a repeater it is the `source` of the compiled
+   * widget that the instance was built from, the same object. In a row it is a copy with the uid
+   * and the path of that row, made one time.
    */
   source: FormWidget<string>;
   /**

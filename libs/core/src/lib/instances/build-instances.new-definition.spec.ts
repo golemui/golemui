@@ -35,6 +35,10 @@ const compile = (form: unknown[], previous?: CompiledForm): CompiledForm => {
   return compileForm(formDef, 'warn', previous);
 };
 
+/** Compiles a definition whose `form` is the root layout itself, as a host can write it. */
+const compileRoot = (root: unknown, previous?: CompiledForm): CompiledForm =>
+  compileForm(formDefDecoder.parse(JSON.parse(JSON.stringify({ form: root }))), 'warn', previous);
+
 const build = (
   compiled: CompiledForm,
   data: Record<string, unknown>,
@@ -334,6 +338,40 @@ describe('buildWidgetInstances for a form with a new definition', () => {
       expect(uidsCreatedAgain(before, tree)).toEqual(['#0', 'left', 'right']);
       expect(instanceOf(tree, 'right').children).toEqual([instanceOf(before, 'address')]);
     });
+
+    it('builds the instances of a root layout that was below the root before', () => {
+      const main = layout('main', [textInput('name', 'name'), textInput('email', 'email')]);
+      const first = compile([main]);
+      const before = withResultsOfADerive(build(first, {}));
+
+      const tree = build(compileRoot(main, first), {}, before);
+
+      expect(uidsOf(tree)).toEqual(['main', 'name', 'email']);
+      expect(instanceOf(tree, 'name')).toBe(instanceOf(before, 'name'));
+      expect(instanceOf(tree, 'email')).toBe(instanceOf(before, 'email'));
+    });
+
+    it('does not give an input whose uid ends with an index the instance of a row widget with that uid', () => {
+      // An input without a uid gets `<path>-<type>`, so its type can end its uid with an index.
+      const form = (titleSize: number): unknown[] => [
+        heading('title', { size: titleSize }),
+        { kind: 'input', type: 'b[0]', path: 'a' },
+        repeater('list', 'list', [heading('a-b')]),
+      ];
+      const data = { list: [{}] };
+      const first = compile(form(12));
+      const before = withResultsOfADerive(build(first, data));
+      expect(uidsOf(before)).toEqual(['#0', 'title', 'a-b[0]', 'list', 'listRow[0]', 'a-b[0]']);
+
+      const tree = build(compile(form(6), first), data, before);
+
+      expect(tree.root?.children[1]).toMatchObject({
+        uid: 'a-b[0]',
+        path: 'a',
+        rowIndexes: [],
+        source: { kind: 'input', type: 'b[0]' },
+      });
+    });
   });
 
   describe('the rows of a repeater', () => {
@@ -499,6 +537,18 @@ describe('buildWidgetInstances for a form with a new definition', () => {
       expect(instanceOf(tree, 'users').rows).toBe(instanceOf(before, 'title').rows);
     });
 
+    it('gives a changed repeater with rows the shared empty list of children', () => {
+      const first = compile(usersForm('Name'));
+      const before = withResultsOfADerive(build(first, twoUsers));
+      const withLabel = usersForm('Name');
+      withLabel[1] = { ...(withLabel[1] as object), label: 'Team members' };
+
+      const tree = build(compile(withLabel, first), twoUsers, before);
+
+      expect(instanceOf(tree, 'users').compiledRevision).toBe(2);
+      expect(instanceOf(tree, 'users').children).toBe(instanceOf(before, 'title').children);
+    });
+
     it('builds the rows of a new repeater from the data', () => {
       const first = compile([heading('title', { size: 12 })]);
       const before = withResultsOfADerive(build(first, twoUsers));
@@ -551,6 +601,32 @@ describe('buildWidgetInstances for a form with a new definition', () => {
       // The widget was compiled again two times, and its instance was built from the first one.
       expect(uidsCreatedAgain(treeOfFirst, tree)).toEqual(['#0', 'section', 'name']);
       expect(instanceOf(tree, 'name').compiledRevision).toBe(3);
+    });
+
+    it('creates the instance of a widget again after a definition whose root was a layout below the root before', () => {
+      const city = (type: string, label: string) => ({
+        uid: 'city',
+        kind: 'input',
+        type,
+        path: 'city',
+        label,
+      });
+      const main = layout('main', [heading('title')]);
+      const first = compile([main, city('textinput', 'City')]);
+      const second = compile([main, city('textinput', 'Town')], first);
+      const treeOfSecond = withResultsOfADerive(build(second, {}, build(first, {})));
+      // No derive runs for the next three definitions, as when the form has a health error.
+      const third = compileRoot(main, second);
+      const fourth = compileRoot(layout('main', [heading('title'), city('select', 'Town')]), third);
+      const fifth = compileRoot(
+        layout('main', [heading('title'), city('select', 'Town'), heading('note')]),
+        fourth,
+      );
+
+      const tree = build(fifth, {}, treeOfSecond);
+
+      expect(instanceOf(tree, 'city').source).toBe(compiledWidgetOf(fifth, 'city').source);
+      expect(instanceOf(tree, 'city').source).toMatchObject({ type: 'select' });
     });
   });
 
