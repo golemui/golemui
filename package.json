@@ -89,7 +89,7 @@
     "@nuxt/kit": "~4.4.8",
     "@nx/angular": "22.7.8",
     "@nx/cypress": "22.7.8",
-    "@nx/eslint": "22.7.8",
+    "@nx/eslint": "24.1.0",
     "@nx/eslint-plugin": "22.7.8",
     "@nx/js": "22.7.8",
     "@nx/react": "22.7.8",
