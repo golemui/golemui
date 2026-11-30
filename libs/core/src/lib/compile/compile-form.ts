@@ -40,12 +40,18 @@ type PreviousWidgets = {
   root: CompiledWidget | undefined;
   /** True when the new definition declares the same state names, in the same order. */
   hasSameStateNames: boolean;
-  /**
-   * For each object of the definition before that a comparison found equal to an object of the
-   * new definition, that object. A value can hold one object at many places, and the comparison
-   * of the two objects then runs one time.
-   */
-  equalObjects: WeakMap<object, object>;
+  comparedObjects: ComparedObjects;
+};
+
+/**
+ * For each object of the definition before that a comparison of this compile compared, the object
+ * of the new definition that it was compared with: in `equal` when the two are the same, in
+ * `different` when they are not. A value can hold one object at many places, and the comparison
+ * of the two objects then runs one time.
+ */
+type ComparedObjects = {
+  equal: WeakMap<object, object>;
+  different: WeakMap<object, object>;
 };
 
 type PreviousWidget = {
@@ -81,9 +87,9 @@ type PreviousWidget = {
  * compiled, also an error that came from the call and not from the definition, such as a stack
  * overflow of the parser.
  *
- * The comparison reads the values of the definition before at the time of this call, and takes
- * them for the values that were compiled. So no object of a definition may change after it was
- * compiled, and a read of it must give the same value each time.
+ * The comparison reads the values of the definition before at the time of this call. It assumes
+ * that these are the values that were compiled. So no object of a definition may change after it
+ * was compiled, and a read of it must give the same value each time.
  *
  * @param formDef - The decoded form definition. Its `form` is the root layout.
  * @param policy - Which issues of the expression check make an expression fail. A form uses one
@@ -227,7 +233,7 @@ function previousWidgetsOf(previous: CompiledForm, stateNames: string[]): Previo
     byUid,
     root: previous.root,
     hasSameStateNames: hasSameEntries(previousStateNames, stateNames),
-    equalObjects: new WeakMap(),
+    comparedObjects: { equal: new WeakMap(), different: new WeakMap() },
   };
 }
 
@@ -266,7 +272,7 @@ function unchangedPreviousWidget(
       widget.source,
       decodedSource,
       repeater !== undefined,
-      previousWidgets.equalObjects,
+      previousWidgets.comparedObjects,
     );
   return isUnchanged ? widget : undefined;
 }
@@ -296,19 +302,21 @@ function hasKeyWithDot(source: FormWidget<string>): boolean {
  * @param hasCompiledRowLayout - True for a repeater whose row layout is a compiled widget in
  *   both definitions. A repeater whose path is outside the row around it has no compiled row
  *   layout, so its row layout is compared here, as a value.
- * @param equalObjects - The objects that an earlier comparison of this compile found equal.
+ * @param comparedObjects - The pairs of objects that an earlier comparison of this compile
+ *   compared.
  * @returns True when both widgets have the same keys in the same order, each with the same
  *   value. False also when a value cannot be compared, for example when a read of it throws,
- *   when it holds itself, or when it has a key that is not enumerable.
+ *   when it holds itself, or when it has a key that is not enumerable other than the `length`
+ *   of a list.
  */
 function hasSameOwnValues(
   previous: FormWidget<string>,
   next: FormWidget<string>,
   hasCompiledRowLayout: boolean,
-  equalObjects: WeakMap<object, object>,
+  comparedObjects: ComparedObjects,
 ): boolean {
   try {
-    return hasSameValues(previous, next, equalObjects, (key) => {
+    return hasSameValues(previous, next, comparedObjects, (key) => {
       if (key === 'children' && isLayoutWidget(previous) && isLayoutWidget(next)) {
         return 'not compared';
       }
@@ -328,18 +336,19 @@ function hasSameOwnValues(
 type KeyComparison = 'compared' | 'not compared' | 'without template';
 
 /**
- * @param equalObjects - The objects that an earlier comparison of this compile found equal.
+ * @param comparedObjects - The pairs of objects that an earlier comparison of this compile
+ *   compared.
  * @param comparisonOf - Says how the value of a key is compared. `without template` is for the
  *   props of a repeater: every prop is compared except the row layout, `template`.
  */
 function hasSameValues(
   first: Record<string, unknown>,
   second: Record<string, unknown>,
-  equalObjects: WeakMap<object, object>,
+  comparedObjects: ComparedObjects,
   comparisonOf: (key: string) => KeyComparison = () => 'compared',
 ): boolean {
-  // Every own key, also a key that is not enumerable: the compile can read such a key by its
-  // name. For a list these are its indexes, `length` and every other key.
+  // Every own key that is a string, also a key that is not enumerable: the compile can read such
+  // a key by its name. For a list these are its indexes, `length` and every other key.
   const firstKeys = Object.getOwnPropertyNames(first);
   const secondKeys = Object.getOwnPropertyNames(second);
   if (firstKeys.length !== secondKeys.length) {
@@ -360,18 +369,19 @@ function hasSameValues(
       return hasSameValues(
         first[key] as Record<string, unknown>,
         second[key] as Record<string, unknown>,
-        equalObjects,
+        comparedObjects,
         (prop) => (prop === 'template' ? 'not compared' : 'compared'),
       );
     }
-    return isSameDefinitionValue(first[key], second[key], equalObjects);
+    return isSameDefinitionValue(first[key], second[key], comparedObjects);
   });
 }
 
 /**
- * The compile lists the keys of a value with `Object.keys`, which skips a key that is not
- * enumerable. So two values with the same keys and the same values can still give two compiled
- * results. A value with such a key is not compared.
+ * The compile lists the keys of an object, and of a list that is the `props` of a widget, with
+ * `Object.keys`, which skips a key that is not enumerable. So two such values with the same keys
+ * and the same values can still give two compiled results. A value with such a key is not
+ * compared. Any other list follows the same rule, because a new compile is always right.
  *
  * @param ownKeys - The result of `Object.getOwnPropertyNames` for the value.
  * @returns True when every own key of the value is enumerable, except the `length` of a list.
@@ -389,15 +399,17 @@ function hasOnlyEnumerableKeys(value: Record<string, unknown>, ownKeys: string[]
  * an empty place is not the value `undefined`: a default value with an empty place gives a
  * repeater no row there. Any other object is the same only when it is the same object: a list
  * or a plain object with a key that is not enumerable, and a value such as a `Date`. A key that
- * is a symbol is not compared, because no compiled value comes from it.
+ * is a symbol is not compared, so a compiled widget that is used again can hold a symbol value
+ * of the definition before.
  *
- * @param equalObjects - The objects that an earlier comparison of this compile found equal. A
- *   pair of objects that it has is not compared again, and a pair found equal is added to it.
+ * @param comparedObjects - The pairs of objects that an earlier comparison of this compile
+ *   compared. A pair that it has is not compared again, and a pair that this call compares is
+ *   added to it.
  */
 function isSameDefinitionValue(
   first: unknown,
   second: unknown,
-  equalObjects: WeakMap<object, object>,
+  comparedObjects: ComparedObjects,
 ): boolean {
   if (Object.is(first, second)) {
     return true;
@@ -405,15 +417,20 @@ function isSameDefinitionValue(
   if (!isListOrPlainObject(first) || !isListOrPlainObject(second)) {
     return false;
   }
-  if (equalObjects.get(first) === second) {
+  if (comparedObjects.equal.get(first) === second) {
     return true;
+  }
+  if (comparedObjects.different.get(first) === second) {
+    return false;
   }
   const isSame =
     Array.isArray(first) === Array.isArray(second) &&
     Object.getPrototypeOf(first) === Object.getPrototypeOf(second) &&
-    hasSameValues(first, second, equalObjects);
+    hasSameValues(first, second, comparedObjects);
   if (isSame) {
-    equalObjects.set(first, second);
+    comparedObjects.equal.set(first, second);
+  } else {
+    comparedObjects.different.set(first, second);
   }
   return isSame;
 }

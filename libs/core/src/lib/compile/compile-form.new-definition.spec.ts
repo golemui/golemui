@@ -791,6 +791,37 @@ describe('compileForm for a form that had a definition before', () => {
       expect(reads).toBe(1);
     });
 
+    it('compares a changed object that the definition before holds at many places one time', () => {
+      let reads = 0;
+      // The comparison reads `counted` first, then finds the change in `size`.
+      const countedOptions = Object.assign(
+        Object.defineProperty({}, 'counted', {
+          enumerable: true,
+          get: () => {
+            reads += 1;
+            return 'value';
+          },
+        }),
+        { size: 1 },
+      );
+      const withOptions = (options: object) =>
+        formDefDecoder.parse({
+          form: {
+            uid: '',
+            kind: 'layout',
+            type: 'grid',
+            children: ['a', 'b', 'c'].map((uid) => textInput(uid, uid, { props: { options } })),
+          },
+        });
+      const first = compileForm(withOptions(countedOptions), 'warn');
+      reads = 0;
+
+      const second = compileForm(withOptions({ counted: 'value', size: 2 }), 'warn', first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'a', 'b', 'c']);
+      expect(reads).toBe(1);
+    });
+
     it.each<[string, () => unknown, () => unknown]>([
       [
         'a named key of a list that is the props of the widget',
@@ -850,8 +881,9 @@ describe('compileForm for a form that had a definition before', () => {
         () => ({ items: ['a'] }),
       ],
     ])('compiles a widget again when %s is not enumerable', (_name, before, after) => {
-      // The two values have the same keys with the same values. The compile lists the keys of a
-      // value with `Object.keys`, which skips a key that is not enumerable.
+      // The two values have the same keys with the same values. The compile lists the keys of an
+      // object with `Object.keys`, which skips a key that is not enumerable. A list follows the
+      // same rule.
       const withProps = (props: unknown) =>
         formDefDecoder.parse({
           form: {
