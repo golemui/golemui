@@ -77,11 +77,22 @@ type PreviousWidget = {
  * again together with each layout and each repeater above it. A state is used again when its
  * expression and the expressions of its parent states are the same texts.
  *
+ * A compiled widget or state that is used again keeps its errors. An error is a part of what was
+ * compiled, also an error that came from the call and not from the definition, such as a stack
+ * overflow of the parser.
+ *
+ * The comparison reads the values of the definition before at the time of this call, and takes
+ * them for the values that were compiled. So no object of a definition may change after it was
+ * compiled, and a read of it must give the same value each time.
+ *
  * @param formDef - The decoded form definition. Its `form` is the root layout.
  * @param policy - Which issues of the expression check make an expression fail. A form uses one
  *   policy for all its definitions.
  * @param previous - The compiled form of the definition before, for a form that gets a new
- *   definition. The widgets of the new definition must have a uid that no other widget has.
+ *   definition. The widgets of the new definition must have a uid that no other widget has. The
+ *   root of `previous` gives the next revision, so a compiled form without a root starts the
+ *   revisions at 1 again. A form with such a compiled form must have no widget instance, because
+ *   the build of the instances takes a uid and a revision as the name of one compiled widget.
  * @returns The compiled form. It is `previous` itself when no widget and no state changed. Its
  *   `root.source` has the values of the new definition. In it, each widget that was not compiled
  *   again is the object of the definition that compiled it.
@@ -287,8 +298,8 @@ function hasKeyWithDot(source: FormWidget<string>): boolean {
  *   layout, so its row layout is compared here, as a value.
  * @param equalObjects - The objects that an earlier comparison of this compile found equal.
  * @returns True when both widgets have the same keys in the same order, each with the same
- *   value. False also when a value cannot be compared, for example when a read of it throws or
- *   when it holds itself.
+ *   value. False also when a value cannot be compared, for example when a read of it throws,
+ *   when it holds itself, or when it has a key that is not enumerable.
  */
 function hasSameOwnValues(
   previous: FormWidget<string>,
@@ -327,11 +338,14 @@ function hasSameValues(
   equalObjects: WeakMap<object, object>,
   comparisonOf: (key: string) => KeyComparison = () => 'compared',
 ): boolean {
-  // Also the keys that are not enumerable, because the compile reads a prop by its name. For a
-  // list these are its indexes, `length` and every other key.
+  // Every own key, also a key that is not enumerable: the compile can read such a key by its
+  // name. For a list these are its indexes, `length` and every other key.
   const firstKeys = Object.getOwnPropertyNames(first);
   const secondKeys = Object.getOwnPropertyNames(second);
   if (firstKeys.length !== secondKeys.length) {
+    return false;
+  }
+  if (!hasOnlyEnumerableKeys(first, firstKeys) || !hasOnlyEnumerableKeys(second, secondKeys)) {
     return false;
   }
   return secondKeys.every((key, position) => {
@@ -355,11 +369,27 @@ function hasSameValues(
 }
 
 /**
+ * The compile lists the keys of a value with `Object.keys`, which skips a key that is not
+ * enumerable. So two values with the same keys and the same values can still give two compiled
+ * results. A value with such a key is not compared.
+ *
+ * @param ownKeys - The result of `Object.getOwnPropertyNames` for the value.
+ * @returns True when every own key of the value is enumerable, except the `length` of a list.
+ */
+function hasOnlyEnumerableKeys(value: Record<string, unknown>, ownKeys: string[]): boolean {
+  // The `length` of a list is never enumerable.
+  const expectedNotEnumerable = Array.isArray(value) ? 1 : 0;
+  return ownKeys.length - Object.keys(value).length === expectedNotEnumerable;
+}
+
+/**
  * Compares two values of two definitions. Two lists or two plain objects are the same when they
- * have the same prototype, the same own keys in the same order, also the keys that are not
- * enumerable, and the same values. So an empty place of a list is not the value `undefined`: a
- * default value with an empty place gives a repeater no row there. Any other value, such as a
- * `Date`, is the same only when it is the same object.
+ * have the same prototype, the same own keys in the same order and the same values, and when
+ * every key except the `length` of a list is enumerable. A list has no key at an empty place, so
+ * an empty place is not the value `undefined`: a default value with an empty place gives a
+ * repeater no row there. Any other object is the same only when it is the same object: a list
+ * or a plain object with a key that is not enumerable, and a value such as a `Date`. A key that
+ * is a symbol is not compared, because no compiled value comes from it.
  *
  * @param equalObjects - The objects that an earlier comparison of this compile found equal. A
  *   pair of objects that it has is not compared again, and a pair found equal is added to it.

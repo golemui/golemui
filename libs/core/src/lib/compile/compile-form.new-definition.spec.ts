@@ -825,6 +825,122 @@ describe('compileForm for a form that had a definition before', () => {
       expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'name']);
       expect(widgetOf(second, 'title')).toBe(widgetOf(first, 'title'));
     });
+
+    it.each<[string, () => unknown, () => unknown]>([
+      [
+        'a prop of the second definition',
+        () => ({ text: 'Hello' }),
+        () => Object.defineProperty({}, 'text', { value: 'Hello' }),
+      ],
+      [
+        'a param of a translation config of the first definition',
+        () => ({
+          title: { key: 'greeting', params: Object.defineProperty({}, 'who', { value: 'Ada' }) },
+        }),
+        () => ({ title: { key: 'greeting', params: { who: 'Ada' } } }),
+      ],
+      [
+        'a key of an object in a prop of the second definition',
+        () => ({ format: { case: 'upper' } }),
+        () => ({ format: Object.defineProperty({}, 'case', { value: 'upper' }) }),
+      ],
+      [
+        'an index of a list in a prop of the first definition',
+        () => ({ items: Object.defineProperty(['a'], '0', { enumerable: false }) }),
+        () => ({ items: ['a'] }),
+      ],
+    ])('compiles a widget again when %s is not enumerable', (_name, before, after) => {
+      // The two values have the same keys with the same values. The compile lists the keys of a
+      // value with `Object.keys`, which skips a key that is not enumerable.
+      const withProps = (props: unknown) =>
+        formDefDecoder.parse({
+          form: {
+            uid: '',
+            kind: 'layout',
+            type: 'grid',
+            children: [textInput('name', 'name', { props }), heading('title')],
+          },
+        });
+      const first = compileForm(withProps(before()), 'warn');
+
+      const second = compileForm(withProps(after()), 'warn', first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'name']);
+      expect(widgetOf(second, 'title')).toBe(widgetOf(first, 'title'));
+    });
+
+    it('compiles a widget again when a value has a key that is not enumerable in both definitions', () => {
+      // Such a value cannot be compared, so it counts as changed.
+      const withHiddenKey = () =>
+        formDefDecoder.parse({
+          form: {
+            uid: '',
+            kind: 'layout',
+            type: 'grid',
+            children: [
+              textInput('name', 'name', {
+                props: {
+                  format: Object.defineProperty({ trim: true }, 'case', { value: 'upper' }),
+                },
+              }),
+              heading('title'),
+            ],
+          },
+        });
+      const first = compileForm(withHiddenKey(), 'warn');
+
+      const second = compileForm(withHiddenKey(), 'warn', first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'name']);
+      expect(widgetOf(second, 'title')).toBe(widgetOf(first, 'title'));
+    });
+
+    it('keeps a widget whose props hold a list with a named key and the same values', () => {
+      // The `length` of a list is its one key that is not enumerable.
+      const withNamedKey = () =>
+        formDefDecoder.parse({
+          form: {
+            uid: '',
+            kind: 'layout',
+            type: 'grid',
+            children: [
+              textInput('name', 'name', {
+                props: { items: Object.assign(['a', 'b'], { note: 'two letters' }) },
+              }),
+            ],
+          },
+        });
+      const first = compileForm(withNamedKey(), 'warn');
+
+      expect(compileForm(withNamedKey(), 'warn', first)).toBe(first);
+    });
+  });
+
+  describe('a part of the definition that does not compile', () => {
+    it('uses the compiled widget of before again, with the error of its text', () => {
+      const definition: Definition = {
+        form: [heading('note', { props: { text: 'Total: {{ $form. }}' } }), heading('title')],
+      };
+      const first = compile(definition);
+
+      const second = compile(definition, first);
+
+      expect(second).toBe(first);
+      expect(widgetOf(first, 'note').propFields[0].candidates[0].value).toMatchObject({
+        kind: 'interpolation',
+        parts: ['Total: ', { failure: expect.any(Error) }, ''],
+      });
+    });
+
+    it('uses the compiled state of before again, with the error of its expression', () => {
+      const definition: Definition = { states: { busy: '$meta.' }, form: [heading('title')] };
+      const first = compile(definition);
+
+      const second = compile(definition, first);
+
+      expect(second).toBe(first);
+      expect(first.states[0].condition.failure).toBeInstanceOf(Error);
+    });
   });
 
   describe('the states', () => {
