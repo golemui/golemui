@@ -1,3 +1,47 @@
+## 3.0.0-alpha.2 (2026-11-30)
+
+### 🚀 Features
+
+- ⚠️  remove the widget records from the form state and reject two kinds of written uid ([#649](https://github.com/golemui/golemui/pull/649))
+- ⚠️  require a unique uid in the whole form definition ([#644](https://github.com/golemui/golemui/pull/644))
+- add tooltips ([#643](https://github.com/golemui/golemui/pull/643))
+- add navigation widgets ([#642](https://github.com/golemui/golemui/pull/642))
+- ⚠️  require Vue 3.5 and move the internal helpers out of the main entry of @golemui/core ([#639](https://github.com/golemui/golemui/pull/639))
+- add new ui components and display widgets ([#637](https://github.com/golemui/golemui/pull/637))
+- ⚠️  rename the menu action widget to menuButton ([#635](https://github.com/golemui/golemui/pull/635))
+- **gui-components:** add range inputs ([#634](https://github.com/golemui/golemui/pull/634))
+
+### 🩹 Fixes
+
+- **core:** read the widget instances in the view model, the actions and the form events ([#647](https://github.com/golemui/golemui/pull/647))
+- **core:** reject the type repeater on a display, layout or action widget ([#630](https://github.com/golemui/golemui/pull/630))
+
+### 🔥 Performance
+
+- **core:** faster derives for widgets without children and for translator results ([#645](https://github.com/golemui/golemui/pull/645))
+- **core:** resolve the fields and props of a widget from its compiled form ([#638](https://github.com/golemui/golemui/pull/638))
+- **core:** evaluate the conditions of repeater rows without a new text for each row ([#636](https://github.com/golemui/golemui/pull/636))
+- **core:** build the row widgets of a repeater only when its rows change ([#633](https://github.com/golemui/golemui/pull/633))
+
+### ⚠️  Breaking Changes
+
+- remove the widget records from the form state and reject two kinds of written uid  ([#649](https://github.com/golemui/golemui/pull/649))
+  the form state has no maps of the widgets by uid any more, and a form definition cannot use two kinds of written uid.
+  - `State` no longer has `flatForm`, `resolvedSources`, `calculatedWidgets`, `widgetFlags`, `repeaterItemScopes` and `repeaterRows`. A middleware that read them reads `state.instances`: each widget instance has its `uid`, `source`, `flags`, `calculated` and `rowIndexes`, with its `children` and the `rows` of a repeater below it.
+  - A written `uid` cannot be a name that every JavaScript object has: `toString`, `constructor`, `__proto__` and the other members of `Object.prototype`. Such a form now starts with error code 22. Inside a repeater row such a uid started with no error before.
+  - A written `uid` cannot end with an index in brackets, such as `phone[0]`. Such a form now starts with error code 22. Give the widget a uid without the index.
+- require a unique uid in the whole form definition  ([#644](https://github.com/golemui/golemui/pull/644))
+- require Vue 3.5 and move the internal helpers out of the main entry of @golemui/core  ([#639](https://github.com/golemui/golemui/pull/639))
+  two changes of the package surface.
+  @golemui/core: filterTap, assertNoPropCollisions, cloneObject and shortUUID are internal helpers in @golemui/core/internals, which is not public API. makeRepeaterItemConfig is removed. Copy a helper into your code if you used it.
+  @golemui/vue and @golemui/gui-vue need Vue 3.5 or later. The optional vue peer of @golemui/gui-components is ^3.5.0, which its generated Vue typings already needed.
+- rename the menu action widget to menuButton  ([#635](https://github.com/golemui/golemui/pull/635))
+
+### ❤️ Thank You
+
+- Joan Llenas
+- Raúl Jiménez @Elecash
+
 ## 3.0.0-alpha.1 (2026-11-23)
 
 ### 🚀 Features

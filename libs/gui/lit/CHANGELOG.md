@@ -1,3 +1,21 @@
+## 3.0.0-alpha.2 (2026-11-30)
+
+### 🚀 Features
+
+- add tooltips ([#643](https://github.com/golemui/golemui/pull/643))
+- add navigation widgets ([#642](https://github.com/golemui/golemui/pull/642))
+- add new ui components and display widgets ([#637](https://github.com/golemui/golemui/pull/637))
+- ⚠️  rename the menu action widget to menuButton ([#635](https://github.com/golemui/golemui/pull/635))
+- **gui-components:** add range inputs ([#634](https://github.com/golemui/golemui/pull/634))
+
+### ⚠️  Breaking Changes
+
+- rename the menu action widget to menuButton  ([#635](https://github.com/golemui/golemui/pull/635))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 3.0.0-alpha.1 (2026-11-23)
 
 ### 🚀 Features

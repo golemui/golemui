@@ -1,3 +1,17 @@
+## 3.0.0-alpha.2 (2026-11-30)
+
+### 🚀 Features
+
+- ⚠️  require a unique uid in the whole form definition ([#644](https://github.com/golemui/golemui/pull/644))
+
+### ⚠️  Breaking Changes
+
+- require a unique uid in the whole form definition  ([#644](https://github.com/golemui/golemui/pull/644))
+
+### ❤️ Thank You
+
+- Joan Llenas
+
 ## 3.0.0-alpha.1 (2026-11-23)
 
 This was a version bump only for schemas to align it with other projects, there were no code changes.

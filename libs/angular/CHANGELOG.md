@@ -1,3 +1,20 @@
+## 3.0.0-alpha.2 (2026-11-30)
+
+### 🚀 Features
+
+- ⚠️  require Vue 3.5 and move the internal helpers out of the main entry of @golemui/core ([#639](https://github.com/golemui/golemui/pull/639))
+
+### ⚠️  Breaking Changes
+
+- require Vue 3.5 and move the internal helpers out of the main entry of @golemui/core  ([#639](https://github.com/golemui/golemui/pull/639))
+  two changes of the package surface.
+  @golemui/core: filterTap, assertNoPropCollisions, cloneObject and shortUUID are internal helpers in @golemui/core/internals, which is not public API. makeRepeaterItemConfig is removed. Copy a helper into your code if you used it.
+  @golemui/vue and @golemui/gui-vue need Vue 3.5 or later. The optional vue peer of @golemui/gui-components is ^3.5.0, which its generated Vue typings already needed.
+
+### ❤️ Thank You
+
+- Joan Llenas
+
 ## 3.0.0-alpha.1 (2026-11-23)
 
 ### 🚀 Features
