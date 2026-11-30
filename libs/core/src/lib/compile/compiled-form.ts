@@ -26,8 +26,20 @@ export type CompiledState = {
  * all the rows.
  */
 export type CompiledWidget = {
-  /** The decoded widget of the form definition, the same object. */
+  /**
+   * The widget of the form definition. For the first definition of a form it is the decoded
+   * widget, the same object. For a later definition, a layout or a repeater that is compiled
+   * again can be a copy of the decoded widget that holds the sources of the compiled widgets
+   * below it.
+   */
   source: FormWidget<string>;
+  /**
+   * The number of the definition that this widget was compiled for: 1 for the first definition
+   * of a form, and one more for each later definition that compiles a widget again. A compiled
+   * widget that a later definition does not change stays the same object and keeps its number.
+   * So the uid and the revision name one compiled widget of a form.
+   */
+  revision: number;
   /** The children of a layout, in the order of the definition. Empty for the other kinds. */
   children: CompiledWidget[];
   /**

@@ -21,10 +21,17 @@ export type WidgetInstance = {
   /** The uid of the widget, with the index of each row around it, for example `name[2][1]`. */
   uid: Uid;
   /**
-   * The widget of the form definition. Outside a repeater it is the decoded widget, the same
-   * object. In a row it is a copy with the uid and the path of that row, made one time.
+   * The widget of the form definition. Outside a repeater it is the `source` of the compiled
+   * widget that the instance was built from, the same object. In a row it is a copy with the uid
+   * and the path of that row, made one time.
    */
   source: FormWidget<string>;
+  /**
+   * The `revision` of the compiled widget that this instance was built from. A build uses an
+   * instance again only for that compiled widget. So a widget that a new definition changes gets
+   * a new instance, with no flags and no computed widget of the definition before.
+   */
+  compiledRevision: number;
   /** The data path of an input, for example `teams.2.devs.1.name`. `undefined` for other kinds. */
   path: DotPath | undefined;
   /** The index of each row around the widget, the outermost first. Empty outside a repeater. */
