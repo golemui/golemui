@@ -44,14 +44,24 @@ type PreviousWidgets = {
 };
 
 /**
- * For each object of the definition before that a comparison of this compile compared, the object
- * of the new definition that it was compared with: in `equal` when the two are the same, in
- * `different` when they are not. A value can hold one object at many places, and the comparison
- * of the two objects then runs one time.
+ * For each object of the definition before that a comparison of this compile compared, the
+ * objects of the new definition that it was compared with. A value can hold one object at many
+ * places, and the comparison of two objects then runs one time.
  */
-type ComparedObjects = {
-  equal: WeakMap<object, object>;
-  different: WeakMap<object, object>;
+type ComparedObjects = WeakMap<object, ComparedPartners>;
+
+/**
+ * The objects of the new definition that one object of the definition before was compared with,
+ * each with its result. A pair counts as different until its comparison ends equal. So when a
+ * value holds itself, its comparison reaches its own pair again and ends with "different". A pair
+ * whose comparison throws stays different.
+ */
+type ComparedPartners = {
+  /** The object of the first comparison. Most objects of the definition before have only one. */
+  partner: object;
+  isSame: boolean;
+  /** The objects of the later comparisons, each with its result. */
+  otherPartners: Map<object, boolean> | undefined;
 };
 
 type PreviousWidget = {
@@ -233,7 +243,7 @@ function previousWidgetsOf(previous: CompiledForm, stateNames: string[]): Previo
     byUid,
     root: previous.root,
     hasSameStateNames: hasSameEntries(previousStateNames, stateNames),
-    comparedObjects: { equal: new WeakMap(), different: new WeakMap() },
+    comparedObjects: new WeakMap(),
   };
 }
 
@@ -399,14 +409,15 @@ function hasOnlyEnumerableStringKeys(value: Record<string, unknown>, ownKeys: st
 
 /**
  * Compares what only a value with a symbol key, or with a key that is not enumerable, has. Both
- * can change a result. The compile lists the keys of an object, and of a list that is the `props`
- * of a widget, with `Object.keys`, which skips a key that is not enumerable. A widget can read a
- * symbol key, because a compiled constant is the object of the definition.
+ * can change the compiled widget. The compile lists the keys of an object, and of a list that is
+ * the `props` of a widget, with `Object.keys`, which skips a key that is not enumerable. A widget
+ * can read a symbol key, because a compiled constant is the object of the definition.
  *
  * @param secondNames - The own keys of `second` that are strings. The caller compares their
- *   values.
- * @returns True when each own key is enumerable in both values or in neither, and when both
- *   values have the same symbol keys in the same order, each with the same value.
+ *   names and their values.
+ * @returns True when each key of `secondNames`, and each symbol key, is enumerable in both values
+ *   or in neither, and when both values have the same symbol keys in the same order, each with
+ *   the same value.
  */
 function hasSameSymbolKeysAndAttributes(
   first: Record<string, unknown>,
@@ -459,22 +470,46 @@ function isSameDefinitionValue(
   if (!isListOrPlainObject(first) || !isListOrPlainObject(second)) {
     return false;
   }
-  if (comparedObjects.equal.get(first) === second) {
-    return true;
+  const partners = comparedObjects.get(first);
+  if (partners === undefined) {
+    // Most objects of the definition before are compared one time, so the first result needs no
+    // `Map`.
+    const firstComparison: ComparedPartners = {
+      partner: second,
+      isSame: false,
+      otherPartners: undefined,
+    };
+    comparedObjects.set(first, firstComparison);
+    firstComparison.isSame = isSameListOrPlainObject(first, second, comparedObjects);
+    return firstComparison.isSame;
   }
-  if (comparedObjects.different.get(first) === second) {
-    return false;
+  if (partners.partner === second) {
+    return partners.isSame;
   }
-  const isSame =
+  if (partners.otherPartners === undefined) {
+    partners.otherPartners = new Map();
+  }
+  const knownResult = partners.otherPartners.get(second);
+  if (knownResult !== undefined) {
+    return knownResult;
+  }
+  partners.otherPartners.set(second, false);
+  const isSame = isSameListOrPlainObject(first, second, comparedObjects);
+  partners.otherPartners.set(second, isSame);
+  return isSame;
+}
+
+/** The comparison of two lists or two plain objects. The caller keeps its result. */
+function isSameListOrPlainObject(
+  first: Record<string, unknown>,
+  second: Record<string, unknown>,
+  comparedObjects: ComparedObjects,
+): boolean {
+  return (
     Array.isArray(first) === Array.isArray(second) &&
     Object.getPrototypeOf(first) === Object.getPrototypeOf(second) &&
-    hasSameValues(first, second, comparedObjects);
-  if (isSame) {
-    comparedObjects.equal.set(first, second);
-  } else {
-    comparedObjects.different.set(first, second);
-  }
-  return isSame;
+    hasSameValues(first, second, comparedObjects)
+  );
 }
 
 /** True for a list with any prototype, and for an object with the prototype of `{}` or none. */

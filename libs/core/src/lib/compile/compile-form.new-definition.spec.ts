@@ -822,6 +822,158 @@ describe('compileForm for a form that had a definition before', () => {
       expect(reads).toBe(1);
     });
 
+    it('compares an object whose read throws, and that the definition before holds at many places, one time', () => {
+      let reads = 0;
+      const throwingOptions = Object.defineProperty({}, 'counted', {
+        enumerable: true,
+        get: () => {
+          reads += 1;
+          throw new Error('This value cannot be read');
+        },
+      });
+      const withOptions = (options: object) =>
+        formDefDecoder.parse({
+          form: {
+            uid: '',
+            kind: 'layout',
+            type: 'grid',
+            children: ['a', 'b', 'c'].map((uid) => textInput(uid, uid, { props: { options } })),
+          },
+        });
+      const first = compileForm(withOptions(throwingOptions), 'warn');
+      reads = 0;
+
+      const second = compileForm(withOptions({ counted: 'value' }), 'warn', first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'a', 'b', 'c']);
+      expect(reads).toBe(1);
+    });
+
+    it('compares a value that holds itself, and that the definition before holds at many places, one time', () => {
+      let reads = 0;
+      // Each item holds its list under a key that is not enumerable. The compile step does not read
+      // such a key, so only the comparison reads the items of the first definition.
+      const listWithBackLinks = (onRead: () => void) => {
+        const list: object[] = [];
+        for (const label of ['Vic', 'Olot']) {
+          const item = Object.defineProperty({ label }, 'list', {
+            enumerable: false,
+            get: () => {
+              onRead();
+              return list;
+            },
+          });
+          list.push(item);
+        }
+        return list;
+      };
+      const withOptions = (options: object) =>
+        formDefDecoder.parse({
+          form: {
+            uid: '',
+            kind: 'layout',
+            type: 'grid',
+            children: ['a', 'b', 'c'].map((uid) => textInput(uid, uid, { props: { options } })),
+          },
+        });
+      const first = compileForm(
+        withOptions(
+          listWithBackLinks(() => {
+            reads += 1;
+          }),
+        ),
+        'warn',
+      );
+      reads = 0;
+
+      const second = compileForm(withOptions(listWithBackLinks(() => undefined)), 'warn', first);
+
+      // A value that holds itself counts as changed.
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'a', 'b', 'c']);
+      expect(reads).toBe(1);
+    });
+
+    it('compares a value that holds itself one time, also after its object of before was compared with another object', () => {
+      let reads = 0;
+      // `self` is not enumerable, so the compile step does not read it.
+      const withSelf = (value: object, self: () => unknown) =>
+        Object.defineProperty(value, 'self', { enumerable: false, get: self });
+      const loopBefore: object = withSelf({ name: 'loop' }, () => {
+        reads += 1;
+        return loopBefore;
+      });
+      const endsAfterOneStep = withSelf({ name: 'loop' }, () => 'end');
+      const loopAfter: object = withSelf({ name: 'loop' }, () => loopAfter);
+      const withOptions = (optionsOfA: object, optionsOfB: object) =>
+        formDefDecoder.parse({
+          form: {
+            uid: '',
+            kind: 'layout',
+            type: 'grid',
+            children: [
+              textInput('a', 'a', { props: { options: optionsOfA } }),
+              textInput('b', 'b', { props: { options: optionsOfB } }),
+              heading('title'),
+            ],
+          },
+        });
+      const first = compileForm(withOptions(loopBefore, loopBefore), 'warn');
+      reads = 0;
+
+      // The comparison of `a` compares `loopBefore` with `endsAfterOneStep` first.
+      const second = compileForm(withOptions(endsAfterOneStep, loopAfter), 'warn', first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'a', 'b']);
+      expect(reads).toBe(2);
+    });
+
+    it('compares each pair of objects one time when the new definition has equal copies of an object that the definition before holds at many places', () => {
+      let reads = 0;
+      // Before, each level holds one object of the next level two times. After, each level holds
+      // two equal objects of the next level. So each object of before is compared with two objects.
+      const levelsWithOneObject = (last: object): object => {
+        let level = last;
+        for (let depth = 0; depth < 12; depth += 1) {
+          level = { left: level, right: level };
+        }
+        return level;
+      };
+      const levelsWithTwoObjects = (makeLast: () => object): object => {
+        let left = makeLast();
+        let right = makeLast();
+        for (let depth = 0; depth < 12; depth += 1) {
+          const nextLeft = { left, right };
+          const nextRight = { left, right };
+          left = nextLeft;
+          right = nextRight;
+        }
+        return left;
+      };
+      const withTree = (tree: object) =>
+        formDefDecoder.parse({
+          form: {
+            uid: '',
+            kind: 'layout',
+            type: 'grid',
+            children: [heading('title', { props: { tree } })],
+          },
+        });
+      const countedLast = Object.defineProperty({}, 'leaf', {
+        enumerable: true,
+        get: () => {
+          reads += 1;
+          return 1;
+        },
+      });
+      const first = compileForm(withTree(levelsWithOneObject(countedLast)), 'warn');
+      reads = 0;
+
+      const same = compileForm(withTree(levelsWithTwoObjects(() => ({ leaf: 1 }))), 'warn', first);
+
+      expect(same).toBe(first);
+      expect(reads).toBe(2);
+    });
+
     it.each<[string, () => unknown, () => unknown]>([
       [
         'a named key of a list that is the props of the widget',
@@ -954,7 +1106,7 @@ describe('compileForm for a form that had a definition before', () => {
       ],
       [
         // Both keys are not enumerable and have no value, so only the two keys differ.
-        'the two definitions have another symbol key',
+        'each definition has a different symbol key',
         () => ({
           props: { format: Object.defineProperty({ case: 'upper' }, tag, { value: undefined }) },
         }),
@@ -994,7 +1146,7 @@ describe('compileForm for a form that had a definition before', () => {
         () => ({ validator: { type: 'string', [tag]: 'new' } }),
       ],
       [
-        'another key is not enumerable in each definition',
+        'a different key is not enumerable in each definition',
         () => ({
           props: {
             format: Object.defineProperty({ case: 'upper', trim: true }, 'case', {
@@ -1090,7 +1242,7 @@ describe('compileForm for a form that had a definition before', () => {
       // A list also has the key `length`.
       ['a list', () => ['a', 'b'], 3],
     ])(
-      'reads the attributes of the keys of %s one time when each key is an enumerable string',
+      'reads the attributes of the keys of %s one time when each key other than the `length` of a list is an enumerable string',
       (_name, value, keyCount) => {
         let attributeReads = 0;
         const withCountedAttributeReads = (target: object) =>
