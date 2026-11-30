@@ -33,7 +33,9 @@ const NO_ROW_INDEXES: readonly number[] = [];
  * @param compiledRoot - The compiled root layout. `undefined` gives a tree with no instance.
  * @param data - The form data. The array at the path of a repeater gives its rows.
  * @param previous - The tree of the build before, for this definition or for another definition
- *   of the same form.
+ *   of the same form. A tree with instances must be built for the compiled form of `compiledRoot`
+ *   or for an earlier compiled form of the same form, where each compile got the compiled form
+ *   before it. Only then do a uid and a revision name one compiled widget.
  * @param older - A tree that is older than `previous`. An instance of it is used again for a
  *   widget that `previous` does not have, and for a widget whose children and rows are its own
  *   again. The loop of the default values gives the tree of the last derive here. So a row that
