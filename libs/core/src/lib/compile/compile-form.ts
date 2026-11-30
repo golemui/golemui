@@ -36,8 +36,16 @@ type WidgetCompileContext = FieldCompileContext & {
 /** The compiled widgets of the definition that a form had before, for a new definition. */
 type PreviousWidgets = {
   byUid: Map<Uid, PreviousWidget>;
+  /** The compiled root layout of the definition before. */
+  root: CompiledWidget | undefined;
   /** True when the new definition declares the same state names, in the same order. */
   hasSameStateNames: boolean;
+  /**
+   * For each object of the definition before that a comparison found equal to an object of the
+   * new definition, that object. A value can hold one object at many places, and the comparison
+   * of the two objects then runs one time.
+   */
+  equalObjects: WeakMap<object, object>;
 };
 
 type PreviousWidget = {
@@ -62,6 +70,8 @@ type PreviousWidget = {
  * - The repeaters around it have the same paths.
  * - The definition declares the same state names in the same order, or no key of the widget has
  *   a dot. A key with a dot holds the value for one state.
+ * - It was the root before when it is the root now. So the root has the highest revision of the
+ *   form.
  *
  * Every other widget is compiled again, with the next revision. So a changed widget is compiled
  * again together with each layout and each repeater above it. A state is used again when its
@@ -73,8 +83,8 @@ type PreviousWidget = {
  * @param previous - The compiled form of the definition before, for a form that gets a new
  *   definition. The widgets of the new definition must have a uid that no other widget has.
  * @returns The compiled form. It is `previous` itself when no widget and no state changed. Its
- *   `root.source` is the root layout of the new definition, in which each widget that was not
- *   compiled again is the object of the definition before.
+ *   `root.source` has the values of the new definition. In it, each widget that was not compiled
+ *   again is the object of the definition that compiled it.
  *
  * @example
  * ```ts
@@ -100,7 +110,7 @@ export function compileForm(
     revision: (previous?.root?.revision ?? 0) + 1,
     previousWidgets: previous === undefined ? undefined : previousWidgetsOf(previous, stateNames),
   };
-  const root = compileWidget(formDef.form, context);
+  const root = compileWidget(formDef.form, context, true);
   const states = compileStates(formDef.states, policy, previous?.states);
   if (previous !== undefined && root === previous.root && states === previous.states) {
     return previous;
@@ -131,9 +141,13 @@ function compileStates(
   return previous !== undefined && hasSameEntries(previous, compiled) ? previous : compiled;
 }
 
+/**
+ * @param isRoot - True for the root layout of the definition.
+ */
 function compileWidget(
   decodedSource: FormWidget<string>,
   context: WidgetCompileContext,
+  isRoot = false,
 ): CompiledWidget {
   const path = isInputWidget(decodedSource)
     ? compilePath(decodedSource.path, context.rowLevels)
@@ -146,7 +160,13 @@ function compileWidget(
       ? compileRows(decodedSource, path, context)
       : undefined;
 
-  const previousWidget = unchangedPreviousWidget(decodedSource, children, repeater, context);
+  const previousWidget = unchangedPreviousWidget(
+    decodedSource,
+    children,
+    repeater,
+    context,
+    isRoot,
+  );
   if (previousWidget !== undefined) {
     return previousWidget;
   }
@@ -192,12 +212,18 @@ function previousWidgetsOf(previous: CompiledForm, stateNames: string[]): Previo
     collect(previous.root, []);
   }
   const previousStateNames = previous.states.map((state) => state.name);
-  return { byUid, hasSameStateNames: hasSameEntries(previousStateNames, stateNames) };
+  return {
+    byUid,
+    root: previous.root,
+    hasSameStateNames: hasSameEntries(previousStateNames, stateNames),
+    equalObjects: new WeakMap(),
+  };
 }
 
 /**
  * @param children - The compiled children of the widget in the new definition.
  * @param repeater - The compiled rows of the widget in the new definition.
+ * @param isRoot - True for the root layout of the new definition.
  * @returns The compiled widget with the same uid of the definition before, when the new
  *   definition does not change it. See {@link compileForm} for the rules.
  */
@@ -206,6 +232,7 @@ function unchangedPreviousWidget(
   children: CompiledWidget[],
   repeater: CompiledRepeater | undefined,
   context: WidgetCompileContext,
+  isRoot: boolean,
 ): CompiledWidget | undefined {
   const { previousWidgets, rowLevels } = context;
   const previous = previousWidgets?.byUid.get(decodedSource.uid);
@@ -214,6 +241,9 @@ function unchangedPreviousWidget(
   }
   const { widget, declaredItemPaths } = previous;
   const isUnchanged =
+    // The next revision comes from the root. A layout that was below the root before can have a
+    // lower revision than the root before.
+    (!isRoot || widget === previousWidgets.root) &&
     hasSameEntries(widget.children, children) &&
     widget.repeater?.rowLayout === repeater?.rowLayout &&
     // The path of an input and a condition that names its row are compiled with these paths.
@@ -221,7 +251,12 @@ function unchangedPreviousWidget(
     rowLevels.every((level, depth) => level.declaredItemPath === declaredItemPaths[depth]) &&
     // The declared state names decide which keys with a dot give a value, and in which order.
     (previousWidgets.hasSameStateNames || !hasKeyWithDot(decodedSource)) &&
-    hasSameOwnValues(widget.source, decodedSource, repeater !== undefined);
+    hasSameOwnValues(
+      widget.source,
+      decodedSource,
+      repeater !== undefined,
+      previousWidgets.equalObjects,
+    );
   return isUnchanged ? widget : undefined;
 }
 
@@ -250,6 +285,7 @@ function hasKeyWithDot(source: FormWidget<string>): boolean {
  * @param hasCompiledRowLayout - True for a repeater whose row layout is a compiled widget in
  *   both definitions. A repeater whose path is outside the row around it has no compiled row
  *   layout, so its row layout is compared here, as a value.
+ * @param equalObjects - The objects that an earlier comparison of this compile found equal.
  * @returns True when both widgets have the same keys in the same order, each with the same
  *   value. False also when a value cannot be compared, for example when a read of it throws or
  *   when it holds itself.
@@ -258,9 +294,10 @@ function hasSameOwnValues(
   previous: FormWidget<string>,
   next: FormWidget<string>,
   hasCompiledRowLayout: boolean,
+  equalObjects: WeakMap<object, object>,
 ): boolean {
   try {
-    return hasSameValues(previous, next, (key) => {
+    return hasSameValues(previous, next, equalObjects, (key) => {
       if (key === 'children' && isLayoutWidget(previous) && isLayoutWidget(next)) {
         return 'not compared';
       }
@@ -280,16 +317,20 @@ function hasSameOwnValues(
 type KeyComparison = 'compared' | 'not compared' | 'without template';
 
 /**
+ * @param equalObjects - The objects that an earlier comparison of this compile found equal.
  * @param comparisonOf - Says how the value of a key is compared. `without template` is for the
  *   props of a repeater: every prop is compared except the row layout, `template`.
  */
 function hasSameValues(
   first: Record<string, unknown>,
   second: Record<string, unknown>,
+  equalObjects: WeakMap<object, object>,
   comparisonOf: (key: string) => KeyComparison = () => 'compared',
 ): boolean {
-  const firstKeys = Object.keys(first);
-  const secondKeys = Object.keys(second);
+  // Also the keys that are not enumerable, because the compile reads a prop by its name. For a
+  // list these are its indexes, `length` and every other key.
+  const firstKeys = Object.getOwnPropertyNames(first);
+  const secondKeys = Object.getOwnPropertyNames(second);
   if (firstKeys.length !== secondKeys.length) {
     return false;
   }
@@ -305,44 +346,51 @@ function hasSameValues(
       return hasSameValues(
         first[key] as Record<string, unknown>,
         second[key] as Record<string, unknown>,
+        equalObjects,
         (prop) => (prop === 'template' ? 'not compared' : 'compared'),
       );
     }
-    return isSameDefinitionValue(first[key], second[key]);
+    return isSameDefinitionValue(first[key], second[key], equalObjects);
   });
 }
 
 /**
- * Compares two values of two definitions as JSON does: a list by its entries, and an object by
- * its keys, in their order, and by its values. Any other value, such as a `Date`, is the same
- * only when it is the same object.
+ * Compares two values of two definitions. Two lists or two plain objects are the same when they
+ * have the same prototype, the same own keys in the same order, also the keys that are not
+ * enumerable, and the same values. So an empty place of a list is not the value `undefined`: a
+ * default value with an empty place gives a repeater no row there. Any other value, such as a
+ * `Date`, is the same only when it is the same object.
+ *
+ * @param equalObjects - The objects that an earlier comparison of this compile found equal. A
+ *   pair of objects that it has is not compared again, and a pair found equal is added to it.
  */
-function isSameDefinitionValue(first: unknown, second: unknown): boolean {
+function isSameDefinitionValue(
+  first: unknown,
+  second: unknown,
+  equalObjects: WeakMap<object, object>,
+): boolean {
   if (Object.is(first, second)) {
     return true;
   }
-  if (Array.isArray(first) && Array.isArray(second)) {
-    if (first.length !== second.length) {
-      return false;
-    }
-    for (let index = 0; index < first.length; index += 1) {
-      // An empty place of a list is not the value `undefined`: a default value with an empty
-      // place gives a repeater no row there.
-      if (
-        index in first !== index in second ||
-        !isSameDefinitionValue(first[index], second[index])
-      ) {
-        return false;
-      }
-    }
+  if (!isListOrPlainObject(first) || !isListOrPlainObject(second)) {
+    return false;
+  }
+  if (equalObjects.get(first) === second) {
     return true;
   }
-  if (isPlainObject(first) && isPlainObject(second)) {
-    return (
-      Object.getPrototypeOf(first) === Object.getPrototypeOf(second) && hasSameValues(first, second)
-    );
+  const isSame =
+    Array.isArray(first) === Array.isArray(second) &&
+    Object.getPrototypeOf(first) === Object.getPrototypeOf(second) &&
+    hasSameValues(first, second, equalObjects);
+  if (isSame) {
+    equalObjects.set(first, second);
   }
-  return false;
+  return isSame;
+}
+
+/** True for a list with any prototype, and for an object with the prototype of `{}` or none. */
+function isListOrPlainObject(value: unknown): value is Record<string, unknown> {
+  return Array.isArray(value) || isPlainObject(value);
 }
 
 /**

@@ -33,6 +33,10 @@ const decode = ({ states, form }: Definition) =>
 const compile = (definition: Definition, previous?: CompiledForm): CompiledForm =>
   compileForm(decode(definition), 'warn', previous);
 
+/** Decodes a definition whose `form` is the root layout itself, as a host can write it. */
+const decodeRoot = (root: unknown) =>
+  formDefDecoder.parse(JSON.parse(JSON.stringify({ form: root })));
+
 /** Every compiled widget of a form, the widgets of row layouts included. */
 const allWidgets = (widget: CompiledWidget | undefined): CompiledWidget[] => {
   if (widget === undefined) {
@@ -181,6 +185,18 @@ describe('compileForm for a form that had a definition before', () => {
       const fourth = compile(contactForm('Your name'), same);
 
       expect(widgetOf(fourth, 'name').revision).toBe(3);
+    });
+
+    it('is one more than the revision of the root before for a layout that is the root now and was below it', () => {
+      const main = layout('main', [textInput('name', 'name')]);
+      const first = compile({ form: [main, textInput('city', 'city', { label: 'City' })] });
+      const second = compile({ form: [main, textInput('city', 'city', { label: 'Town' })] }, first);
+
+      // The layout `main` is the root now. Its revision is 1, and the root before has 2.
+      const third = compileForm(decodeRoot(main), 'warn', second);
+
+      expect(revisionsByUid(second)).toMatchObject({ '#0': 2, main: 1 });
+      expect(third.root?.revision).toBe(3);
     });
   });
 
@@ -481,6 +497,18 @@ describe('compileForm for a form that had a definition before', () => {
       expect(widgetOf(second, 'right').children).toEqual([widgetOf(first, 'address')]);
     });
 
+    it('compiles a layout again when it was below the root before and is the root now', () => {
+      const main = layout('main', [textInput('name', 'name'), textInput('email', 'email')]);
+      const first = compile({ form: [main] });
+
+      const second = compileForm(decodeRoot(main), 'warn', first);
+
+      expect(second.root).not.toBe(widgetOf(first, 'main'));
+      expect(second.root?.revision).toBe(2);
+      expect(second.root?.children[0]).toBe(widgetOf(first, 'name'));
+      expect(second.root?.children[1]).toBe(widgetOf(first, 'email'));
+    });
+
     it('keeps an input without a written uid when a widget is added before it', () => {
       const emailWithoutUid = { kind: 'input', type: 'textinput', path: 'email' };
       const first = compile({ form: [emailWithoutUid] });
@@ -704,6 +732,98 @@ describe('compileForm for a form that had a definition before', () => {
       // compare its row layout a second time.
       expect(same).toBe(first);
       expect(reads).toEqual({ ofInput: 1, ofRowInput: 1 });
+    });
+
+    it('compiles each widget again that holds a changed object, also when two widgets hold it', () => {
+      const withOptions = (options: object) =>
+        formDefDecoder.parse({
+          form: {
+            uid: '',
+            kind: 'layout',
+            type: 'grid',
+            children: [
+              textInput('start', 'start', { props: { options } }),
+              textInput('end', 'end', { props: { options } }),
+              heading('title'),
+            ],
+          },
+        });
+      const first = compileForm(withOptions({ size: 1 }), 'warn');
+
+      const second = compileForm(withOptions({ size: 2 }), 'warn', first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'start', 'end']);
+      expect(widgetOf(second, 'title')).toBe(widgetOf(first, 'title'));
+    });
+
+    it('compares an object that the definition before holds at many places one time', () => {
+      let reads = 0;
+      // Each level holds the next level two times, so 12 levels give 4096 paths to the last one.
+      const levelsAbove = (last: object): object => {
+        let level = last;
+        for (let depth = 0; depth < 12; depth += 1) {
+          level = { left: level, right: level };
+        }
+        return level;
+      };
+      const withTree = (tree: object) =>
+        formDefDecoder.parse({
+          form: {
+            uid: '',
+            kind: 'layout',
+            type: 'grid',
+            children: [heading('title', { props: { tree } })],
+          },
+        });
+      const countedLast = Object.defineProperty({}, 'leaf', {
+        enumerable: true,
+        get: () => {
+          reads += 1;
+          return 1;
+        },
+      });
+      const first = compileForm(withTree(levelsAbove(countedLast)), 'warn');
+      reads = 0;
+
+      const same = compileForm(withTree(levelsAbove({ leaf: 1 })), 'warn', first);
+
+      expect(same).toBe(first);
+      expect(reads).toBe(1);
+    });
+
+    it.each<[string, () => unknown, () => unknown]>([
+      [
+        'a named key of a list that is the props of the widget',
+        () => Object.assign(['first'], { placeholder: 'Your name' }),
+        () => Object.assign(['first'], { placeholder: 'Full name' }),
+      ],
+      [
+        'the value of a prop that is not enumerable',
+        () => Object.defineProperty({ 'text.busy': 'Wait' }, 'text', { value: 'Hello' }),
+        () => Object.defineProperty({ 'text.busy': 'Wait' }, 'text', { value: 'Hi' }),
+      ],
+      [
+        'the prototype of a list in a prop',
+        () => ({ items: Object.setPrototypeOf(['a'], null) }),
+        () => ({ items: ['a'] }),
+      ],
+    ])('compiles a widget again when the definition changes %s', (_name, before, after) => {
+      // Values that JSON text cannot hold. The compile reads them, so the comparison must too.
+      const withProps = (props: unknown) =>
+        formDefDecoder.parse({
+          form: {
+            uid: '',
+            kind: 'layout',
+            type: 'grid',
+            children: [textInput('name', 'name', { props }), heading('title')],
+          },
+        });
+      const first = compileForm(withProps(before()), 'warn');
+
+      const second = compileForm(withProps(after()), 'warn', first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'name']);
+      expect(widgetOf(second, 'title')).toBe(widgetOf(first, 'title'));
     });
   });
 
