@@ -3,6 +3,7 @@ import { type FormWidget, isInputWidget } from '../form-widget';
 import { type DotPath, type Uid } from '../shared';
 import { get } from '../utils/object';
 import { toRepeaterItemUid } from '../utils/repeater';
+import { instancesByUid } from './instances-by-uid';
 import {
   hasSameInstances,
   innermostRowIndex,
@@ -24,16 +25,23 @@ const NO_ROW_INDEXES: readonly number[] = [];
  * whose rows changed gets a new instance, together with the widgets above it. So a build that
  * changes no row returns `previous` itself.
  *
+ * The tree before can come from another definition of the form. Then an instance is used again
+ * only for the compiled widget that it was built from, and it is found by its uid, so a widget
+ * keeps its instance when the new definition gives it another place. A widget that the new
+ * definition changed gets a new instance, and so does each layout and each repeater above it.
+ *
  * @param compiledRoot - The compiled root layout. `undefined` gives a tree with no instance.
  * @param data - The form data. The array at the path of a repeater gives its rows.
- * @param previous - The tree of the build before. It must come from the same compiled form.
+ * @param previous - The tree of the build before, for this definition or for another definition
+ *   of the same form.
  * @param older - A tree that is older than `previous`. An instance of it is used again for a
  *   widget that `previous` does not have, and for a widget whose children and rows are its own
  *   again. The loop of the default values gives the tree of the last derive here. So a row that
  *   one build of the loop removes, and that the next build adds again, keeps its instance, and so
  *   does each widget above it when nothing else below that widget changed. `previous` must be the
  *   result of builds from `older`, with no computation of flags or props between them, because
- *   the build can return an instance of `older` in the place of the instance of `previous`.
+ *   the build can return an instance of `older` in the place of the instance of `previous`. An
+ *   older tree that was built for another definition is not used.
  * @returns The tree for the data. It is `previous` itself or `older` itself when that tree has
  *   every instance of the result.
  * @throws The error of a path that is not inside the row of its repeater, when a row has an
@@ -55,18 +63,114 @@ export function buildWidgetInstances(
   if (compiledRoot === undefined) {
     return previous.root === undefined ? previous : { root: undefined };
   }
+  const previousRoot = previous.root;
+  if (previousRoot !== undefined && !isBuiltFrom(previousRoot, compiledRoot)) {
+    const root = buildForNewDefinition(
+      compiledRoot,
+      data,
+      NO_ROW_INDEXES,
+      undefined,
+      instancesByUid(previous),
+    );
+    return { root };
+  }
+  // A tree of another definition has the instances of other widgets at the same places.
+  const olderRoot =
+    older.root !== undefined && isBuiltFrom(older.root, compiledRoot) ? older.root : previousRoot;
   const root = buildInstance(
     compiledRoot,
     data,
     NO_ROW_INDEXES,
     undefined,
-    previous.root,
-    older.root,
+    previousRoot,
+    olderRoot,
   );
-  if (root === previous.root) {
+  if (root === previousRoot) {
     return previous;
   }
   return root === older.root ? older : { root };
+}
+
+/**
+ * The root layout is compiled again whenever a widget of the definition is. So the test of the
+ * root instance tells if a whole tree was built for a compiled form.
+ *
+ * @returns True when the instance was built from this compiled widget, and not from a compiled
+ *   widget of another definition that has the same uid.
+ */
+function isBuiltFrom(instance: WidgetInstance, widget: CompiledWidget): boolean {
+  return instance.compiledRevision === widget.revision;
+}
+
+/**
+ * Builds the instance of a widget from a tree that was built for another definition. The
+ * instance of before is found by its uid, because the widget can have another place now.
+ *
+ * @param previousByUid - Every instance of the tree before, by its uid.
+ */
+function buildForNewDefinition(
+  widget: CompiledWidget,
+  data: Record<string, any>,
+  rowIndexes: readonly number[],
+  itemPath: DotPath | undefined,
+  previousByUid: ReadonlyMap<Uid, WidgetInstance>,
+): WidgetInstance {
+  const previous = previousByUid.get(uidOfInstance(widget, rowIndexes));
+  if (previous !== undefined && isBuiltFrom(previous, widget)) {
+    // Every compiled widget below an unchanged compiled widget is unchanged too. So the
+    // instances below this one are at their places, as in a build for the same definition.
+    return buildInstance(widget, data, previous.rowIndexes, previous.itemPath, previous, previous);
+  }
+
+  // Created before the instances below it, so the error of its path comes first.
+  const instance = createInstance(widget, rowIndexes, itemPath);
+  const children = widget.children.map((child) =>
+    buildForNewDefinition(child, data, rowIndexes, itemPath, previousByUid),
+  );
+  const rows = buildRowsForNewDefinition(widget, data, instance, previousByUid);
+  // An instance without children and rows keeps the two shared empty lists.
+  if (children.length === 0 && rows.length === 0) {
+    return instance;
+  }
+  return { ...instance, children, rows };
+}
+
+/**
+ * Builds the row layouts of a repeater that the new definition changed: one for each entry of
+ * the array at its path.
+ *
+ * @param instance - The new instance of the repeater.
+ */
+function buildRowsForNewDefinition(
+  widget: CompiledWidget,
+  data: Record<string, any>,
+  instance: WidgetInstance,
+  previousByUid: ReadonlyMap<Uid, WidgetInstance>,
+): readonly WidgetInstance[] {
+  if (widget.repeater === undefined || instance.path === undefined) {
+    return NO_INSTANCES;
+  }
+  const rowValues: unknown = get(data, instance.path);
+  if (!Array.isArray(rowValues)) {
+    return NO_INSTANCES;
+  }
+  const rowLayout = widget.repeater.rowLayout;
+  const repeaterPath = instance.path;
+
+  const rows: WidgetInstance[] = [];
+  // `forEach` skips an empty place of the array, so such a place gets no row.
+  rowValues.forEach((_rowValue, rowIndex) => {
+    rows.push(
+      buildForNewDefinition(
+        rowLayout,
+        data,
+        [...instance.rowIndexes, rowIndex],
+        `${repeaterPath}.${rowIndex}`,
+        previousByUid,
+      ),
+    );
+  });
+  return rows;
 }
 
 /**
@@ -127,11 +231,12 @@ function createInstance(
   itemPath: DotPath | undefined,
 ): WidgetInstance {
   const isInRow = rowIndexes.length > 0;
-  const uid = isInRow ? toRepeaterItemUid(widget.source.uid, rowIndexes) : widget.source.uid;
+  const uid = uidOfInstance(widget, rowIndexes);
   const path = pathOfInstance(widget, rowIndexes);
   return {
     uid,
     source: isInRow ? sourceInRow(widget.source, uid, path) : widget.source,
+    compiledRevision: widget.revision,
     path,
     rowIndexes,
     itemPath,
@@ -140,6 +245,13 @@ function createInstance(
     flags: undefined,
     calculated: undefined,
   };
+}
+
+/** The uid of the widget, with the index of each row around it. */
+function uidOfInstance(widget: CompiledWidget, rowIndexes: readonly number[]): Uid {
+  return rowIndexes.length > 0
+    ? toRepeaterItemUid(widget.source.uid, rowIndexes)
+    : widget.source.uid;
 }
 
 function pathOfInstance(
