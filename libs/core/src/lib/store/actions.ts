@@ -16,9 +16,10 @@ export type INITIALIZE = {
  *   path. An input with another path starts as a new input. An input with no written uid has the
  *   uid `<path>-<type>`. Any other widget with no written uid has a uid from its position, so a
  *   widget that is added before it gives it another uid.
- * - An issue that a widget reported itself, such as a date that it rejected, belongs to that
- *   widget. It is removed when the new definition has no input with the same uid and the same
- *   type at that path.
+ * - An issue that a widget reported itself, such as a date that it rejected, is removed unless an
+ *   input at its path has the same uid and the same type in both definitions. The store does not
+ *   record which input reported the issue. So with two inputs on one path, the issue stays when
+ *   one of them keeps its uid and its type.
  * - The value of an input that the new definition does not have is removed from the data, and an
  *   entry of an array becomes `undefined`. The value of an input that stays does not change: a
  *   value stays when an input of the new definition has its path or a path inside it, and when
@@ -45,9 +46,11 @@ export type INITIALIZE = {
  *   that cannot be used changes nothing, and a definition that can be used waits. The form
  *   computes it when `SET_FORM_HEALTH` clears the error.
  * - While a definition waits, every other action applies to the definition that the form shows.
- *   So `OVERRIDE_WIDGET_PROP` finds no widget that only the new definition has. A newer
- *   definition that can be used takes the place of a definition that waits. The definition that
- *   the form shows, sent again, removes it.
+ *   So `OVERRIDE_WIDGET_PROP` finds no widget that only the new definition has. An override that
+ *   it sets in that time for a widget of both definitions is compared when the form computes the
+ *   new definition, as every other override: it is removed when the new definition gives that
+ *   prop another value. A newer definition that can be used takes the place of a definition that
+ *   waits. The definition that the form shows, sent again, removes it.
  *
  * The store keeps the objects of a definition and reads them again when the next definition
  * comes. So do not change an object of a definition after it was sent, and a read of it must give
