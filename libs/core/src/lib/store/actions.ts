@@ -44,9 +44,9 @@ export type INITIALIZE = {
  * - When the form computes a definition that waited, it removes the values of the inputs that the
  *   definition does not have. That includes a value that `SET_WIDGET_DATA` wrote in that time,
  *   such as a text that the user typed into an input of before. A value that `SET_DATA` set in
- *   that time stays while no widget changes it, also when it is the value that the input had:
- *   data that comes after a new definition is the data for that definition. So a definition and
- *   a `SET_DATA` after it give the same data, whether the definition waited or not.
+ *   that time stays while no widget changes it. It stays also when it is the value that the input
+ *   had. Data that comes after a new definition is the data for that definition. So a definition
+ *   and a `SET_DATA` after it give the same data, whether the definition waited or not.
  * - The form computes a new definition without the values of the inputs that it removes. An
  *   expression of the definition that needs such a value fails, and the definition waits. A
  *   `SET_DATA` with the value then makes the definition computable.
