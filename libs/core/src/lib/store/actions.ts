@@ -7,6 +7,73 @@ export type INITIALIZE = {
 };
 
 /**
+ * Gives a form that is on the screen a new definition. The form keeps its data, its `meta`, its
+ * language and what the user did. `INITIALIZE` starts the form again and keeps only the language.
+ *
+ * - A widget of the new definition is the widget of before when it has the same uid, and it keeps
+ *   its prop overrides. The value, the touched state, the validation result and the injected
+ *   issues of an input belong to its path: they stay while the new definition has an input with
+ *   that path, and an input with another path starts as a new input. An input with no written
+ *   uid has the uid `<path>-<type>`. Any other widget with no written uid has a uid from its
+ *   position, so a widget that is added before it gives it another uid.
+ * - The value of an input that the new definition does not have is removed from the data, and an
+ *   entry of an array becomes `undefined`. The value of an input that stays does not change: a
+ *   value stays when an input of the new definition has its path or a path inside it, and when
+ *   it is a part of the value of an input that stays. A repeater that stays does not keep the
+ *   value of a row input that is gone.
+ * - The override of a prop is removed when the new definition gives that prop another value.
+ *   Every override of a widget is removed when its `kind` or its `type` changed.
+ * - A form that the user touched is validated again when a visible input that stays has another
+ *   validator or another path. A form that the user has not touched is not validated.
+ * - A definition that cannot be used changes only the form health (the codes 20 to 23), and the
+ *   form keeps the definition that it has. The next definition that can be used clears that
+ *   error.
+ * - A health error of another kind stays: a widget that could not be loaded, a validator that
+ *   failed, a code that `SET_FORM_HEALTH` set. While the form has such an error, a definition
+ *   that cannot be used changes nothing, and a definition that can be used is stored. The first
+ *   derive after the error is cleared computes it.
+ * - While the widgets of the new definition cannot be computed, the form health has the error and
+ *   the widgets of the definition before stay.
+ *
+ * The store keeps the objects of a definition and reads them again when the next definition
+ * comes. So do not change an object of a definition after it was sent, and a read of it must give
+ * the same value each time. To change a widget, send new objects for the values that change. A
+ * host that changes its own definition object sends a plain copy each time: the JSON text, or
+ * `structuredClone(definition)` when the definition is plain data.
+ *
+ * A widget whose values are the same in the new definition is not built again, so a binding does
+ * not render it again. Two lists, or two plain objects, are the same when they have the same keys
+ * in the same order, each with the same value. A key that is a symbol counts too, and so does
+ * whether a key is enumerable. Whether a key can be written, and whether an object is frozen,
+ * does not count. Any other object, such as a `Date` or an instance of a class, is the same only
+ * when it is the same object. To keep a widget with such a value, send the same object again.
+ *
+ * A definition is data. An object that a state library made observable or reactive is not plain
+ * data: it can hold an object of the library under a key that a listing of its keys does not
+ * show, and it is then the same only when it is the same object. Send a plain copy of it, for
+ * example the result of `toJS` of MobX.
+ *
+ * The store reads every own key of a value of a definition, also a key that is not enumerable and
+ * a key that is a symbol. So a getter under such a key runs.
+ *
+ * @param payload.formDef The new definition, in the format of `INITIALIZE`: a JSON text, or an
+ * object whose `form` is a list of widgets or a layout.
+ *
+ * @example
+ * ```ts
+ * store.dispatch({
+ *   type: 'REPLACE_DEFINITION',
+ *   payload: { formDef: { form: [nameInput, vatInput] } },
+ * });
+ * // The input `name` keeps the text that the user typed, and `vat` is new.
+ * ```
+ */
+export type REPLACE_DEFINITION = {
+  type: 'REPLACE_DEFINITION';
+  payload: { formDef: string | Record<string, any> };
+};
+
+/**
  * Sets the data for the entire form.
  */
 export type SET_DATA = {
@@ -114,6 +181,7 @@ export type INJECT_VALIDATION_ISSUES = {
 
 export type Action =
   | INITIALIZE
+  | REPLACE_DEFINITION
   | SET_LANGUAGE
   | SET_DATA
   | SET_META

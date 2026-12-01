@@ -16,14 +16,17 @@ import { formExpressionScope } from './form-scope';
  *
  * @param functions - The functions of the host, which an expression calls as `$fn.<name>(...)`.
  * @returns A function from a state and the validation variables of this pass to the state with
- *   the active states. A form without states gets the same state object back.
+ *   the active states. A form without states has no active state, and it gets the same state
+ *   object back when it has none already.
  */
 export const calculateCurrentState =
   (functions: ExpressionFunctions) =>
   (state: State, validationVariables: ValidationVariables): State => {
     const compiledStates = state.compiled.states;
     if (compiledStates.length === 0) {
-      return state;
+      // Only a new definition without states can find active states here: those of the
+      // definition before.
+      return state.currentStates.length === 0 ? state : { ...state, currentStates: [] };
     }
 
     const scope = formExpressionScope(state, validationVariables, functions);

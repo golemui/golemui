@@ -94,6 +94,32 @@ export function buildWidgetInstances(
 }
 
 /**
+ * Tells if the instances of a form were built for its compiled form. After a new definition whose
+ * derive failed or did not run, a state holds the instances of the definition before. Code that
+ * pairs the instances with the compiled widgets by their place must not run on such a tree.
+ *
+ * @param tree - The widget instances of a state.
+ * @param compiledRoot - The compiled root layout of the same state.
+ * @returns False when the tree was built for another definition of the form. True also when the
+ *   tree has no instance, or when the form has no compiled root.
+ *
+ * @example
+ * ```ts
+ * if (isTreeBuiltFor(state.instances, state.compiled.root)) {
+ *   // The instance at each place belongs to the compiled widget at that place.
+ * }
+ * ```
+ */
+export function isTreeBuiltFor(
+  tree: WidgetInstanceTree,
+  compiledRoot: CompiledWidget | undefined,
+): boolean {
+  return (
+    tree.root === undefined || compiledRoot === undefined || isBuiltFrom(tree.root, compiledRoot)
+  );
+}
+
+/**
  * The root layout is compiled again whenever a widget of the definition is. So the test of the
  * root instance tells if a whole tree was built for a compiled form.
  *

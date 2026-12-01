@@ -1,5 +1,6 @@
 import { errorCodes } from '../../errors';
 import { type I18nTranslator } from '../../i18n';
+import { isTreeBuiltFor } from '../../instances/build-instances';
 import { computeWidgets } from '../../instances/compute-props';
 import { type ExpressionFunctions } from '../../shared';
 import { type ExpressionPolicy } from '../../utils/check-expression';
@@ -38,6 +39,10 @@ export const calculateWidgetProps =
  * Computes again the widgets that are computed already, for example after a language change. A
  * widget that the last derive did not compute stays so, and no state and no flag is computed.
  *
+ * After a new definition whose derive failed or did not run, the state holds the instances of
+ * the definition before. Then nothing is computed, and the widgets of that definition keep their
+ * values until a derive builds the instances of the new definition.
+ *
  * @param localization - The translator of the host.
  * @param functions - The functions of the host, which an expression calls as `$fn.<name>(...)`.
  * @param expressionPolicy - Which issues of the expression check make an expression fail.
@@ -50,8 +55,12 @@ export const recalculateWidgetProps =
     functions: ExpressionFunctions,
     expressionPolicy: ExpressionPolicy = 'warn',
   ) =>
-  (state: State): State =>
-    computeIntoState(
+  (state: State): State => {
+    // The computation pairs each instance with the compiled widget at its place.
+    if (!isTreeBuiltFor(state.instances, state.compiled.root)) {
+      return state;
+    }
+    return computeIntoState(
       state,
       () => calculateValidationVariables(state),
       localization,
@@ -59,6 +68,7 @@ export const recalculateWidgetProps =
       expressionPolicy,
       true,
     );
+  };
 
 /**
  * @param validationVariablesOf - Gives the validation variables. It is called inside the try,

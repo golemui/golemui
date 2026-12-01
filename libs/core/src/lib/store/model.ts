@@ -20,8 +20,8 @@ export type State = {
 
   /**
    * `formDef` in which everything that does not depend on the data is already computed, such as
-   * the parsed expressions. `INITIALIZE` builds it. A form without a usable definition has the
-   * empty compiled form.
+   * the parsed expressions. `INITIALIZE` builds it, and `REPLACE_DEFINITION` builds it for a new
+   * definition. A form without a usable definition has the empty compiled form.
    *
    * It holds functions. So a JSON copy of the state works, and `structuredClone` of the state
    * throws.
@@ -34,6 +34,9 @@ export type State = {
    * derive that succeeds builds it again for its data. One exception: when an input with no
    * default value has a path into an array, such as `users.0.name`, the `undefined` written there
    * can add an entry to the array. The row of that entry gets its instances in the next derive.
+   *
+   * After `REPLACE_DEFINITION`, the instances are those of the definition before until a derive
+   * succeeds: a derive that fails, or that an error of the host stops, changes no instance.
    *
    * Read-only. The instances without children or rows share two empty lists with every form of
    * the process, so a write into one of them changes every form.
