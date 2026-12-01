@@ -118,9 +118,11 @@ export const replaceDefinition = (
  *
  * @example
  * ```ts
- * const derived = derive(withPendingDefinition(state, state.pendingDefinition));
- * // derived.formHealth.status is 'ok': the form shows the new definition.
- * // Otherwise the form keeps `state`, with the form health of `derived`.
+ * if (state.pendingDefinition !== undefined) {
+ *   const derived = derive(withPendingDefinition(state, state.pendingDefinition));
+ *   // derived.formHealth.status is 'ok': the form shows the new definition.
+ *   // Otherwise the form keeps `state`, with the form health of `derived`.
+ * }
  * ```
  */
 export function withPendingDefinition(state: State, pending: PendingDefinition): State {
