@@ -14,14 +14,15 @@ export type State = {
   formName: string;
 
   /**
-   * The complete form definition.
+   * The complete form definition that the form shows.
    */
   formDef: Form<string>;
 
   /**
    * `formDef` in which everything that does not depend on the data is already computed, such as
-   * the parsed expressions. `INITIALIZE` builds it, and `REPLACE_DEFINITION` builds it for a new
-   * definition. A form without a usable definition has the empty compiled form.
+   * the parsed expressions. `INITIALIZE` builds it. A definition of `REPLACE_DEFINITION` takes
+   * the place of `formDef` and `compiled` when the form computes it. A form without a usable
+   * definition has the empty compiled form.
    *
    * It holds functions. So a JSON copy of the state works, and `structuredClone` of the state
    * throws.
@@ -29,14 +30,21 @@ export type State = {
   compiled: CompiledForm;
 
   /**
+   * A definition that `REPLACE_DEFINITION` accepted and that the form does not show yet: its
+   * widgets cannot be computed, or the form has a health error that stops the derive.
+   * `formDef`, `compiled` and `instances` stay those of the definition that the form shows. The
+   * next derive that succeeds computes this definition, and it then becomes the definition of
+   * the form. `undefined` when no definition waits. The form health is errored while a
+   * definition waits.
+   */
+  pendingDefinition?: PendingDefinition;
+
+  /**
    * One instance for each widget that exists for the current data: the widgets outside a
    * repeater, and the widgets of each repeater row. `INITIALIZE` builds it with no row, and each
    * derive that succeeds builds it again for its data. One exception: when an input with no
    * default value has a path into an array, such as `users.0.name`, the `undefined` written there
    * can add an entry to the array. The row of that entry gets its instances in the next derive.
-   *
-   * After `REPLACE_DEFINITION`, the instances are those of the definition before until a derive
-   * succeeds: a derive that fails, or that an error of the host stops, changes no instance.
    *
    * Read-only. The instances without children or rows share two empty lists with every form of
    * the process, so a write into one of them changes every form.
@@ -124,6 +132,9 @@ export type State = {
    */
   lang: string;
 };
+
+/** A form definition that waits for the derive that computes it, with its compiled form. */
+export type PendingDefinition = { formDef: Form<string>; compiled: CompiledForm };
 
 export const createInitialState = (lang: string): State => ({
   formName: '',
