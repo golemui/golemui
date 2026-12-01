@@ -41,6 +41,15 @@ export type INITIALIZE = {
  *   user did. Nothing is removed. While the widgets cannot be computed, the form health has the
  *   error. Each later action that runs the derive computes the definition again, for example a
  *   change of the data.
+ * - When the form computes a definition that waited, it removes the values of the inputs that the
+ *   definition does not have. That includes a value that `SET_WIDGET_DATA` wrote in that time,
+ *   such as a text that the user typed into an input of before. A value that `SET_DATA` set in
+ *   that time stays while no widget changes it, also when it is the value that the input had:
+ *   data that comes after a new definition is the data for that definition. So a definition and
+ *   a `SET_DATA` after it give the same data, whether the definition waited or not.
+ * - The form computes a new definition without the values of the inputs that it removes. An
+ *   expression of the definition that needs such a value fails, and the definition waits. A
+ *   `SET_DATA` with the value then makes the definition computable.
  * - A health error of another kind stays: a widget that could not be loaded, a validator that
  *   failed, a code that `SET_FORM_HEALTH` set. While the form has such an error, a definition
  *   that cannot be used changes nothing, and a definition that can be used waits. The form
@@ -50,7 +59,8 @@ export type INITIALIZE = {
  *   it sets in that time for a widget of both definitions is compared when the form computes the
  *   new definition, as every other override: it is removed when the new definition gives that
  *   prop another value. A newer definition that can be used takes the place of a definition that
- *   waits. The definition that the form shows, sent again, removes it.
+ *   waits. Data that `SET_DATA` set while that one waited is then the data for the newer one. The
+ *   definition that the form shows, sent again, removes the definition that waits.
  *
  * The store keeps the objects of a definition and reads them again when the next definition
  * comes. So do not change an object of a definition after it was sent, and a read of it must give
