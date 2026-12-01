@@ -2135,6 +2135,35 @@ describe('reducer: REPLACE_DEFINITION', () => {
       expect(warn).toHaveBeenCalledWith('Widget with uid "city" not found');
     });
 
+    it('compares the overrides that came while the definition waited with the props of the new definition', () => {
+      const reduce = makeReducer();
+      const city = (options: string[]) => ({
+        ...textInput('city', { props: { options, placeholder: 'City' } }),
+        type: 'select',
+      });
+      const errored = drive([
+        init({ form: [city(['Vic']), textInput('name')] }),
+        setData({ name: 'Ada' }),
+        replaceWith({ form: [city(['Loading']), textInput('name'), headingThatFails] }),
+      ]);
+      const overridden = [
+        overrideProp('city', 'options', ['From the server']),
+        overrideProp('city', 'placeholder', 'Your city'),
+      ].reduce(reduce, errored);
+
+      const computed = reduce(overridden, setWidgetData('missing', { deep: 1 }));
+
+      expect(overridden.widgetPropOverrides).toEqual({
+        city: { options: ['From the server'], placeholder: 'Your city' },
+      });
+      expect(computed.formHealth.status).toBe('ok');
+      expect(computed.widgetPropOverrides).toEqual({ city: { placeholder: 'Your city' } });
+      expect(propsOf(computed, 'city')).toMatchObject({
+        options: ['Loading'],
+        placeholder: 'Your city',
+      });
+    });
+
     it('gives each widget its own computed widget in the first derive that works, also when the new definition moved the widgets', () => {
       const reduce = makeReducer();
       const before = drive([
