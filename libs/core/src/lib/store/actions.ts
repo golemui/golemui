@@ -10,12 +10,12 @@ export type INITIALIZE = {
  * Gives a form that is on the screen a new definition. The form keeps its data, its `meta`, its
  * language and what the user did. `INITIALIZE` starts the form again and keeps only the language.
  *
- * - A widget of the new definition is the widget of before when it has the same uid, and it keeps
- *   its prop overrides. The value, the touched state, the validation result and the injected
- *   issues of an input belong to its path: they stay while the new definition has an input with
- *   that path, and an input with another path starts as a new input. An input with no written
- *   uid has the uid `<path>-<type>`. Any other widget with no written uid has a uid from its
- *   position, so a widget that is added before it gives it another uid.
+ * - A widget of the new definition is the widget of before when it has the same uid. It keeps its
+ *   prop overrides. The value, the touched state, the validation result and the injected issues
+ *   of an input belong to its path. They stay while the new definition has an input with that
+ *   path. An input with another path starts as a new input. An input with no written uid has the
+ *   uid `<path>-<type>`. Any other widget with no written uid has a uid from its position, so a
+ *   widget that is added before it gives it another uid.
  * - The value of an input that the new definition does not have is removed from the data, and an
  *   entry of an array becomes `undefined`. The value of an input that stays does not change: a
  *   value stays when an input of the new definition has its path or a path inside it, and when
@@ -24,7 +24,9 @@ export type INITIALIZE = {
  * - The override of a prop is removed when the new definition gives that prop another value.
  *   Every override of a widget is removed when its `kind` or its `type` changed.
  * - A form that the user touched is validated again when a visible input that stays has another
- *   validator or another path. A form that the user has not touched is not validated.
+ *   validator or another path. It is also validated again when it keeps a validation result for
+ *   a visible input that another validator gave. A form that the user has not touched is not
+ *   validated.
  * - A definition that cannot be used changes only the form health (the codes 20 to 23), and the
  *   form keeps the definition that it has. The next definition that can be used clears that
  *   error.
@@ -49,9 +51,9 @@ export type INITIALIZE = {
  * when it is the same object. To keep a widget with such a value, send the same object again.
  *
  * A definition is data. An object that a state library made observable or reactive is not plain
- * data: it can hold an object of the library under a key that a listing of its keys does not
- * show, and it is then the same only when it is the same object. Send a plain copy of it, for
- * example the result of `toJS` of MobX.
+ * data. It can hold an object of the library under a key that a listing of its keys does not
+ * show. Then it is the same only when it is the same object. Send a plain copy of it, for example
+ * the result of `toJS` of MobX.
  *
  * The store reads every own key of a value of a definition, also a key that is not enumerable and
  * a key that is a symbol. So a getter under such a key runs.

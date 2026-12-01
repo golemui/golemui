@@ -928,7 +928,7 @@ describe('reducer: REPLACE_DEFINITION', () => {
       expect(visibleAfter.validations).not.toBe(visibleBefore.validations);
     });
 
-    it('shows the error of a new validator on a touched input at once', () => {
+    it('shows the error of a new validator on a touched input in the same action', () => {
       const before = drive([
         init({ form: [textInput('name'), textInput('email')] }),
         setData({}),
@@ -946,7 +946,7 @@ describe('reducer: REPLACE_DEFINITION', () => {
       expect(after.isFormValid).toBe(false);
     });
 
-    it('hides the error of a touched input at once when the new validator does not give it', () => {
+    it('hides the error of a touched input in the same action when the new validator does not give it', () => {
       const before = drive([
         init({ form: [textInput('name', required)] }),
         setData({}),
@@ -1212,6 +1212,140 @@ describe('reducer: REPLACE_DEFINITION', () => {
       expect(after.touchedControls).toEqual({});
       expect(shownErrors(after, 'contact')).toEqual([]);
       expect(after.isFormValid).toBe(false);
+    });
+
+    describe('an input with another uid at the path of a touched input', () => {
+      // An input without a written uid has the uid `<path>-<type>`, so a new type gives a new uid.
+      const nameInput = (type: string, fields: Record<string, any> = {}) => ({
+        kind: 'input',
+        type,
+        path: 'name',
+        ...fields,
+      });
+
+      it('validates again when the new input has another validator', () => {
+        const before = drive([
+          init({ form: [nameInput('textinput', required)] }),
+          setData({}),
+          blur('name', 'name-textinput'),
+        ]);
+        expect(shownErrors(before, 'name-textinput')).toEqual(['required']);
+
+        const after = makeReducer()(before, replaceWith({ form: [nameInput('textarea')] }));
+
+        expect(after.touchedControls['name']).toBe(true);
+        expect(shownErrors(after, 'name-textarea')).toEqual([]);
+        expect(after.isFormValid).toBe(true);
+      });
+
+      it('validates with the new validator when a submit attempt computes the new definition first', () => {
+        const reduce = makeReducer();
+        const hostHealth: FormHealth = { status: 'errored', code: 10_001, message: 'stopped' };
+        const stopped = drive(
+          [
+            init({ form: [nameInput('textinput')] }),
+            setData({}),
+            blur('name', 'name-textinput'),
+            setHealth(hostHealth),
+          ],
+          reduce,
+        );
+        const replaced = reduce(stopped, replaceWith({ form: [nameInput('textarea', required)] }));
+        const cleared = reduce(replaced, setHealth({ status: 'ok' }));
+
+        // The submit attempt validates the widgets of before, and its derive computes the new ones.
+        const submitted = reduce(cleared, validateAllAction);
+
+        expect(inputOf(submitted, 'name-textarea').validator).toEqual({ required: true });
+        expect(submitted.validations).toEqual({ name: ['required'] });
+        expect(submitted.isFormValid).toBe(false);
+      });
+
+      it('does not validate when the new input has the same validator', () => {
+        const before = drive([
+          init({ form: [nameInput('textinput', required)] }),
+          setData({}),
+          blur('name', 'name-textinput'),
+        ]);
+
+        const after = makeReducer()(
+          before,
+          replaceWith({ form: [nameInput('textarea', required)] }),
+        );
+
+        expect(after.validations).toBe(before.validations);
+        expect(shownErrors(after, 'name-textarea')).toEqual(['required']);
+      });
+
+      it('does not validate when only an input before the last input of the path has another validator', () => {
+        // The last visible input of a path gives the result of that path.
+        const before = drive([
+          init({ form: [nameInput('textinput', { uid: 'last', ...required })] }),
+          setData({}),
+          blur('name', 'last'),
+        ]);
+
+        const after = makeReducer()(
+          before,
+          replaceWith({
+            form: [
+              nameInput('textarea', { uid: 'first' }),
+              nameInput('textinput', { uid: 'last', ...required }),
+            ],
+          }),
+        );
+
+        expect(after.validations).toBe(before.validations);
+        expect(after.validations).toEqual({ name: ['required'] });
+      });
+    });
+
+    it('validates again when the new definition shows a touched input that a condition hid, with another validator', () => {
+      const before = drive([
+        init({
+          form: [
+            textInput('show'),
+            textInput('name', { ...required, include: { when: '$form.show === true' } }),
+          ],
+        }),
+        setData({ show: true }),
+        blur('name', 'name'),
+        setWidgetData('show', false),
+      ]);
+      expect(calculatedOf(before, 'name')).toBeUndefined();
+      expect(before.validations['name']).toEqual(['required']);
+
+      const after = makeReducer()(
+        before,
+        replaceWith({ form: [textInput('show'), textInput('name')] }),
+      );
+
+      expect(shownErrors(after, 'name')).toEqual([]);
+      expect(after.isFormValid).toBe(true);
+    });
+
+    it('counts a validator that holds itself as another validator, and throws no error', () => {
+      // `self` is the first key, so a comparison of two copies reaches it before the other keys.
+      const validatorThatHoldsItself = () => {
+        const meta: Record<string, unknown> = { self: undefined, max: 3 };
+        meta['self'] = meta;
+        return { required: true, meta };
+      };
+      const before = drive([
+        init({ form: [textInput('email', { validator: validatorThatHoldsItself() })] }),
+        setData({ email: '' }),
+        blur('email', 'email'),
+      ]);
+
+      const after = makeReducer()(
+        before,
+        replaceWith({ form: [textInput('email', { validator: validatorThatHoldsItself() })] }),
+      );
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      // A validation builds a new record.
+      expect(after.validations).not.toBe(before.validations);
+      expect(after.validations).toEqual({ email: ['required'] });
     });
   });
 

@@ -280,8 +280,9 @@ function makeDerive(
  * `$errors` and `$formIsInvalid` see the new validation result.
  *
  * The first derive that succeeds after `REPLACE_DEFINITION` also validates a form that the user
- * touched, when an input that stays visible has another validator or another path: the
- * validation results of the state belong to the definition before.
+ * touched, when an input that stays visible has another validator or another path, or when the
+ * state keeps a result for a visible input that another validator gave: the validation results
+ * of the state belong to the definition before.
  *
  * Every exit computes `isFormValid`, because a derive can hide or show an input.
  */
@@ -304,7 +305,7 @@ function validateInputsAppearingAfterSubmit(
   const hasNewValidation =
     hasNewDefinition &&
     next.touched &&
-    hasVisibleInputWithNewValidation(previousInstances, next.instances);
+    hasVisibleInputWithNewValidation(previousInstances, next.instances, next.validations);
   if (appearing.length === 0 && !hasNewValidation) {
     return calculateIsFormValid(next);
   }
@@ -361,10 +362,26 @@ function pathsOfInputsAppearingIn(
 /**
  * @param previousInstances - The instances of the definition before.
  * @param nextInstances - The instances that the derive of the new definition gave.
- * @returns True when an input that is visible in both trees has another computed validator or
- *   another path. An instance without a computed widget is hidden.
+ * @param validations - The validation results of the state, by path.
+ * @returns True when an input that stays visible has another validator or another path, or when
+ *   the state keeps a result for a path that another validator gave.
  */
 function hasVisibleInputWithNewValidation(
+  previousInstances: WidgetInstanceTree,
+  nextInstances: WidgetInstanceTree,
+  validations: State['validations'],
+): boolean {
+  return (
+    hasInputThatStaysWithNewValidation(previousInstances, nextInstances) ||
+    hasResultOfOtherValidator(previousInstances, nextInstances, validations)
+  );
+}
+
+/**
+ * @returns True when an input that is visible in both trees, with one uid, has another computed
+ *   validator or another path. An instance without a computed widget is hidden.
+ */
+function hasInputThatStaysWithNewValidation(
   previousInstances: WidgetInstanceTree,
   nextInstances: WidgetInstanceTree,
 ): boolean {
@@ -378,7 +395,7 @@ function hasVisibleInputWithNewValidation(
       current !== previous &&
       isInputWidget(current) &&
       isInputWidget(previous) &&
-      (previous.path !== current.path || !deepEqual(previous.validator, current.validator));
+      (previous.path !== current.path || !isSameValidator(previous.validator, current.validator));
     return (
       isInputWithNewValidation ||
       instance.children.some(hasNewValidation) ||
@@ -386,6 +403,57 @@ function hasVisibleInputWithNewValidation(
     );
   };
   return nextInstances.root !== undefined && hasNewValidation(nextInstances.root);
+}
+
+/**
+ * The results are kept by path, so the input that gave a result can have another uid now, or a
+ * condition hid it after the validation.
+ *
+ * @returns True when the state keeps a result for a path, and the validator of that path in the
+ *   new tree is not the one of the tree before, or the tree before had no visible input there.
+ */
+function hasResultOfOtherValidator(
+  previousInstances: WidgetInstanceTree,
+  nextInstances: WidgetInstanceTree,
+  validations: State['validations'],
+): boolean {
+  const previousValidators = validatorsOfVisibleInputs(previousInstances);
+  for (const [path, validator] of validatorsOfVisibleInputs(nextInstances)) {
+    if (
+      Object.prototype.hasOwnProperty.call(validations, path) &&
+      (!previousValidators.has(path) || !isSameValidator(previousValidators.get(path), validator))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * @returns The computed validator of each visible input, by path. For a path with two visible
+ *   inputs it is the validator of the last one, which gives the result in `validateAll`.
+ */
+function validatorsOfVisibleInputs(tree: WidgetInstanceTree): Map<DotPath, unknown> {
+  const validators = new Map<DotPath, unknown>();
+  forEachInstance(tree.root, ({ calculated }) => {
+    const widget = calculated?.current;
+    if (widget !== undefined && isInputWidget(widget)) {
+      validators.set(widget.path, widget.validator);
+    }
+  });
+  return validators;
+}
+
+/**
+ * A validator that cannot be compared counts as another validator: a read of it throws, or it
+ * holds itself.
+ */
+function isSameValidator(previous: unknown, current: unknown): boolean {
+  try {
+    return deepEqual(previous, current);
+  } catch {
+    return false;
+  }
 }
 
 // -----------------------------------------------------------------------------
