@@ -557,6 +557,38 @@ describe('object.copyOnWriteUnsetPaths', () => {
     expect(input.booking.room).toBe('12');
     expect(input.booking).toBeInstanceOf(Booking);
   });
+
+  it('does not remove a value behind a key of an object that is not enumerable', () => {
+    // A copy of an object keeps only its enumerable keys.
+    const user: Record<string, unknown> = { name: 'Ada' };
+    Object.defineProperty(user, 'address', {
+      value: { city: 'Vic', zip: '08500' },
+      enumerable: false,
+      writable: true,
+      configurable: true,
+    });
+    const input = { user };
+
+    const next = copyOnWriteUnsetPaths(input, ['user.address.city']);
+
+    expect(next).toBe(input);
+    expect(Object.getOwnPropertyDescriptor(user, 'address')?.value).toEqual({
+      city: 'Vic',
+      zip: '08500',
+    });
+  });
+
+  it('does not remove a value behind a key of an array that is not an index', () => {
+    // A copy of an array keeps only its indexes.
+    const list: unknown[] & { extra?: Record<string, number> } = [{ a: 1 }];
+    list.extra = { b: 2, c: 3 };
+    const input = { list };
+
+    const next = copyOnWriteUnsetPaths(input, ['list.extra.b']);
+
+    expect(next).toBe(input);
+    expect(list.extra).toEqual({ b: 2, c: 3 });
+  });
 });
 
 describe('object path writers - forbidden segments', () => {

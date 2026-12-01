@@ -389,7 +389,9 @@ export const unset = <T extends Record<string, any>>(object: T, path: DotPath): 
  * does. An array item is set to `undefined`, so every other item keeps its index.
  *
  * A path has no value to remove when a container on it is no array and no plain object, such as
- * a `Date` or a class instance: a copy of such a container would lose its type.
+ * a `Date` or a class instance: a copy of such a container would lose its type. The same is true
+ * for a path through a key that a copy does not keep: a key of an object that is not enumerable,
+ * or a key of an array that is not an index.
  *
  * @param object - The object to remove the values from.
  * @param paths - Dot-separated paths, array indexes as numeric segments.
@@ -450,12 +452,13 @@ export const copyOnWriteUnsetPaths = <T extends Record<string, any>>(
 
 /**
  * @returns True when the path leads through arrays and plain objects to an own key of an object,
- *   or to an array item that is not `undefined`.
+ *   or to an array item that is not `undefined`. The path must go through keys that a copy of a
+ *   container keeps: the enumerable keys of an object and the indexes of an array.
  */
 function hasValueToUnset(root: Record<string, any>, segments: string[]): boolean {
   let container: unknown = root;
   for (let depth = 0; depth < segments.length - 1; depth++) {
-    if (!isArrayOrPlainObject(container) || !hasOwnKey(container, segments[depth])) {
+    if (!isArrayOrPlainObject(container) || !isKeptByCopy(container, segments[depth])) {
       return false;
     }
     container = container[segments[depth]];
@@ -477,6 +480,14 @@ function isArrayOrPlainObject(value: unknown): value is Record<string, unknown> 
 // An inherited key such as `toString` is no value of the data.
 function hasOwnKey(container: object, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(container, key);
+}
+
+// `copyContainer` copies an array with `slice` and an object with a spread.
+function isKeptByCopy(container: object, key: string): boolean {
+  if (Array.isArray(container)) {
+    return isIndex(key) && hasOwnKey(container, key);
+  }
+  return Object.prototype.propertyIsEnumerable.call(container, key);
 }
 
 // The same rule as the upward pass of `unset`: it stops at the first container that is not empty
