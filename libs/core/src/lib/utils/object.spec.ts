@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   cloneObject,
   copyOnWriteSet,
+  copyOnWriteUnsetPaths,
   forbiddenPathSegmentIssue,
   get,
   pathExists,
@@ -459,12 +460,113 @@ describe('object.unset', () => {
   });
 });
 
+describe('object.copyOnWriteUnsetPaths', () => {
+  it('removes the property and keeps by reference the parts that it does not change', () => {
+    const input = { a: { b: 1, c: 2 }, d: { e: 3 } };
+
+    const next = copyOnWriteUnsetPaths(input, ['a.b']);
+
+    expect(next).toEqual({ a: { c: 2 }, d: { e: 3 } });
+    expect(next.d).toBe(input.d);
+    expect(input).toEqual({ a: { b: 1, c: 2 }, d: { e: 3 } });
+  });
+
+  it('removes a property of an array item without changing the input array', () => {
+    const input = { users: [{ name: 'Ada', age: 36 }, { name: 'Linus' }] };
+
+    const next = copyOnWriteUnsetPaths(input, ['users.0.age']);
+
+    expect(next).toEqual({ users: [{ name: 'Ada' }, { name: 'Linus' }] });
+    expect(next.users).not.toBe(input.users);
+    expect(next.users[1]).toBe(input.users[1]);
+    expect(input.users[0]).toEqual({ name: 'Ada', age: 36 });
+  });
+
+  // `toEqual` reads an empty slot as `undefined`, so this spec checks the entries with `pathExists`.
+  it('sets an array item to undefined, so every other item keeps its index', () => {
+    const input = { tags: ['a', 'b', 'c'], coords: [1, 2] };
+
+    const next = copyOnWriteUnsetPaths(input, ['tags.0', 'tags.1', 'tags.2', 'coords.0']);
+
+    expect(next.tags).toEqual([undefined, undefined, undefined]);
+    expect(next.coords).toEqual([undefined, 2]);
+    expect(pathExists(next, 'tags.1')).toBe(true);
+    expect(pathExists(next, 'coords.0')).toBe(true);
+    expect(input).toEqual({ tags: ['a', 'b', 'c'], coords: [1, 2] });
+  });
+
+  it('removes the parent objects that become empty, as unset does', () => {
+    expect(copyOnWriteUnsetPaths({ a: { b: { c: 1 } }, d: 1 }, ['a.b.c'])).toEqual({ d: 1 });
+    expect(copyOnWriteUnsetPaths({ a: { b: 1, c: 2 } }, ['a.b', 'a.c'])).toEqual({});
+  });
+
+  it('keeps an empty object inside an array, as unset does', () => {
+    const next = copyOnWriteUnsetPaths({ items: [{ name: 'Alice' }, { name: 'Bob' }] }, [
+      'items.0.name',
+    ]);
+
+    expect(next).toEqual({ items: [{}, { name: 'Bob' }] });
+  });
+
+  it('skips a path whose parent an earlier path removed', () => {
+    const next = copyOnWriteUnsetPaths({ a: { b: { c: 1 } }, d: 1 }, ['a.b.c', 'a.b.c.x', 'a.b']);
+
+    expect(next).toEqual({ d: 1 });
+  });
+
+  it('removes a key that holds undefined', () => {
+    const next = copyOnWriteUnsetPaths({ name: undefined, age: 36 }, ['name']);
+
+    expect(next).toEqual({ age: 36 });
+    expect('name' in next).toBe(false);
+  });
+
+  it('returns the input itself when no path has a value', () => {
+    const input = { a: { b: 1 }, list: [undefined, 1] };
+
+    expect(copyOnWriteUnsetPaths(input, ['a.x', 'a.b.c', '', 'list.0', 'list.5'])).toBe(input);
+    expect(copyOnWriteUnsetPaths(input, ['a.toString', 'list.length'])).toBe(input);
+    expect(copyOnWriteUnsetPaths(input, [])).toBe(input);
+  });
+
+  it('returns the input itself when a container on the path is missing', () => {
+    const input = { a: { b: 1 }, list: [{ name: 'Ada' }] };
+
+    expect(copyOnWriteUnsetPaths(input, ['x.y', 'a.x.y', 'list.5.name'])).toBe(input);
+    expect(input).toEqual({ a: { b: 1 }, list: [{ name: 'Ada' }] });
+  });
+
+  it('leaves an empty slot of an array as it is', () => {
+    const list: unknown[] = ['a'];
+    list[2] = 'c';
+    const input = { list };
+
+    expect(copyOnWriteUnsetPaths(input, ['list.1'])).toBe(input);
+    expect(pathExists(input, 'list.1')).toBe(false);
+  });
+
+  it('does not remove a value inside an object that is not a plain object', () => {
+    class Booking {
+      constructor(public room: string) {}
+    }
+    const input = { booking: new Booking('12'), createdAt: new Date('2026-01-01') };
+
+    const next = copyOnWriteUnsetPaths(input, ['booking.room', 'createdAt.getTime']);
+
+    expect(next).toBe(input);
+    expect(input.booking.room).toBe('12');
+    expect(input.booking).toBeInstanceOf(Booking);
+  });
+});
+
 describe('object path writers - forbidden segments', () => {
   const writers = {
     set: (object: Record<string, any>, path: string) => set(object, path, 'written'),
     copyOnWriteSet: (object: Record<string, any>, path: string) =>
       copyOnWriteSet(object, path, 'written'),
     unset: (object: Record<string, any>, path: string) => unset(object, path),
+    copyOnWriteUnsetPaths: (object: Record<string, any>, path: string) =>
+      copyOnWriteUnsetPaths(object, [path]),
   };
 
   const cases = Object.keys(writers).flatMap((writer) =>
@@ -517,8 +619,29 @@ describe('object path writers - forbidden segments', () => {
       expect(get(set({}, path, 'written'), path)).toBe('written');
       expect(get(copyOnWriteSet({}, path, 'written'), path)).toBe('written');
       expect(pathExists(unset(set({}, path, 'written'), path), path)).toBe(false);
+      expect(get(copyOnWriteUnsetPaths(set({}, path, 'written'), [path]), path)).toBeUndefined();
     },
   );
+
+  it('copyOnWriteUnsetPaths leaves the input unchanged when a later path is forbidden', () => {
+    const input = { a: 1, b: { c: 2 } };
+
+    expect(() => copyOnWriteUnsetPaths(input, ['a', 'b.c', 'b.__proto__'])).toThrow(
+      'has the segment "__proto__"',
+    );
+
+    expect(input).toEqual({ a: 1, b: { c: 2 } });
+  });
+
+  it('copyOnWriteUnsetPaths rejects an own __proto__ key of parsed JSON data', () => {
+    const input = JSON.parse('{ "__proto__": { "isAdmin": true } }');
+
+    expect(() => copyOnWriteUnsetPaths(input, ['__proto__.isAdmin'])).toThrow(
+      'has the segment "__proto__"',
+    );
+
+    expect(Object.getOwnPropertyDescriptor(input, '__proto__')?.value).toEqual({ isAdmin: true });
+  });
 
   it('forbiddenPathSegmentIssue names the first forbidden segment and the path', () => {
     expect(forbiddenPathSegmentIssue('user.name')).toBeUndefined();

@@ -382,6 +382,116 @@ export const unset = <T extends Record<string, any>>(object: T, path: DotPath): 
   return object;
 };
 
+/**
+ * Returns a copy of `object` without the values at the given paths, copying only the containers
+ * along the paths. Every other part keeps its reference, and `object` is never modified. An
+ * object key is removed, together with each parent object that becomes empty, as {@link unset}
+ * does. An array item is set to `undefined`, so every other item keeps its index.
+ *
+ * A path has no value to remove when a container on it is no array and no plain object, such as
+ * a `Date` or a class instance: a copy of such a container would lose its type.
+ *
+ * @param object - The object to remove the values from.
+ * @param paths - Dot-separated paths, array indexes as numeric segments.
+ * @returns The input itself when no path has a value to remove, otherwise a new root object.
+ * @throws When a segment of a path is `__proto__`, `constructor` or `prototype`.
+ * @example
+ * ```ts
+ * const input = { tags: ['a', 'b'], name: { first: 'Ada' }, d: { e: 3 } };
+ * const next = copyOnWriteUnsetPaths(input, ['tags.0', 'name.first']);
+ * // next is { tags: [undefined, 'b'], d: { e: 3 } }, and next.d is the object input.d
+ * ```
+ */
+export const copyOnWriteUnsetPaths = <T extends Record<string, any>>(
+  object: T,
+  paths: Iterable<DotPath>,
+): T => {
+  // The input itself until the first value is removed.
+  let root: Record<string, any> = object;
+  // The containers of the result that are copies, so a container on several paths is copied once.
+  const copies = new Set<object>();
+
+  for (const path of paths) {
+    const segments = path.split('.');
+    assertNoForbiddenSegment(path, segments);
+    // The result is read, because an earlier path can have removed a container of this path.
+    if (path === '' || !hasValueToUnset(root, segments)) {
+      continue;
+    }
+    if (root === object) {
+      root = copyContainer(object);
+      copies.add(root);
+    }
+
+    const containers: any[] = [root];
+    for (let depth = 0; depth < segments.length - 1; depth++) {
+      const parent = containers[depth];
+      const segment = segments[depth];
+      if (!copies.has(parent[segment])) {
+        parent[segment] = copyContainer(parent[segment]);
+        copies.add(parent[segment]);
+      }
+      containers.push(parent[segment]);
+    }
+
+    const target = containers[containers.length - 1];
+    const lastSegment = segments[segments.length - 1];
+    if (Array.isArray(target)) {
+      // No splice: it would move every later item to the index of another item.
+      target[Number(lastSegment)] = undefined;
+    } else {
+      delete target[lastSegment];
+    }
+    removeEmptyParentObjects(containers, segments);
+  }
+
+  return root as T;
+};
+
+/**
+ * @returns True when the path leads through arrays and plain objects to an own key of an object,
+ *   or to an array item that is not `undefined`.
+ */
+function hasValueToUnset(root: Record<string, any>, segments: string[]): boolean {
+  let container: unknown = root;
+  for (let depth = 0; depth < segments.length - 1; depth++) {
+    if (!isArrayOrPlainObject(container) || !hasOwnKey(container, segments[depth])) {
+      return false;
+    }
+    container = container[segments[depth]];
+  }
+  if (!isArrayOrPlainObject(container)) {
+    return false;
+  }
+  const lastSegment = segments[segments.length - 1];
+  if (Array.isArray(container)) {
+    return isIndex(lastSegment) && container[Number(lastSegment)] !== undefined;
+  }
+  return hasOwnKey(container, lastSegment);
+}
+
+function isArrayOrPlainObject(value: unknown): value is Record<string, unknown> {
+  return Array.isArray(value) || isPlainObject(value);
+}
+
+// An inherited key such as `toString` is no value of the data.
+function hasOwnKey(container: object, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(container, key);
+}
+
+// The same rule as the upward pass of `unset`: it stops at the first container that is not empty
+// and at an array.
+function removeEmptyParentObjects(containers: any[], segments: string[]): void {
+  for (let depth = containers.length - 1; depth >= 1; depth--) {
+    const child = containers[depth];
+    const parent = containers[depth - 1];
+    if (Array.isArray(child) || !isEmptyPlainObject(child) || Array.isArray(parent)) {
+      return;
+    }
+    delete parent[segments[depth - 1]];
+  }
+}
+
 // A write through `__proto__` changes a prototype that every object of the realm shares.
 // `constructor.prototype` gives the same access to code that walks into a function value.
 const forbiddenPathSegments = new Set(['__proto__', 'constructor', 'prototype']);
