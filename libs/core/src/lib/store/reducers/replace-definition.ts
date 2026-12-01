@@ -4,14 +4,18 @@ import { type Form } from '../../form';
 import { type FormWidget, type LayoutWidget } from '../../form-widget';
 import { buildWidgetInstances } from '../../instances/build-instances';
 import { instancesByUid } from '../../instances/instances-by-uid';
-import { forEachInstance, type WidgetInstanceTree } from '../../instances/widget-instance';
+import {
+  forEachInstance,
+  type WidgetInstance,
+  type WidgetInstanceTree,
+} from '../../instances/widget-instance';
 import { type DotPath } from '../../shared';
 import { type ExpressionPolicy } from '../../utils/check-expression';
 import { pathsAbove } from '../../utils/form';
 import { copyOnWriteUnsetPaths, setOwnKey } from '../../utils/object';
 import { isRepeaterWidget } from '../../utils/repeater';
 import type { REPLACE_DEFINITION } from '../actions';
-import { type FormHealth, type State } from '../model';
+import { type FormHealth, type PendingDefinition, type State } from '../model';
 import {
   decodeDefinition,
   repeatedUidHealth,
@@ -24,27 +28,33 @@ import { deepEqual } from './utils';
 export type DefinitionReplacement =
   /** The definition cannot be used. The form keeps the definition that it has. */
   | { status: 'rejected'; formHealth: FormHealth }
-  /** The definition is the one that the form has, and the form health is `ok`. */
+  /** The definition is the one that the form shows, and the form health is `ok`. */
   | { status: 'unchanged' }
-  /** The state with the new definition. The caller sets its form health and runs the derive. */
-  | { status: 'replaced'; state: State };
+  /**
+   * The state in which the definition waits for the derive that computes it. The caller sets its
+   * form health and runs the derive.
+   */
+  | { status: 'accepted'; state: State };
 
 /**
- * Puts a new definition into the state of a form that is on the screen. It decodes and compiles
- * the definition, removes the data of the inputs that the new definition does not have, and
- * removes the prop overrides that the new definition makes wrong. It runs no derive.
+ * Accepts a new definition for a form that is on the screen. It decodes and compiles the
+ * definition and stores it as the definition that waits (`pendingDefinition`). It changes no
+ * other part of the state, and it runs no derive: {@link withPendingDefinition} gives the state
+ * for the derive that computes the definition.
  *
- * A widget that the new definition does not change keeps its compiled widget, so the next derive
- * keeps its instance. The state keeps the instances of before: they belong to the definition
- * before until a derive succeeds.
+ * The definition is compiled with the compiled form of the definition that the form shows. So a
+ * widget that the new definition does not change keeps its compiled widget, and the derive keeps
+ * its instance.
  *
  * @param state - The state of the form.
  * @param action - The action with the new definition.
  * @param expressionPolicy - Which issues of the expression check make an expression fail.
  * @returns `rejected` with the form health of a definition that does not decode (codes 20, 22
  *   and 23), that has a repeated uid (code 21) or that cannot be compiled (code 22). `unchanged`
- *   when the definition changes nothing and the form health is `ok`. Otherwise `replaced`, with
- *   the state that holds the new definition and the form health of before.
+ *   when the definition is the one that the form shows and the form health is `ok`. Otherwise
+ *   `accepted`, with the state in which the definition waits. It takes the place of a definition
+ *   that waited before. When the definition is the one that the form shows, no definition waits
+ *   in that state.
  *
  * @example
  * ```ts
@@ -52,8 +62,8 @@ export type DefinitionReplacement =
  *   type: 'REPLACE_DEFINITION',
  *   payload: { formDef: { form: [nameInput] } },
  * });
- * // The old definition also had an input `phone`: replacement.status is 'replaced', and
- * // replacement.state.data has no key `phone`.
+ * // The form shows another definition: replacement.status is 'accepted', and
+ * // replacement.state.pendingDefinition holds the new definition.
  * ```
  */
 export const replaceDefinition = (
@@ -78,24 +88,56 @@ export const replaceDefinition = (
     // A read of the definition object threw after the decode.
     return { status: 'rejected', formHealth: unreadableDefinitionHealth(error) };
   }
-  const isSameDefinition = compiled === state.compiled;
-  if (isSameDefinition && state.formHealth.status === 'ok') {
+  const isShownDefinition = compiled === state.compiled;
+  // With the form health `ok`, no definition waits.
+  if (isShownDefinition && state.formHealth.status === 'ok') {
     return { status: 'unchanged' };
   }
   reportDefinitionIssues(compiled, decoded.formDef.states, state.compiled);
 
-  const { data, widgetPropOverrides } = withoutValuesOfRemovedAndChangedWidgets(state, compiled);
-  return {
-    status: 'replaced',
-    state: {
-      ...state,
-      formDef: isSameDefinition ? state.formDef : definitionOf(decoded.formDef, compiled),
-      compiled,
-      data,
-      widgetPropOverrides,
-    },
-  };
+  // The definition that the form shows needs no derive of its own. It takes the place of a
+  // definition that waits.
+  const pendingDefinition = isShownDefinition
+    ? undefined
+    : { formDef: definitionOf(decoded.formDef, compiled), compiled };
+  return { status: 'accepted', state: { ...state, pendingDefinition } };
 };
+
+/**
+ * Makes the definition that waits the definition of the form, for the derive that computes it.
+ * It removes the data of the inputs that the new definition does not have, the prop overrides
+ * that the new definition makes wrong, and the issues of the widgets that it replaces. The
+ * instances stay those of the definition before: the derive builds the new ones from them.
+ *
+ * The caller keeps the state of before when that derive fails. So a definition that cannot be
+ * computed removes nothing.
+ *
+ * @param state - The state of the form.
+ * @param pending - The definition that waits in `state`.
+ * @returns The state for the derive. No definition waits in it.
+ *
+ * @example
+ * ```ts
+ * const derived = derive(withPendingDefinition(state, state.pendingDefinition));
+ * // derived.formHealth.status is 'ok': the form shows the new definition.
+ * // Otherwise the form keeps `state`, with the form health of `derived`.
+ * ```
+ */
+export function withPendingDefinition(state: State, pending: PendingDefinition): State {
+  return {
+    ...state,
+    ...withoutValuesOfRemovedAndChangedWidgets(state, pending.compiled),
+    formDef: pending.formDef,
+    compiled: pending.compiled,
+    pendingDefinition: undefined,
+  };
+}
+
+/** The parts of the state from which a new definition removes values. */
+type ValuesThatNewDefinitionRemoves = Pick<
+  State,
+  'data' | 'widgetPropOverrides' | 'injectedValidations' | 'widgetReportedIssuePaths'
+>;
 
 /**
  * @returns The definition that the state holds for a compiled form. Its root layout is the
@@ -109,23 +151,25 @@ function definitionOf(decoded: Form<string>, compiled: CompiledForm): Form<strin
 }
 
 /**
- * Compares the instances that the definition of the state gives for its data with the instances
+ * Compares the instances that the definition of the form gives for its data with the instances
  * that the new definition gives for the same data.
  *
- * @returns The data without the values of the inputs that are gone, and the prop overrides
- *   without those that the new definition makes wrong. Both are the objects of the state when
- *   nothing is removed.
+ * @returns The data without the values of the inputs that are gone, the prop overrides without
+ *   those that the new definition makes wrong, and the injected issues without those of the
+ *   widgets that are replaced. Each one is the object of the state when nothing is removed from
+ *   it.
  */
 function withoutValuesOfRemovedAndChangedWidgets(
   state: State,
   compiled: CompiledForm,
-): Pick<State, 'data' | 'widgetPropOverrides'> {
-  const { data, widgetPropOverrides } = state;
+): ValuesThatNewDefinitionRemoves {
+  const { data, widgetPropOverrides, injectedValidations, widgetReportedIssuePaths } = state;
+  const unchanged = { data, widgetPropOverrides, injectedValidations, widgetReportedIssuePaths };
   try {
     const previousInstances = instancesForDataOf(state);
     const nextInstances = buildWidgetInstances(compiled.root, data, previousInstances);
     if (nextInstances === previousInstances) {
-      return { data, widgetPropOverrides };
+      return unchanged;
     }
     return {
       data: withoutDataOfRemovedInputs(data, previousInstances, nextInstances),
@@ -134,17 +178,21 @@ function withoutValuesOfRemovedAndChangedWidgets(
         previousInstances,
         nextInstances,
       ),
+      ...withoutIssuesOfReplacedWidgets(
+        { injectedValidations, widgetReportedIssuePaths },
+        previousInstances,
+        nextInstances,
+      ),
     };
   } catch {
-    // A build throws for a row input whose path is not inside its row, and the derive reports
-    // that error. A read of a prop of the host can throw too. Nothing is removed, and the next
-    // definition is compared with the instances of the state again.
-    return { data, widgetPropOverrides };
+    // A build throws for a row input whose path is not inside its row. The derive throws the
+    // same error, and the form then keeps its state.
+    return unchanged;
   }
 }
 
 /**
- * @returns The instances that the definition of the state gives for the data of the state. After
+ * @returns The instances that the definition of the form gives for the data of the state. After
  *   a derive that succeeded they are the instances of the state, the same object. After a derive
  *   that failed, or that a health error stopped, the instances of the state can be older than
  *   the data, and they have no instance for a row that came since.
@@ -153,7 +201,7 @@ function instancesForDataOf(state: State): WidgetInstanceTree {
   try {
     return buildWidgetInstances(state.compiled.root, state.data, state.instances);
   } catch {
-    // The definition of the state cannot be built for its data. Its last instances name its
+    // The definition of the form cannot be built for its data. Its last instances name its
     // inputs.
     return state.instances;
   }
@@ -318,17 +366,77 @@ function overridesToKeep(
  *
  * @returns True when the key of the prop, or one of its keys with a state suffix
  *   (`<prop>.<state>`), has another value in the new props. The values are compared as the
- *   derive compares two computed values.
+ *   derive compares two computed values. Values that cannot be compared count as another value:
+ *   a read of them throws, or a value holds itself.
  */
 function hasOtherValueOfProp(previousProps: unknown, nextProps: unknown, prop: string): boolean {
-  const previous = (previousProps ?? {}) as Record<string, unknown>;
-  const next = (nextProps ?? {}) as Record<string, unknown>;
-  const isKeyOfProp = (key: string): boolean => key === prop || key.startsWith(`${prop}.`);
-  const keys = new Set([...Object.keys(previous), ...Object.keys(next)].filter(isKeyOfProp));
-  for (const key of keys) {
-    if (!deepEqual(previous[key], next[key])) {
-      return true;
+  try {
+    const previous = (previousProps ?? {}) as Record<string, unknown>;
+    const next = (nextProps ?? {}) as Record<string, unknown>;
+    const isKeyOfProp = (key: string): boolean => key === prop || key.startsWith(`${prop}.`);
+    const keys = new Set([...Object.keys(previous), ...Object.keys(next)].filter(isKeyOfProp));
+    for (const key of keys) {
+      if (!deepEqual(previous[key], next[key])) {
+        return true;
+      }
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// The issues that a widget reported itself
+// -----------------------------------------------------------------------------
+
+/**
+ * Removes each issue that a widget reported itself when the new definition does not keep that
+ * widget at the path of the issue: an input with the same uid and the same type. Such an issue is
+ * about the text inside one component, and only a component of that type clears it. An issue that
+ * the host injected belongs to its path, so it stays.
+ *
+ * @returns The two records of `issues` themselves when no issue is removed.
+ */
+function withoutIssuesOfReplacedWidgets(
+  issues: Pick<State, 'injectedValidations' | 'widgetReportedIssuePaths'>,
+  previousInstances: WidgetInstanceTree,
+  nextInstances: WidgetInstanceTree,
+): Pick<State, 'injectedValidations' | 'widgetReportedIssuePaths'> {
+  const reportedPaths = new Set<DotPath>(Object.keys(issues.widgetReportedIssuePaths));
+  if (reportedPaths.size === 0) {
+    return issues;
+  }
+  const previousInputsByPath = new Map<DotPath, WidgetInstance[]>();
+  forEachInstance(previousInstances.root, (instance) => {
+    if (instance.path !== undefined && reportedPaths.has(instance.path)) {
+      const inputs = previousInputsByPath.get(instance.path) ?? [];
+      inputs.push(instance);
+      previousInputsByPath.set(instance.path, inputs);
+    }
+  });
+  const pathsWithTheirWidget = new Set<DotPath>();
+  forEachInstance(nextInstances.root, ({ uid, path, source }) => {
+    if (path === undefined || !reportedPaths.has(path)) {
+      return;
+    }
+    const isSameWidget = (previous: WidgetInstance): boolean =>
+      previous.uid === uid && previous.source.type === source.type;
+    if (previousInputsByPath.get(path)?.some(isSameWidget)) {
+      pathsWithTheirWidget.add(path);
+    }
+  });
+  if (pathsWithTheirWidget.size === reportedPaths.size) {
+    return issues;
+  }
+
+  const injectedValidations = { ...issues.injectedValidations };
+  const widgetReportedIssuePaths = { ...issues.widgetReportedIssuePaths };
+  for (const path of reportedPaths) {
+    if (!pathsWithTheirWidget.has(path)) {
+      delete injectedValidations[path];
+      delete widgetReportedIssuePaths[path];
     }
   }
-  return false;
+  return { injectedValidations, widgetReportedIssuePaths };
 }

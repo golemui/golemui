@@ -45,6 +45,7 @@ import {
   setMeta,
   setWidgetData,
   validateAll,
+  withPendingDefinition,
 } from './reducers';
 import { deepEqual } from './reducers/utils';
 
@@ -79,13 +80,12 @@ export const reducer = ({
       return state;
     }
     // A definition that can be used clears the error of a definition and an error of the derive.
-    // With an error that stays, the derive does not run, and the state keeps the widgets of the
-    // definition before.
-    const replaced: State =
+    // With an error that stays, the derive does not run, and the definition waits.
+    const accepted: State =
       keepsHealth || state.formHealth.status === 'ok'
         ? replacement.state
         : { ...replacement.state, formHealth: { status: 'ok' } };
-    return deriveAndValidateAppearingInputs(replaced);
+    return deriveAndValidateAppearingInputs(accepted);
   };
 
   return (state: State, action: Action): State => {
@@ -131,7 +131,9 @@ export const reducer = ({
       case 'SET_FORM_HEALTH': {
         const next = setFormHealth(state, action);
         // The failed validator stopped the derive, so data written since then is not computed.
-        return hasValidationError(state) && next.formHealth.status === 'ok'
+        // The error of before can also have stopped the derive of a definition that waits.
+        const hasStoppedDerive = hasValidationError(state) || state.pendingDefinition !== undefined;
+        return hasStoppedDerive && next.formHealth.status === 'ok'
           ? deriveAndValidateAppearingInputs(next)
           : next;
       }
@@ -279,10 +281,10 @@ function makeDerive(
  * validated right away so its errors show without interaction, then the derive runs once more so
  * `$errors` and `$formIsInvalid` see the new validation result.
  *
- * The first derive that succeeds after `REPLACE_DEFINITION` also validates a form that the user
- * touched, when an input that stays visible has another validator or another path, or when the
- * state keeps a result for a visible input that another validator gave: the validation results
- * of the state belong to the definition before.
+ * The derive that computes a new definition also validates a form that the user touched, when an
+ * input that stays visible has another validator or another path, or when the state keeps a
+ * result for a visible input that another validator gave: the validation results of the state
+ * belong to the definition before.
  *
  * Every exit computes `isFormValid`, because a derive can hide or show an input.
  */
@@ -292,15 +294,17 @@ function validateInputsAppearingAfterSubmit(
   validate: (state: State) => State,
 ): State {
   const previousInstances = state.instances;
-  let next = derive(state);
+  let next = deriveWithPendingDefinition(state, derive);
   if (next.formHealth.status !== 'ok') {
     return calculateIsFormValid(next);
   }
 
-  // True when this derive is the first one that succeeds for a new definition.
-  const hasNewDefinition = !isTreeBuiltFor(previousInstances, next.compiled.root);
+  // A definition waits only until a derive computes it, and this derive succeeded.
+  const hasNewDefinition = state.pendingDefinition !== undefined;
+  // False for a new definition that changes only its states: it keeps every compiled widget.
+  const hasNewWidgets = !isTreeBuiltFor(previousInstances, next.compiled.root);
   const appearing = next.allControlsValidated
-    ? pathsOfInputsAppearingIn(next, previousInstances, hasNewDefinition)
+    ? pathsOfInputsAppearingIn(next, previousInstances, hasNewWidgets)
     : [];
   const hasNewValidation =
     hasNewDefinition &&
@@ -321,17 +325,38 @@ function validateInputsAppearingAfterSubmit(
 }
 
 /**
+ * Runs the derive. A definition that waits is computed first: when its derive succeeds, it is the
+ * definition of the form, and the values that it removes are removed.
+ *
+ * @returns The derived state. When the derive of a definition that waits fails, it is `state`
+ *   with the form health of that derive: the form keeps the definition that it shows, its data
+ *   and what the user did, and the definition waits for the next derive. A health error that the
+ *   derive does not own stops the derive, and gives `state` itself.
+ */
+function deriveWithPendingDefinition(state: State, derive: (state: State) => State): State {
+  const pending = state.pendingDefinition;
+  // A health error that the derive does not own stops the derive.
+  if (pending === undefined || erroredOutsideDerive(state)) {
+    return derive(state);
+  }
+  const derived = derive(withPendingDefinition(state, pending));
+  return derived.formHealth.status === 'ok'
+    ? derived
+    : { ...state, formHealth: derived.formHealth };
+}
+
+/**
  * The paths of the visible, untouched inputs that are new, were hidden before this derive, or
  * have another path than before. An instance is new when the tree before has no instance with
  * its uid.
  *
- * @param hasNewDefinition - True when the tree before was built for another definition. Only a
- *   new definition gives the input of a uid another path.
+ * @param hasNewWidgets - True when the tree before was built for the compiled widgets of
+ *   another definition. Only such a definition gives the input of a uid another path.
  */
 function pathsOfInputsAppearingIn(
   next: State,
   previousInstances: WidgetInstanceTree,
-  hasNewDefinition: boolean,
+  hasNewWidgets: boolean,
 ): DotPath[] {
   // A derive that changed no instance gives the same tree.
   if (next.instances === previousInstances) {
@@ -347,7 +372,7 @@ function pathsOfInputsAppearingIn(
     if (
       previous === undefined ||
       previous.flags?.hidden === true ||
-      (hasNewDefinition && previous.path !== path)
+      (hasNewWidgets && previous.path !== path)
     ) {
       appearing.push(path);
     }
