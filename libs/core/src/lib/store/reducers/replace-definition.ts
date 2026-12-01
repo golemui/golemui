@@ -12,7 +12,7 @@ import {
 import { type DotPath } from '../../shared';
 import { type ExpressionPolicy } from '../../utils/check-expression';
 import { pathsAbove } from '../../utils/form';
-import { copyOnWriteUnsetPaths, setOwnKey } from '../../utils/object';
+import { copyOnWriteUnsetPaths, get, setOwnKey } from '../../utils/object';
 import { isRepeaterWidget } from '../../utils/repeater';
 import type { REPLACE_DEFINITION } from '../actions';
 import { type FormHealth, type PendingDefinition, type State } from '../model';
@@ -53,8 +53,8 @@ export type DefinitionReplacement =
  *   and 23), that has a repeated uid (code 21) or that cannot be compiled (code 22). `unchanged`
  *   when the definition is the one that the form shows and the form health is `ok`. Otherwise
  *   `accepted`, with the state in which the definition waits. It takes the place of a definition
- *   that waited before. When the definition is the one that the form shows, no definition waits
- *   in that state.
+ *   that waited before, and it keeps the data that `SET_DATA` set while that one waited. When the
+ *   definition is the one that the form shows, no definition waits in that state.
  *
  * @example
  * ```ts
@@ -99,7 +99,12 @@ export const replaceDefinition = (
   // definition that waits.
   const pendingDefinition = isShownDefinition
     ? undefined
-    : { formDef: definitionOf(decoded.formDef, compiled), compiled };
+    : {
+        formDef: definitionOf(decoded.formDef, compiled),
+        compiled,
+        // The host sent that data after it asked for a new definition, and this one is newer.
+        dataSetWhileWaiting: state.pendingDefinition?.dataSetWhileWaiting,
+      };
   return { status: 'accepted', state: { ...state, pendingDefinition } };
 };
 
@@ -108,6 +113,9 @@ export const replaceDefinition = (
  * It removes the data of the inputs that the new definition does not have, the prop overrides
  * that the new definition makes wrong, and the issues of the widgets that it replaces. The
  * instances stay those of the definition before: the derive builds the new ones from them.
+ *
+ * A value that `SET_DATA` set while the definition waited is not removed, when no widget changed
+ * it since.
  *
  * The caller keeps the state of before when that derive fails. So a definition that cannot be
  * computed removes nothing.
@@ -128,7 +136,7 @@ export const replaceDefinition = (
 export function withPendingDefinition(state: State, pending: PendingDefinition): State {
   return {
     ...state,
-    ...withoutValuesOfRemovedAndChangedWidgets(state, pending.compiled),
+    ...withoutValuesOfRemovedAndChangedWidgets(state, pending),
     formDef: pending.formDef,
     compiled: pending.compiled,
     pendingDefinition: undefined,
@@ -163,7 +171,7 @@ function definitionOf(decoded: Form<string>, compiled: CompiledForm): Form<strin
  */
 function withoutValuesOfRemovedAndChangedWidgets(
   state: State,
-  compiled: CompiledForm,
+  { compiled, dataSetWhileWaiting }: PendingDefinition,
 ): ValuesThatNewDefinitionRemoves {
   const { data, widgetPropOverrides, injectedValidations, widgetReportedIssuePaths } = state;
   const unchanged = { data, widgetPropOverrides, injectedValidations, widgetReportedIssuePaths };
@@ -174,7 +182,7 @@ function withoutValuesOfRemovedAndChangedWidgets(
       return unchanged;
     }
     return {
-      data: withoutDataOfRemovedInputs(data, previousInstances, nextInstances),
+      data: withoutDataOfRemovedInputs(data, previousInstances, nextInstances, dataSetWhileWaiting),
       widgetPropOverrides: withoutOverridesOfChangedProps(
         widgetPropOverrides,
         previousInstances,
@@ -222,12 +230,19 @@ function instancesForDataOf(state: State): WidgetInstanceTree {
  * exception: a repeater of the new definition does not keep the value of a row input that is
  * gone.
  *
+ * A value that `SET_DATA` set while the definition waited stays too, when no widget changed it
+ * since. The host sent that data after it asked for the new definition, so it is no value of an
+ * input of before.
+ *
+ * @param dataSetWhileWaiting - The data of the last `SET_DATA` that came while a definition
+ *   waited. `undefined` when none came.
  * @returns `data` itself when no value is removed.
  */
 function withoutDataOfRemovedInputs(
   data: State['data'],
   previousInstances: WidgetInstanceTree,
   nextInstances: WidgetInstanceTree,
+  dataSetWhileWaiting: State['data'] | undefined,
 ): State['data'] {
   const nextPaths = new Set<DotPath>();
   const nextRepeaterPaths = new Set<DotPath>();
@@ -273,14 +288,37 @@ function withoutDataOfRemovedInputs(
       return previousPaths.has(pathAbove) && nextPaths.has(pathAbove) && !isRepeaterAroundTheRow;
     });
 
+  // A value that a widget wrote after that `SET_DATA` is a value of an input of before.
+  const isStillValueOfSetData = (path: DotPath): boolean =>
+    dataSetWhileWaiting !== undefined &&
+    isSameDataValue(get(dataSetWhileWaiting, path), get(data, path));
+
   const pathsToRemove = new Set<DotPath>();
   for (const { path, rowItemPath } of removedInputs) {
     const holdsValueOfNextInput = pathsAboveNextPaths.has(path);
-    if (!holdsValueOfNextInput && !isInsideValueOfInputThatStays(path, rowItemPath)) {
+    if (
+      !holdsValueOfNextInput &&
+      !isInsideValueOfInputThatStays(path, rowItemPath) &&
+      !isStillValueOfSetData(path)
+    ) {
       pathsToRemove.add(path);
     }
   }
   return copyOnWriteUnsetPaths(data, pathsToRemove);
+}
+
+/**
+ * @returns True when two values of the data are the same: lists by their items, plain objects by
+ *   their enumerable keys, every other value by identity. Values that cannot be compared count as
+ *   another value: a value that holds itself.
+ */
+function isSameDataValue(previous: unknown, current: unknown): boolean {
+  try {
+    // `deepEqual` does not read an empty place of its first list, so both orders are compared.
+    return deepEqual(previous, current) && deepEqual(current, previous);
+  } catch {
+    return false;
+  }
 }
 
 // -----------------------------------------------------------------------------

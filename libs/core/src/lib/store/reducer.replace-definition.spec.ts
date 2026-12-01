@@ -956,6 +956,284 @@ describe('reducer: REPLACE_DEFINITION', () => {
     });
   });
 
+  describe('data that SET_DATA sets while a new definition waits', () => {
+    const stopped: FormHealth = { status: 'errored', code: 10_001, message: 'stopped' };
+    const contactLine = heading('contactLine', {
+      props: { text: 'Contact: {{$form.contact.name}}' },
+    });
+    /** It has no input `phone`. Its text cannot be computed while the data has no `contact`. */
+    const withoutPhone = { form: [textInput('name'), textInput('vat'), contactLine] };
+    const record = { name: 'Acme', vat: 'ES-1', phone: '933 000 000', contact: { name: 'Ada' } };
+    /** The actions of a form that shows the inputs `name` and `phone`. */
+    const showNameAndPhone = [
+      init({ form: [textInput('name'), textInput('phone')] }),
+      setData({ name: 'Ada', phone: '555' }),
+    ];
+
+    it('keeps a value of that data at the path of an input that the new definition does not have', () => {
+      const reduce = makeReducer();
+      const waiting = drive([...showNameAndPhone, replaceWith(withoutPhone)], reduce);
+      expect(waiting.formHealth.status).toBe('errored');
+
+      const after = reduce(waiting, setData(record));
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect(after.pendingDefinition).toBeUndefined();
+      expect(instanceOf(after, 'phone')).toBeUndefined();
+      expect(after.data).toEqual(record);
+      expect(pruneHiddenData(after)).toEqual(record);
+    });
+
+    it('gives the data of the same actions with a definition that did not wait', () => {
+      const waited = drive([...showNameAndPhone, replaceWith(withoutPhone), setData(record)]);
+      // The data has `contact` before the definition comes, so the definition is computed at once.
+      const computedAtOnce = drive([
+        ...showNameAndPhone,
+        setWidgetData('contact', { name: 'Ada' }),
+        replaceWith(withoutPhone),
+        setData(record),
+      ]);
+
+      expect(computedAtOnce.data).toEqual(record);
+      expect(waited.data).toEqual(computedAtOnce.data);
+    });
+
+    it('keeps a value of that data when the host clears the error that stopped the derive after it', () => {
+      const reduce = makeReducer();
+      const frozen = drive(
+        [...showNameAndPhone, setHealth(stopped), replaceWith(withoutPhone), setData(record)],
+        reduce,
+      );
+      expect(frozen.formHealth).toEqual(stopped);
+      expect(frozen.pendingDefinition?.dataSetWhileWaiting).toBe(frozen.data);
+
+      const after = reduce(frozen, setHealth({ status: 'ok' }));
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect(after.pendingDefinition).toBeUndefined();
+      expect(after.data).toEqual(record);
+    });
+
+    it('keeps the row values of that data for a row input that the new definition does not have', () => {
+      const reduce = makeReducer();
+      const title = { ...textInput('title'), path: 'items.items.title' };
+      const note = { ...textInput('note'), path: 'items.items.note' };
+      const rows = [
+        { title: 'a', note: 'x' },
+        { title: 'b', note: 'y' },
+      ];
+      const waiting = drive(
+        [
+          init({ form: [repeater('items', [title, note])] }),
+          setData({ items: [{ title: 'a', note: 'old' }] }),
+          replaceWith({ form: [repeater('items', [{ ...title }]), contactLine] }),
+        ],
+        reduce,
+      );
+      expect(waiting.formHealth.status).toBe('errored');
+
+      const after = reduce(waiting, setData({ items: rows, contact: { name: 'Ada' } }));
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect(instanceOf(after, 'note[0]')).toBeUndefined();
+      expect(after.data['items']).toEqual(rows);
+    });
+
+    it('computes a definition that reads the value of an input that it removes, when SET_DATA sets that value again', () => {
+      const reduce = makeReducer();
+      const statusLine = heading('statusLine', {
+        props: { text: 'Status: {{$form.order.status}}' },
+      });
+      const waiting = drive(
+        [
+          init({ form: [{ ...textInput('status'), path: 'order.status' }] }),
+          setData({ order: { status: 'draft' } }),
+          replaceWith({ form: [statusLine] }),
+        ],
+        reduce,
+      );
+      // The definition is computed without the value of the input that it removes.
+      expect(waiting.formHealth).toMatchObject({
+        status: 'errored',
+        code: errorCodes.resolveStringInterpolationError,
+      });
+      expect(waiting.data).toEqual({ order: { status: 'draft' } });
+
+      // A value that a widget writes is a value of the input of before, so no other action
+      // computes the definition.
+      const written = [
+        setWidgetData('order.status', 'sent'),
+        replaceWith({ form: [statusLine] }),
+        setHealth({ status: 'ok' }),
+      ].reduce(reduce, waiting);
+      expect(written.formHealth.status).toBe('errored');
+      expect(written.data).toEqual({ order: { status: 'sent' } });
+
+      const after = reduce(written, setData({ order: { status: 'approved' } }));
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect(after.data).toEqual({ order: { status: 'approved' } });
+      expect(propsOf(after, 'statusLine')['text']).toBe('Status: approved');
+    });
+
+    it('deletes a value that a widget wrote after that data, and keeps the other values of that data', () => {
+      const frozen = drive([
+        init({ form: [textInput('name'), textInput('phone'), textInput('fax')] }),
+        setData({ name: 'Ada', phone: '555', fax: '556' }),
+        setHealth(stopped),
+        replaceWith(withoutPhone),
+        setData({ ...record, fax: '933 000 001' }),
+        // The input `phone` of the definition before is still on the screen.
+        setWidgetData('phone', '777'),
+      ]);
+      expect(frozen.data['phone']).toBe('777');
+
+      const after = makeReducer()(frozen, setHealth({ status: 'ok' }));
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect(after.data).toEqual({
+        name: 'Acme',
+        vat: 'ES-1',
+        fax: '933 000 001',
+        contact: { name: 'Ada' },
+      });
+    });
+
+    it('keeps the values of that data when a newer definition takes the place of the definition that waits', () => {
+      const after = drive([
+        ...showNameAndPhone,
+        setHealth(stopped),
+        replaceWith(withoutPhone),
+        setData(record),
+        replaceWith({ form: [...withoutPhone.form, textInput('note')] }),
+        setHealth({ status: 'ok' }),
+      ]);
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect(instanceUidsOf(after)).toEqual(['#0', 'name', 'vat', 'contactLine', 'note']);
+      expect(after.data).toEqual({ ...record, note: undefined });
+    });
+
+    it('deletes the values of that data when the definition that the form shows came again after it', () => {
+      const after = drive([
+        ...showNameAndPhone,
+        setHealth(stopped),
+        replaceWith(withoutPhone),
+        setData(record),
+        // No definition waits after this one, so the data is the data of the form that shows.
+        replaceWith({ form: [textInput('name'), textInput('phone')] }),
+        replaceWith(withoutPhone),
+        setHealth({ status: 'ok' }),
+      ]);
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect(after.data).toEqual({ name: 'Acme', vat: 'ES-1', contact: { name: 'Ada' } });
+    });
+
+    it('keeps the value of a removed input that SET_DATA sent again', () => {
+      const reduce = makeReducer();
+      const waiting = drive([...showNameAndPhone, replaceWith(withoutPhone)], reduce);
+
+      // The host reads the data of the form, adds what the definition needs, and sends it back.
+      const after = reduce(
+        waiting,
+        setData({ ...pruneHiddenData(waiting), contact: { name: 'Ada' } }),
+      );
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect(after.data).toEqual({ name: 'Ada', phone: '555', contact: { name: 'Ada' } });
+    });
+
+    it('compares a value with the data of the last SET_DATA', () => {
+      const after = drive([
+        ...showNameAndPhone,
+        setHealth(stopped),
+        replaceWith(withoutPhone),
+        setData({ ...record, phone: 'first' }),
+        setData({ ...record, phone: 'second' }),
+        // The value of the first SET_DATA, written by the widget.
+        setWidgetData('phone', 'first'),
+        setHealth({ status: 'ok' }),
+      ]);
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect('phone' in after.data).toBe(false);
+    });
+
+    it('deletes a value that cannot be compared with the value of that data, and throws no error', () => {
+      const makeValueThatHoldsItself = (): Record<string, unknown> => {
+        const value: Record<string, unknown> = {};
+        value['self'] = value;
+        return value;
+      };
+
+      const after = drive([
+        ...showNameAndPhone,
+        setHealth(stopped),
+        replaceWith(withoutPhone),
+        setData({ ...record, phone: makeValueThatHoldsItself() }),
+        setWidgetData('phone', makeValueThatHoldsItself()),
+        setHealth({ status: 'ok' }),
+      ]);
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect('phone' in after.data).toBe(false);
+      expect(after.data['vat']).toBe('ES-1');
+    });
+
+    describe('a list with an empty place', () => {
+      const title = { ...textInput('title'), path: 'items.items.title' };
+      /** The form shows a repeater, and a definition without it waits for the host. */
+      const waitForHostWithoutItems = [
+        init({ form: [textInput('name'), repeater('items', [title])] }),
+        setData({ name: 'Ada', items: [{ title: 'old' }] }),
+        setHealth(stopped),
+        replaceWith({ form: [textInput('name')] }),
+      ];
+      /** A list of two rows whose first place is empty. `Array.prototype.every` skips it. */
+      const makeRowsWithEmptyPlace = (): unknown[] => {
+        const rows: unknown[] = [];
+        rows[1] = { title: 'b' };
+        return rows;
+      };
+
+      it('deletes a list of that data when a widget wrote into an empty place of it', () => {
+        const after = drive([
+          ...waitForHostWithoutItems,
+          setData({ name: 'Ada', items: makeRowsWithEmptyPlace() }),
+          setWidgetData('items.0.title', 'x'),
+          setHealth({ status: 'ok' }),
+        ]);
+
+        expect(after.formHealth).toEqual({ status: 'ok' });
+        expect('items' in after.data).toBe(false);
+      });
+
+      it('deletes a list of that data when a widget wrote it again with an empty place', () => {
+        const after = drive([
+          ...waitForHostWithoutItems,
+          setData({ name: 'Ada', items: [{ title: 'a' }, { title: 'b' }] }),
+          setWidgetData('items', makeRowsWithEmptyPlace()),
+          setHealth({ status: 'ok' }),
+        ]);
+
+        expect(after.formHealth).toEqual({ status: 'ok' });
+        expect('items' in after.data).toBe(false);
+      });
+
+      it('keeps a list of that data with an empty place that no widget changed', () => {
+        const after = drive([
+          ...waitForHostWithoutItems,
+          setData({ name: 'Ada', items: makeRowsWithEmptyPlace() }),
+          setHealth({ status: 'ok' }),
+        ]);
+
+        expect(after.formHealth).toEqual({ status: 'ok' });
+        expect(after.data['items']).toEqual(makeRowsWithEmptyPlace());
+      });
+    });
+  });
+
   describe('touched state and shown errors when a validator changes', () => {
     it('validates again for a visible input with a new validator, and not for a hidden one', () => {
       const makeForm = (secretValidator: TestValidator) => ({
