@@ -16,26 +16,38 @@ export type INITIALIZE = {
  *   path. An input with another path starts as a new input. An input with no written uid has the
  *   uid `<path>-<type>`. Any other widget with no written uid has a uid from its position, so a
  *   widget that is added before it gives it another uid.
+ * - An issue that a widget reported itself, such as a date that it rejected, belongs to that
+ *   widget. It is removed when the new definition has no input with the same uid and the same
+ *   type at that path.
  * - The value of an input that the new definition does not have is removed from the data, and an
  *   entry of an array becomes `undefined`. The value of an input that stays does not change: a
  *   value stays when an input of the new definition has its path or a path inside it, and when
  *   it is a part of the value of an input that stays. A repeater that stays does not keep the
  *   value of a row input that is gone.
  * - The override of a prop is removed when the new definition gives that prop another value.
- *   Every override of a widget is removed when its `kind` or its `type` changed.
+ *   Values that cannot be compared count as another value. Every override of a widget is removed
+ *   when its `kind` or its `type` changed.
  * - A form that the user touched is validated again when a visible input that stays has another
  *   validator or another path. It is also validated again when it keeps a validation result for
  *   a visible input that another validator gave. A form that the user has not touched is not
  *   validated.
  * - A definition that cannot be used changes only the form health (the codes 20 to 23), and the
  *   form keeps the definition that it has. The next definition that can be used clears that
- *   error.
+ *   error. Until then no change of the data is computed, as with a code that `SET_FORM_HEALTH`
+ *   set.
+ * - The new definition changes the form only when the form can compute its widgets. Until then
+ *   it waits, and the form stays as it is: its widgets, its data, its prop overrides and what the
+ *   user did. Nothing is removed. While the widgets cannot be computed, the form health has the
+ *   error. Each later action that runs the derive computes the definition again, for example a
+ *   change of the data.
  * - A health error of another kind stays: a widget that could not be loaded, a validator that
  *   failed, a code that `SET_FORM_HEALTH` set. While the form has such an error, a definition
- *   that cannot be used changes nothing, and a definition that can be used is stored. The first
- *   derive after the error is cleared computes it.
- * - While the widgets of the new definition cannot be computed, the form health has the error and
- *   the widgets of the definition before stay.
+ *   that cannot be used changes nothing, and a definition that can be used waits. The form
+ *   computes it when `SET_FORM_HEALTH` clears the error.
+ * - While a definition waits, every other action applies to the definition that the form shows.
+ *   So `OVERRIDE_WIDGET_PROP` finds no widget that only the new definition has. A newer
+ *   definition that can be used takes the place of a definition that waits. The definition that
+ *   the form shows, sent again, removes it.
  *
  * The store keeps the objects of a definition and reads them again when the next definition
  * comes. So do not change an object of a definition after it was sent, and a read of it must give

@@ -94,18 +94,18 @@ export function buildWidgetInstances(
 }
 
 /**
- * Tells if the instances of a form were built for its compiled form. After a new definition whose
- * derive failed or did not run, a state holds the instances of the definition before. Code that
- * pairs the instances with the compiled widgets by their place must not run on such a tree.
+ * Tells if a tree of widget instances was built for a compiled form. The derive that computes a
+ * new definition starts from the instances of the definition before. Code that pairs the
+ * instances with the compiled widgets by their place must not run on such a tree.
  *
- * @param tree - The widget instances of a state.
- * @param compiledRoot - The compiled root layout of the same state.
- * @returns False when the tree was built for another definition of the form. True also when the
- *   tree has no instance, or when the form has no compiled root.
+ * @param tree - The widget instances of a form.
+ * @param compiledRoot - The compiled root layout of a definition of the same form.
+ * @returns False when the tree was built for the compiled widgets of another definition. True
+ *   also when the tree has no instance, or when `compiledRoot` is `undefined`.
  *
  * @example
  * ```ts
- * if (isTreeBuiltFor(state.instances, state.compiled.root)) {
+ * if (isTreeBuiltFor(previousInstances, next.compiled.root)) {
  *   // The instance at each place belongs to the compiled widget at that place.
  * }
  * ```
