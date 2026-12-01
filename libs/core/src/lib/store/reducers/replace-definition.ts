@@ -136,10 +136,9 @@ function withoutValuesOfRemovedAndChangedWidgets(
       ),
     };
   } catch {
-    // The build throws for a row input whose path is not inside its row, and a read of a prop
-    // of the host can throw. Nothing is removed then, and the derive reports the error. The
-    // instances of the state stay those of before, so the next definition is compared with
-    // them again.
+    // A build throws for a row input whose path is not inside its row, and the derive reports
+    // that error. A read of a prop of the host can throw too. Nothing is removed, and the next
+    // definition is compared with the instances of the state again.
     return { data, widgetPropOverrides };
   }
 }
@@ -166,7 +165,7 @@ function instancesForDataOf(state: State): WidgetInstanceTree {
 
 /**
  * Removes the value at each input path that the instances of before have and the new instances
- * do not have. Hidden inputs and the inputs of every repeater row count on both sides.
+ * do not have. Both trees include the hidden inputs and the inputs of every repeater row.
  *
  * The removal never changes the value of an input that stays. So a value stays when a new input
  * has a path inside it, and when a path above it had an input before and has one now. One
