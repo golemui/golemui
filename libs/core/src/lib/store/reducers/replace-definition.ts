@@ -12,7 +12,7 @@ import {
 import { type DotPath } from '../../shared';
 import { type ExpressionPolicy } from '../../utils/check-expression';
 import { pathsAbove } from '../../utils/form';
-import { copyOnWriteUnsetPaths, get, setOwnKey } from '../../utils/object';
+import { copyOnWriteUnsetPaths, get, pathExists, setOwnKey } from '../../utils/object';
 import { isRepeaterWidget } from '../../utils/repeater';
 import type { REPLACE_DEFINITION } from '../actions';
 import { type FormHealth, type PendingDefinition, type State } from '../model';
@@ -53,7 +53,7 @@ export type DefinitionReplacement =
  *   and 23), that has a repeated uid (code 21) or that cannot be compiled (code 22). `unchanged`
  *   when the definition is the one that the form shows and the form health is `ok`. Otherwise
  *   `accepted`, with the state in which the definition waits. It takes the place of a definition
- *   that waited before, and it keeps the data that `SET_DATA` set while that one waited. When the
+ *   that waited before. It keeps the data that `SET_DATA` set while that one waited. When the
  *   definition is the one that the form shows, no definition waits in that state.
  *
  * @example
@@ -290,8 +290,7 @@ function withoutDataOfRemovedInputs(
 
   // A value that a widget wrote after that `SET_DATA` is a value of an input of before.
   const isStillValueOfSetData = (path: DotPath): boolean =>
-    dataSetWhileWaiting !== undefined &&
-    isSameDataValue(get(dataSetWhileWaiting, path), get(data, path));
+    dataSetWhileWaiting !== undefined && isSameValueAtPath(dataSetWhileWaiting, data, path);
 
   const pathsToRemove = new Set<DotPath>();
   for (const { path, rowItemPath } of removedInputs) {
@@ -308,14 +307,33 @@ function withoutDataOfRemovedInputs(
 }
 
 /**
- * @returns True when two values of the data are the same: lists by their items, plain objects by
- *   their enumerable keys, every other value by identity. Values that cannot be compared count as
- *   another value: a value that holds itself.
+ * @param recordedData - The data of the last `SET_DATA` that came while the definition waited.
+ * @param data - The data of now.
+ * @param path - The path of an input that the new definition does not have.
+ * @returns True when every key of the path is in the recorded data, and the data of now has the
+ *   same value at the path: lists by their items, plain objects by their enumerable keys, every
+ *   other value by identity. A value that cannot be read or compared counts as another value: a
+ *   read that throws, or a value that holds itself.
  */
-function isSameDataValue(previous: unknown, current: unknown): boolean {
+function isSameValueAtPath(
+  recordedData: State['data'],
+  data: State['data'],
+  path: DotPath,
+): boolean {
   try {
+    // A key that a widget added is no value of the host, also when its value is `undefined`.
+    if (!pathExists(recordedData, path)) {
+      return false;
+    }
+    const recorded = get(recordedData, path);
+    const current = get(data, path);
+    // `deepEqual` compares two values that are no list and no plain object with `===`, and
+    // `NaN` is not `===` to itself.
+    if (Object.is(recorded, current)) {
+      return true;
+    }
     // `deepEqual` does not read an empty place of its first list, so both orders are compared.
-    return deepEqual(previous, current) && deepEqual(current, previous);
+    return deepEqual(recorded, current) && deepEqual(current, recorded);
   } catch {
     return false;
   }

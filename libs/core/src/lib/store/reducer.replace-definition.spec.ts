@@ -964,10 +964,23 @@ describe('reducer: REPLACE_DEFINITION', () => {
     /** It has no input `phone`. Its text cannot be computed while the data has no `contact`. */
     const withoutPhone = { form: [textInput('name'), textInput('vat'), contactLine] };
     const record = { name: 'Acme', vat: 'ES-1', phone: '933 000 000', contact: { name: 'Ada' } };
-    /** The actions of a form that shows the inputs `name` and `phone`. */
     const showNameAndPhone = [
       init({ form: [textInput('name'), textInput('phone')] }),
       setData({ name: 'Ada', phone: '555' }),
+    ];
+    const waitForHostWithoutAge = [
+      init({ form: [textInput('name'), textInput('age')] }),
+      setData({ name: 'Ada', age: 30 }),
+      setHealth(stopped),
+      replaceWith({ form: [textInput('name')] }),
+    ];
+    const title = { ...textInput('title'), path: 'items.items.title' };
+    /** The form shows a repeater, and a definition without it waits for the host. */
+    const waitForHostWithoutItems = [
+      init({ form: [textInput('name'), repeater('items', [title])] }),
+      setData({ name: 'Ada', items: [{ title: 'old' }] }),
+      setHealth(stopped),
+      replaceWith({ form: [textInput('name')] }),
     ];
 
     it('keeps a value of that data at the path of an input that the new definition does not have', () => {
@@ -986,16 +999,16 @@ describe('reducer: REPLACE_DEFINITION', () => {
 
     it('gives the data of the same actions with a definition that did not wait', () => {
       const waited = drive([...showNameAndPhone, replaceWith(withoutPhone), setData(record)]);
-      // The data has `contact` before the definition comes, so the definition is computed at once.
-      const computedAtOnce = drive([
+      // The data has `contact` before the definition comes, so the definition does not wait.
+      const didNotWait = drive([
         ...showNameAndPhone,
         setWidgetData('contact', { name: 'Ada' }),
         replaceWith(withoutPhone),
         setData(record),
       ]);
 
-      expect(computedAtOnce.data).toEqual(record);
-      expect(waited.data).toEqual(computedAtOnce.data);
+      expect(didNotWait.data).toEqual(record);
+      expect(waited.data).toEqual(didNotWait.data);
     });
 
     it('keeps a value of that data when the host clears the error that stopped the derive after it', () => {
@@ -1151,7 +1164,7 @@ describe('reducer: REPLACE_DEFINITION', () => {
         replaceWith(withoutPhone),
         setData({ ...record, phone: 'first' }),
         setData({ ...record, phone: 'second' }),
-        // The value of the first SET_DATA, written by the widget.
+        // The value of the first SET_DATA. Only the data of the last one counts.
         setWidgetData('phone', 'first'),
         setHealth({ status: 'ok' }),
       ]);
@@ -1181,15 +1194,78 @@ describe('reducer: REPLACE_DEFINITION', () => {
       expect(after.data['vat']).toBe('ES-1');
     });
 
+    it('deletes a value that a widget wrote when a read of that data throws', () => {
+      const rowWithTitleThatThrows = {};
+      Object.defineProperty(rowWithTitleThatThrows, 'title', {
+        enumerable: true,
+        get: () => {
+          throw new Error('title cannot be read');
+        },
+      });
+
+      const after = drive([
+        ...waitForHostWithoutItems,
+        setData({ name: 'Acme', items: [rowWithTitleThatThrows] }),
+        // The repeater of the definition before is still on the screen.
+        setWidgetData('items', [{ title: 'b' }]),
+        setHealth({ status: 'ok' }),
+      ]);
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect('items' in after.data).toBe(false);
+    });
+
+    it('keeps a list of that data that a widget writes again with the same rows', () => {
+      const rows = [{ title: 'a' }, { title: 'b' }];
+      const copiesOfRows = rows.map((row) => ({ ...row }));
+
+      const after = drive([
+        ...waitForHostWithoutItems,
+        setData({ name: 'Acme', items: rows }),
+        setWidgetData('items', copiesOfRows),
+        setHealth({ status: 'ok' }),
+      ]);
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect(after.data['items']).toEqual(rows);
+    });
+
+    it('deletes a key that a widget wrote with the value undefined where that data has no key', () => {
+      const after = drive([
+        ...waitForHostWithoutAge,
+        setData({ name: 'Acme' }),
+        // An emptied number input writes undefined.
+        setWidgetData('age', undefined),
+        setHealth({ status: 'ok' }),
+      ]);
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect('age' in after.data).toBe(false);
+    });
+
+    it('keeps a key of that data whose value is undefined', () => {
+      const after = drive([
+        ...waitForHostWithoutAge,
+        setData({ name: 'Acme', age: undefined }),
+        setHealth({ status: 'ok' }),
+      ]);
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect('age' in after.data).toBe(true);
+    });
+
+    it('keeps a NaN of that data', () => {
+      const after = drive([
+        ...waitForHostWithoutAge,
+        setData({ name: 'Acme', age: Number.NaN }),
+        setHealth({ status: 'ok' }),
+      ]);
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect(after.data['age']).toBeNaN();
+    });
+
     describe('a list with an empty place', () => {
-      const title = { ...textInput('title'), path: 'items.items.title' };
-      /** The form shows a repeater, and a definition without it waits for the host. */
-      const waitForHostWithoutItems = [
-        init({ form: [textInput('name'), repeater('items', [title])] }),
-        setData({ name: 'Ada', items: [{ title: 'old' }] }),
-        setHealth(stopped),
-        replaceWith({ form: [textInput('name')] }),
-      ];
       /** A list of two rows whose first place is empty. `Array.prototype.every` skips it. */
       const makeRowsWithEmptyPlace = (): unknown[] => {
         const rows: unknown[] = [];
