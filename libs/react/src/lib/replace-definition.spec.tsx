@@ -1,0 +1,1075 @@
+// @vitest-environment jsdom
+import {
+  type Action,
+  type DisplayWidget,
+  type FormHealth,
+  type FormInitConfig,
+  type InputWidget,
+  type WithWidget,
+  preloadFormWidgets,
+} from '@golemui/core';
+import {
+  act,
+  type ComponentType,
+  createRef,
+  type ReactElement,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FormComponent, type FormComponentHandle } from './FormComponent';
+import { useDisplayWidget } from './hooks/useDisplayWidget';
+import { useInputWidget } from './hooks/useInputWidget';
+import {
+  type ActionHookOutput,
+  type DisplayHookOutput,
+  type InputHookOutput,
+  type LayoutHookOutput,
+  hookOutputs,
+  lastHookOutput,
+  noopValidators,
+  storeRecorder,
+  stubWidgetLoaders,
+} from './ssr.fixture';
+
+/**
+ * Checks `replaceDefinition` of the form handle, with a real store and stub widgets: which
+ * widgets render again, which components are built again, and what the widget hooks return for
+ * the new definition.
+ *
+ * Run: npx vitest run --config libs/react/vite.config.ts src/lib/replace-definition.spec.tsx
+ */
+
+type StubComponent = ComponentType<WithWidget>;
+
+/**
+ * A text input that the specs type into. It records each committed render in `hookOutputs`, as
+ * the widgets of the fixture do.
+ */
+function TypedTextInput(widgetInstance: WithWidget) {
+  const widget = widgetInstance.widget as InputWidget<string, string>;
+  const output = useInputWidget<string, Record<string, any>>(widget);
+  useLayoutEffect(() => {
+    hookOutputs.push({ uid: output.uid, widget: widgetInstance.widget, output });
+  });
+  const { uid, value, templateData, onValueChanged } = output;
+  return (
+    <input
+      type="text"
+      id={uid}
+      data-label={templateData.label as string}
+      value={value ?? ''}
+      onChange={(event) => onValueChanged(event.target.value)}
+    />
+  );
+}
+
+function StubNumberInput(widgetInstance: WithWidget) {
+  const widget = widgetInstance.widget as InputWidget<string, string>;
+  const { uid } = useInputWidget<string, Record<string, any>>(widget);
+  return <input type="number" id={uid} readOnly />;
+}
+
+function StubSelect(widgetInstance: WithWidget) {
+  const widget = widgetInstance.widget as InputWidget<string, string>;
+  const { uid } = useInputWidget<string, Record<string, any>>(widget);
+  return <select id={uid} />;
+}
+
+/** The renders of a widget of type `throwing` with `mode: 'broken'`. Each of them throws. */
+let brokenRenders = 0;
+
+/** Throws while its prop `mode` is `broken`, and renders the mode otherwise. */
+function StubThrowingWidget(widgetInstance: WithWidget) {
+  const { uid, templateData } = useDisplayWidget<{ mode?: string }>(
+    widgetInstance.widget as DisplayWidget<string>,
+  );
+  if (templateData.mode === 'broken') {
+    brokenRenders += 1;
+    throw new Error(`${uid} is broken`);
+  }
+  return <span id={uid}>{templateData.mode}</span>;
+}
+
+// The text input of the fixture is read-only, so these specs bring their own.
+const widgetLoaders = {
+  ...stubWidgetLoaders,
+  textinput: async (): Promise<StubComponent> => TypedTextInput,
+  number: async (): Promise<StubComponent> => StubNumberInput,
+  throwing: async (): Promise<StubComponent> => StubThrowingWidget,
+};
+
+type WidgetJson = Record<string, unknown>;
+
+const textInput = (uid: string, label: string, extra: WidgetJson = {}): WidgetJson => ({
+  uid,
+  kind: 'input',
+  type: 'textinput',
+  path: uid,
+  label,
+  ...extra,
+});
+
+const definition = (children: WidgetJson[], extra: WidgetJson = {}) => ({
+  ...extra,
+  form: { uid: 'root', kind: 'layout', type: 'flex', children },
+});
+
+const firstName = textInput('firstName', 'First name');
+const lastName = textInput('lastName', 'Last name');
+const email = textInput('email', 'Email');
+
+const buildConfig = (extra: Partial<FormInitConfig<StubComponent>> = {}) =>
+  ({
+    formDef: definition([firstName, lastName]),
+    widgetLoaders,
+    data: {},
+    ...extra,
+  }) as FormInitConfig<StubComponent>;
+
+const HOST_ERROR_MESSAGE = 'The server is down';
+
+/** An error with a code of the host. The form keeps it until the host clears it. */
+const hostError: FormHealth = { status: 'errored', code: 10_001, message: HOST_ERROR_MESSAGE };
+
+let root: Root | null = null;
+let container: HTMLDivElement | null = null;
+
+const render = async (element: ReactElement) => {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  const createdRoot = createRoot(container);
+  root = createdRoot;
+  await act(async () => createdRoot.render(element));
+};
+
+const renderAgain = (element: ReactElement) => act(async () => root?.render(element));
+
+const byId = (id: string) => document.getElementById(id) as HTMLInputElement | null;
+
+const requireInput = (id: string): HTMLInputElement => {
+  const input = byId(id);
+  if (input === null) {
+    throw new Error(`No element with the id "${id}"`);
+  }
+  return input;
+};
+
+/** React reads a controlled input through the native value setter and the `input` event. */
+const typeInto = (input: HTMLInputElement, text: string) => {
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  return act(async () => {
+    setValue?.call(input, text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
+
+type FormRef = RefObject<FormComponentHandle | null>;
+
+const requireHandle = (formRef: FormRef): FormComponentHandle => {
+  if (!formRef.current) {
+    throw new Error('The form handle is not set');
+  }
+  return formRef.current;
+};
+
+const mountForm = async (
+  config: FormInitConfig<StubComponent> = buildConfig(),
+  callbacks: {
+    formHealth?: (health: FormHealth) => void;
+    formEvent?: (event: { name: string }) => void;
+  } = {},
+): Promise<FormRef> => {
+  const formRef = createRef<FormComponentHandle>();
+  await render(
+    <FormComponent
+      ref={formRef}
+      config={config}
+      validators={noopValidators}
+      formHealth={callbacks.formHealth}
+      formEvent={callbacks.formEvent}
+    />,
+  );
+  return formRef;
+};
+
+const replace = (formRef: FormRef, formDef: FormInitConfig['formDef']) =>
+  act(async () => requireHandle(formRef).replaceDefinition(formDef));
+
+/** @returns The number of committed renders of the widget with that uid. */
+const rendersOf = (uid: string) => hookOutputs.filter((record) => record.uid === uid).length;
+
+const actionTypes = (actions: Action[]) => actions.map((action) => action.type);
+
+/** A widget loader that ends only when the spec says so. */
+const deferredLoader = () => {
+  const loader = {
+    resolve: (_component: StubComponent) => undefined as void,
+    reject: (_error: Error) => undefined as void,
+    load: () =>
+      new Promise<StubComponent>((resolve, reject) => {
+        loader.resolve = resolve;
+        loader.reject = reject;
+      }),
+  };
+  return loader;
+};
+
+beforeAll(async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  // Preloaded widgets render in the same commit, so a spec reads the DOM right after `act`.
+  await preloadFormWidgets({ widgetLoaders });
+});
+
+beforeEach(() => {
+  brokenRenders = 0;
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  if (root) {
+    const mountedRoot = root;
+    await act(async () => mountedRoot.unmount());
+  }
+  root = null;
+  container?.remove();
+  container = null;
+  hookOutputs.length = 0;
+});
+
+describe('FormComponentHandle.replaceDefinition', () => {
+  it('keeps the DOM node, the focus, the caret and the typed value of an unchanged input, and renders the added input', async () => {
+    const formRef = await mountForm();
+    const input = requireInput('firstName');
+    await typeInto(input, 'Ada');
+    await act(async () => {
+      input.focus();
+      input.setSelectionRange(1, 1);
+    });
+
+    await replace(formRef, definition([firstName, lastName, email]));
+
+    expect(requireInput('firstName')).toBe(input);
+    expect(input.isConnected).toBe(true);
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(1);
+    expect(input.value).toBe('Ada');
+    expect(byId('email')).not.toBeNull();
+  });
+
+  it('applies a changed label to the same DOM node', async () => {
+    const formRef = await mountForm();
+    const input = requireInput('lastName');
+
+    await replace(formRef, definition([firstName, textInput('lastName', 'Family name')]));
+
+    expect(requireInput('lastName')).toBe(input);
+    expect(input.dataset['label']).toBe('Family name');
+  });
+
+  it('renders the changed input again, and not the input that stays the same', async () => {
+    const formRef = await mountForm();
+    const firstNameRenders = rendersOf('firstName');
+    const lastNameRenders = rendersOf('lastName');
+
+    await replace(formRef, definition([firstName, textInput('lastName', 'Family name')]));
+
+    expect(rendersOf('firstName')).toBe(firstNameRenders);
+    expect(rendersOf('lastName')).toBe(lastNameRenders + 1);
+  });
+
+  it('renders the component of the new type when a uid changes its type, and removes a removed input', async () => {
+    const formRef = await mountForm();
+    const input = requireInput('firstName');
+
+    await replace(formRef, definition([{ ...firstName, type: 'number' }]));
+
+    const numberInput = requireInput('firstName');
+    expect(numberInput).not.toBe(input);
+    expect(numberInput.type).toBe('number');
+    expect(byId('lastName')).toBeNull();
+  });
+
+  it('sends the load event of a widget again when the widget gets another type', async () => {
+    const eventNames: string[] = [];
+    const loaded = { ...firstName, on: { load: 'firstNameLoaded' } };
+    const formRef = await mountForm(buildConfig({ formDef: definition([loaded]) }), {
+      formEvent: (event) => eventNames.push(event.name),
+    });
+    expect(eventNames).toEqual(['firstNameLoaded']);
+
+    await replace(formRef, definition([{ ...loaded, type: 'number' }]));
+
+    expect(eventNames).toEqual(['firstNameLoaded', 'firstNameLoaded']);
+  });
+
+  it('reports an errored health for a definition that cannot be decoded, and the next definition recovers the same form', async () => {
+    // The form logs each errored health.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const healths: FormHealth[] = [];
+    const formRef = await mountForm(buildConfig(), {
+      formHealth: (health) => healths.push(health),
+    });
+    await typeInto(requireInput('firstName'), 'Ada');
+
+    await replace(formRef, '{ not json');
+
+    expect(healths.at(-1)).toMatchObject({ status: 'errored', code: 20 });
+    expect(requireInput('firstName').value).toBe('Ada');
+
+    await replace(formRef, definition([firstName]));
+
+    expect(healths.at(-1)).toEqual({ status: 'ok' });
+    expect(requireInput('firstName').value).toBe('Ada');
+    expect(byId('lastName')).toBeNull();
+  });
+
+  it('keeps the form element and the focus through an error and a recovery in the default health boundary', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const formRef = await mountForm();
+    const input = requireInput('firstName');
+    const form = container?.querySelector('form');
+    await act(async () => input.focus());
+
+    await replace(formRef, '{ not json');
+
+    expect(container?.querySelector('.gui-form-health-error')).not.toBeNull();
+    expect(container?.querySelector('form')).toBe(form);
+    expect(document.activeElement).toBe(input);
+
+    await replace(formRef, definition([firstName, lastName, email]));
+
+    expect(container?.querySelector('.gui-form-health-error')).toBeNull();
+    expect(container?.querySelector('form')).toBe(form);
+    expect(document.activeElement).toBe(input);
+    expect(byId('email')).not.toBeNull();
+  });
+
+  it('still starts a new form for a new config object', async () => {
+    const formRef = await mountForm();
+    await typeInto(requireInput('firstName'), 'Ada');
+    await replace(formRef, definition([firstName, lastName, email]));
+
+    await renderAgain(
+      <FormComponent ref={formRef} config={buildConfig()} validators={noopValidators} />,
+    );
+
+    expect(byId('email')).toBeNull();
+    expect(requireInput('firstName').value).toBe('');
+  });
+
+  it('returns the data without the value of a removed input', async () => {
+    const formRef = await mountForm(buildConfig({ data: { firstName: 'Ada', lastName: 'Byron' } }));
+
+    await replace(formRef, definition([firstName]));
+
+    expect(requireHandle(formRef).getData()).toEqual({ firstName: 'Ada' });
+  });
+
+  it('keeps an issue that an input reported itself while the input stays, and removes it when its path gets an input with another uid', async () => {
+    const formRef = await mountForm();
+    const { injectValidationIssues } = lastHookOutput<InputHookOutput<string>>('firstName');
+    await act(async () => injectValidationIssues(['Not a name']));
+
+    await replace(formRef, definition([textInput('firstName', 'Given name'), lastName]));
+
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').errors).toEqual(['Not a name']);
+
+    await replace(
+      formRef,
+      definition([textInput('givenName', 'Given name', { path: 'firstName' }), lastName]),
+    );
+
+    expect(lastHookOutput<InputHookOutput<string>>('givenName').errors).toEqual([]);
+  });
+});
+
+describe('a definition that waits', () => {
+  it('keeps the widgets of before while an error of the host is set, and shows the new definition when the host clears it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const formRef = await mountForm();
+    await typeInto(requireInput('firstName'), 'Ada');
+    await act(async () => requireHandle(formRef).setHealth(hostError));
+
+    await replace(formRef, definition([firstName, email]));
+
+    expect(byId('lastName')).not.toBeNull();
+    expect(byId('email')).toBeNull();
+    expect(container?.querySelector('.gui-form-health-error')?.textContent).toContain(
+      HOST_ERROR_MESSAGE,
+    );
+
+    await act(async () => requireHandle(formRef).setHealth({ status: 'ok' }));
+
+    expect(byId('lastName')).toBeNull();
+    expect(byId('email')).not.toBeNull();
+    expect(requireInput('firstName').value).toBe('Ada');
+    expect(container?.querySelector('.gui-form-health-error')).toBeNull();
+  });
+
+  it('keeps the widgets of before while a text of the new definition cannot be computed, and shows the new definition when setData brings the value', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const healths: FormHealth[] = [];
+    const formRef = await mountForm(buildConfig(), {
+      formHealth: (health) => healths.push(health),
+    });
+    const contactLine = {
+      uid: 'contactLine',
+      kind: 'display',
+      type: 'text',
+      props: { text: 'Contact: {{$form.contact.name}}' },
+    };
+
+    await replace(formRef, definition([firstName, contactLine]));
+
+    expect(healths.at(-1)).toMatchObject({ status: 'errored', code: 40 });
+    expect(byId('lastName')).not.toBeNull();
+    expect(byId('contactLine')).toBeNull();
+
+    await act(async () => requireHandle(formRef).setData({ contact: { name: 'Grace' } }));
+
+    expect(healths.at(-1)).toEqual({ status: 'ok' });
+    expect(byId('lastName')).toBeNull();
+    expect(byId('contactLine')?.textContent).toBe('Contact: Grace');
+  });
+
+  describe('the order of a definition and the data of setData', () => {
+    const record = { firstName: 'Ada', lastName: 'Byron' };
+
+    /**
+     * Sends a definition without `lastName` and a record with a value for it.
+     *
+     * @param order - Which of the two calls comes first.
+     * @param waits - With `true`, an error of the host stops the definition until both calls are
+     *   done.
+     * @returns The data of the form after it shows the new definition.
+     */
+    const dataAfter = async (order: 'definition first' | 'data first', waits: boolean) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const formRef = await mountForm();
+      const handle = requireHandle(formRef);
+      if (waits) {
+        await act(async () => handle.setHealth(hostError));
+      }
+      const sendDefinition = () => replace(formRef, definition([firstName]));
+      const sendData = () => act(async () => handle.setData(record));
+      if (order === 'definition first') {
+        await sendDefinition();
+        await sendData();
+      } else {
+        await sendData();
+        await sendDefinition();
+      }
+      if (waits) {
+        await act(async () => handle.setHealth({ status: 'ok' }));
+      }
+      expect(byId('lastName')).toBeNull();
+      return handle.getData();
+    };
+
+    it.each([{ waits: true }, { waits: false }])(
+      'keeps the value of a removed input that setData sets after the definition (the definition waits: $waits)',
+      async ({ waits }) => {
+        expect(await dataAfter('definition first', waits)).toEqual(record);
+      },
+    );
+
+    it.each([{ waits: true }, { waits: false }])(
+      'removes the value of a removed input that setData set before the definition (the definition waits: $waits)',
+      async ({ waits }) => {
+        expect(await dataAfter('data first', waits)).toEqual({ firstName: 'Ada' });
+      },
+    );
+  });
+});
+
+describe('a widget type that loads after a new definition', () => {
+  it('never renders the loaded component of the old type with the widget of the new type', async () => {
+    const selectLoader = deferredLoader();
+    // New loader functions, so no preload has their components and both types load in an effect.
+    const formRef = await mountForm(
+      buildConfig({
+        formDef: definition([{ ...firstName, type: 'asynctext' }]),
+        widgetLoaders: {
+          ...widgetLoaders,
+          asynctext: async () => TypedTextInput,
+          asyncselect: selectLoader.load,
+        },
+      }),
+    );
+    expect(requireInput('firstName').tagName).toBe('INPUT');
+
+    await replace(formRef, definition([{ ...firstName, type: 'asyncselect' }]));
+
+    expect(byId('firstName')).toBeNull();
+
+    await act(async () => selectLoader.resolve(StubSelect));
+
+    expect(requireInput('firstName').tagName).toBe('SELECT');
+  });
+
+  it('keeps the component of the new type when the load of the old type ends later', async () => {
+    const textLoader = deferredLoader();
+    const formRef = await mountForm(
+      buildConfig({
+        formDef: definition([{ ...firstName, type: 'slowtext' }]),
+        widgetLoaders: {
+          ...widgetLoaders,
+          slowtext: textLoader.load,
+          asyncselect: async () => StubSelect,
+        },
+      }),
+    );
+    await replace(formRef, definition([{ ...firstName, type: 'asyncselect' }]));
+    expect(requireInput('firstName').tagName).toBe('SELECT');
+
+    await act(async () => textLoader.resolve(TypedTextInput));
+
+    expect(requireInput('firstName').tagName).toBe('SELECT');
+  });
+
+  it('reports no error for a failed load of the old type after a type change', async () => {
+    const textLoader = deferredLoader();
+    const healths: FormHealth[] = [];
+    const formRef = await mountForm(
+      buildConfig({
+        formDef: definition([{ ...firstName, type: 'slowtext' }]),
+        widgetLoaders: { ...widgetLoaders, slowtext: textLoader.load },
+      }),
+      { formHealth: (health) => healths.push(health) },
+    );
+    // The component of the type `number` is preloaded.
+    await replace(formRef, definition([{ ...firstName, type: 'number' }]));
+    expect(requireInput('firstName').type).toBe('number');
+
+    await act(async () => textLoader.reject(new Error('The module did not load')));
+
+    expect(healths.filter((health) => health.status === 'errored')).toEqual([]);
+    expect(requireInput('firstName').type).toBe('number');
+  });
+
+  it('reports no error for a failed load of a widget that the new definition removed', async () => {
+    const textLoader = deferredLoader();
+    const healths: FormHealth[] = [];
+    const formRef = await mountForm(
+      buildConfig({
+        formDef: definition([firstName, textInput('nickname', 'Nickname', { type: 'slowtext' })]),
+        widgetLoaders: { ...widgetLoaders, slowtext: textLoader.load },
+      }),
+      { formHealth: (health) => healths.push(health) },
+    );
+
+    await replace(formRef, definition([firstName]));
+    await act(async () => textLoader.reject(new Error('The module did not load')));
+
+    expect(healths.filter((health) => health.status === 'errored')).toEqual([]);
+    expect(container?.querySelector('.gui-form-health-error')).toBeNull();
+  });
+
+  it('reports no error for a failed load of a widget that a condition hid before the load failed', async () => {
+    const textLoader = deferredLoader();
+    const healths: FormHealth[] = [];
+    const nickname = textInput('nickname', 'Nickname', {
+      type: 'slowtext',
+      exclude: { when: '$form.hideNickname === true' },
+    });
+    const formRef = await mountForm(
+      buildConfig({
+        formDef: definition([firstName, nickname]),
+        widgetLoaders: { ...widgetLoaders, slowtext: textLoader.load },
+      }),
+      { formHealth: (health) => healths.push(health) },
+    );
+
+    await act(async () => requireHandle(formRef).setData({ hideNickname: true }));
+    await act(async () => textLoader.reject(new Error('The module did not load')));
+
+    expect(healths.filter((health) => health.status === 'errored')).toEqual([]);
+  });
+
+  it('reports the failed load of the type that the widget has now', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const selectLoader = deferredLoader();
+    const healths: FormHealth[] = [];
+    const formRef = await mountForm(
+      buildConfig({ widgetLoaders: { ...widgetLoaders, slowselect: selectLoader.load } }),
+      { formHealth: (health) => healths.push(health) },
+    );
+
+    await replace(formRef, definition([{ ...firstName, type: 'slowselect' }]));
+    await act(async () => selectLoader.reject(new Error('The module did not load')));
+
+    expect(healths.at(-1)).toEqual({
+      status: 'errored',
+      message: '[30] Widget "slowselect" could not be loaded',
+      code: 30,
+    });
+  });
+
+  it('renders the component once when the widget gets its type back before the load of the other type ends', async () => {
+    const selectLoader = deferredLoader();
+    const formRef = await mountForm(
+      buildConfig({
+        formDef: definition([{ ...firstName, type: 'asynctext' }]),
+        widgetLoaders: {
+          ...widgetLoaders,
+          asynctext: async () => TypedTextInput,
+          asyncselect: selectLoader.load,
+        },
+      }),
+    );
+    await replace(formRef, definition([{ ...firstName, type: 'asyncselect' }]));
+    const rendersBefore = rendersOf('firstName');
+
+    await replace(formRef, definition([{ ...firstName, type: 'asynctext' }]));
+
+    expect(requireInput('firstName').tagName).toBe('INPUT');
+    expect(rendersOf('firstName')).toBe(rendersBefore + 1);
+  });
+
+  it('does not load a type again after its load failed, when a new definition changes the widget and keeps its type', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const loads: ReturnType<typeof deferredLoader>[] = [];
+    const startLoad = () => {
+      const load = deferredLoader();
+      loads.push(load);
+      return load.load();
+    };
+    const formRef = await mountForm(
+      buildConfig({
+        formDef: definition([{ ...firstName, type: 'failingtext' }]),
+        widgetLoaders: { ...widgetLoaders, failingtext: startLoad },
+      }),
+    );
+    await act(async () => loads[0].reject(new Error('The module did not load')));
+    await act(async () => requireHandle(formRef).setHealth({ status: 'ok' }));
+
+    await replace(
+      formRef,
+      definition([{ ...firstName, type: 'failingtext', label: 'Given name' }]),
+    );
+
+    expect(loads).toHaveLength(1);
+  });
+});
+
+describe('a widget that threw', () => {
+  const banner = (mode: string) => ({
+    uid: 'banner',
+    kind: 'display',
+    type: 'throwing',
+    props: { mode },
+  });
+
+  it('renders the widget again when a new definition corrects it', async () => {
+    // React and the error boundary log the thrown error.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const formRef = await mountForm(
+      buildConfig({ formDef: definition([firstName, banner('broken')]) }),
+    );
+    expect(byId('banner')).toBeNull();
+    expect(container?.textContent).toContain('banner is broken');
+
+    await replace(formRef, definition([firstName, banner('fixed')]));
+
+    expect(byId('banner')?.textContent).toBe('fixed');
+    expect(container?.textContent).not.toContain('banner is broken');
+  });
+
+  it('keeps the error of the widget when a new definition changes only another widget', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const formRef = await mountForm(
+      buildConfig({ formDef: definition([firstName, banner('broken')]) }),
+    );
+    const rendersAfterMount = brokenRenders;
+
+    await replace(formRef, definition([textInput('firstName', 'Given name'), banner('broken')]));
+
+    expect(brokenRenders).toBe(rendersAfterMount);
+    expect(container?.textContent).toContain('banner is broken');
+  });
+
+  it('renders the fallback of a widget that throws after a new definition, and keeps the DOM node of its sibling', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const formRef = await mountForm(
+      buildConfig({ formDef: definition([firstName, banner('fixed')]) }),
+    );
+    const input = requireInput('firstName');
+    expect(byId('banner')?.textContent).toBe('fixed');
+
+    await replace(formRef, definition([firstName, banner('broken')]));
+
+    expect(byId('banner')).toBeNull();
+    expect(container?.textContent).toContain('banner is broken');
+    // The error stays in the boundary of the widget, so the form is not built again.
+    expect(requireInput('firstName')).toBe(input);
+  });
+
+  it('does not render a repeater row that threw again when only the repeater data changes, and renders it when a new template corrects it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // The row layout itself throws, so the repeater gives its row widget to the renderer.
+    const tags = (mode: string) => ({
+      uid: 'tags',
+      kind: 'input',
+      type: 'repeater',
+      path: 'tags',
+      props: {
+        template: {
+          uid: 'tag',
+          kind: 'layout',
+          type: 'throwing',
+          props: { mode },
+          children: [{ uid: 'tagName', kind: 'input', type: 'textinput', path: 'tags.items.name' }],
+        },
+      },
+    });
+    const formRef = await mountForm(
+      buildConfig({ formDef: definition([tags('broken')]), data: { tags: [{ name: 'a' }] } }),
+    );
+    expect(container?.textContent).toContain('tag[0] is broken');
+    const rendersAfterMount = brokenRenders;
+
+    await act(async () => requireHandle(formRef).setData({ tags: [{ name: 'b' }] }));
+
+    expect(brokenRenders).toBe(rendersAfterMount);
+
+    await replace(formRef, definition([tags('fixed')]));
+
+    expect(byId('tag[0]')?.textContent).toBe('fixed');
+  });
+});
+
+describe('a call before the form of a new config has started', () => {
+  type HostProps = {
+    config: FormInitConfig<StubComponent>;
+    formHealth?: (health: FormHealth) => void;
+    /** Runs in the effect of the host that follows a render with a new config. */
+    onNewConfig?: (form: FormComponentHandle) => void;
+  };
+
+  /** A host that calls the form handle from an effect, right after it passed a new config. */
+  function Host({ config, formHealth, onNewConfig }: HostProps) {
+    const formRef = useRef<FormComponentHandle>(null);
+    useEffect(() => {
+      if (formRef.current) {
+        onNewConfig?.(formRef.current);
+      }
+      // The effect runs for a new config only, like the effect of such a host.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [config]);
+    return (
+      <FormComponent
+        ref={formRef}
+        config={config}
+        validators={noopValidators}
+        formHealth={formHealth}
+      />
+    );
+  }
+
+  const nextDefinition = definition([firstName, lastName, email]);
+
+  it('gives a call of a host effect after a new config to the form of the new config', async () => {
+    const oldStores = storeRecorder();
+    const newStores = storeRecorder();
+    await render(<Host config={buildConfig({ middlewares: [oldStores.middleware] })} />);
+
+    await renderAgain(
+      <Host
+        config={buildConfig({ middlewares: [newStores.middleware] })}
+        onNewConfig={(form) => form.replaceDefinition(nextDefinition)}
+      />,
+    );
+
+    expect(byId('email')).not.toBeNull();
+    expect(actionTypes(oldStores.actionsByStore[0])).not.toContain('REPLACE_DEFINITION');
+    expect(newStores.actionsByStore).toHaveLength(1);
+    expect(newStores.actionsByStore[0]).toContainEqual({
+      type: 'REPLACE_DEFINITION',
+      payload: { formDef: nextDefinition },
+    });
+  });
+
+  it('applies a call that follows a kept health call in call order', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const newStores = storeRecorder();
+    const healths: FormHealth[] = [];
+    await render(<Host config={buildConfig()} />);
+
+    await renderAgain(
+      <Host
+        config={buildConfig({ middlewares: [newStores.middleware] })}
+        formHealth={(health) => healths.push(health)}
+        onNewConfig={(form) => {
+          form.setHealth(hostError);
+          form.replaceDefinition(nextDefinition);
+          form.setHealth({ status: 'ok' });
+        }}
+      />,
+    );
+
+    // The start of the form, then the three calls of the host in their order.
+    expect(actionTypes(newStores.actionsByStore[0])).toEqual([
+      'INITIALIZE',
+      'SET_DATA',
+      'SET_META',
+      'SET_FORM_HEALTH',
+      'REPLACE_DEFINITION',
+      'SET_FORM_HEALTH',
+    ]);
+    expect(healths).toEqual([{ status: 'ok' }, hostError, { status: 'ok' }]);
+    expect(byId('email')).not.toBeNull();
+  });
+});
+
+describe('a prop that the new definition does not have', () => {
+  type AnyHookOutput = InputHookOutput | LayoutHookOutput | ActionHookOutput | DisplayHookOutput;
+
+  const targets: { kind: string; widget: WidgetJson }[] = [
+    { kind: 'input', widget: { uid: 'target', kind: 'input', type: 'textinput', path: 'target' } },
+    { kind: 'layout', widget: { uid: 'target', kind: 'layout', type: 'flex', children: [] } },
+    { kind: 'action', widget: { uid: 'target', kind: 'action', type: 'button' } },
+    { kind: 'display', widget: { uid: 'target', kind: 'display', type: 'text' } },
+  ];
+
+  it.each(targets)('leaves the templateData of a widget of the kind $kind', async ({ widget }) => {
+    const formRef = await mountForm(
+      buildConfig({
+        formDef: definition([{ ...widget, props: { hint: 'Old hint', size: 'small' } }]),
+      }),
+    );
+    const before = lastHookOutput<AnyHookOutput>('target').templateData;
+    expect(before).toMatchObject({ hint: 'Old hint', size: 'small' });
+
+    await replace(formRef, definition([{ ...widget, props: { size: 'small' } }]));
+
+    const after = lastHookOutput<AnyHookOutput>('target').templateData;
+    expect(after).toMatchObject({ uid: 'target', size: 'small' });
+    expect(after).not.toHaveProperty('hint');
+    expect(after.props).toEqual({ size: 'small' });
+  });
+});
+
+describe('an input that gets another path', () => {
+  const first = (path: string, extra: WidgetJson = {}) =>
+    textInput('first', 'First name', { path, ...extra });
+
+  it('builds a new component, which shows the value at the new path and writes to it', async () => {
+    const formRef = await mountForm(
+      buildConfig({
+        formDef: definition([first('firstName')]),
+        data: { firstName: 'Ada', givenName: 'Grace' },
+      }),
+    );
+    const input = requireInput('first');
+
+    await replace(formRef, definition([first('givenName')]));
+
+    const inputOfNewPath = requireInput('first');
+    expect(inputOfNewPath).not.toBe(input);
+    expect(inputOfNewPath.value).toBe('Grace');
+
+    await typeInto(inputOfNewPath, 'Linus');
+
+    expect(requireHandle(formRef).getData()).toEqual({ givenName: 'Linus' });
+  });
+
+  it('sends the load event again, because the input starts as a new input', async () => {
+    const eventNames: string[] = [];
+    const formRef = await mountForm(
+      buildConfig({ formDef: definition([first('firstName', { on: { load: 'firstLoaded' } })]) }),
+      { formEvent: (event) => eventNames.push(event.name) },
+    );
+    expect(eventNames).toEqual(['firstLoaded']);
+
+    await replace(formRef, definition([first('givenName', { on: { load: 'firstLoaded' } })]));
+
+    expect(eventNames).toEqual(['firstLoaded', 'firstLoaded']);
+  });
+
+  it('sends no load event for an input that keeps its path and gets another load event name', async () => {
+    const eventNames: string[] = [];
+    const formRef = await mountForm(
+      buildConfig({ formDef: definition([first('firstName', { on: { load: 'loadedBefore' } })]) }),
+      { formEvent: (event) => eventNames.push(event.name) },
+    );
+
+    await replace(formRef, definition([first('firstName', { on: { load: 'loadedAfter' } })]));
+
+    expect(eventNames).toEqual(['loadedBefore']);
+  });
+});
+
+describe('the functions that a widget hook returns', () => {
+  const formWithEvents = (suffix: string) =>
+    definition([
+      {
+        uid: 'group',
+        kind: 'layout',
+        type: 'flex',
+        on: { change: `groupChanged${suffix}` },
+        children: [
+          textInput('name', 'Name', {
+            on: {
+              change: `nameChanged${suffix}`,
+              blur: `nameBlurred${suffix}`,
+              filter: `nameFiltered${suffix}`,
+            },
+          }),
+        ],
+      },
+      {
+        uid: 'save',
+        kind: 'action',
+        type: 'button',
+        label: 'Save',
+        on: { click: `saved${suffix}` },
+      },
+    ]);
+
+  it('stay the same functions when a new definition gives the widget a new object', async () => {
+    const formRef = await mountForm(buildConfig({ formDef: formWithEvents('Before') }));
+    const inputBefore = lastHookOutput<InputHookOutput<string>>('name');
+    const layoutBefore = lastHookOutput<LayoutHookOutput>('group');
+    const actionBefore = lastHookOutput<ActionHookOutput>('save');
+
+    await replace(formRef, formWithEvents('After'));
+
+    const inputAfter = lastHookOutput<InputHookOutput<string>>('name');
+    const layoutAfter = lastHookOutput<LayoutHookOutput>('group');
+    const actionAfter = lastHookOutput<ActionHookOutput>('save');
+    // Each widget rendered again for its new widget object.
+    expect(inputAfter).not.toBe(inputBefore);
+    expect(layoutAfter).not.toBe(layoutBefore);
+    expect(actionAfter).not.toBe(actionBefore);
+    expect(inputAfter.onValueChanged).toBe(inputBefore.onValueChanged);
+    expect(inputAfter.onRowRemoved).toBe(inputBefore.onRowRemoved);
+    expect(inputAfter.onFilter).toBe(inputBefore.onFilter);
+    expect(inputAfter.onBlur).toBe(inputBefore.onBlur);
+    expect(inputAfter.injectValidationIssues).toBe(inputBefore.injectValidationIssues);
+    expect(layoutAfter.onChange).toBe(layoutBefore.onChange);
+    expect(actionAfter.onClick).toBe(actionBefore.onClick);
+    expect(actionAfter.emitClick).toBe(actionBefore.emitClick);
+    expect(actionAfter.onSubmit).toBe(actionBefore.onSubmit);
+  });
+
+  it('send the event names of the new definition, also when a component kept them from before', async () => {
+    const eventNames: string[] = [];
+    const formRef = await mountForm(buildConfig({ formDef: formWithEvents('Before') }), {
+      formEvent: (event) => eventNames.push(event.name),
+    });
+    const input = lastHookOutput<InputHookOutput<string>>('name');
+    const layout = lastHookOutput<LayoutHookOutput>('group');
+    const action = lastHookOutput<ActionHookOutput>('save');
+
+    await replace(formRef, formWithEvents('After'));
+    await act(async () => {
+      input.onValueChanged('Ada');
+      input.onFilter('Ad');
+      input.onBlur();
+      layout.onChange(undefined);
+      action.onClick();
+      action.emitClick('detail');
+    });
+
+    expect(eventNames).toEqual([
+      'nameChangedAfter',
+      'nameFilteredAfter',
+      'nameBlurredAfter',
+      'groupChangedAfter',
+      'savedAfter',
+      'savedAfter',
+    ]);
+  });
+
+  it('submit with a kept onSubmit only when the new definition makes the button a submit button', async () => {
+    const submits: unknown[] = [];
+    const button = (extra: WidgetJson) => ({
+      uid: 'save',
+      kind: 'action',
+      type: 'button',
+      label: 'Save',
+      ...extra,
+    });
+    const formRef = createRef<FormComponentHandle>();
+    await render(
+      <FormComponent
+        ref={formRef}
+        config={buildConfig({ formDef: definition([firstName, button({})]) })}
+        validators={noopValidators}
+        formSubmit={(event) => submits.push(event.data)}
+      />,
+    );
+    const { onSubmit } = lastHookOutput<ActionHookOutput>('save');
+    await act(async () => onSubmit());
+    expect(submits).toEqual([]);
+
+    await replace(formRef, definition([firstName, button({ actionType: 'submit' })]));
+    await act(async () => onSubmit());
+
+    expect(submits).toHaveLength(1);
+  });
+
+  it('mark the input touched with a kept onBlur when the form validates on blur', async () => {
+    const stores = storeRecorder();
+    const formRef = await mountForm(
+      buildConfig({
+        formDef: formWithEvents('Before'),
+        validateOn: 'blur',
+        middlewares: [stores.middleware],
+      }),
+    );
+    const { onBlur } = lastHookOutput<InputHookOutput<string>>('name');
+
+    await replace(formRef, formWithEvents('After'));
+    await act(async () => onBlur());
+
+    expect(lastHookOutput<InputHookOutput<string>>('name').isTouched).toBe(true);
+    expect(stores.actionsByStore[0]).toContainEqual({
+      type: 'ATTEMPT_VALIDATION',
+      payload: { reason: 'blur', path: 'name', uid: 'name' },
+    });
+  });
+
+  it('move the state of the rows with a kept onRowRemoved, and send the change event of the new definition', async () => {
+    const eventNames: string[] = [];
+    const users = (changeEvent: string) => ({
+      uid: 'users',
+      kind: 'input',
+      type: 'repeater',
+      path: 'users',
+      on: { change: changeEvent },
+      props: {
+        template: {
+          uid: 'userRow',
+          kind: 'layout',
+          type: 'flex',
+          children: [{ uid: 'name', kind: 'input', type: 'textinput', path: 'users.items.name' }],
+        },
+      },
+    });
+    const formRef = await mountForm(
+      buildConfig({
+        formDef: definition([users('usersChangedBefore')]),
+        data: { users: [{ name: 'Ada' }, { name: 'Linus' }, { name: 'Grace' }] },
+      }),
+      { formEvent: (event) => eventNames.push(event.name) },
+    );
+    // Only the name of the third row is touched.
+    await act(async () => lastHookOutput<InputHookOutput<string>>('name[2]').onBlur());
+    const { onRowRemoved } = lastHookOutput<InputHookOutput<unknown[]>>('users');
+
+    await replace(formRef, definition([users('usersChangedAfter')]));
+    await act(async () => onRowRemoved([{ name: 'Ada' }, { name: 'Grace' }], 1));
+
+    expect(requireHandle(formRef).getData()).toEqual({
+      users: [{ name: 'Ada' }, { name: 'Grace' }],
+    });
+    expect(lastHookOutput<InputHookOutput<string>>('name[0]').isTouched).toBe(false);
+    expect(lastHookOutput<InputHookOutput<string>>('name[1]').isTouched).toBe(true);
+    expect(eventNames).toEqual(['usersChangedAfter']);
+  });
+});
