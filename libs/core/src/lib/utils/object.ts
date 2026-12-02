@@ -395,8 +395,9 @@ export const unset = <T extends Record<string, any>>(object: T, path: DotPath): 
  *
  * @param object - The object to remove the values from.
  * @param paths - Dot-separated paths, array indexes as numeric segments.
- * @param isKeptWhenEmpty - Called with the path of each parent object that becomes empty. When it
- *   returns true, that object stays as an empty object. Without it, each such object is removed.
+ * @param isKeptWhenEmpty - Called with the path of each parent object that becomes empty and is
+ *   not an item of a list. When it returns true, that object stays as an empty object. Without it,
+ *   each such object is removed.
  * @returns The input itself when no path has a value to remove, otherwise a new root object.
  * @throws When a segment of a path is `__proto__`, `constructor` or `prototype`.
  * @example
@@ -497,7 +498,7 @@ function isKeptByCopy(container: object, key: string): boolean {
 }
 
 // The same rule as the upward pass of `unset`: it stops at the first container that is not empty
-// and at an array. It also stops at an empty object that the caller keeps.
+// and at an array. It also stops at an empty object for which `isKeptWhenEmpty` returns true.
 function removeEmptyParentObjects(
   containers: any[],
   segments: string[],

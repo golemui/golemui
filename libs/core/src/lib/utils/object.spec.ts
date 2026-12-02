@@ -508,7 +508,7 @@ describe('object.copyOnWriteUnsetPaths', () => {
     expect(next).toEqual({ items: [{}, { name: 'Bob' }] });
   });
 
-  it('keeps an object that becomes empty when the caller says that it stays', () => {
+  it('keeps an object that becomes empty when isKeptWhenEmpty returns true for its path', () => {
     const input = { a: { b: { c: 1 } }, d: 1 };
 
     const next = copyOnWriteUnsetPaths(input, ['a.b.c'], (objectPath) => objectPath === 'a.b');
@@ -527,10 +527,10 @@ describe('object.copyOnWriteUnsetPaths', () => {
     expect(next).toEqual({ a: {}, d: 1 });
   });
 
-  it('asks the caller only about an object that becomes empty and is not inside an array', () => {
-    const askedPaths: string[] = [];
+  it('calls isKeptWhenEmpty only for an object that becomes empty and is not inside an array', () => {
+    const calledPaths: string[] = [];
     const removeAndRecord = (objectPath: string): boolean => {
-      askedPaths.push(objectPath);
+      calledPaths.push(objectPath);
       return false;
     };
 
@@ -541,7 +541,7 @@ describe('object.copyOnWriteUnsetPaths', () => {
     );
 
     expect(next).toEqual({ a: { e: 2 }, items: [{}] });
-    expect(askedPaths).toEqual(['a.b', 'f']);
+    expect(calledPaths).toEqual(['a.b', 'f']);
   });
 
   it('skips a path whose parent an earlier path removed', () => {
