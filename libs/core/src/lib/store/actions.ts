@@ -24,7 +24,8 @@ export type INITIALIZE = {
  *   entry of an array becomes `undefined`. The value of an input that stays does not change: a
  *   value stays when an input of the new definition has its path or a path inside it, and when
  *   it is a part of the value of an input that stays. A repeater that stays does not keep the
- *   value of a row input that is gone.
+ *   value of a row input that is gone. When the removal leaves an object with no key, that
+ *   object is removed too.
  * - The override of a prop is removed when the new definition gives that prop another value.
  *   Values that cannot be compared count as another value. Every override of a widget is removed
  *   when its `kind` or its `type` changed.
@@ -47,6 +48,9 @@ export type INITIALIZE = {
  *   that time stays while no widget changes it. It stays also when it is the value that the input
  *   had. Data that comes after a new definition is the data for that definition. So a definition
  *   and a `SET_DATA` after it give the same data, whether the definition waited or not.
+ * - Two more rules for the data that `SET_DATA` set while a definition waited. An object of that
+ *   data stays, also when the removal leaves it with no key. A row removal that a repeater reports
+ *   with `rowChange` is no change of the other rows: their values are still values of that data.
  * - The form computes a new definition without the values of the inputs that it removes. An
  *   expression of the definition that needs such a value fails, and the definition waits. A
  *   `SET_DATA` with the value then makes the definition computable.
@@ -60,7 +64,9 @@ export type INITIALIZE = {
  *   new definition, as every other override: it is removed when the new definition gives that
  *   prop another value. A newer definition that can be used takes the place of a definition that
  *   waits. Data that `SET_DATA` set while that one waited is then the data for the newer one. The
- *   definition that the form shows, sent again, removes the definition that waits.
+ *   form compares the newer one with the definition that it shows. A definition that it never
+ *   computed removes no value. The definition that the form shows, sent again, removes the
+ *   definition that waits.
  *
  * The store keeps the objects of a definition and reads them again when the next definition
  * comes. So do not change an object of a definition after it was sent, and a read of it must give
@@ -143,7 +149,9 @@ export type RepeaterRowChange = { type: 'removed'; index: number };
  *
  * @param payload.rowChange Set it when `data` is the new array of the repeater at `path` after a
  * row removal. The touched state, errors, injected issues and prop overrides of the other rows
- * then move with their rows. Without it they stay at their positions.
+ * then move with their rows. Without it they stay at their positions. While a new definition
+ * waits, the row is also removed from the data that `SET_DATA` set in that time (see
+ * `REPLACE_DEFINITION`).
  */
 export type SET_WIDGET_DATA = {
   type: 'SET_WIDGET_DATA';
