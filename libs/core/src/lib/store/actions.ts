@@ -58,7 +58,8 @@ export type INITIALIZE = {
  * - A health error of another kind stays: a widget that could not be loaded, a validator that
  *   failed, a code that `SET_FORM_HEALTH` set. While the form has such an error, a definition
  *   that cannot be used changes nothing, and a definition that can be used waits. The form
- *   computes it when `SET_FORM_HEALTH` clears the error.
+ *   computes it when `SET_FORM_HEALTH` clears the error. The form health keeps its error in that
+ *   time, so a definition that cannot be used is reported with a `console.error` only.
  * - While a definition waits, every other action applies to the definition that the form shows.
  *   So `OVERRIDE_WIDGET_PROP` finds no widget that only the new definition has. An override that
  *   it sets in that time for a widget of both definitions is compared when the form computes the
