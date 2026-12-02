@@ -1,6 +1,7 @@
 import { Link, Route, Routes } from 'react-router';
 import '../styles.scss';
 import FormPage from './pages/form/form.page';
+import ReplaceDefinitionPage from './pages/replace-definition/replace-definition.page';
 import SignupPage from './pages/signup/signup.page';
 
 const landingStyles = `
@@ -15,6 +16,7 @@ const landingStyles = `
   --kx-shadow-hover: 0 1px 2px rgba(15, 23, 42, 0.04), 0 16px 36px rgba(15, 23, 42, 0.10);
   --kx-accent-json: #6366f1;
   --kx-accent-signup: #8b5cf6;
+  --kx-accent-replace: #0d9488;
   --kx-code-bg: rgba(15, 23, 42, 0.06);
   background: var(--kx-bg);
   color: var(--kx-fg);
@@ -33,6 +35,7 @@ const landingStyles = `
     --kx-shadow-hover: 0 1px 2px rgba(0, 0, 0, 0.4), 0 18px 40px rgba(0, 0, 0, 0.55);
     --kx-accent-json: #818cf8;
     --kx-accent-signup: #a78bfa;
+    --kx-accent-replace: #2dd4bf;
     --kx-code-bg: rgba(255, 255, 255, 0.08);
   }
 }
@@ -88,6 +91,7 @@ const landingStyles = `
 }
 .kx-card--json { --kx-card-accent: var(--kx-accent-json); }
 .kx-card--signup { --kx-card-accent: var(--kx-accent-signup); }
+.kx-card--replace { --kx-card-accent: var(--kx-accent-replace); }
 .kx-card__head { display: flex; align-items: center; gap: 0.75rem; }
 .kx-card__badge {
   font-size: 0.7rem;
@@ -138,8 +142,8 @@ function LandingPage() {
           <span className="kx-landing__eyebrow">React Playground</span>
           <h1 className="kx-landing__title">GolemUI Kitchen Sink</h1>
           <p className="kx-landing__subtitle">
-            Two forms, each one a JSON definition: the kitchen sink with every widget, and a short
-            sign-up form.
+            Three forms, each one a JSON definition: the kitchen sink with every widget, a short
+            sign-up form, and a form that gets new definitions while it is on the screen.
           </p>
 
           <div className="kx-landing__grid">
@@ -183,6 +187,27 @@ function LandingPage() {
                 <span className="kx-card__cta__arrow">→</span>
               </span>
             </Link>
+
+            <Link to="/json/replace-definition" className="kx-card kx-card--replace">
+              <div className="kx-card__head">
+                <span className="kx-card__badge">Form handle</span>
+              </div>
+              <h2 className="kx-card__title">New definitions for a form on the screen</h2>
+              <p className="kx-card__desc">
+                Buttons that call <code>replaceDefinition</code>, <code>setHealth</code> and{' '}
+                <code>setData</code> on one form, with the form health, the form events and the data
+                next to it.
+              </p>
+              <ul className="kx-card__list">
+                <li>An input that stays keeps its text and its focus</li>
+                <li>A definition that waits until the form can compute it</li>
+                <li>The data of a removed input</li>
+              </ul>
+              <span className="kx-card__cta">
+                Open the definition page
+                <span className="kx-card__cta__arrow">&rarr;</span>
+              </span>
+            </Link>
           </div>
         </div>
       </div>
@@ -198,6 +223,7 @@ export function App() {
           <Route path="/" element={<LandingPage />} />
           <Route path="/json/kitchen-sink" element={<FormPage />} />
           <Route path="/json/signup" element={<SignupPage />} />
+          <Route path="/json/replace-definition" element={<ReplaceDefinitionPage />} />
         </Routes>
       </main>
     </>
