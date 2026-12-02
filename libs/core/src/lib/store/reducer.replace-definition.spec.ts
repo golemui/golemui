@@ -1572,6 +1572,79 @@ describe('reducer: REPLACE_DEFINITION', () => {
         expect(after.formHealth).toEqual({ status: 'ok' });
         expect(after.data).toEqual({ name: 'Acme', a: {} });
       });
+
+      it('deletes an object of that data that is not a plain object, also after the user removed a row', () => {
+        class Order {
+          constructor(public items: Record<string, string>[]) {}
+        }
+        const makeRows = () => [
+          { title: 'a', note: 'x' },
+          { title: 'b', note: 'y' },
+        ];
+        const orderItems = repeater(
+          'items',
+          [
+            { ...textInput('title'), path: 'order.items.items.title' },
+            { ...textInput('note'), path: 'order.items.items.note' },
+          ],
+          'order.items',
+        );
+        const actionsWith = (rowRemoval: Action[]): Action[] => [
+          init({ form: [textInput('name'), orderItems] }),
+          setData({ name: 'Ada' }),
+          setHealth(stopped),
+          replaceWith({ form: [textInput('name')] }),
+          setData({ name: 'Acme', order: new Order(makeRows()) }),
+          ...rowRemoval,
+          // A widget changes a row, so the list of the removed repeater is removed.
+          setWidgetData('order.items.0.note', 'typed'),
+          setHealth({ status: 'ok' }),
+        ];
+
+        const afterRowRemoval = drive(
+          actionsWith([removeRow('order.items', structuredClone(makeRows().slice(1)), 0)]),
+        );
+        const withoutRowRemoval = drive(actionsWith([]));
+
+        expect(afterRowRemoval.formHealth).toEqual({ status: 'ok' });
+        expect(afterRowRemoval.data).toEqual({ name: 'Acme' });
+        expect(withoutRowRemoval.data).toEqual({ name: 'Acme' });
+      });
+
+      it('deletes the object that a widget added for a path with an empty segment', () => {
+        const after = drive([
+          init({ form: [textInput('name'), { ...textInput('dotted'), path: '.c' }] }),
+          setData({ name: 'Ada' }),
+          setHealth(stopped),
+          replaceWith({ form: [textInput('name')] }),
+          setData({ name: 'Acme' }),
+          // The write keeps the empty segment as the key ''.
+          setWidgetData('.c', '2'),
+          setHealth({ status: 'ok' }),
+        ]);
+
+        expect(after.formHealth).toEqual({ status: 'ok' });
+        expect(after.data).toEqual({ name: 'Acme' });
+      });
+
+      it('deletes an empty object when only a getter of a class in that data gives an object at its path', () => {
+        // `a.b` is no own key of that data. Only the getter of the class gives it.
+        class WithGetter {
+          get b(): object {
+            return {};
+          }
+        }
+
+        const after = drive([
+          ...waitForHostWithoutDeepInput,
+          setData({ name: 'Acme', a: new WithGetter() }),
+          setWidgetData('a.b.c', '1'),
+          setHealth({ status: 'ok' }),
+        ]);
+
+        expect(after.formHealth).toEqual({ status: 'ok' });
+        expect(after.data).toEqual({ name: 'Acme' });
+      });
     });
   });
 
