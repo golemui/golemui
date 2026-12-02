@@ -395,6 +395,8 @@ export const unset = <T extends Record<string, any>>(object: T, path: DotPath): 
  *
  * @param object - The object to remove the values from.
  * @param paths - Dot-separated paths, array indexes as numeric segments.
+ * @param isKeptWhenEmpty - Called with the path of each parent object that becomes empty. When it
+ *   returns true, that object stays as an empty object. Without it, each such object is removed.
  * @returns The input itself when no path has a value to remove, otherwise a new root object.
  * @throws When a segment of a path is `__proto__`, `constructor` or `prototype`.
  * @example
@@ -402,11 +404,15 @@ export const unset = <T extends Record<string, any>>(object: T, path: DotPath): 
  * const input = { tags: ['a', 'b'], name: { first: 'Ada' }, d: { e: 3 } };
  * const next = copyOnWriteUnsetPaths(input, ['tags.0', 'name.first']);
  * // next is { tags: [undefined, 'b'], d: { e: 3 } }, and next.d is the object input.d
+ *
+ * copyOnWriteUnsetPaths(input, ['name.first'], (objectPath) => objectPath === 'name');
+ * // { tags: ['a', 'b'], name: {}, d: { e: 3 } }
  * ```
  */
 export const copyOnWriteUnsetPaths = <T extends Record<string, any>>(
   object: T,
   paths: Iterable<DotPath>,
+  isKeptWhenEmpty?: (objectPath: DotPath) => boolean,
 ): T => {
   // The input itself until the first value is removed.
   let root: Record<string, any> = object;
@@ -444,7 +450,7 @@ export const copyOnWriteUnsetPaths = <T extends Record<string, any>>(
     } else {
       delete target[lastSegment];
     }
-    removeEmptyParentObjects(containers, segments);
+    removeEmptyParentObjects(containers, segments, isKeptWhenEmpty);
   }
 
   return root as T;
@@ -491,12 +497,20 @@ function isKeptByCopy(container: object, key: string): boolean {
 }
 
 // The same rule as the upward pass of `unset`: it stops at the first container that is not empty
-// and at an array.
-function removeEmptyParentObjects(containers: any[], segments: string[]): void {
+// and at an array. It also stops at an empty object that the caller keeps.
+function removeEmptyParentObjects(
+  containers: any[],
+  segments: string[],
+  isKeptWhenEmpty: ((objectPath: DotPath) => boolean) | undefined,
+): void {
   for (let depth = containers.length - 1; depth >= 1; depth--) {
     const child = containers[depth];
     const parent = containers[depth - 1];
     if (Array.isArray(child) || !isEmptyPlainObject(child) || Array.isArray(parent)) {
+      return;
+    }
+    const childPath = segments.slice(0, depth).join('.');
+    if (isKeptWhenEmpty?.(childPath)) {
       return;
     }
     delete parent[segments[depth - 1]];
