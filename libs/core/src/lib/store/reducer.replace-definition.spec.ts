@@ -101,6 +101,12 @@ const setWidgetData = (path: string, data: unknown): Action => ({
   payload: { path, data },
 });
 
+/** The write of a repeater after the user removed the row at `index`. `rows` is the new list. */
+const removeRow = (path: string, rows: unknown[], index: number): Action => ({
+  type: 'SET_WIDGET_DATA',
+  payload: { path, data: rows, rowChange: { type: 'removed', index } },
+});
+
 const blur = (path: string, uid: string): Action => ({
   type: 'ATTEMPT_VALIDATION',
   payload: { reason: 'blur', path, uid },
@@ -1306,6 +1312,265 @@ describe('reducer: REPLACE_DEFINITION', () => {
 
         expect(after.formHealth).toEqual({ status: 'ok' });
         expect(after.data['items']).toEqual(makeRowsWithEmptyPlace());
+      });
+    });
+
+    describe('a repeater row that the user removes while the definition waits', () => {
+      const note = { ...textInput('note'), path: 'items.items.note' };
+      /** The form shows a repeater with the row inputs `title` and `note`. */
+      const showItems = [
+        init({ form: [repeater('items', [title, note])] }),
+        setData({ items: [{ title: 'a', note: 'old' }] }),
+      ];
+      const withoutNote = replaceWith({ form: [repeater('items', [{ ...title }])] });
+      const makeRows = () => [
+        { title: 'a', note: 'x' },
+        { title: 'b', note: 'y' },
+        { title: 'c', note: 'z' },
+      ];
+      /** The list that a repeater component writes: copies of the rows that stay. */
+      const rowsWithout = (index: number) =>
+        structuredClone(makeRows().filter((_, position) => position !== index));
+
+      it('keeps the row values of that data in the rows after the removed row', () => {
+        const waited = drive([
+          ...showItems,
+          setHealth(stopped),
+          withoutNote,
+          setData({ items: makeRows() }),
+          removeRow('items', rowsWithout(0), 0),
+          setHealth({ status: 'ok' }),
+        ]);
+        const didNotWait = drive([
+          ...showItems,
+          withoutNote,
+          setData({ items: makeRows() }),
+          removeRow('items', rowsWithout(0), 0),
+        ]);
+
+        expect(waited.formHealth).toEqual({ status: 'ok' });
+        expect(waited.data['items']).toEqual([
+          { title: 'b', note: 'y' },
+          { title: 'c', note: 'z' },
+        ]);
+        expect(waited.data).toEqual(didNotWait.data);
+      });
+
+      it('keeps the row values of that data after two removed rows', () => {
+        const after = drive([
+          ...showItems,
+          setHealth(stopped),
+          withoutNote,
+          setData({ items: makeRows() }),
+          removeRow('items', rowsWithout(0), 0),
+          removeRow('items', [{ title: 'c', note: 'z' }], 0),
+          setHealth({ status: 'ok' }),
+        ]);
+
+        expect(after.formHealth).toEqual({ status: 'ok' });
+        expect(after.data['items']).toEqual([{ title: 'c', note: 'z' }]);
+      });
+
+      it('deletes a value that a widget wrote into a row that moved', () => {
+        const after = drive([
+          ...showItems,
+          setHealth(stopped),
+          withoutNote,
+          setData({ items: makeRows() }),
+          removeRow('items', rowsWithout(0), 0),
+          // The row `c` is at the position 1 now. That data had the note `y` there before.
+          setWidgetData('items.1.note', 'y'),
+          setHealth({ status: 'ok' }),
+        ]);
+
+        expect(after.formHealth).toEqual({ status: 'ok' });
+        expect(after.data['items']).toEqual([{ title: 'b', note: 'y' }, { title: 'c' }]);
+      });
+
+      it('keeps the row values of that data in a repeater inside a row', () => {
+        const tag = { ...textInput('tag'), path: 'users.items.tags.items.tag' };
+        const color = { ...textInput('color'), path: 'users.items.tags.items.color' };
+        const usersWith = (tagWidgets: Record<string, any>[]) =>
+          repeater('users', [repeater('tags', tagWidgets, 'users.items.tags')]);
+
+        const after = drive([
+          init({ form: [usersWith([tag, color])] }),
+          setData({ users: [{ tags: [{ tag: 'old', color: 'old' }] }] }),
+          setHealth(stopped),
+          replaceWith({ form: [usersWith([{ ...tag }])] }),
+          setData({
+            users: [
+              { tags: [{ tag: 'a', color: 'red' }] },
+              {
+                tags: [
+                  { tag: 'b', color: 'blue' },
+                  { tag: 'c', color: 'green' },
+                ],
+              },
+            ],
+          }),
+          removeRow('users.1.tags', [{ tag: 'c', color: 'green' }], 0),
+          setHealth({ status: 'ok' }),
+        ]);
+
+        expect(after.formHealth).toEqual({ status: 'ok' });
+        expect(after.data['users']).toEqual([
+          { tags: [{ tag: 'a', color: 'red' }] },
+          { tags: [{ tag: 'c', color: 'green' }] },
+        ]);
+      });
+
+      it('computes a definition that reads the list of a removed repeater after the user removed a row', () => {
+        const count = heading('count', {
+          props: { text: 'You added {{$form.items.length}} items' },
+        });
+
+        const after = drive([
+          ...showItems,
+          setHealth(stopped),
+          replaceWith({ form: [count] }),
+          setData({ items: makeRows() }),
+          removeRow('items', rowsWithout(0), 0),
+          setHealth({ status: 'ok' }),
+        ]);
+
+        expect(after.formHealth).toEqual({ status: 'ok' });
+        expect(propsOf(after, 'count')['text']).toBe('You added 2 items');
+        expect(after.data['items']).toEqual([
+          { title: 'b', note: 'y' },
+          { title: 'c', note: 'z' },
+        ]);
+      });
+
+      it('keeps an object of that data in a row that moved, and deletes an object that a widget added there', () => {
+        const phoneOfRow = { ...textInput('phone'), path: 'items.items.contact.phone' };
+        const withoutPhone = replaceWith({ form: [repeater('items', [{ ...title }])] });
+        const rows = [{ title: 'a', contact: {} }, { title: 'b', contact: {} }, { title: 'c' }];
+
+        const after = drive([
+          init({ form: [repeater('items', [title, phoneOfRow])] }),
+          setData({ items: [{ title: 'old' }] }),
+          setHealth(stopped),
+          withoutPhone,
+          setData({ items: rows }),
+          removeRow('items', structuredClone(rows.slice(1)), 0),
+          // The rows `b` and `c` are at the positions 0 and 1 now. Only `b` has an object of
+          // that data.
+          setWidgetData('items.0.contact.phone', '5'),
+          setWidgetData('items.1.contact.phone', '6'),
+          setHealth({ status: 'ok' }),
+        ]);
+
+        expect(after.formHealth).toEqual({ status: 'ok' });
+        expect(after.data['items']).toEqual([{ title: 'b', contact: {} }, { title: 'c' }]);
+      });
+
+      it('deletes the row values of that data in the moved rows when the write does not report the row', () => {
+        const after = drive([
+          ...showItems,
+          setHealth(stopped),
+          withoutNote,
+          setData({ items: makeRows() }),
+          // A repeater that sends no `rowChange`. The store cannot know which row is gone.
+          setWidgetData('items', rowsWithout(0)),
+          setHealth({ status: 'ok' }),
+        ]);
+
+        expect(after.formHealth).toEqual({ status: 'ok' });
+        expect(after.data['items']).toEqual([{ title: 'b' }, { title: 'c' }]);
+      });
+    });
+
+    describe('an object of that data that the removal leaves with no key', () => {
+      /** The form shows `name` and an input on `contact.phone`, and it has an error of the host. */
+      const showContactPhone = [
+        init({ form: [textInput('name'), { ...textInput('phone'), path: 'contact.phone' }] }),
+        setData({ name: 'Ada' }),
+        setHealth(stopped),
+      ];
+      /** It has no input on `contact.phone`, and its text reads `contact.name`. */
+      const withContactLine = replaceWith({ form: [textInput('name'), contactLine] });
+      /** The form shows `name` and an input on `a.b.c`, and a definition without it waits. */
+      const waitForHostWithoutDeepInput = [
+        init({ form: [textInput('name'), { ...textInput('deep'), path: 'a.b.c' }] }),
+        setData({ name: 'Ada' }),
+        setHealth(stopped),
+        replaceWith({ form: [textInput('name')] }),
+      ];
+
+      it('keeps an empty object of that data after it deletes a value that a widget wrote into it', () => {
+        const after = drive([
+          ...showContactPhone,
+          withContactLine,
+          setData({ name: 'Acme', contact: {} }),
+          // The input of the definition before is still on the screen.
+          setWidgetData('contact.phone', '5'),
+          setHealth({ status: 'ok' }),
+        ]);
+
+        expect(after.formHealth).toEqual({ status: 'ok' });
+        expect(after.data).toEqual({ name: 'Acme', contact: {} });
+      });
+
+      it('keeps an object of that data as an empty object when a widget changed its only value', () => {
+        const after = drive([
+          ...showContactPhone,
+          withContactLine,
+          setData({ name: 'Acme', contact: { phone: '933' } }),
+          setWidgetData('contact.phone', '5'),
+          setHealth({ status: 'ok' }),
+        ]);
+
+        expect(after.formHealth).toEqual({ status: 'ok' });
+        expect(after.data).toEqual({ name: 'Acme', contact: {} });
+      });
+
+      it('deletes an empty object that a widget added inside an object of that data', () => {
+        const after = drive([
+          ...waitForHostWithoutDeepInput,
+          setData({ name: 'Acme', a: {} }),
+          setWidgetData('a.b.c', '1'),
+          setHealth({ status: 'ok' }),
+        ]);
+
+        expect(after.formHealth).toEqual({ status: 'ok' });
+        expect(after.data).toEqual({ name: 'Acme', a: {} });
+      });
+
+      it.each([
+        ['no value', { name: 'Acme' }],
+        ['a text', { name: 'Acme', a: 'none' }],
+      ])('deletes an empty object when that data has %s at its path', (_case, dataOfHost) => {
+        const after = drive([
+          ...waitForHostWithoutDeepInput,
+          setData(dataOfHost),
+          setWidgetData('a.b.c', '1'),
+          setHealth({ status: 'ok' }),
+        ]);
+
+        expect(after.formHealth).toEqual({ status: 'ok' });
+        expect(after.data).toEqual({ name: 'Acme' });
+      });
+
+      it('deletes an empty object, and throws no error, when a read of that data throws', () => {
+        // A copy of this object does not keep the key `b`, so a widget can write below `a.b`.
+        const objectWithKeyThatThrows = {};
+        Object.defineProperty(objectWithKeyThatThrows, 'b', {
+          enumerable: false,
+          get: () => {
+            throw new Error('b cannot be read');
+          },
+        });
+
+        const after = drive([
+          ...waitForHostWithoutDeepInput,
+          setData({ name: 'Acme', a: objectWithKeyThatThrows }),
+          setWidgetData('a.b.c', '1'),
+          setHealth({ status: 'ok' }),
+        ]);
+
+        expect(after.formHealth).toEqual({ status: 'ok' });
+        expect(after.data).toEqual({ name: 'Acme', a: {} });
       });
     });
   });

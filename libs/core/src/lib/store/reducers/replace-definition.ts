@@ -12,7 +12,13 @@ import {
 import { type DotPath } from '../../shared';
 import { type ExpressionPolicy } from '../../utils/check-expression';
 import { pathsAbove } from '../../utils/form';
-import { copyOnWriteUnsetPaths, get, pathExists, setOwnKey } from '../../utils/object';
+import {
+  copyOnWriteUnsetPaths,
+  get,
+  isPlainObject,
+  pathExists,
+  setOwnKey,
+} from '../../utils/object';
 import { isRepeaterWidget } from '../../utils/repeater';
 import type { REPLACE_DEFINITION } from '../actions';
 import { type FormHealth, type PendingDefinition, type State } from '../model';
@@ -232,7 +238,8 @@ function instancesForDataOf(state: State): WidgetInstanceTree {
  *
  * A value that `SET_DATA` set while the definition waited stays too, when no widget changed it
  * since. The host sent that data after it asked for the new definition, so it is no value of an
- * input of before.
+ * input of before. For the same reason an object of that data stays when the removal leaves it
+ * with no key.
  *
  * @param dataSetWhileWaiting - The data of the last `SET_DATA` that came while a definition
  *   waited. `undefined` when none came.
@@ -303,7 +310,24 @@ function withoutDataOfRemovedInputs(
       pathsToRemove.add(path);
     }
   }
-  return copyOnWriteUnsetPaths(data, pathsToRemove);
+  // An object of that `SET_DATA` is data for the new definition, so it stays with no key too.
+  const isObjectOfSetData = (objectPath: DotPath): boolean =>
+    dataSetWhileWaiting !== undefined && hasPlainObjectAt(dataSetWhileWaiting, objectPath);
+  return copyOnWriteUnsetPaths(data, pathsToRemove, isObjectOfSetData);
+}
+
+/**
+ * @param recordedData - The data of the last `SET_DATA` that came while the definition waited.
+ * @param path - The path of an object that the removal leaves with no key.
+ * @returns True when the recorded data has a plain object at the path. A read that throws counts
+ *   as no object.
+ */
+function hasPlainObjectAt(recordedData: State['data'], path: DotPath): boolean {
+  try {
+    return isPlainObject(get(recordedData, path));
+  } catch {
+    return false;
+  }
 }
 
 /**
