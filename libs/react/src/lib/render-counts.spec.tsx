@@ -11,6 +11,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { FormComponent, type FormComponentHandle } from './FormComponent';
 import {
   type InputHookOutput,
+  type LayoutHookOutput,
   hookOutputs,
   lastHookOutput,
   noopValidators,
@@ -169,7 +170,7 @@ describe('render counts', () => {
     expect(rendersSinceStart()).toEqual({ c: 1 });
   });
 
-  it('renders the repeater and every row once when one row changes', async () => {
+  it('renders only the repeater and the changed input when one row changes', async () => {
     await mountForm({
       formDef: rootLayout([usersRepeater]),
       widgetLoaders: stubWidgetLoaders,
@@ -181,16 +182,9 @@ describe('render counts', () => {
 
     await typeInto('name[1]', 'Grace Ho');
 
-    // The repeater value changes, and WidgetRenderer is not memoized, so every row renders again.
-    expect(rendersSinceStart()).toEqual({
-      users: 1,
-      'userRow[0]': 1,
-      'name[0]': 1,
-      'userRow[1]': 1,
-      'name[1]': 1,
-      'userRow[2]': 1,
-      'name[2]': 1,
-    });
+    // The repeater renders for its new value. Each row keeps its widget object, so WidgetRenderer
+    // does not render the row again.
+    expect(rendersSinceStart()).toEqual({ users: 1, 'name[1]': 1 });
   });
 
   it('renders every widget once when the language changes', async () => {
@@ -219,7 +213,7 @@ describe('render counts', () => {
 });
 
 describe('the widget prop of a layout child', () => {
-  it('keeps the same object when the layout renders again because a sibling is hidden', async () => {
+  it('keeps the same object when a sibling is hidden, so only the layout renders again', async () => {
     const { setData } = await mountForm({
       formDef: rootLayout([
         textInput('a'),
@@ -229,16 +223,16 @@ describe('the widget prop of a layout child', () => {
       widgetLoaders: stubWidgetLoaders,
       data: { a: 'A', b: 'B' },
     });
+    const childrenBefore = lastHookOutput<LayoutHookOutput>('root').children;
     startCounting();
 
     await setData({ a: 'A', b: 'B', hide: true });
 
-    expect(rendersSinceStart()).toEqual({ root: 1, a: 1, b: 1 });
-    for (const uid of ['a', 'b']) {
-      const widgetProps = widgetPropsOf(uid);
-      expect(widgetProps).toHaveLength(2);
-      expect(widgetProps[1]).toBe(widgetProps[0]);
-    }
+    expect(rendersSinceStart()).toEqual({ root: 1 });
+    const childrenAfter = lastHookOutput<LayoutHookOutput>('root').children;
+    expect(childrenAfter.map((child) => child.uid)).toEqual(['a', 'b']);
+    expect(childrenAfter[0]).toBe(childrenBefore[0]);
+    expect(childrenAfter[1]).toBe(childrenBefore[1]);
   });
 
   it('keeps the same object when the layout renders again for a language change', async () => {
