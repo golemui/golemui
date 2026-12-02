@@ -15,6 +15,7 @@ export * from './lib/core-features/probe-inputs.cy';
 export * from './lib/core-features/readonly.cy';
 export * from './lib/core-features/render-identity.cy';
 export * from './lib/core-features/reinit.cy';
+export * from './lib/core-features/replace-definition.cy';
 export * from './lib/core-features/required.cy';
 export * from './lib/core-features/set-data-set-meta.cy';
 export * from './lib/core-features/set-health.cy';

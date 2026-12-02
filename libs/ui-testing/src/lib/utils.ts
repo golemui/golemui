@@ -23,6 +23,11 @@ export interface FormHandle {
   setData: (data: Record<string, any>) => void;
   setMeta: (meta: Record<string, any>) => void;
   setHealth: (health: FormHealth) => void;
+  /**
+   * Gives the mounted form a new definition. The form keeps its data and what the user did. A
+   * mount has it only when the form component of its framework has the method.
+   */
+  replaceDefinition?: (formDef: string | Record<string, any>) => void;
   /** Replaces the mounted form's whole config object, which reinitializes the form. */
   setConfig: (next: SetConfigInput) => void;
   /**
