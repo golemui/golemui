@@ -42,6 +42,9 @@ const replaceDefinition = (handle: FormHandle, formDef: string | Record<string, 
 /**
  * `replaceDefinition` of the form handle: the form on the screen takes a new definition, and
  * each widget that stays keeps its DOM node, its focus and its value.
+ *
+ * @param baseMountFn - The mount function of a framework. Its form handle must have
+ * `replaceDefinition`.
  */
 export const runReplaceDefinitionTests = (baseMountFn: MountComponentFn) => {
   const mountFn = withTestFormName(baseMountFn);
