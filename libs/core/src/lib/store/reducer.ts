@@ -1,8 +1,13 @@
 import { errorCodes } from '../errors';
 import { type ValidatorFn } from '../form-validator';
 import { type I18nTranslator } from '../i18n';
+import { isTreeBuiltFor } from '../instances/build-instances';
 import { instancesByUid } from '../instances/instances-by-uid';
-import { forEachInstance, type WidgetInstanceTree } from '../instances/widget-instance';
+import {
+  forEachInstance,
+  type WidgetInstance,
+  type WidgetInstanceTree,
+} from '../instances/widget-instance';
 import { type DotPath, type ExpressionFunctions, type ValidateOn } from '../shared';
 import { assertNever } from '../utils/assert-never';
 import { type ExpressionPolicy } from '../utils/check-expression';
@@ -15,7 +20,12 @@ import {
 import { isDevMode } from '../utils/dev-mode';
 import { ExpressionRejectedError } from '../utils/justin';
 import { isInputWidget } from '../form-widget';
-import { type Action, type ATTEMPT_VALIDATION, type OVERRIDE_WIDGET_PROP } from './actions';
+import {
+  type Action,
+  type ATTEMPT_VALIDATION,
+  type OVERRIDE_WIDGET_PROP,
+  type REPLACE_DEFINITION,
+} from './actions';
 import { type State } from './model';
 import {
   applyDefaultValues,
@@ -28,13 +38,16 @@ import {
   injectValidationIssues,
   overrideWidgetProp,
   recalculateWidgetProps,
+  replaceDefinition,
   setData,
   setFormHealth,
   setLanguage,
   setMeta,
   setWidgetData,
   validateAll,
+  withPendingDefinition,
 } from './reducers';
+import { deepEqual } from './reducers/utils';
 
 export const reducer = ({
   validators,
@@ -56,11 +69,33 @@ export const reducer = ({
   const deriveAndValidateAppearingInputs = (state: State): State =>
     validateInputsAppearingAfterSubmit(state, derive, validate);
 
+  const replaceDefinitionAndDerive = (state: State, action: REPLACE_DEFINITION): State => {
+    const keepsHealth = hasHealthThatNewDefinitionKeeps(state);
+    const replacement = replaceDefinition(state, action, expressionPolicy);
+    if (replacement.status === 'rejected') {
+      // An error that only the host can clear stays the health of the form.
+      return keepsHealth ? state : { ...state, formHealth: replacement.formHealth };
+    }
+    if (replacement.status === 'unchanged') {
+      return state;
+    }
+    // A definition that can be used clears the error of a definition and an error of the derive.
+    // With an error that stays, the derive does not run, and the definition waits.
+    const accepted: State =
+      keepsHealth || state.formHealth.status === 'ok'
+        ? replacement.state
+        : { ...replacement.state, formHealth: { status: 'ok' } };
+    return deriveAndValidateAppearingInputs(accepted);
+  };
+
   return (state: State, action: Action): State => {
     switch (action.type) {
       case 'INITIALIZE':
         // Decode and compile only. The SET_DATA every binding dispatches next runs the first derive.
         return initialize(state, action, expressionPolicy);
+
+      case 'REPLACE_DEFINITION':
+        return replaceDefinitionAndDerive(state, action);
 
       case 'SET_DATA':
         return deriveAndValidateAppearingInputs(setData(state, action));
@@ -96,7 +131,9 @@ export const reducer = ({
       case 'SET_FORM_HEALTH': {
         const next = setFormHealth(state, action);
         // The failed validator stopped the derive, so data written since then is not computed.
-        return hasValidationError(state) && next.formHealth.status === 'ok'
+        // The error of before can also have stopped the derive of a definition that waits.
+        const hasStoppedDerive = hasValidationError(state) || state.pendingDefinition !== undefined;
+        return hasStoppedDerive && next.formHealth.status === 'ok'
           ? deriveAndValidateAppearingInputs(next)
           : next;
       }
@@ -133,7 +170,7 @@ export const reducer = ({
  * Error codes the derive itself produces. A form errored with one of them is computed again on the
  * next derive, so it recovers as soon as the data allows. Any other code (decode errors, a widget
  * that could not be loaded, a failing validator) freezes the derive until `SET_FORM_HEALTH` or
- * `INITIALIZE` clears it.
+ * `INITIALIZE` clears it. `REPLACE_DEFINITION` clears only a decode error.
  */
 const deriveOwnedErrorCodes = new Set<number>([
   errorCodes.calculateCurrentStateError,
@@ -157,6 +194,24 @@ const sameValidationVariables = (a: ValidationVariables, b: ValidationVariables)
 
 const erroredOutsideDerive = (state: State): boolean =>
   state.formHealth.status === 'errored' && !deriveOwnedErrorCodes.has(state.formHealth.code);
+
+/** Error codes of a definition that cannot be used. A definition that can be used clears them. */
+const definitionErrorCodes = new Set<number>([
+  errorCodes.initializeParseError,
+  errorCodes.initializeUidCollisionError,
+  errorCodes.initializeUnknownError,
+  errorCodes.initializeMalformedFormShapeError,
+]);
+
+/**
+ * True for a health error that `REPLACE_DEFINITION` does not clear: a widget that could not be
+ * loaded, a validator that failed, and every code that the host set. Only the host knows when
+ * such an error is over.
+ */
+const hasHealthThatNewDefinitionKeeps = (state: State): boolean =>
+  state.formHealth.status === 'errored' &&
+  !deriveOwnedErrorCodes.has(state.formHealth.code) &&
+  !definitionErrorCodes.has(state.formHealth.code);
 
 function makeDerive(
   localization: I18nTranslator,
@@ -226,6 +281,11 @@ function makeDerive(
  * validated right away so its errors show without interaction, then the derive runs once more so
  * `$errors` and `$formIsInvalid` see the new validation result.
  *
+ * The derive that computes a new definition also validates a form that the user touched, when an
+ * input that stays visible has another validator or another path, or when the state keeps a
+ * result for a visible input that another validator gave: the validation results of the state
+ * belong to the definition before.
+ *
  * Every exit computes `isFormValid`, because a derive can hide or show an input.
  */
 function validateInputsAppearingAfterSubmit(
@@ -234,29 +294,70 @@ function validateInputsAppearingAfterSubmit(
   validate: (state: State) => State,
 ): State {
   const previousInstances = state.instances;
-  let next = derive(state);
-  if (!next.allControlsValidated || next.formHealth.status !== 'ok') {
+  let next = deriveWithPendingDefinition(state, derive);
+  if (next.formHealth.status !== 'ok') {
     return calculateIsFormValid(next);
   }
 
-  const appearing = pathsOfInputsAppearingIn(next, previousInstances);
-  if (appearing.length === 0) {
+  // A definition waits only until a derive computes it, and this derive succeeded.
+  const hasNewDefinition = state.pendingDefinition !== undefined;
+  // False for a new definition that changes only its states: it keeps every compiled widget.
+  const hasNewWidgets = !isTreeBuiltFor(previousInstances, next.compiled.root);
+  const appearing = next.allControlsValidated
+    ? pathsOfInputsAppearingIn(next, previousInstances, hasNewWidgets)
+    : [];
+  const hasNewValidation =
+    hasNewDefinition &&
+    next.touched &&
+    hasVisibleInputWithNewValidation(previousInstances, next.instances, next.validations);
+  if (appearing.length === 0 && !hasNewValidation) {
     return calculateIsFormValid(next);
   }
 
-  const touchedControls = { ...next.touchedControls };
-  for (const path of appearing) {
-    touchedControls[path] = true;
+  if (appearing.length > 0) {
+    const touchedControls = { ...next.touchedControls };
+    for (const path of appearing) {
+      touchedControls[path] = true;
+    }
+    next = { ...next, touchedControls };
   }
-  next = { ...next, touchedControls };
   return calculateIsFormValid(derive(validate(next)));
 }
 
 /**
- * The paths of the visible, untouched inputs that are new or were hidden before this derive. An
- * instance is new when the tree before has no instance with its uid.
+ * Runs the derive. A definition that waits is computed first: when its derive succeeds, it is the
+ * definition of the form, and the values that it removes are removed.
+ *
+ * @returns The derived state. When the derive of a definition that waits fails, it is `state`
+ *   with the form health of that derive: the form keeps the definition that it shows, its data
+ *   and what the user did, and the definition waits for the next derive. A health error that the
+ *   derive does not own stops the derive, and gives `state` itself.
  */
-function pathsOfInputsAppearingIn(next: State, previousInstances: WidgetInstanceTree): DotPath[] {
+function deriveWithPendingDefinition(state: State, derive: (state: State) => State): State {
+  const pending = state.pendingDefinition;
+  // A health error that the derive does not own stops the derive.
+  if (pending === undefined || erroredOutsideDerive(state)) {
+    return derive(state);
+  }
+  const derived = derive(withPendingDefinition(state, pending));
+  return derived.formHealth.status === 'ok'
+    ? derived
+    : { ...state, formHealth: derived.formHealth };
+}
+
+/**
+ * The paths of the visible, untouched inputs that are new, were hidden before this derive, or
+ * have another path than before. An instance is new when the tree before has no instance with
+ * its uid.
+ *
+ * @param hasNewWidgets - True when the tree before was built for the compiled widgets of
+ *   another definition. Only such a definition gives the input of a uid another path.
+ */
+function pathsOfInputsAppearingIn(
+  next: State,
+  previousInstances: WidgetInstanceTree,
+  hasNewWidgets: boolean,
+): DotPath[] {
   // A derive that changed no instance gives the same tree.
   if (next.instances === previousInstances) {
     return [];
@@ -268,11 +369,116 @@ function pathsOfInputsAppearingIn(next: State, previousInstances: WidgetInstance
       return;
     }
     const previous = previousByUid.get(uid);
-    if (previous === undefined || previous.flags?.hidden === true) {
+    if (
+      previous === undefined ||
+      previous.flags?.hidden === true ||
+      (hasNewWidgets && previous.path !== path)
+    ) {
       appearing.push(path);
     }
   });
   return appearing;
+}
+
+// -----------------------------------------------------------------------------
+// The validation after a new definition
+// -----------------------------------------------------------------------------
+
+/**
+ * @param previousInstances - The instances of the definition before.
+ * @param nextInstances - The instances that the derive of the new definition gave.
+ * @param validations - The validation results of the state, by path.
+ * @returns True when an input that stays visible has another validator or another path, or when
+ *   the state keeps a result for a path that another validator gave.
+ */
+function hasVisibleInputWithNewValidation(
+  previousInstances: WidgetInstanceTree,
+  nextInstances: WidgetInstanceTree,
+  validations: State['validations'],
+): boolean {
+  return (
+    hasInputThatStaysWithNewValidation(previousInstances, nextInstances) ||
+    hasResultOfOtherValidator(previousInstances, nextInstances, validations)
+  );
+}
+
+/**
+ * @returns True when an input that is visible in both trees, with one uid, has another computed
+ *   validator or another path. An instance without a computed widget is hidden.
+ */
+function hasInputThatStaysWithNewValidation(
+  previousInstances: WidgetInstanceTree,
+  nextInstances: WidgetInstanceTree,
+): boolean {
+  const previousByUid = instancesByUid(previousInstances);
+  const hasNewValidation = (instance: WidgetInstance): boolean => {
+    const current = instance.calculated?.current;
+    const previous = previousByUid.get(instance.uid)?.calculated?.current;
+    const isInputWithNewValidation =
+      current !== undefined &&
+      previous !== undefined &&
+      current !== previous &&
+      isInputWidget(current) &&
+      isInputWidget(previous) &&
+      (previous.path !== current.path || !isSameValidator(previous.validator, current.validator));
+    return (
+      isInputWithNewValidation ||
+      instance.children.some(hasNewValidation) ||
+      instance.rows.some(hasNewValidation)
+    );
+  };
+  return nextInstances.root !== undefined && hasNewValidation(nextInstances.root);
+}
+
+/**
+ * The results are kept by path, so the input that gave a result can have another uid now, or a
+ * condition hid it after the validation.
+ *
+ * @returns True when the state keeps a result for a path, and the validator of that path in the
+ *   new tree is not the one of the tree before, or the tree before had no visible input there.
+ */
+function hasResultOfOtherValidator(
+  previousInstances: WidgetInstanceTree,
+  nextInstances: WidgetInstanceTree,
+  validations: State['validations'],
+): boolean {
+  const previousValidators = validatorsOfVisibleInputs(previousInstances);
+  for (const [path, validator] of validatorsOfVisibleInputs(nextInstances)) {
+    if (
+      Object.prototype.hasOwnProperty.call(validations, path) &&
+      (!previousValidators.has(path) || !isSameValidator(previousValidators.get(path), validator))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * @returns The computed validator of each visible input, by path. For a path with two visible
+ *   inputs it is the validator of the last one, which gives the result in `validateAll`.
+ */
+function validatorsOfVisibleInputs(tree: WidgetInstanceTree): Map<DotPath, unknown> {
+  const validators = new Map<DotPath, unknown>();
+  forEachInstance(tree.root, ({ calculated }) => {
+    const widget = calculated?.current;
+    if (widget !== undefined && isInputWidget(widget)) {
+      validators.set(widget.path, widget.validator);
+    }
+  });
+  return validators;
+}
+
+/**
+ * A validator that cannot be compared counts as another validator: a read of it throws, or it
+ * holds itself.
+ */
+function isSameValidator(previous: unknown, current: unknown): boolean {
+  try {
+    return deepEqual(previous, current);
+  } catch {
+    return false;
+  }
 }
 
 // -----------------------------------------------------------------------------

@@ -19,7 +19,7 @@ import { reducer } from './reducer';
 
 /**
  * The compiled form of the state, checked through the reducer: `INITIALIZE` builds it from the
- * form definition, and no other action changes it.
+ * form definition, and no action that gives no new definition changes it.
  *
  * Run: npx vitest run --config libs/core/vite.config.ts src/lib/store/reducer.compiled-form.spec.ts
  */
@@ -253,7 +253,7 @@ describe('reducer: the compiled form', () => {
     },
   );
 
-  it('stays the same object in every action after INITIALIZE', () => {
+  it('stays the same object in every action that gives no new definition', () => {
     const afterInitialize = drive([initialize(signUpForm)]);
     const actions: Action[] = [
       { type: 'SET_DATA', payload: { data: { kind: 'company' } } },

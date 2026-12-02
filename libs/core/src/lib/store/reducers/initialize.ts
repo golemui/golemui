@@ -4,6 +4,7 @@ import {
   type CompiledExpression,
   type CompiledFailure,
   type CompiledForm,
+  type CompiledState,
   type CompiledValue,
   type CompiledWidget,
   forEachCompiledWidget,
@@ -36,86 +37,86 @@ export const initialize = (
     ...createInitialState(lang),
     formName: action.payload.formName,
   };
-  let formDef = action.payload.formDef;
-  let formHealth: FormHealth = { status: 'ok' };
 
+  const decoded = decodeDefinition(action.payload.formDef);
+  if ('formHealth' in decoded) {
+    return { ...initialState, formHealth: decoded.formHealth };
+  }
+  const decodedFormDef = decoded.formDef;
+  const formHealth: FormHealth = repeatedUidHealth(decodedFormDef) ?? { status: 'ok' };
+
+  let compiled: CompiledForm;
+  try {
+    compiled = compileForm(decodedFormDef, expressionPolicy);
+  } catch (error) {
+    // A read of the definition object threw after the decode, for example the keys of a prop
+    // object that can be listed only one time.
+    return { ...initialState, formHealth: unreadableDefinitionHealth(error) };
+  }
+  if (formHealth.status !== 'ok') {
+    // A definition with a repeated uid computes no widget. Its states are still evaluated
+    // when the host clears the error.
+    compiled = { ...compiled, root: undefined };
+  }
+  reportDefinitionIssues(compiled, decodedFormDef.states);
+
+  // No data yet, so no repeater has a row. The first derive builds the rows.
+  const instances = buildWidgetInstances(compiled.root, {}, initialState.instances);
+  return {
+    ...initialState,
+    formDef: decodedFormDef,
+    compiled,
+    instances,
+    formHealth,
+  };
+};
+
+/** A form definition that the decoder accepts, or the form health of the step that failed. */
+export type DecodedDefinition = { formDef: Form<string> } | { formHealth: FormHealth };
+
+/**
+ * Reads a form definition: it parses a JSON text and decodes the document. It does not check
+ * that each uid is unique, see {@link repeatedUidHealth}.
+ *
+ * @param formDef - The definition as a host gives it: a JSON text, or an object whose `form` is
+ *   a list of widgets or a layout.
+ * @returns The decoded definition, in which every widget has its uid. Or an errored form health:
+ *   code 20 for a text that is not JSON, code 23 for a document with a wrong shape, and code 22
+ *   for every other definition that the decoder rejects or that cannot be read.
+ *
+ * @example
+ * ```ts
+ * const decoded = decodeDefinition('{ "form": [] }');
+ * // 'formDef' in decoded is true, and decoded.formDef.form is the root layout
+ * ```
+ */
+export function decodeDefinition(formDef: string | Record<string, any>): DecodedDefinition {
+  let parsed: unknown = formDef;
   if (typeof formDef === 'string') {
     try {
-      formDef = JSON.parse(formDef);
+      parsed = JSON.parse(formDef);
     } catch (err) {
       const error = err as Error;
       const code = errorCodes.initializeParseError;
-      formHealth = {
-        status: 'errored',
-        message: `[${code}] ${error.message}`,
-        code,
-      };
-    }
-    if (formHealth.status === 'errored') {
-      return { ...initialState, formHealth };
+      return { formHealth: { status: 'errored', message: `[${code}] ${error.message}`, code } };
     }
   }
 
   let result: ReturnType<typeof formDefDecoder.decode>;
   try {
-    result = formDefDecoder.decode(withRootLayout(formDef));
+    result = formDefDecoder.decode(withRootLayout(parsed));
   } catch (error) {
     // A read of the definition object threw, for example a getter of a prop.
-    return {
-      ...initialState,
-      formHealth: erroredHealth(
-        errorCodes.initializeUnknownError,
-        `The form definition cannot be read: ${errorMessage(error)}`,
-      ),
-    };
+    return { formHealth: unreadableDefinitionHealth(error) };
   }
-
   if (result.isOk()) {
-    const repeatedUid = findRepeatedUid(result.value.form);
-    formHealth =
-      repeatedUid === undefined
-        ? { status: 'ok' }
-        : uidCollisionError(repeatedUid.existingWidget, repeatedUid.newWidget);
-
-    const decodedFormDef = result.value as Form;
-    let compiled: CompiledForm;
-    try {
-      compiled = compileForm(decodedFormDef, expressionPolicy);
-    } catch (error) {
-      // A read of the definition object threw after the decode, for example the keys of a prop
-      // object that can be listed only one time.
-      return {
-        ...initialState,
-        formHealth: erroredHealth(
-          errorCodes.initializeUnknownError,
-          `The form definition cannot be read: ${errorMessage(error)}`,
-        ),
-      };
-    }
-    if (formHealth.status !== 'ok') {
-      // A definition with a repeated uid computes no widget. Its states are still evaluated
-      // when the host clears the error.
-      compiled = { ...compiled, root: undefined };
-    }
-    warnUndeclaredStateReferences(compiled.root, decodedFormDef.states);
-    warnAboutExpressions(compiled);
-
-    // No data yet, so no repeater has a row. The first derive builds the rows.
-    const instances = buildWidgetInstances(compiled.root, {}, initialState.instances);
-    return {
-      ...initialState,
-      formDef: decodedFormDef,
-      compiled,
-      instances,
-      formHealth,
-    };
+    return { formDef: result.value as Form };
   }
 
-  const malformedShape = detectBareArrayForm(formDef) ?? detectDoubleWrappedForm(formDef);
+  const malformedShape = detectBareArrayForm(parsed) ?? detectDoubleWrappedForm(parsed);
   if (malformedShape) {
-    return { ...initialState, formHealth: malformedShape };
+    return { formHealth: malformedShape };
   }
-
   const code = errorCodes.initializeUnknownError;
   const message = result.issues
     .map((issue) => {
@@ -123,15 +124,31 @@ export const initialize = (
       return `${location}: ${issue.message}`;
     })
     .join('; ');
-  return {
-    ...initialState,
-    formHealth: {
-      status: 'errored',
-      message: `[${code}] ${message}`,
-      code,
-    },
-  };
-};
+  return { formHealth: { status: 'errored', message: `[${code}] ${message}`, code } };
+}
+
+/**
+ * @param formDef - A decoded form definition.
+ * @returns The errored form health with code 21 when two widgets of the definition have one uid,
+ *   also inside the row layouts of the repeaters. `undefined` when every uid is unique.
+ */
+export function repeatedUidHealth(formDef: Form<string>): FormHealth | undefined {
+  const repeatedUid = findRepeatedUid(formDef.form);
+  return repeatedUid === undefined
+    ? undefined
+    : uidCollisionError(repeatedUid.existingWidget, repeatedUid.newWidget);
+}
+
+/**
+ * @param error - What a read of a definition object threw.
+ * @returns The errored form health with code 22 for a definition that cannot be read.
+ */
+export function unreadableDefinitionHealth(error: unknown): FormHealth {
+  return erroredHealth(
+    errorCodes.initializeUnknownError,
+    `The form definition cannot be read: ${errorMessage(error)}`,
+  );
+}
 
 /**
  * Returns what the decoder reads. `defineForm()` converts the form array into a layout (the
@@ -249,14 +266,59 @@ function uidCollisionError(
   return erroredHealth(errorCodes.initializeUidCollisionError, message);
 }
 
-/** console.error when an `include.in` / `exclude.from` names an undeclared state. */
+/**
+ * Prints the messages for the author of a form definition: an error for each state name of an
+ * `include.in` or an `exclude.from` that is not declared, and in dev mode the warning of each
+ * expression that has one.
+ *
+ * @param compiled - The compiled form of the definition.
+ * @param declaredStates - The `states` of the definition.
+ * @param previous - The compiled form of the definition before, for a form that gets a new
+ *   definition. Then a message is printed only for what is new: a widget that this definition
+ *   compiled, and a state that the definition before did not have with the same expression. The
+ *   state names of every widget are checked again when the declared state names changed.
+ */
+export function reportDefinitionIssues(
+  compiled: CompiledForm,
+  declaredStates: Form['states'],
+  previous?: CompiledForm,
+): void {
+  // The root is compiled again together with every widget that is. When the root is the one of
+  // before, no widget is new, although each widget of its last compile has its revision.
+  const isNewWidget = (widget: CompiledWidget): boolean =>
+    previous === undefined ||
+    (compiled.root !== previous.root && widget.revision === compiled.root?.revision);
+  const isNewState = (state: CompiledState): boolean =>
+    previous === undefined || !previous.states.includes(state);
+  const hasSameStateNames =
+    previous !== undefined &&
+    previous.states.length === compiled.states.length &&
+    compiled.states.every((state, position) => state.name === previous.states[position].name);
+
+  warnUndeclaredStateReferences(
+    compiled.root,
+    declaredStates,
+    hasSameStateNames ? isNewWidget : () => true,
+  );
+  warnAboutExpressions(compiled, isNewWidget, isNewState);
+}
+
+/**
+ * console.error when an `include.in` / `exclude.from` names an undeclared state.
+ *
+ * @param isChecked - Says if the state names of a widget are checked.
+ */
 function warnUndeclaredStateReferences(
   root: CompiledWidget | undefined,
   declaredStates: Form['states'],
+  isChecked: (widget: CompiledWidget) => boolean,
 ): void {
   const declared = new Set(Object.keys(declaredStates ?? {}));
   const offenders = new Map<string, string[]>(); // state name -> widget uids that reference it
   forEachCompiledWidget(root, (widget) => {
+    if (!isChecked(widget)) {
+      return;
+    }
     const { include, exclude } = widget.conditions;
     const refs: string[] = [];
     if (include !== undefined && 'in' in include) {
@@ -291,8 +353,15 @@ function warnUndeclaredStateReferences(
  * In dev mode, prints the warning of each expression of the form definition that has one: the
  * states, the conditions, the texts with `{{ }}` and the params of the translation configs. A
  * text that the form uses in several places gives one warning.
+ *
+ * @param isReported - Says if the warnings of the expressions of a widget are printed.
+ * @param isReportedState - Says if the warning of the expression of a state is printed.
  */
-function warnAboutExpressions(compiled: CompiledForm): void {
+function warnAboutExpressions(
+  compiled: CompiledForm,
+  isReported: (widget: CompiledWidget) => boolean,
+  isReportedState: (state: CompiledState) => boolean,
+): void {
   if (!isDevMode()) {
     return;
   }
@@ -303,9 +372,15 @@ function warnAboutExpressions(compiled: CompiledForm): void {
     }
   };
   for (const state of compiled.states) {
-    collect(state.condition);
+    if (isReportedState(state)) {
+      collect(state.condition);
+    }
   }
-  forEachCompiledWidget(compiled.root, ({ conditions }) => {
+  forEachCompiledWidget(compiled.root, (widget) => {
+    if (!isReported(widget)) {
+      return;
+    }
+    const { conditions } = widget;
     collect(
       conditions.include !== undefined && 'when' in conditions.include
         ? conditions.include.when
@@ -319,7 +394,11 @@ function warnAboutExpressions(compiled: CompiledForm): void {
     collect(conditions.disabled);
     collect(conditions.readonly);
   });
-  forEachCompiledWidget(compiled.root, ({ coreFields, propFields, onFields }) => {
+  forEachCompiledWidget(compiled.root, (widget) => {
+    if (!isReported(widget)) {
+      return;
+    }
+    const { coreFields, propFields, onFields } = widget;
     for (const field of [...coreFields, ...propFields, ...onFields]) {
       for (const candidate of field.candidates) {
         collectFromValue(candidate.value, collect);

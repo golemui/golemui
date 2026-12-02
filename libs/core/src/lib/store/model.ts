@@ -14,19 +14,30 @@ export type State = {
   formName: string;
 
   /**
-   * The complete form definition.
+   * The complete form definition that the form shows.
    */
   formDef: Form<string>;
 
   /**
    * `formDef` in which everything that does not depend on the data is already computed, such as
-   * the parsed expressions. `INITIALIZE` builds it. A form without a usable definition has the
-   * empty compiled form.
+   * the parsed expressions. `INITIALIZE` builds it. A definition of `REPLACE_DEFINITION` takes
+   * the place of `formDef` and `compiled` when the form computes it. A form without a usable
+   * definition has the empty compiled form.
    *
    * It holds functions. So a JSON copy of the state works, and `structuredClone` of the state
    * throws.
    */
   compiled: CompiledForm;
+
+  /**
+   * A definition that `REPLACE_DEFINITION` accepted and that the form does not show yet: its
+   * widgets cannot be computed, or the form has a health error that stops the derive.
+   * `formDef`, `compiled` and `instances` stay those of the definition that the form shows. The
+   * next derive that succeeds computes this definition, and it then becomes the definition of
+   * the form. `undefined` when no definition waits. The form health is errored while a
+   * definition waits.
+   */
+  pendingDefinition?: PendingDefinition;
 
   /**
    * One instance for each widget that exists for the current data: the widgets outside a
@@ -120,6 +131,21 @@ export type State = {
    * The BCP 47 language tag of the current locale (e.g., 'en-US', 'es', 'fr-CA').
    */
   lang: string;
+};
+
+/** A form definition that waits for the derive that computes it, with its compiled form. */
+export type PendingDefinition = {
+  formDef: Form<string>;
+  compiled: CompiledForm;
+  /**
+   * The data of the last `SET_DATA` that came while a definition waited, without the rows that a
+   * repeater removed since and reported with `rowChange`. A row of a list inside an object that is
+   * not a plain object stays. The host sent this data after it asked for the new definition. So
+   * the derive that computes the definition does not remove a value that is still the value of
+   * this data. It also keeps a plain object of this data that has no key left. `undefined` when no
+   * `SET_DATA` came.
+   */
+  dataSetWhileWaiting?: Record<string, any>;
 };
 
 export const createInitialState = (lang: string): State => ({

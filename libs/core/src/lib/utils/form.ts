@@ -125,8 +125,16 @@ export function pruneHiddenData(state: State): Record<string, any> {
   return pruned;
 }
 
-/** `pathsAbove('a.b.c')` is `['a', 'a.b']`. */
-function pathsAbove(path: DotPath): DotPath[] {
+/**
+ * @param path - A dot-separated path.
+ * @returns The path of each container above it, the outermost first.
+ *
+ * @example
+ * ```ts
+ * pathsAbove('a.b.c'); // ['a', 'a.b']
+ * ```
+ */
+export function pathsAbove(path: DotPath): DotPath[] {
   const segments = path.split('.');
   const result: DotPath[] = [];
   for (let length = 1; length < segments.length; length++) {

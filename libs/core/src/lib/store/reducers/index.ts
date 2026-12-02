@@ -6,6 +6,7 @@ export { dropRemovedWidgetEntries } from './drop-removed-widget-entries';
 export { initialize } from './initialize';
 export { injectValidationIssues } from './inject-validation-issues';
 export { overrideWidgetProp } from './override-widget-prop';
+export { replaceDefinition, withPendingDefinition } from './replace-definition';
 export { setData } from './set-data';
 export { setFormHealth } from './set-form-health';
 export { setLanguage } from './set-language';

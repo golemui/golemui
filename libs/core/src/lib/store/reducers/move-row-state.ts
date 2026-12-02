@@ -4,10 +4,10 @@ import {
   type WidgetInstance,
 } from '../../instances/widget-instance';
 import { type DotPath, type Uid } from '../../shared';
-import { setOwnKey } from '../../utils/object';
+import { copyOnWriteSet, isPlainObject, setOwnKey } from '../../utils/object';
 import { toRepeaterItemUid } from '../../utils/repeater';
 import { type RepeaterRowChange } from '../actions';
-import { type State } from '../model';
+import { type PendingDefinition, type State } from '../model';
 
 /**
  * Moves the state of the rows of one repeater after a row was removed, so the state stays with its
@@ -17,11 +17,15 @@ import { type State } from '../model';
  * An issue that a widget reported itself stays at its position with its touched state, because
  * rejected text stays in the web component at that position.
  *
+ * While a definition waits, the row is also removed from the data that `SET_DATA` set in that
+ * time. So the other rows are still compared with their own values in that data.
+ *
  * @param state - The state whose `instances` still describe the rows before the removal.
  * @param repeaterPath - The concrete path of the repeater array.
  * @param rowChange - The row that was removed.
- * @returns The same state when no entry moved, otherwise a new one. Each record is also returned by
- *   reference when none of its keys changed.
+ * @returns The same state when no entry moved and the data that `SET_DATA` set while a definition
+ *   waits kept its rows. Otherwise a new one. Each record is also returned by reference when none
+ *   of its keys changed.
  *
  * @example
  * // Row 0 of `users` is removed.
@@ -52,18 +56,89 @@ export const moveRowState = (
     issueMoves(pathMoves, reportedPaths),
   );
   const widgetPropOverrides = renameKeys(state.widgetPropOverrides, uidMoves);
+  const pendingDefinition = withoutRowInDataSetWhileWaiting(
+    state.pendingDefinition,
+    repeaterPath,
+    rowChange.index,
+  );
 
   if (
     touchedControls === state.touchedControls &&
     validations === state.validations &&
     injectedValidations === state.injectedValidations &&
-    widgetPropOverrides === state.widgetPropOverrides
+    widgetPropOverrides === state.widgetPropOverrides &&
+    pendingDefinition === state.pendingDefinition
   ) {
     return state;
   }
 
-  return { ...state, touchedControls, validations, injectedValidations, widgetPropOverrides };
+  const moved: State = {
+    ...state,
+    touchedControls,
+    validations,
+    injectedValidations,
+    widgetPropOverrides,
+  };
+  // Written only when it changed: a state in which no definition waited has no key for one.
+  if (pendingDefinition !== state.pendingDefinition) {
+    moved.pendingDefinition = pendingDefinition;
+  }
+  return moved;
 };
+
+/**
+ * Removes the row from the data that `SET_DATA` set while a definition waited. The removal of the
+ * values of the removed inputs compares each value with that data by path. The rows after the
+ * removed row have another path now.
+ *
+ * @param waiting - The definition that waits, or `undefined` when none waits.
+ * @param repeaterPath - The concrete path of the repeater array.
+ * @param removedIndex - The position of the removed row before the removal.
+ * @returns `waiting` itself when that data has no row at that position, or when the list is
+ *   inside an object that is not a plain object.
+ */
+function withoutRowInDataSetWhileWaiting(
+  waiting: PendingDefinition | undefined,
+  repeaterPath: DotPath,
+  removedIndex: number,
+): PendingDefinition | undefined {
+  const recordedData = waiting?.dataSetWhileWaiting;
+  if (waiting === undefined || recordedData === undefined) {
+    return waiting;
+  }
+  try {
+    const recordedRows = valueInsideListsAndPlainObjects(recordedData, repeaterPath);
+    if (!Array.isArray(recordedRows) || removedIndex >= recordedRows.length) {
+      return waiting;
+    }
+    // A copy, because the list belongs to the host or to an earlier state.
+    const remainingRows = recordedRows.slice();
+    remainingRows.splice(removedIndex, 1);
+    const dataSetWhileWaiting = copyOnWriteSet(recordedData, repeaterPath, remainingRows);
+    return { ...waiting, dataSetWhileWaiting };
+  } catch {
+    // That data cannot be read. The action throws no error.
+    return waiting;
+  }
+}
+
+/**
+ * Reads the value at a path the way `copyOnWriteSet` writes it: each segment is a key, also an
+ * empty segment, which `get` skips.
+ *
+ * @returns `undefined` when a container on the path is not a list and not a plain object.
+ *   `copyOnWriteSet` would copy that container, and the copy would lose its type.
+ */
+function valueInsideListsAndPlainObjects(data: Record<string, any>, path: DotPath): unknown {
+  let value: unknown = data;
+  for (const segment of path.split('.')) {
+    if (!Array.isArray(value) && !isPlainObject(value)) {
+      return undefined;
+    }
+    value = (value as Record<string, unknown>)[segment];
+  }
+  return value;
+}
 
 /** The new key of each key that changes. An undefined value deletes the entry. */
 type KeyMoves = Map<string, string | undefined>;
