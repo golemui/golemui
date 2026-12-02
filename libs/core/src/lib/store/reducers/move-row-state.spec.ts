@@ -196,4 +196,103 @@ describe('moveRowState', () => {
 
     expect(state.widgetPropOverrides).toEqual({ 'name[x][0]': { placeholder: 'Second' } });
   });
+
+  describe('the data that SET_DATA set while a new definition waits', () => {
+    /** The form has an error of the host, and a new definition waits. */
+    const waitForHost: Action[] = [
+      init(makeUsersFormDef()),
+      {
+        type: 'SET_FORM_HEALTH',
+        payload: { formHealth: { status: 'errored', code: 10_001, message: 'stopped' } },
+      },
+      { type: 'REPLACE_DEFINITION', payload: { formDef: makeUsersFormDef('fullName') } },
+    ];
+
+    /** The state after the host sent `data` while the definition waited. */
+    const waitingStateWith = (data: Record<string, any>): State =>
+      drive([...waitForHost, setData(data)]);
+
+    it('removes the row from that data, and keeps the rest of the definition that waits', () => {
+      const before = waitingStateWith({ users: [{ name: 'a' }, { name: 'b' }, { name: 'c' }] });
+
+      const state = moveRowState(before, 'users', removed(1));
+
+      expect(state.pendingDefinition?.dataSetWhileWaiting).toEqual({
+        users: [{ name: 'a' }, { name: 'c' }],
+      });
+      expect(state.pendingDefinition?.compiled).toBe(before.pendingDefinition?.compiled);
+      expect(state.pendingDefinition?.formDef).toBe(before.pendingDefinition?.formDef);
+      expect(state.data).toBe(before.data);
+    });
+
+    it('does not change the list that the host sent, and keeps the row objects of the host', () => {
+      const users = [{ name: 'a' }, { name: 'b' }];
+      const lastRow = users[1];
+      const before = waitingStateWith({ users });
+
+      const state = moveRowState(before, 'users', removed(0));
+
+      expect(users).toHaveLength(2);
+      expect(before.pendingDefinition?.dataSetWhileWaiting).toEqual({
+        users: [{ name: 'a' }, { name: 'b' }],
+      });
+      expect(state.pendingDefinition?.dataSetWhileWaiting?.['users'][0]).toBe(lastRow);
+    });
+
+    it('removes the row of a list inside a row, and keeps the other rows by reference', () => {
+      const firstUser = { name: 'a', tags: [{ tag: 'x' }] };
+      const before = waitingStateWith({
+        users: [firstUser, { name: 'b', tags: [{ tag: 'y' }, { tag: 'z' }] }],
+      });
+
+      const state = moveRowState(before, 'users.1.tags', removed(0));
+
+      const recordedUsers = state.pendingDefinition?.dataSetWhileWaiting?.['users'];
+      expect(recordedUsers).toEqual([firstUser, { name: 'b', tags: [{ tag: 'z' }] }]);
+      expect(recordedUsers[0]).toBe(firstUser);
+    });
+
+    it.each([
+      ['that data has no list at the path', { users: 'none' }, 0],
+      ['that data has no value at the path', { owners: [{ name: 'a' }] }, 0],
+      ['the row came after that data', { users: [{ name: 'a' }] }, 1],
+    ])('returns the same state when %s', (_case, data, index) => {
+      const before = waitingStateWith(data);
+
+      expect(moveRowState(before, 'users', removed(index))).toBe(before);
+    });
+
+    it('returns the same state when no SET_DATA came while the definition waited', () => {
+      const before = drive(waitForHost);
+      expect(before.pendingDefinition).toBeDefined();
+
+      expect(moveRowState(before, 'users', removed(0))).toBe(before);
+    });
+
+    it.each([-1, 0.5, Number.NaN])('ignores the row position %s for that data too', (index) => {
+      const before = waitingStateWith({ users: [{ name: 'a' }, { name: 'b' }] });
+
+      expect(moveRowState(before, 'users', removed(index))).toBe(before);
+    });
+
+    it('adds no key for a definition that waits to a state in which none waits', () => {
+      const state = moveRowState(stateWithRows(), 'users', removed(0));
+
+      expect('pendingDefinition' in state).toBe(false);
+    });
+
+    it('keeps that data as it is, and throws no error, when a read of it throws', () => {
+      // A copy of the group does not keep this key, so a widget can write the list of the group.
+      const group = {};
+      Object.defineProperty(group, 'users', {
+        enumerable: false,
+        get: () => {
+          throw new Error('users cannot be read');
+        },
+      });
+      const before = waitingStateWith({ group });
+
+      expect(moveRowState(before, 'group.users', removed(0))).toBe(before);
+    });
+  });
 });
