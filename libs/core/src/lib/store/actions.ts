@@ -25,7 +25,7 @@ export type INITIALIZE = {
  *   value stays when an input of the new definition has its path or a path inside it, and when
  *   it is a part of the value of an input that stays. A repeater that stays does not keep the
  *   value of a row input that is gone. When the removal leaves an object with no key, that
- *   object is removed too.
+ *   object is removed too, unless it is an item of a list.
  * - The override of a prop is removed when the new definition gives that prop another value.
  *   Values that cannot be compared count as another value. Every override of a widget is removed
  *   when its `kind` or its `type` changed.
@@ -48,9 +48,10 @@ export type INITIALIZE = {
  *   that time stays while no widget changes it. It stays also when it is the value that the input
  *   had. Data that comes after a new definition is the data for that definition. So a definition
  *   and a `SET_DATA` after it give the same data, whether the definition waited or not.
- * - Two more rules for the data that `SET_DATA` set while a definition waited. An object of that
- *   data stays, also when the removal leaves it with no key. A row removal that a repeater reports
- *   with `rowChange` is no change of the other rows: their values are still values of that data.
+ * - Two more rules apply to the data that `SET_DATA` set while a definition waited. A plain object
+ *   of that data stays, also when the removal leaves it with no key. A row removal that a repeater
+ *   reports with `rowChange` is no change of the other rows: their values are still values of that
+ *   data. This holds only for a list inside lists and plain objects.
  * - The form computes a new definition without the values of the inputs that it removes. An
  *   expression of the definition that needs such a value fails, and the definition waits. A
  *   `SET_DATA` with the value then makes the definition computable.

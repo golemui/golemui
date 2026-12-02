@@ -139,10 +139,11 @@ export type PendingDefinition = {
   compiled: CompiledForm;
   /**
    * The data of the last `SET_DATA` that came while a definition waited, without the rows that a
-   * repeater removed since and reported with `rowChange`. The host sent it after it asked for the
-   * new definition. So the derive that computes the definition does not remove a value that is
-   * still the value of this data, and it keeps an object of this data that has no key left.
-   * `undefined` when no `SET_DATA` came.
+   * repeater removed since and reported with `rowChange`. A row of a list inside an object that is
+   * not a plain object stays. The host sent this data after it asked for the new definition. So
+   * the derive that computes the definition does not remove a value that is still the value of
+   * this data. It also keeps a plain object of this data that has no key left. `undefined` when no
+   * `SET_DATA` came.
    */
   dataSetWhileWaiting?: Record<string, any>;
 };
