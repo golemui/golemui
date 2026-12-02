@@ -78,7 +78,10 @@ const membersRepeater = (rowInputs: WidgetJson[]): WidgetJson => ({
     title: 'Member',
     addLabel: 'Add member',
     removeLabel: 'Remove',
+    // A written uid: a template with no uid gets one from the position of the repeater, so the
+    // rows would get new uids, and new components, when a definition adds a widget before it.
     template: {
+      uid: 'memberRow',
       kind: 'layout',
       type: 'grid',
       props: { direction: 'row' },
@@ -240,6 +243,8 @@ const pageStyles = `
 /**
  * A form that gets new definitions while it is on the screen. Each button sends one call of the
  * form handle, and the panel shows the form health, the form events and the data.
+ *
+ * @returns The page `/json/replace-definition` of the playground.
  */
 export function ReplaceDefinitionPage() {
   const formRef = useRef<FormComponentHandle>(null);
