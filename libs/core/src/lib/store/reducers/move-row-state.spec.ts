@@ -294,5 +294,21 @@ describe('moveRowState', () => {
 
       expect(moveRowState(before, 'group.users', removed(0))).toBe(before);
     });
+
+    it('keeps that data as it is when the list is inside an object that is not a plain object', () => {
+      // A copy of an instance of a class would lose its type.
+      class Group {
+        constructor(public users: { name: string }[]) {}
+      }
+      const before = waitingStateWith({ group: new Group([{ name: 'a' }, { name: 'b' }]) });
+
+      expect(moveRowState(before, 'group.users', removed(0))).toBe(before);
+    });
+
+    it('keeps that data as it is when it has no key for an empty segment of the path', () => {
+      const before = waitingStateWith({ group: { users: [{ name: 'a' }, { name: 'b' }] } });
+
+      expect(moveRowState(before, 'group..users', removed(0))).toBe(before);
+    });
   });
 });
