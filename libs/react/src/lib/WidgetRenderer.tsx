@@ -24,10 +24,13 @@ function WidgetRenderer(props: Props) {
   const preloadedComponent = widgetRegistry.getIfLoaded(type) ?? null;
 
   useEffect(() => {
-    if (widgetRegistry.getIfLoaded(type)) {
+    // The component of this render, and not a new read of the registry: a preload can end after
+    // the render, and only a state change renders this memo component again.
+    if (preloadedComponent) {
       return;
     }
-    // One flag for each run. A run ends when the widget gets another type and at the unmount.
+    // One flag for each run. A run ends when the effect runs again, for example for another
+    // type, and at the unmount.
     let isCurrentRun = true;
     const loadComponent = async () => {
       let component: WidgetComponent;
@@ -63,7 +66,7 @@ function WidgetRenderer(props: Props) {
     return () => {
       isCurrentRun = false;
     };
-  }, [type, widgetRegistry, store]);
+  }, [type, widgetRegistry, store, preloadedComponent]);
 
   // A component that was loaded for another type is never rendered with this widget.
   const Component = preloadedComponent ?? (loaded?.type === type ? loaded.component : null);
@@ -71,9 +74,14 @@ function WidgetRenderer(props: Props) {
     return null;
   }
 
-  // An input with another path starts as a new input in the store. The key gives it a new
-  // component too, so no state of the component stays from the path before.
-  const componentKey = props.widget.kind === 'input' ? props.widget.path : undefined;
+  // A widget with another uid or another type is another widget, and an input with another path
+  // starts as a new input in the store. The key gives each of them a new component, also where
+  // the parent renders this renderer with no key, so no state of a component stays.
+  const componentKey = JSON.stringify(
+    props.widget.kind === 'input'
+      ? [props.widget.uid, type, props.widget.path]
+      : [props.widget.uid, type],
+  );
 
   return (
     <WidgetErrorBoundary widget={props.widget} fallback={widgetErrorFallback}>
@@ -91,7 +99,13 @@ function WidgetRenderer(props: Props) {
  * So a widget component reads each value that can change from its widget hook, and not from a
  * value that its parent sets while the parent renders.
  *
- * An input that keeps its uid and its type and gets another path gets a new component.
+ * A widget that gets another uid or another type, and an input that gets another path, get a new
+ * component, also when the loader gives the same component for both types.
+ *
+ * @param props - `widget`: the widget to render, as a layout gets it in `children` or a
+ * repeater in `rows`.
+ * @returns The component of the widget type inside the error boundary of the widget, or nothing
+ * while the component of the type loads.
  *
  * @example
  * ```tsx

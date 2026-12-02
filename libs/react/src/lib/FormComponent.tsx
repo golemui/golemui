@@ -40,14 +40,15 @@ export interface FormComponentHandle {
   setHealth: (health: FormHealth) => void;
   /**
    * Gives the form on the screen a new definition. The form keeps its data, its `meta`, its
-   * language and what the user did. Each widget that stays keeps its component, so it keeps its
-   * DOM node, its focus and the text that the user types. A new `config` object starts the form
-   * again and keeps none of these.
+   * language and what the user did. Each widget that stays in the same layout keeps its
+   * component, so it keeps its DOM node, its focus and the text that the user types. A new
+   * `config` object starts the form again and keeps none of these.
    *
    * It returns nothing. A definition that cannot be used shows in `formHealth` and in the health
    * boundary (the codes 20 to 23), and the form keeps the definition that it has. The next
-   * definition that can be used clears that error. Until then the form does not compute its
-   * conditions and its texts again.
+   * definition that can be used clears that error. Until then a change of the data does not
+   * compute the conditions and the texts again, and a language change only translates the
+   * widgets that the form shows.
    *
    * Call it when the definition changes, and not at every render. The same definition again
    * changes nothing, and each call still costs the decode and the comparison of the whole
@@ -56,16 +57,20 @@ export interface FormComponentHandle {
    *
    * Which widget stays:
    * - A widget of the new definition is the widget of before when it has the same uid. It keeps
-   *   its component and its prop overrides, and it sends no `load` event. An input with no
-   *   written uid has the uid `<path>-<type>`. Any other widget with no written uid has a uid from
-   *   its position, so a widget that is added before it gives it another uid. Write a uid for
-   *   each widget of a definition that changes.
+   *   its prop overrides. It keeps its component, and it sends no `load` event, while it stays
+   *   in the same layout. React builds a new component for a new parent element, so a widget
+   *   that moves into another layout gets a new component: it loses its focus and a text that is
+   *   not yet a value, and it sends `load` again. So do the widgets inside a layout that gets a
+   *   new component. An input with no written uid has the uid `<path>-<type>`. Any other widget
+   *   with no written uid has a uid from its position, so a widget that is added before it gives
+   *   it another uid. Write a uid for each widget of a definition that changes.
    * - The value, the touched state, the validation result and the injected issues of an input
    *   belong to its path. They stay while the new definition has an input with that path. An
    *   input that keeps its uid and gets another path starts as a new input: it gets a new
    *   component, and it sends `load` again.
-   * - A widget that keeps its uid and gets another type gets the component of that type, and it
-   *   sends `load` again.
+   * - A widget that keeps its uid and gets another type gets a new component of that type, also
+   *   when the widget loaders give the same component for both types, and it sends `load` again.
+   *   A widget with another uid is another widget, so it gets a new component too.
    * - An issue that a widget reported itself, such as a date that it rejected, is removed unless
    *   an input at its path has the same uid and the same type in both definitions.
    * - The override of a prop is removed when the new definition gives that prop another value.
@@ -128,8 +133,9 @@ export interface FormComponentHandle {
    * is not enumerable and a key that is a symbol, so a getter under such a key runs.
    *
    * A call from a `useEffect` of the host right after a new `config` goes to the form of that
-   * config, as a `setData` call does. Before that form has started, `getData` does not show the
-   * removal of a new definition yet.
+   * config, as a `setData` call does. After a `setHealth` call in that effect, the form keeps
+   * each later call until it has started, so `getData` before the start does not show the
+   * removal of the new definition.
    *
    * @param formDef - The new definition, in the format of `config.formDef`: a JSON text, or an
    * object whose `form` is a list of widgets or a layout.
@@ -213,6 +219,8 @@ type HandleState = {
   uncommittedStore: FormStore | null;
   /** The calls to that store, in call order. They are applied when React commits its instance. */
   keptCalls: HandleAction[];
+  /** How many of the kept calls the store has got. `getData` replays only the calls after them. */
+  appliedCount: number;
 };
 
 function createFormInstance(
@@ -307,8 +315,9 @@ function createHandle(
         return context.getData();
       }
       // Before the start: the data of the last kept setData call, else the data the store has.
+      // During the start, the store has the result of the calls that it got, also a removal.
       let data = store.getState().data;
-      for (const action of handleState.keptCalls) {
+      for (const action of handleState.keptCalls.slice(handleState.appliedCount)) {
         if (action.type === 'SET_DATA') {
           data = action.payload.data;
         }
@@ -391,7 +400,11 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
     const generatedFormName = useId();
     // One mutable object for the life of the component. It is a state value, so the first
     // instance gets it in the first render.
-    const [handleState] = useState<HandleState>(() => ({ uncommittedStore: null, keptCalls: [] }));
+    const [handleState] = useState<HandleState>(() => ({
+      uncommittedStore: null,
+      keptCalls: [],
+      appliedCount: 0,
+    }));
     const [instance, setInstance] = useState(() =>
       createFormInstance(config, validators, generatedFormName, 0, handleState),
     );
@@ -460,11 +473,14 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
       const keptCalls = handleState.keptCalls;
       try {
         for (let index = 0; index < keptCalls.length; index += 1) {
+          // Counted before the dispatch, because a host callback can read the data during it.
+          handleState.appliedCount = index + 1;
           instance.store.dispatch(keptCalls[index]);
         }
       } finally {
         // Also after a dispatch that throws, or every later call would be kept and never applied.
         handleState.keptCalls = [];
+        handleState.appliedCount = 0;
         handleState.uncommittedStore = null;
       }
     }, [instance, handleState]);

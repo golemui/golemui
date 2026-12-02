@@ -12,7 +12,7 @@ export type WithFlattenedProps<
  * Pure, so the hooks can call it inside a setState updater.
  *
  * The templateData of a visible widget has no key of the emission before. So a key that the
- * calculated widget and its props do not have any more leaves the templateData, for example a
+ * calculated widget and its props do not have any more is not in the templateData, for example a
  * prop that a new definition removes.
  *
  * A hidden widget has no calculated widget, so the last visible values stay.
