@@ -936,7 +936,8 @@ shows the error like one of its own.
   -> the form sends `formHealth` with the error, shows the `formHealthBoundary` and stops
   updating: a `setData` call does not change the inputs. `{ status: 'ok' }` hides the boundary,
   sends `formHealth` again, and the user can type again. Data written with `setData` while the
-  form was frozen shows with the next change. Codes below 1000 belong to the core.
+  form was frozen shows with the next change. A definition that `replaceDefinition` gave while
+  the form was frozen shows at `{ status: 'ok' }` (rule 35). Codes below 1000 belong to the core.
 
 - Status: follows.
 
@@ -961,9 +962,76 @@ inputs are hidden, so this data is not pruned.
   and `form.setData({ name: 'Bob' })` -> `getData()` returns `{ name: 'Bob' }`.
 - Status: follows in React, Angular, Vue and Lit.
 
+### 35. `replaceDefinition` gives the form a new definition and keeps what the user did
+
+`replaceDefinition(formDef)` of the form handle gives the form on the screen a new definition. The
+form does not start again (rule 25). It keeps its data, its `meta`, its language and what the user
+did.
+
+- A widget of the new definition is the widget of before when it has the same uid. It keeps its
+  DOM node, its focus and the text that the user types, and it sends no `load` event. A widget
+  whose values are all the same does not render again.
+- The value, the touched state and the validation result of an input belong to its path. They stay
+  while the new definition has an input with that path. An input that keeps its uid and gets
+  another path starts as a new input: it shows the value at the new path, and it sends `load`
+  again. A widget that gets another type sends `load` again too.
+- The value of an input that the new definition does not have is removed from the data.
+- A definition that cannot be used gives its form health error (rule 8), and the form keeps the
+  definition that it has. The next definition that can be used clears the error.
+
+The new definition changes the form only when the form can compute its widgets. Until then it
+waits: the form keeps its widgets and its data, and the form health is errored. A newer definition
+takes the place of a definition that waits.
+
+- Scenario: an agent builds a form in steps. The user types into the first input while the agent
+  adds the next one.
+- Example:
+
+  ```tsx
+  const formRef = useRef<FormComponentHandle>(null);
+  // In a handler, when the next step of the agent comes:
+  formRef.current?.replaceDefinition({ form: [nameInput, vatInput] });
+  ```
+
+  -> the user typed `Ada` in `name`, and the caret is after the `A` -> `name` shows `Ada` with the
+  caret at the same place, and the form shows `vat` too.
+
+- Example, a text that the form cannot compute yet: the new definition has an input with the label
+  `"Phone of {{ $form.contact.name }}"`, and the data has no `contact` -> the form reports code 40
+  and shows the inputs of before with their values. When `setData` brings a record with
+  `contact.name`, the form shows the new definition.
+- Example, a definition that comes while the form is frozen (rule 33):
+
+  ```ts
+  form.setHealth({ status: 'errored', code: 10_001, message: 'The server cannot be reached' });
+  form.replaceDefinition(nextFormDef);
+  // Later, when the server is back:
+  form.setHealth({ status: 'ok' });
+  ```
+
+  -> the form keeps the error and the inputs of before. `{ status: 'ok' }` shows the new
+  definition.
+
+- Example, the order of a definition and its data: the form shows `name` and `nickname`, and the
+  new definition has only `name`. The app sends the definition first, and then the data that must
+  stay:
+
+  ```ts
+  form.replaceDefinition(definitionWithoutNickname);
+  form.setData({ name: 'Ada', nickname: 'Countess' });
+  ```
+
+  -> the data is `{ name: 'Ada', nickname: 'Countess' }`, also when the definition waited: a value
+  that `setData` sets while a definition waits stays when the form computes that definition. A
+  text that the user types into `nickname` in that time is removed. With `setData` before the
+  definition, the data is `{ name: 'Ada' }`.
+
+- Status: follows in React. Not yet in Angular, Vue and Lit: their form has no `replaceDefinition`,
+  so an app passes a new config with the data of `getData` (rule 34), and the form starts again.
+
 ## Events and expressions
 
-### 35. An `on` value is an event name
+### 36. An `on` value is an event name
 
 In a form definition, each `on` value is the name of the event, a string. The host handles the
 event in its `formEvent` handler.
@@ -976,7 +1044,7 @@ event in its `formEvent` handler.
   and read `event.data.isDraft` in the host `formEvent` handler.
 - Status: follows.
 
-### 36. `$log` works in every expression
+### 37. `$log` works in every expression
 
 `$log(value)` logs a value and returns it, to debug an expression.
 
@@ -997,7 +1065,7 @@ event in its `formEvent` handler.
 
 - Status: follows.
 
-### 37. An i18n param keeps the value it has
+### 38. An i18n param keeps the value it has
 
 The translator receives each param with its own value. A literal param keeps its type, and an
 expression param gives its result, also when the result is `null` or `undefined`.
@@ -1022,7 +1090,7 @@ expression param gives its result, also when the result is `null` or `undefined`
   translator receives `{ middle: null }`. The text `$form.middleName` never reaches the user.
 - Status: follows.
 
-### 38. A form event names the widget that sent it
+### 39. A form event names the widget that sent it
 
 Every form event carries `widget`: the `uid` and the `type` of the widget that sent it, and its
 data `path` when the widget is an input. Inside a repeater, `uid` and `path` are the ones of the
@@ -1064,7 +1132,7 @@ row. The submit event has no `widget`.
 
 ## Rules for form authors
 
-### 39. Menu item values are unique
+### 40. Menu item values are unique
 
 Two items with the same `value` in one menu are not supported. The form does not check it, and
 the items can render or select wrong.
