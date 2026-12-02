@@ -674,6 +674,8 @@ only the user changes the selection.
   plan.
 - Example: the child of the `defaultOpen` tab is hidden at mount -> the tab that is selected shows
   its panel.
+- Scenario: an agent gives the form a new definition (rule 35) while the user is on the "Billing"
+  tab, and the new definition gives that tab another uid.
 - Status: not yet. The `gui-tabs` element selects the first tab, but the form shows no panel. The
   area under the tabs is empty.
 
@@ -968,16 +970,20 @@ inputs are hidden, so this data is not pruned.
 form does not start again (rule 25). It keeps its data, its `meta`, its language and what the user
 did.
 
-- A widget of the new definition is the widget of before when it has the same uid. It keeps its
-  DOM node, its focus and the text that the user types, and it sends no `load` event. A widget
-  whose values are all the same does not render again.
+- A widget of the new definition is the widget of before when it has the same uid. While it stays
+  in the same layout, it keeps its DOM node, its focus and the text that the user types, and it
+  sends no `load` event. A widget that moves into another layout gets a new component: it keeps
+  its value, it loses its focus, and it sends `load` again. A widget whose values are all the same
+  does not render again.
 - The value, the touched state and the validation result of an input belong to its path. They stay
   while the new definition has an input with that path. An input that keeps its uid and gets
   another path starts as a new input: it shows the value at the new path, and it sends `load`
   again. A widget that gets another type sends `load` again too.
 - The value of an input that the new definition does not have is removed from the data.
 - A definition that cannot be used gives its form health error (rule 8), and the form keeps the
-  definition that it has. The next definition that can be used clears the error.
+  definition that it has. The next definition that can be used clears the error. While the form
+  has an error that only the app clears (rule 33), that error stays the form health, and only a
+  `console.error` reports a definition that cannot be used.
 
 The new definition changes the form only when the form can compute its widgets. Until then it
 waits: the form keeps its widgets and its data, and the form health is errored. A newer definition
