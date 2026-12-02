@@ -420,6 +420,34 @@ describe('useInputWidget for a repeater', () => {
     expect(output.value).toEqual([{ name: 'Ada' }]);
     expect(output.templateData.rows?.map((row) => row.uid)).toEqual(['userRow[0]', 'userRow[1]']);
   });
+
+  it('removes the prop overrides of a removed row from the row that moves into its place', async () => {
+    let dispatch: (action: Action) => void = () => undefined;
+    const keepDispatch: Middleware<State, Action> = (api) => {
+      dispatch = api.dispatch;
+      return (next) => (action) => next(action);
+    };
+    await mountForm({
+      formDef: rootLayout([usersRepeater()]),
+      widgetLoaders: stubWidgetLoaders,
+      data: { users: [{ name: 'Ada' }, { name: 'Linus' }, { name: 'Grace' }] },
+      middlewares: [keepDispatch],
+    });
+    await act(async () =>
+      dispatch({
+        type: 'OVERRIDE_WIDGET_PROP',
+        payload: { path: 'users.1.name', prop: 'hint', value: 'Approved' },
+      }),
+    );
+    expect(lastHookOutput<InputHookOutput>('name[1]').templateData.hint).toBe('Approved');
+
+    const { onRowRemoved } = lastHookOutput<InputHookOutput<unknown[]>>('users');
+    await act(async () => onRowRemoved([{ name: 'Ada' }, { name: 'Grace' }], 1));
+
+    const movedRow = lastHookOutput<InputHookOutput>('name[1]');
+    expect(movedRow.value).toBe('Grace');
+    expect(movedRow.templateData.hint).toBeUndefined();
+  });
 });
 
 describe('useLayoutWidget', () => {
