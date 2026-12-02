@@ -1,6 +1,6 @@
 import { type DisplayWidget } from '@golemui/core';
 import { useReactFormContext } from '../ReactFormContext';
-import { mergeViewModelIntoTemplateData, type WithFlattenedProps } from './internal/template-data';
+import { buildTemplateData, type WithFlattenedProps } from './internal/template-data';
 import { useWidgetIds } from './internal/use-widget-ids';
 import { useViewModelAccumulator, useWidgetViewModel } from './internal/use-widget-view-model';
 
@@ -14,7 +14,7 @@ export function useDisplayWidget<ExtraProps extends Record<string, any>>(
   const templateData = useViewModelAccumulator<
     WithFlattenedProps<DisplayWidget<string>, ExtraProps>
   >(viewModel, (previous, currentViewModel) =>
-    mergeViewModelIntoTemplateData(
+    buildTemplateData(
       previous ?? ({} as WithFlattenedProps<DisplayWidget<string>, ExtraProps>),
       currentViewModel,
       formContext.dependencies,

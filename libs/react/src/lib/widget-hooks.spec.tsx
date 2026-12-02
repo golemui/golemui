@@ -326,6 +326,38 @@ describe('useInputWidget', () => {
     expect(lastHookOutput<InputHookOutput>('firstName').templateData.label).toBe('First name');
   });
 
+  it('gives a prop that exists only with a state suffix no value when its state ends', async () => {
+    const { setData } = await mountForm({
+      formDef: rootLayout([{ ...firstNameInput, props: { 'hint.busy': 'Please wait' } }], {
+        states: { busy: '$form.busy === true' },
+      }),
+      widgetLoaders: stubWidgetLoaders,
+      data: { busy: true },
+    });
+
+    expect(lastHookOutput<InputHookOutput>('firstName').templateData.hint).toBe('Please wait');
+
+    await setData({ busy: false });
+
+    expect(lastHookOutput<InputHookOutput>('firstName').templateData.hint).toBeUndefined();
+  });
+
+  it('gives a field that exists only with a state suffix no value when its state ends', async () => {
+    const { setData } = await mountForm({
+      formDef: rootLayout([{ ...firstNameInput, 'label.adult': 'Legal name' }], {
+        states: { adult: '$form.age >= 18' },
+      }),
+      widgetLoaders: stubWidgetLoaders,
+      data: { age: 20 },
+    });
+
+    expect(lastHookOutput<InputHookOutput>('firstName').templateData.label).toBe('Legal name');
+
+    await setData({ age: 10 });
+
+    expect(lastHookOutput<InputHookOutput>('firstName').templateData.label).toBeUndefined();
+  });
+
   it('keeps the last visible templateData while hidden, and still updates the value', async () => {
     const formDef = rootLayout([
       {
