@@ -1171,7 +1171,8 @@ warning in dev mode and the expression runs to the end.
 A call counts 1 step, and so does each call of an arrow function. A text or a list whose content
 is read counts 1 step for each 1000 characters or items, and more for a search or a conversion.
 Each text, list and object that the expression builds counts as built, also one that it builds
-only to build the next one. The limits do not bound the work of a host function (`$fn.<name>`).
+only to build the next one. A chain of `+`, such as `$form.a + $form.b + $form.c`, counts only the
+text of the whole chain. The limits do not bound the work of a host function (`$fn.<name>`).
 
 - Scenario: a model writes the expressions of a form. One expression runs three loops, one inside
   the other, over a table of 200 rows. The innermost function runs 8000000 times, and the page
