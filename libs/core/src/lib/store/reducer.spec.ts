@@ -4041,13 +4041,49 @@ describe('reducer end-to-end', () => {
       );
 
       it.each([tooManySteps, buildsTooMuch])(
-        'runs %s to the end with the warn policy',
+        'runs %s to the end with the warn policy outside dev mode',
         (expression) => {
           const formDef = { form: [heading({ include: { when: expression } })] };
           const state = driveWithPolicy('warn', [init(formDef), setData(data)]);
 
           expect(state.formHealth).toEqual({ status: 'ok' });
           expect(flagsOf(state, 'title')).toEqual({ hidden: false });
+        },
+      );
+
+      it.each([tooManySteps, buildsTooMuch])(
+        'runs %s to the end with the warn policy in dev mode, and prints one warning',
+        async (expression) => {
+          // New instances of the modules, so that dev mode stays off in the other tests.
+          vi.resetModules();
+          const devMode = await import('../utils/dev-mode');
+          const store = await import('./reducer');
+          const model = await import('./model');
+          devMode.enableDevMode();
+          const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+          const reduce = store.reducer({
+            validators: validators as ValidatorFn<any>,
+            validateOn: 'eager',
+            localization: identityTranslator('en-US'),
+            functions,
+            expressionPolicy: 'warn',
+          });
+          const formDef = { form: [heading({ include: { when: expression } })] };
+
+          // The second SET_DATA evaluates the expression again.
+          const state = [init(formDef), setData(data), setData({ ...data })].reduce(
+            (current, action) => reduce(current, action),
+            model.createInitialState('en-US'),
+          );
+
+          expect(state.formHealth).toEqual({ status: 'ok' });
+          expect(flagsOf(state, 'title')).toEqual({ hidden: false });
+          const warningsOfTheExpression = warn.mock.calls.filter(([message]) =>
+            String(message).includes(`Expression "${expression}"`),
+          );
+          expect(warningsOfTheExpression).toHaveLength(1);
+          expect(String(warningsOfTheExpression[0][0])).toContain('The evaluation');
+          warn.mockRestore();
         },
       );
 
