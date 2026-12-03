@@ -1168,8 +1168,12 @@ list items and object keys. With `expressionPolicy: 'strict'`, an evaluation tha
 stops, and the form reports error code 50. With the default policy `'warn'`, the form prints one
 warning in dev mode and the expression runs to the end.
 
-A call counts 1 step, and so does each call of an arrow function. A text or a list whose content
-is read counts 1 step for each 1000 characters or items, and more for a search or a conversion.
+A call counts 1 step. Each call of an arrow function counts 1 step, and 1 more for each 8 units
+of the function. A name, an operator and a literal are 1 unit each, and a list, an object or an
+arrow function that the call creates is 3 to 8 units. A list method whose function is not an
+arrow function written in the call, such as `$form.rows.map($fn.format)`, counts 1 step for each
+item. A text or a list whose content is read counts 1 step for each 1000 characters or items, and
+more for a search or a conversion: a list that is converted to a text counts 1 step for each item.
 Each text, list and object that the expression builds counts as built, also one that it builds
 only to build the next one. A chain of `+`, such as `$form.a + $form.b + $form.c`, counts only the
 text of the whole chain. The limits do not bound the work of a host function (`$fn.<name>`).
