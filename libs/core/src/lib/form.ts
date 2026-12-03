@@ -90,8 +90,10 @@ export interface FormInitConfig<ComponentType = unknown> {
    *
    * The policy also says what happens when one evaluation needs too much work. One evaluation
    * may use 1000000 steps, and may build 10000000 characters, list items and object keys. A call
-   * counts 1 step, and so does each call of an arrow function. A text or a list whose content is
-   * read counts 1 step for each 1000 characters or items, and more for a search or a conversion.
+   * counts 1 step. Each call of an arrow function counts 1 step, and 1 more for each 8 units of
+   * the function: a name, an operator and a literal are 1 unit each. A text or a list whose
+   * content is read counts 1 step for each 1000 characters or items, and more for a search or a
+   * conversion.
    * With `'strict'`, an evaluation that passes a limit fails with an errored `formHealth`. With
    * `'warn'`, it prints one warning in dev mode and runs to the end. The limits do not bound a
    * host function of `functions`.
