@@ -87,6 +87,14 @@ export interface FormInitConfig<ComponentType = unknown> {
    * shown. With `'warn'`, any other issue (a method outside the allowed list, an expression over
    * the size limits) prints one warning in dev mode and the expression runs. With `'strict'`,
    * those issues fail too.
+   *
+   * The policy also says what happens when one evaluation needs too much work. One evaluation
+   * may use 1000000 steps, and may build 10000000 characters, list items and object keys. A call
+   * counts 1 step, and so does each call of an arrow function. A text or a list whose content is
+   * read counts 1 step for each 1000 characters or items, and more for a search or a conversion.
+   * With `'strict'`, an evaluation that passes a limit fails with an errored `formHealth`. With
+   * `'warn'`, it prints one warning in dev mode and runs to the end. The limits do not bound a
+   * host function of `functions`.
    */
   expressionPolicy?: ExpressionPolicy;
   middlewares?: Middleware<State, Action>[];

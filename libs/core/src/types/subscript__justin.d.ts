@@ -9,6 +9,16 @@ declare module 'subscript/justin' {
   // Evaluator function
   export type Evaluator = (ctx?: any) => any;
 
+  // Compiles one kind of node: it gets the operands of the node and returns its evaluator.
+  export type Operator = (...operands: any[]) => Evaluator | undefined;
+
   export function parse(s: string): AST;
   export function compile(node: AST): Evaluator;
+  // The operator of each node kind. `compile` reads it when it compiles a node.
+  export const operators: Record<string, Operator | undefined>;
+}
+
+declare module 'subscript/eval/access.js' {
+  // True for a member name that subscript never reads or calls: `__*`, `constructor`, `prototype`.
+  export function unsafeName(key: unknown): boolean;
 }
