@@ -85,12 +85,14 @@ const compiledExpressionsByPolicy: Record<'warn' | 'strict', Map<string, Compile
  * form runs, such as a param of a translation config that a translator returns, so that a derive
  * does not parse the same text again.
  *
- * Every form of the process shares the kept results: such a result depends only on the text and
- * the policy, and no code changes it. A result with a `failure` is not kept: the failure can come
- * from the call and not from the text, for example a stack overflow, and its error keeps the
- * objects of the call in memory until its stack is read. A policy that is not `warn` or `strict`
- * keeps nothing. At {@link COMPILED_EXPRESSION_CACHE_LIMIT} texts of one policy, the next new text
- * clears the texts of that policy first.
+ * Every form of the process shares the kept results: such a result depends only on the text, the
+ * policy and dev mode at its compile. A `warn` result compiled in dev mode counts the run limits,
+ * and only its first evaluation that passes a limit prints a warning, in any form. A result with
+ * a `failure` is not kept: the failure can come from the call and not from the text, for example
+ * a stack overflow, and its error keeps the objects of the call in memory until its stack is
+ * read. A policy that is not `warn` or `strict` keeps nothing. At
+ * {@link COMPILED_EXPRESSION_CACHE_LIMIT} texts of one policy, the next new text clears the texts
+ * of that policy first.
  *
  * In dev mode, the `warning` of a result is printed when the result is kept. So it is printed one
  * time for each text while the text is kept.
@@ -236,7 +238,10 @@ function compileParsedExpression(
   ast: unknown,
   policy: ExpressionPolicy,
 ): CompiledExpression {
-  const rejection = issues.find((issue) => policy === 'strict' || issue.failsIn === 'every-policy');
+  // An issue of every policy, such as a forbidden name, is the more serious one to name.
+  const rejection =
+    issues.find((issue) => issue.failsIn === 'every-policy') ??
+    (policy === 'strict' ? issues[0] : undefined);
   if (rejection !== undefined) {
     return failedExpression(source, new ExpressionRejectedError(rejection));
   }

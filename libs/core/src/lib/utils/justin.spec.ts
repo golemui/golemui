@@ -359,6 +359,15 @@ describe('justin', () => {
       expect(() => compileExpression(expression, 'strict')).toThrow(ExpressionRejectedError);
     });
 
+    it('names the issue of every policy before an issue of the strict policy', () => {
+      // A destructured parameter fails only with strict. The name fails with every policy.
+      const expression = '$form.items.map(({ constructor }) => 1).length > 0';
+
+      expect(() => compileExpression(expression, 'strict')).toThrow(
+        'The name "constructor" is not allowed as an arrow parameter.',
+      );
+    });
+
     it('rejects a text over the length limit before the parse with the strict policy', () => {
       const expression = `$form.a +${' '.repeat(400)}`;
 

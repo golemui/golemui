@@ -50,7 +50,10 @@ export function compileExpression(
   }
   const ast = parse(normalizeArrayIndexes(expression));
   const issues = checkParsedExpression(expression, ast);
-  const failure = issues.find((issue) => policy === 'strict' || issue.failsIn === 'every-policy');
+  // An issue of every policy, such as a forbidden name, is the more serious one to name.
+  const failure =
+    issues.find((issue) => issue.failsIn === 'every-policy') ??
+    (policy === 'strict' ? issues[0] : undefined);
   if (failure !== undefined) {
     throw new ExpressionRejectedError(failure);
   }

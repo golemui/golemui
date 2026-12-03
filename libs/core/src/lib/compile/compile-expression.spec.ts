@@ -211,6 +211,18 @@ describe('compileFormExpression', () => {
     expect(() => compiled.evaluate({ $form: { code: 'ab' } })).toThrow(compiled.failure);
   });
 
+  it('names the issue of every policy before an issue of the strict policy', () => {
+    // A destructured parameter fails only with strict. The name fails with every policy.
+    const compiled = compileFormExpression(
+      '$form.items.map(({ constructor }) => 1).length > 0',
+      'strict',
+    );
+
+    expect(compiled.failure?.message).toContain(
+      'The name "constructor" is not allowed as an arrow parameter.',
+    );
+  });
+
   it('stops an evaluation that passes a run limit with the strict policy', () => {
     const compiled = compileFormExpression('$form.half + $form.half', 'strict');
 
@@ -223,7 +235,7 @@ describe('compileFormExpression', () => {
     expect(compiled.evaluate({ $form: { half: 'ab' } })).toBe('abab');
   });
 
-  it('runs an evaluation that passes a run limit to the end with the warn policy', () => {
+  it('runs an evaluation that passes a run limit to the end with the warn policy outside dev mode', () => {
     const compiled = compileFormExpression('$form.half + $form.half', 'warn');
 
     expect(compiled.evaluate({ $form: { half: 'a'.repeat(6_000_000) } })).toHaveLength(12_000_000);
@@ -649,6 +661,20 @@ describe('compileFormExpressionWithCache', () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(results[0].warning);
     expect(results[0].warning).toContain('$form.devModeOn.padEnd');
+  });
+
+  it('runs an evaluation that passes a run limit to the end with the warn policy in dev mode', async () => {
+    const { compile, enableDevMode } = await loadAgain();
+    enableDevMode();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const compiled = compile('$form.half + $form.half', 'warn');
+    const scope = { $form: { half: 'a'.repeat(6_000_000) } };
+
+    expect(compiled.failure).toBeUndefined();
+    expect(compiled.evaluate(scope)).toHaveLength(12_000_000);
+    expect(compiled.evaluate(scope)).toHaveLength(12_000_000);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('more than 10000000 characters');
   });
 
   it('keeps the result when the print of its warning throws', async () => {
