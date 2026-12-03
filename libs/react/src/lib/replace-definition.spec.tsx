@@ -766,7 +766,7 @@ describe('a call before the form of a new config has started', () => {
     config: FormInitConfig<StubComponent>;
     formHealth?: (health: FormHealth) => void;
     formEvent?: (event: { name: string }) => void;
-    /** Runs in the effect of the host that follows a render with a new config. */
+    /** Runs in the effect of the host that follows the first render and each new config. */
     onNewConfig?: (form: FormComponentHandle) => void;
   };
 
@@ -777,7 +777,7 @@ describe('a call before the form of a new config has started', () => {
       if (formRef.current) {
         onNewConfig?.(formRef.current);
       }
-      // The effect runs for a new config only, like the effect of such a host.
+      // The effect runs at the first mount and for each new config, like the effect of such a host.
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [config]);
     return (
@@ -1039,6 +1039,62 @@ describe('a call before the form of a new config has started', () => {
     expect(byId('email')).toBeNull();
 
     await act(async () => captured.form?.setHealth({ status: 'ok' }));
+
+    // The input `firstName` stays, so it sends no second load event.
+    expect(eventNames).toEqual(['firstNameOfConfigLoaded', 'lastNameLoaded', 'emailLoaded']);
+    expect(byId('lastName')).toBeNull();
+    expect(byId('email')).not.toBeNull();
+  });
+
+  it.each([
+    {
+      reason: 'a text that the form cannot compute yet',
+      formDef: definition([
+        withLoadEvent(firstName, 'firstNameOfHostLoaded'),
+        withLoadEvent(textInput('email', 'Email of {{ $form.contact.name }}'), 'emailLoaded'),
+      ]),
+      code: '[40]',
+    },
+    {
+      reason: 'a uid that two widgets have',
+      formDef: definition([
+        withLoadEvent(firstName, 'firstNameOfHostLoaded'),
+        withLoadEvent({ ...email, uid: 'firstName' }, 'emailLoaded'),
+      ]),
+      code: '[21]',
+    },
+  ])(
+    'mounts the widgets of the config when the effect of the host sends a definition with $reason',
+    async ({ formDef, code }) => {
+      // The form logs its health error, which is expected here.
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      const eventNames = await eventNamesAfterNewConfig((form) => {
+        form.setHealth({ status: 'ok' });
+        form.replaceDefinition(formDef);
+      });
+
+      expect(consoleError).toHaveBeenCalledWith(
+        'GolemUI form failed to initialize:',
+        expect.stringContaining(code),
+      );
+      expect(eventNames).toEqual(['firstNameOfConfigLoaded', 'lastNameLoaded']);
+      expect(byId('lastName')).not.toBeNull();
+      expect(byId('email')).toBeNull();
+    },
+  );
+
+  it('mounts the widgets of config.formDef first when the effect of the host sends a definition at the first mount', async () => {
+    const eventNames: string[] = [];
+
+    // The widget components of this spec are preloaded, so the first commit mounts the widgets.
+    await render(
+      <Host
+        config={buildConfig({ formDef: configDefinition })}
+        formEvent={(event) => eventNames.push(event.name)}
+        onNewConfig={(form) => form.replaceDefinition(definitionOfHost)}
+      />,
+    );
 
     // The input `firstName` stays, so it sends no second load event.
     expect(eventNames).toEqual(['firstNameOfConfigLoaded', 'lastNameLoaded', 'emailLoaded']);
