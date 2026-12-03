@@ -133,13 +133,17 @@ export interface FormComponentHandle {
    * of `toJS` of MobX. The form reads every own key of a value of a definition, also a key that
    * is not enumerable and a key that is a symbol, so a getter under such a key runs.
    *
-   * A call from a `useEffect` of the host right after a new `config` goes to the form of that
-   * config, as a `setData` call does. The new form mounts its widgets after the calls of that
-   * effect. So when the effect sends a definition that does not wait, the new form shows that
-   * definition first: a widget that only `config.formDef` has never mounts, and each `load`
-   * event has the event name of the new definition. After a `setHealth` call in that effect, the
-   * form keeps each later call until it has started, so `getData` before the start does not show
-   * the removal of the new definition.
+   * A call from a `useEffect` of the host right after a new `config`, through an object ref
+   * (`useRef`) that the host passes as `ref`, goes to the form of that config, as a `setData`
+   * call does. A callback ref gets the handle of the new form one render later, so a call
+   * through a handle that a callback ref stored is lost in that effect. The new form mounts its
+   * widgets after the calls of that effect. So when the effect sends a definition that the form
+   * can show at once, the new form shows that definition first: a widget that only
+   * `config.formDef` has never mounts, and each `load` event has the event name of the new
+   * definition. At the first mount, the form renders `config.formDef` before the effects of the
+   * host run, so a definition that must show from the start belongs in `config.formDef`. After
+   * a `setHealth` call in that effect, the form keeps each later call until it has started, so
+   * `getData` before the start does not show the removal of the new definition.
    *
    * @param formDef - The new definition, in the format of `config.formDef`: a JSON text, or an
    * object whose `form` is a list of widgets or a layout.
@@ -412,7 +416,7 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
     const [instance, setInstance] = useState(() =>
       createFormInstance(config, validators, generatedFormName, 0, handleState),
     );
-    // Renders the form again after the kept calls of a start. Its count is not read.
+    // Renders the form again after the kept calls of a start.
     const [, renderAfterKeptCalls] = useReducer((renders: number) => renders + 1, 0);
 
     const callbacksRef = useRef({ formHealth, formEvent, formSubmit });
@@ -490,8 +494,8 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
         handleState.uncommittedStore = null;
       }
       if (keptCalls.length > 0) {
-        // The render of this commit left out the widget tree. The next render mounts it before
-        // the browser paints.
+        // When a call was kept before the render of this commit, that render left out the widget
+        // tree, and the next render mounts it. In the browser, that render comes before the paint.
         renderAfterKeptCalls();
       }
     }, [instance, handleState]);
@@ -507,9 +511,10 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
     const errorFallback =
       widgetErrorFallback ?? (headless ? headlessWidgetErrorFallback : undefined);
 
-    // A kept call can change what the form shows, for example with a new definition. So the
-    // widgets mount after the kept calls, and no widget of the state before them sends `load`.
-    // Once a call is kept, the list is not empty until the layout effect above has applied it.
+    // A kept call can change what the form shows, for example with a new definition. So when
+    // calls were kept before this render, the widgets mount after them, and no widget of the
+    // state before them sends `load`. Once a call is kept, the list is not empty until the layout
+    // effect above has applied it.
     const waitsForKeptCalls =
       handleState.uncommittedStore === instance.store && handleState.keptCalls.length > 0;
 
@@ -528,7 +533,8 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
         <FormSubscriptions instance={instance} callbacksRef={callbacksRef} />
         <Boundary health={healthError ?? { status: 'ok' }}>
           {headless ? (
-            widgetTree
+            // One element for a custom boundary, also while the widgets wait for the kept calls.
+            <>{widgetTree}</>
           ) : (
             <div className="gui-form">
               <form

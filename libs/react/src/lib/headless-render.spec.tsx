@@ -1,7 +1,8 @@
 import { type FormHealth, type FormSubmitEvent, preloadFormWidgets } from '@golemui/core';
-import { createElement, createRef, useEffect, useRef, useState } from 'react';
+import { Children, createElement, createRef, useEffect, useRef, useState } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { FormComponent, type FormComponentHandle } from './FormComponent';
+import type { FormHealthBoundary } from './FormHealthBoundary';
 import {
   buildFormConfig,
   buildMissingLoaderConfig,
@@ -275,6 +276,50 @@ describe.skipIf(process.env.REACT18 === '1')('rendering a headless form without 
       expect(receivedEventNames).toEqual(['textOfHostLoaded']);
       expect(rendered.findByType('stub-input').props.label).toBe('Given name');
       expect(rendered.hostTypes()).not.toContain('stub-button');
+
+      await rendered.unmount();
+    });
+
+    it('gives a custom health boundary one element as its children while the widgets wait for the kept calls of a new config', async () => {
+      // A boundary that expects one element, as a boundary that clones the form does.
+      const OneElementBoundary: FormHealthBoundary = ({ children }) => Children.only(children);
+      const firstConfig = buildFormConfig();
+      const nextConfig = buildFormConfig();
+      const definitionOfHost = {
+        form: {
+          uid: 'root',
+          kind: 'layout',
+          type: 'grid',
+          children: [{ kind: 'input', type: 'textinput', path: 'firstName', label: 'Given name' }],
+        },
+      };
+      function Host() {
+        const [config, setConfig] = useState(firstConfig);
+        const formRef = useRef<FormComponentHandle>(null);
+        useEffect(() => {
+          if (config === nextConfig) {
+            formRef.current?.setHealth({ status: 'ok' });
+            formRef.current?.replaceDefinition(definitionOfHost);
+          }
+        }, [config]);
+        return (
+          <>
+            {createElement('stub-next-customer', { onPress: () => setConfig(nextConfig) })}
+            <FormComponent
+              ref={formRef}
+              config={config}
+              validators={noopValidators}
+              formHealthBoundary={OneElementBoundary}
+              headless
+            />
+          </>
+        );
+      }
+      const rendered = await renderToObjects(<Host />, rootKind);
+
+      await rendered.act(() => rendered.findByType('stub-next-customer').props.onPress());
+
+      expect(rendered.findByType('stub-input').props.label).toBe('Given name');
 
       await rendered.unmount();
     });
