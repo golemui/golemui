@@ -150,6 +150,7 @@ export const mountFramework = (options: MountOptions) => {
           setData: (data) => formRef.current!.setData(data),
           setMeta: (meta) => formRef.current!.setMeta(meta),
           setHealth: (health) => formRef.current!.setHealth(health),
+          replaceDefinition: (formDef) => formRef.current!.replaceDefinition(formDef),
           setConfig: (next) => harnessRef.current!.setConfig(next),
           rerender: () => {
             harnessRef.current!.rerender();

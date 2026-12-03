@@ -2789,6 +2789,15 @@ describe('reducer: REPLACE_DEFINITION', () => {
       expect(waitingUidsOf(rejected)).toEqual(['#0', 'name', 'greeting']);
     });
 
+    it('prints nothing for a definition that cannot be used when the form health reports it', () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      const rejected = makeReducer()(makeBefore(), replaceWith('{ not json'));
+
+      expect(rejected.formHealth).toMatchObject({ code: errorCodes.initializeParseError });
+      expect(error).not.toHaveBeenCalled();
+    });
+
     it('keeps the root layout of the definition that the form shows while a definition with another root waits', () => {
       const makeRoot = (uid: string, children: Record<string, any>[]) => ({
         uid,
@@ -2942,9 +2951,30 @@ describe('reducer: REPLACE_DEFINITION', () => {
       });
 
       it('keeps the whole state when the new definition cannot be used', () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const errored = makeErrored();
 
         expect(reduce(errored, replaceWith('{ not json'))).toBe(errored);
+      });
+
+      it('prints the error of a definition that cannot be used, because the form health does not report it', () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const errored = makeErrored();
+
+        reduce(errored, replaceWith('{ not json'));
+
+        expect(error).toHaveBeenCalledTimes(1);
+        const message: string = error.mock.calls[0][0];
+        expect(message).toContain('[GolemUI] The new form definition cannot be used');
+        expect(message).toContain(`[${errorCodes.initializeParseError}]`);
+      });
+
+      it('prints nothing for a definition that can be used', () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+        reduce(makeErrored(), replaceWith({ form: [textInput('email')] }));
+
+        expect(error).not.toHaveBeenCalled();
       });
 
       it('computes the definition that waits when the host clears the error', () => {

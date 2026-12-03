@@ -73,8 +73,19 @@ export const reducer = ({
     const keepsHealth = hasHealthThatNewDefinitionKeeps(state);
     const replacement = replaceDefinition(state, action, expressionPolicy);
     if (replacement.status === 'rejected') {
-      // An error that only the host can clear stays the health of the form.
-      return keepsHealth ? state : { ...state, formHealth: replacement.formHealth };
+      const rejectedHealth = replacement.formHealth;
+      if (!keepsHealth) {
+        return { ...state, formHealth: rejectedHealth };
+      }
+      // An error that only the host can clear stays the health of the form. So the form health
+      // does not report the definition, and this message is its only report.
+      if (rejectedHealth.status === 'errored') {
+        console.error(
+          '[GolemUI] The new form definition cannot be used, and the form keeps the definition ' +
+            `that it has: ${rejectedHealth.message}`,
+        );
+      }
+      return state;
     }
     if (replacement.status === 'unchanged') {
       return state;

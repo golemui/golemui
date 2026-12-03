@@ -1,7 +1,8 @@
 import { type ActionWidget } from '@golemui/core';
 import { useCallback, useEffect, useRef } from 'react';
 import { useReactFormContext } from '../ReactFormContext';
-import { mergeViewModelIntoTemplateData, type WithFlattenedProps } from './internal/template-data';
+import { buildTemplateData, type WithFlattenedProps } from './internal/template-data';
+import { useLatestWidget } from './internal/use-latest-widget';
 import { useWidgetIds } from './internal/use-widget-ids';
 import { useViewModelAccumulator, useWidgetViewModel } from './internal/use-widget-view-model';
 
@@ -20,7 +21,7 @@ export function useActionWidget<ExtraProps extends Record<string, any>>(
   const templateData = useViewModelAccumulator<ActionTemplateData<ExtraProps>>(
     viewModel,
     (previous, currentViewModel) =>
-      mergeViewModelIntoTemplateData(
+      buildTemplateData(
         previous ?? ({} as ActionTemplateData<ExtraProps>),
         currentViewModel,
         formContext.dependencies,
@@ -39,9 +40,13 @@ export function useActionWidget<ExtraProps extends Record<string, any>>(
     formContext.emitEvent('load', widget);
   }, [formContext, widget]);
 
+  // The functions below read the widget of the last render. So each one stays the same function
+  // when a new definition gives the widget a new object.
+  const latestWidget = useLatestWidget(widget);
+
   const onClick = useCallback(() => {
-    formContext.emitEvent('click', widget);
-  }, [widget, formContext]);
+    formContext.emitEvent('click', latestWidget.current);
+  }, [latestWidget, formContext]);
 
   /**
    * Emits `click` with a detail, such as the value of the item picked in a menu. `onClick` takes
@@ -49,9 +54,9 @@ export function useActionWidget<ExtraProps extends Record<string, any>>(
    */
   const emitClick = useCallback(
     (detail?: unknown) => {
-      formContext.emitEvent('click', widget, detail);
+      formContext.emitEvent('click', latestWidget.current, detail);
     },
-    [widget, formContext],
+    [latestWidget, formContext],
   );
 
   /**
@@ -62,11 +67,11 @@ export function useActionWidget<ExtraProps extends Record<string, any>>(
    * the form element already submits, so a DOM button only needs `onClick`.
    */
   const onSubmit = useCallback(() => {
-    if (widget.actionType !== 'submit') {
+    if (latestWidget.current.actionType !== 'submit') {
       return;
     }
     formContext.emitSubmitEvent();
-  }, [widget, formContext]);
+  }, [latestWidget, formContext]);
 
   return {
     uid: widget.uid,

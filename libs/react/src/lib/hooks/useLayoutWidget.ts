@@ -1,7 +1,8 @@
 import { type FormWidget, type LayoutWidget } from '@golemui/core';
 import { useCallback } from 'react';
 import { useReactFormContext } from '../ReactFormContext';
-import { mergeViewModelIntoTemplateData, type WithFlattenedProps } from './internal/template-data';
+import { buildTemplateData, type WithFlattenedProps } from './internal/template-data';
+import { useLatestWidget } from './internal/use-latest-widget';
 import { useWidgetIds } from './internal/use-widget-ids';
 import { useViewModelAccumulator, useWidgetViewModel } from './internal/use-widget-view-model';
 
@@ -20,7 +21,7 @@ export function useLayoutWidget<ExtraProps extends Record<string, any>>(
   const { templateData, children } = useViewModelAccumulator<LayoutRenderData<ExtraProps>>(
     viewModel,
     (previous, currentViewModel) => ({
-      templateData: mergeViewModelIntoTemplateData(
+      templateData: buildTemplateData(
         previous?.templateData ?? ({} as WithFlattenedProps<LayoutWidget<string>, ExtraProps>),
         currentViewModel,
         formContext.dependencies,
@@ -33,11 +34,15 @@ export function useLayoutWidget<ExtraProps extends Record<string, any>>(
     }),
   );
 
+  // `onChange` reads the widget of the last render. So it stays the same function when a new
+  // definition gives the widget a new object.
+  const latestWidget = useLatestWidget(widget);
+
   const onChange = useCallback(
     (detail: any) => {
-      formContext.emitEvent('change', widget, detail);
+      formContext.emitEvent('change', latestWidget.current, detail);
     },
-    [widget, formContext],
+    [latestWidget, formContext],
   );
 
   return {

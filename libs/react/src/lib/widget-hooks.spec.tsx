@@ -326,6 +326,38 @@ describe('useInputWidget', () => {
     expect(lastHookOutput<InputHookOutput>('firstName').templateData.label).toBe('First name');
   });
 
+  it('gives a prop that exists only with a state suffix no value when its state ends', async () => {
+    const { setData } = await mountForm({
+      formDef: rootLayout([{ ...firstNameInput, props: { 'hint.busy': 'Please wait' } }], {
+        states: { busy: '$form.busy === true' },
+      }),
+      widgetLoaders: stubWidgetLoaders,
+      data: { busy: true },
+    });
+
+    expect(lastHookOutput<InputHookOutput>('firstName').templateData.hint).toBe('Please wait');
+
+    await setData({ busy: false });
+
+    expect(lastHookOutput<InputHookOutput>('firstName').templateData.hint).toBeUndefined();
+  });
+
+  it('gives a field that exists only with a state suffix no value when its state ends', async () => {
+    const { setData } = await mountForm({
+      formDef: rootLayout([{ ...firstNameInput, 'label.adult': 'Legal name' }], {
+        states: { adult: '$form.age >= 18' },
+      }),
+      widgetLoaders: stubWidgetLoaders,
+      data: { age: 20 },
+    });
+
+    expect(lastHookOutput<InputHookOutput>('firstName').templateData.label).toBe('Legal name');
+
+    await setData({ age: 10 });
+
+    expect(lastHookOutput<InputHookOutput>('firstName').templateData.label).toBeUndefined();
+  });
+
   it('keeps the last visible templateData while hidden, and still updates the value', async () => {
     const formDef = rootLayout([
       {
@@ -387,6 +419,34 @@ describe('useInputWidget for a repeater', () => {
     const output = lastHookOutput<InputHookOutput<unknown[]>>('users');
     expect(output.value).toEqual([{ name: 'Ada' }]);
     expect(output.templateData.rows?.map((row) => row.uid)).toEqual(['userRow[0]', 'userRow[1]']);
+  });
+
+  it('removes the prop overrides of a removed row from the row that moves into its place', async () => {
+    let dispatch: (action: Action) => void = () => undefined;
+    const keepDispatch: Middleware<State, Action> = (api) => {
+      dispatch = api.dispatch;
+      return (next) => (action) => next(action);
+    };
+    await mountForm({
+      formDef: rootLayout([usersRepeater()]),
+      widgetLoaders: stubWidgetLoaders,
+      data: { users: [{ name: 'Ada' }, { name: 'Linus' }, { name: 'Grace' }] },
+      middlewares: [keepDispatch],
+    });
+    await act(async () =>
+      dispatch({
+        type: 'OVERRIDE_WIDGET_PROP',
+        payload: { path: 'users.1.name', prop: 'hint', value: 'Approved' },
+      }),
+    );
+    expect(lastHookOutput<InputHookOutput>('name[1]').templateData.hint).toBe('Approved');
+
+    const { onRowRemoved } = lastHookOutput<InputHookOutput<unknown[]>>('users');
+    await act(async () => onRowRemoved([{ name: 'Ada' }, { name: 'Grace' }], 1));
+
+    const movedRow = lastHookOutput<InputHookOutput>('name[1]');
+    expect(movedRow.value).toBe('Grace');
+    expect(movedRow.templateData.hint).toBeUndefined();
   });
 });
 

@@ -26,14 +26,25 @@ interface Props {
 
 interface State {
   error: Error | null;
+  /** The widget object of the last render. A new object clears the error. */
+  widget: FormWidget<string, any>;
 }
 
 export default class WidgetErrorBoundary extends Component<Props, State> {
-  public state: State = { error: null };
+  public state: State = { error: null, widget: this.props.widget };
 
-  public static getDerivedStateFromError(error: Error): State {
+  public static getDerivedStateFromError(error: Error): Partial<State> {
     // Update state so the next render will show the fallback UI.
     return { error };
+  }
+
+  public static getDerivedStateFromProps(props: Props, state: State): Partial<State> | null {
+    if (props.widget === state.widget) {
+      return null;
+    }
+    // A widget gets a new object only when a new definition changes it, also in a repeater row.
+    // So the widget renders one more time, and it can render with no error now.
+    return { error: null, widget: props.widget };
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {

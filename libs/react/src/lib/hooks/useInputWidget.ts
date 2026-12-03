@@ -1,7 +1,8 @@
 import { type FormWidget, type InputWidget } from '@golemui/core';
 import { useCallback, useEffect, useRef } from 'react';
 import { useReactFormContext } from '../ReactFormContext';
-import { mergeViewModelIntoTemplateData, type WithFlattenedProps } from './internal/template-data';
+import { buildTemplateData, type WithFlattenedProps } from './internal/template-data';
+import { useLatestWidget } from './internal/use-latest-widget';
 import { useWidgetIds } from './internal/use-widget-ids';
 import { useViewModelAccumulator, useWidgetViewModel } from './internal/use-widget-view-model';
 
@@ -25,7 +26,7 @@ export function useInputWidget<T, ExtraProps extends Record<string, any>>(
   const templateData = useViewModelAccumulator<InputTemplateData<T, ExtraProps>>(
     viewModel,
     (previous, currentViewModel) =>
-      mergeViewModelIntoTemplateData(
+      buildTemplateData(
         previous ?? ({} as InputTemplateData<T, ExtraProps>),
         currentViewModel,
         formContext.dependencies,
@@ -49,56 +50,68 @@ export function useInputWidget<T, ExtraProps extends Record<string, any>>(
     formContext.emitEvent('load', widget);
   }, [formContext, widget]);
 
+  // The functions below read the widget of the last render. So each one stays the same function
+  // when a new definition gives the widget a new object.
+  const latestWidget = useLatestWidget(widget);
+
   const onValueChanged = useCallback(
     (newValue: T) => {
+      const currentWidget = latestWidget.current;
       formContext.store.dispatch({
         type: 'SET_WIDGET_DATA',
-        payload: { path: widget.path, data: newValue },
+        payload: { path: currentWidget.path, data: newValue },
       });
-      formContext.emitEvent('change', widget);
+      formContext.emitEvent('change', currentWidget);
     },
-    [widget, formContext],
+    [latestWidget, formContext],
   );
 
   /**
    * Repeater inputs only: writes the rows after the control removed the row at `index`. The touched
    * state, errors, injected issues and prop overrides of the other rows move with their rows.
+   *
+   * A repeater component calls it for each row that it removes. With `onValueChanged` and the
+   * shorter list, the store cannot know which row is gone. Then the state of the rows stays at
+   * the positions of before. And while a new definition waits, the values that `setData` set in
+   * the rows after the removed row are removed when the form computes that definition.
    */
   const onRowRemoved = useCallback(
     (newRows: T, index: number) => {
+      const currentWidget = latestWidget.current;
       formContext.store.dispatch({
         type: 'SET_WIDGET_DATA',
-        payload: { path: widget.path, data: newRows, rowChange: { type: 'removed', index } },
+        payload: { path: currentWidget.path, data: newRows, rowChange: { type: 'removed', index } },
       });
-      formContext.emitEvent('change', widget);
+      formContext.emitEvent('change', currentWidget);
     },
-    [widget, formContext],
+    [latestWidget, formContext],
   );
 
   const onFilter = useCallback(
     (newValue: T) => {
-      formContext.emitEvent('filter', widget, newValue);
+      formContext.emitEvent('filter', latestWidget.current, newValue);
     },
-    [widget, formContext],
+    [latestWidget, formContext],
   );
 
   const injectValidationIssues = useCallback(
     (issues: string[] | null) => {
       formContext.store.dispatch({
         type: 'INJECT_VALIDATION_ISSUES',
-        payload: { path: widget.path, issues, reportedByWidget: true },
+        payload: { path: latestWidget.current.path, issues, reportedByWidget: true },
       });
     },
-    [widget, formContext],
+    [latestWidget, formContext],
   );
 
   const onBlur = useCallback(() => {
+    const currentWidget = latestWidget.current;
     formContext.store.dispatch({
       type: 'ATTEMPT_VALIDATION',
-      payload: { reason: 'blur', path: widget.path, uid: widget.uid },
+      payload: { reason: 'blur', path: currentWidget.path, uid: currentWidget.uid },
     });
-    formContext.emitEvent('blur', widget);
-  }, [formContext, widget]);
+    formContext.emitEvent('blur', currentWidget);
+  }, [formContext, latestWidget]);
 
   return {
     uid: widget.uid,
