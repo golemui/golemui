@@ -20,6 +20,15 @@ const compiledExpressionCaches: Record<ExpressionPolicy, Map<string, Evaluator>>
 };
 
 /**
+ * The evaluator of one compiled expression. Core bundles subscript, so this type is written here
+ * and imports no type of subscript.
+ *
+ * @param scope - The values that the expression reads, by name: `$form`, `$fn` and so on.
+ * @returns The result of the expression.
+ */
+export type ExpressionEvaluator = (scope?: Record<string, unknown>) => unknown;
+
+/**
  * Returns the compiled evaluator for an expression, checking and compiling it on the first call.
  *
  * Row-rewritten `when` expressions are distinct per row, so the cache grows with the row
@@ -27,15 +36,23 @@ const compiledExpressionCaches: Record<ExpressionPolicy, Map<string, Evaluator>>
  * is never cached, so an invalid expression throws the same error on every call. A rejected
  * expression is not cached either.
  *
+ * @param expression - The expression as written, without `{{ }}`.
  * @param policy - Which issues of the expression check make the expression fail.
  * @returns The evaluator. With the `strict` policy it throws {@link ExpressionRejectedError}
  *   when an evaluation passes a run limit (`EXPRESSION_RUN_LIMITS`).
  * @throws {@link ExpressionRejectedError} when the check rejects the expression under the policy.
+ *
+ * @example
+ * ```ts
+ * const evaluate = compileExpression('$form.items.map(item => item.price)', 'strict');
+ * const prices = evaluate({ $form: { items: [{ price: 2 }, { price: 3 }] } });
+ * // prices is [2, 3]
+ * ```
  */
 export function compileExpression(
   expression: string,
   policy: ExpressionPolicy = 'warn',
-): Evaluator {
+): ExpressionEvaluator {
   const cache = compiledExpressionCaches[policy];
   const cached = cache.get(expression);
   if (cached !== undefined) {

@@ -35,17 +35,28 @@ describe('@golemui/core entry points', () => {
     expect(Object.keys(internalsEntry).sort()).toEqual([
       'ALLOWED_EXPRESSION_METHODS',
       'EXPRESSION_LIMITS',
+      'ExpressionRejectedError',
       'assertNoPropCollisions',
       'buildWidgetSetForm',
       'checkExpression',
       'cloneObject',
       'collectWidgetUids',
+      'compileExpression',
       'filterTap',
       'isI18nParamExpression',
+      'parseAndCheckExpression',
       'resolveItemRenderer',
       'shortUUID',
       'toDomId',
       'writtenUidIssue',
     ]);
+  });
+
+  it('exports the error class that compileExpression of the internals entry throws', async () => {
+    const { compileExpression, ExpressionRejectedError } = await import('./internals');
+
+    expect(() => compileExpression('$form.tags.push(9)', 'strict')).toThrow(
+      ExpressionRejectedError,
+    );
   });
 });
