@@ -1161,9 +1161,47 @@ row. The submit event has no `widget`.
 
 - Status: follows.
 
+### 40. An evaluation that needs too much work stops with the `strict` policy
+
+One evaluation of an expression has two limits: 1000000 steps, and 10000000 built characters,
+list items and object keys. With `expressionPolicy: 'strict'`, an evaluation that passes a limit
+stops, and the form reports error code 50. With the default policy `'warn'`, the form prints one
+warning in dev mode and the expression runs to the end.
+
+A call counts 1 step, and so does each call of an arrow function. A text or a list whose content
+is read counts 1 step for each 1000 characters or items, and more for a search or a conversion.
+Each text, list and object that the expression builds counts as built, also one that it builds
+only to build the next one. The limits do not bound the work of a host function (`$fn.<name>`).
+
+- Scenario: a model writes the expressions of a form. One expression runs three loops, one inside
+  the other, over a table of 200 rows. The innermost function runs 8000000 times, and the page
+  does not answer while it runs.
+- Example:
+
+  ```json
+  {
+    "kind": "display",
+    "type": "heading",
+    "props": {
+      "text": "{{ $form.rows.map(a => $form.rows.map(b => $form.rows.map(c => a.id + b.id + c.id))).length }}"
+    }
+  }
+  ```
+
+  -> with `expressionPolicy: 'strict'` and 200 rows, the form health is errored with code 50, and
+  its message names `EXPRESSION_TOO_MANY_STEPS`. With 20 rows the innermost function runs 8000
+  times, and the heading shows `20`.
+
+- Scenario: an expression adds the name of each row to one text.
+- Example: `{{ $form.rows.reduce((text, row) => text + row.name, '') }}` with 2000 rows and names
+  of 20 characters -> each call builds a longer text, 40020000 characters in total, so the
+  evaluation stops with `EXPRESSION_BUILDS_TOO_MUCH`.
+  `{{ $form.rows.map(row => row.name).join('') }}` gives the same text and builds 42000.
+- Status: follows.
+
 ## Rules for form authors
 
-### 40. Menu item values are unique
+### 41. Menu item values are unique
 
 Two items with the same `value` in one menu are not supported. The form does not check it, and
 the items can render or select wrong.
