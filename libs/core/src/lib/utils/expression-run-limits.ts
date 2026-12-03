@@ -20,7 +20,15 @@ export const EXPRESSION_RUN_LIMITS = {
   /**
    * Steps of one evaluation.
    *
-   * - A call counts 1, and so does each call of an arrow function.
+   * - A call counts 1.
+   * - Each call of an arrow function counts 1, and 1 more for each 8 units of the function. A
+   *   parameter, a name, a literal, an operator and a call are 1 unit each. A name that is not a
+   *   parameter of the function counts 1 unit for each arrow function around it. A list literal
+   *   and an object literal are 3 units, and each key of an object literal is 2 units more. An
+   *   arrow function inside the function is 8 units.
+   * - A list method that calls a function (`map`, `filter`, `reduce`, `find`, `some`, `every`)
+   *   counts 1 for each item of the list, when the function is not an arrow function written in
+   *   the call.
    * - A text or a list whose content is read counts 1 for each 1000 characters or items: the
    *   value that a method is called on, a text that an operator compares, a text that is a
    *   property key.
@@ -30,8 +38,10 @@ export const EXPRESSION_RUN_LIMITS = {
    * - A search of a text in a text (`includes`, `indexOf`) counts the product of the two lengths,
    *   divided by 2000.
    * - A list that is converted to a text (by `join`, by an operator, as a property key) counts 1
-   *   for each item that is not a text. Any other object that is converted counts 1.
-   * - A spread counts 1 for each key, item or character that it copies.
+   *   for each item, and 1 more for an item that is a list for each list around it. Any other
+   *   object that is converted counts 1.
+   * - A spread in an object literal counts 1 for each key, item or character that it copies. A
+   *   spread in a list literal counts 1 for each 1000 items that it copies.
    */
   maxSteps: 1_000_000,
   /**
@@ -58,20 +68,37 @@ const CHARACTERS_PER_STEP_OF_A_NUMBER = 100;
 // A search compares the value with each item, which takes about 5 times longer than a read.
 const ITEMS_PER_STEP_OF_A_SEARCH = 200;
 
+// The units of an arrow function that one more step of a call stands for. One unit takes 5 to 45
+// nanoseconds.
+const UNITS_PER_STEP_OF_A_CALL = 8;
+
+// The engine builds an entry for each key of an object literal, which takes as long as 2 units.
+const UNITS_OF_A_KEY = 2;
+
+// The engine allocates a list or an object. One that the evaluation keeps takes 100 to 150
+// nanoseconds, about 3 times a unit.
+const UNITS_OF_A_LIST_OR_AN_OBJECT = 3;
+
+// An arrow function that a call creates keeps 320 to 660 bytes, as much as 40 to 80 list items.
+// So its creation counts one step.
+const UNITS_OF_AN_INNER_FUNCTION = UNITS_PER_STEP_OF_A_CALL;
+
 // The methods of a list that call a function for each item. They convert no argument.
 const METHODS_WITH_A_CALLBACK = new Set(['map', 'filter', 'reduce', 'find', 'some', 'every']);
 
-const METHODS_THAT_SEARCH_A_LIST = new Set(['includes', 'indexOf', 'lastIndexOf']);
+// The methods of a text and of a list whose first argument is the searched value.
+const METHODS_THAT_SEARCH = new Set(['includes', 'indexOf', 'lastIndexOf']);
 
 // The methods of a list that build a new list. `at`, `find` and `reduce` return a value that
 // exists already: an item of the list, or a value of the callback.
 const METHODS_THAT_BUILD_A_LIST = new Set(['map', 'filter', 'slice']);
 
-// Three operators that exist only while this module compiles. The parser never writes them. Each
+// Four operators that exist only while this module compiles. The parser never writes them. Each
 // one evaluates its operand, counts the value and returns it.
 const TEXT_OPERAND = 'run limits: operand converted to a text';
 const NUMBER_OPERAND = 'run limits: operand converted to a number';
 const SPREAD_OPERAND = 'run limits: spread operand';
+const LIST_SPREAD_OPERAND = 'run limits: spread operand of a list literal';
 
 type ExpressionRunConfig = {
   expression: string;
@@ -93,11 +120,11 @@ type ExpressionRun = {
 // The evaluation that runs now. Undefined between evaluations.
 let currentRun: ExpressionRun | undefined;
 
+// The arrow functions around the node that the engine compiles now.
+let arrowFunctionsAround = 0;
+
 /** A text, an array or a typed array: a value with a length and items. */
 type List = ArrayLike<unknown>;
-
-/** The text that JavaScript writes for a list, and the items that it converts to write it. */
-type TextOfList = { length: number; conversions: number };
 
 type OperatorLimit = (engineOperator: Operator, config: ExpressionRunConfig) => Operator;
 
@@ -211,6 +238,7 @@ const COUNTING_OPERATORS: Record<string, Operator> = {
   [TEXT_OPERAND]: (operand: unknown) => countValueOf(operand, chargeValueAsText),
   [NUMBER_OPERAND]: (operand: unknown) => countValueOf(operand, chargeValueAsNumber),
   [SPREAD_OPERAND]: (operand: unknown) => countValueOf(operand, chargeSpread),
+  [LIST_SPREAD_OPERAND]: (operand: unknown) => countValueOf(operand, chargeSpreadInList),
 };
 
 /** The operators of the expression engine that {@link compileWithRunLimits} replaces. */
@@ -342,6 +370,7 @@ function compileMethodCall(
   const methodName = member[2];
   const receiverOf = compile(member[1]);
   const argumentsOf = compileArguments(args);
+  const callbackIsArrowFunction = isArrowFunction(listItems(args as AST)[0]);
   return (scope) => {
     const receiver = receiverOf(scope);
     if (isOptionalReceiver && (receiver === null || receiver === undefined)) {
@@ -362,11 +391,17 @@ function compileMethodCall(
       return Reflect.apply(method, receiver, values);
     }
     countSteps(run, 1);
-    chargeMethodCall(run, receiver, methodName, values);
+    chargeMethodCall(run, receiver, methodName, values, callbackIsArrowFunction);
     const result: unknown = Reflect.apply(method, receiver, values);
     countMethodResult(run, receiver, methodName, result);
     return result;
   };
+}
+
+// An arrow function as the expression writes it, also in a group.
+function isArrowFunction(node: unknown): boolean {
+  const inner = withoutGroups(node as AST);
+  return Array.isArray(inner) && inner[0] === '=>';
 }
 
 function hasEmptyArgument(args: unknown): boolean {
@@ -395,26 +430,38 @@ function chargeMethodCall(
   receiver: unknown,
   methodName: string,
   values: unknown[],
+  callbackIsArrowFunction: boolean,
 ): void {
   if (typeof receiver === 'string') {
-    chargeMethodOfText(run, receiver, values);
+    chargeMethodOfText(run, receiver, methodName, values);
   } else if (typeof receiver === 'number') {
-    for (const value of values) {
-      chargeValueAsNumber(run, value);
-    }
+    chargeArgumentsAsNumbers(run, values, 0);
   } else if (isList(receiver)) {
-    chargeMethodOfList(run, receiver, methodName, values);
+    chargeMethodOfList(run, receiver, methodName, values, callbackIsArrowFunction);
   }
 }
 
-function chargeMethodOfText(run: ExpressionRun, text: string, values: unknown[]): void {
+function chargeMethodOfText(
+  run: ExpressionRun,
+  text: string,
+  methodName: string,
+  values: unknown[],
+): void {
   chargeRead(run, text.length);
-  for (const value of values) {
-    // `slice` and `at` convert an argument to a number.
-    const lengthOfArgument = chargeValueAsNumber(run, value);
-    // A search can compare each character of the text with each character of the argument.
-    countSteps(run, Math.floor((text.length * lengthOfArgument) / (2 * SIZE_PER_STEP)));
+  if (!METHODS_THAT_SEARCH.has(methodName)) {
+    chargeArgumentsAsNumbers(run, values, 0);
+    return;
   }
+  // JavaScript converts the searched value to a text.
+  const searched = values[0];
+  const lengthOfSearched =
+    typeof searched === 'string' ? searched.length : chargeConvertedObject(run, searched);
+  // A search can compare each character of the text with each character of the searched text.
+  // JavaScript returns at once for a searched text that is longer than the text.
+  if (lengthOfSearched <= text.length) {
+    countSteps(run, Math.floor((text.length * lengthOfSearched) / (2 * SIZE_PER_STEP)));
+  }
+  chargeArgumentsAsNumbers(run, values, 1);
 }
 
 function chargeMethodOfList(
@@ -422,26 +469,40 @@ function chargeMethodOfList(
   list: List,
   methodName: string,
   values: unknown[],
+  callbackIsArrowFunction: boolean,
 ): void {
-  if (METHODS_THAT_SEARCH_A_LIST.has(methodName)) {
+  if (METHODS_THAT_SEARCH.has(methodName)) {
     countSteps(run, Math.floor(list.length / ITEMS_PER_STEP_OF_A_SEARCH));
-  } else {
-    chargeRead(run, list.length);
+    // JavaScript compares the searched value with each item, and converts neither.
+    const searched = values[0];
+    if (typeof searched === 'string') {
+      // The comparison of two texts can read each character of the searched text.
+      countSteps(run, Math.floor((list.length * searched.length) / SIZE_PER_STEP));
+    }
+    chargeArgumentsAsNumbers(run, values, 1);
+    return;
   }
+  chargeRead(run, list.length);
   if (METHODS_WITH_A_CALLBACK.has(methodName)) {
+    if (!callbackIsArrowFunction) {
+      // An arrow function counts each of its calls. The method calls any other function one
+      // time for each item at most.
+      countSteps(run, list.length);
+    }
     return;
   }
   if (methodName === 'join') {
     chargeTextOfList(run, list, lengthOfSeparator(run, values[0]));
     return;
   }
-  for (const value of values) {
-    // `slice` and `at` convert an argument to a number.
-    chargeValueAsNumber(run, value);
-    if (typeof value === 'string') {
-      // A search can compare the text with each item of the list.
-      countSteps(run, Math.floor((list.length * value.length) / SIZE_PER_STEP));
-    }
+  chargeArgumentsAsNumbers(run, values, 0);
+}
+
+// `slice`, `at` and `toFixed` convert each argument to a number. A search converts its start
+// index, which comes after the searched value.
+function chargeArgumentsAsNumbers(run: ExpressionRun, values: unknown[], first: number): void {
+  for (let index = first; index < values.length; index += 1) {
+    chargeValueAsNumber(run, values[index]);
   }
 }
 
@@ -478,24 +539,121 @@ function countMethodResult(
 
 function limitArrowFunction(engineOperator: Operator, config: ExpressionRunConfig): Operator {
   return (parameters: unknown, body: unknown) => {
-    const createFunction = engineOperator(parameters, body);
+    const depth = arrowFunctionsAround + 1;
+    const units = unitsOfArrowFunction(parameters, body, depth);
+    const stepsOfOneCall = 1 + Math.floor(units / UNITS_PER_STEP_OF_A_CALL);
+    let createFunction: Evaluator | undefined;
+    arrowFunctionsAround = depth;
+    try {
+      // The engine compiles the body inside this call, so an inner arrow function reads the depth.
+      createFunction = engineOperator(parameters, body);
+    } finally {
+      arrowFunctionsAround = depth - 1;
+    }
     if (createFunction === undefined) {
       return undefined;
     }
+    const functionOf = createFunction;
+    const { policy } = config;
     return (scope) => {
-      const arrowFunction = createFunction(scope) as (...args: unknown[]) => unknown;
+      const arrowFunction = functionOf(scope) as (...args: unknown[]) => unknown;
       return (...args: unknown[]): unknown => {
         const run = currentRun;
-        if (run === undefined) {
-          // No evaluation runs: a host, such as a widget, calls the function later. The call
-          // gets a count of its own.
+        if (run === undefined || run.config.policy !== policy) {
+          // No evaluation with the policy of this expression runs: a host, such as a widget,
+          // calls the function later, or an evaluation with the other policy calls it. The call
+          // gets a count of its own. A `warn` expression has no count outside dev mode, so this
+          // gives the same result in dev mode.
           return runWithLimits(config, () => arrowFunction(...args), undefined);
         }
-        countSteps(run, 1);
+        countSteps(run, stepsOfOneCall);
         return arrowFunction(...args);
       };
     };
   };
+}
+
+/**
+ * The size of an arrow function in units, which stands for the time of one call. A parameter is
+ * 1 unit, and so is each node of the body.
+ *
+ * @param parameters - The parameter node of the arrow function.
+ * @param body - The body node.
+ * @param depth - The count of arrow functions around the body, with this one.
+ * @returns The units.
+ */
+function unitsOfArrowFunction(parameters: unknown, body: unknown, depth: number): number {
+  // The parameters as the engine reads them: none, one, or the operands of a `,` node.
+  const isGroup = Array.isArray(parameters) && parameters[0] === '()';
+  const list = listItems((isGroup ? parameters[1] : parameters) as AST | null);
+  const names = new Set<string>();
+  for (let position = 0; position < list.length; position += 1) {
+    const parameter = list[position];
+    if (typeof parameter === 'string') {
+      names.add(parameter);
+    } else if (
+      position === list.length - 1 &&
+      isSpread(parameter) &&
+      typeof parameter[1] === 'string'
+    ) {
+      // The engine binds a rest parameter only in the last place.
+      names.add(parameter[1]);
+    }
+  }
+  return list.length + unitsOf(body, names, depth);
+}
+
+function unitsOf(node: unknown, parameters: ReadonlySet<string>, depth: number): number {
+  const current = withoutGroups(node as AST);
+  if (current === null || current === undefined) {
+    return 0;
+  }
+  if (typeof current === 'string') {
+    // The engine looks for any other name in the scope of each arrow function around the read.
+    return parameters.has(current) ? 1 : depth;
+  }
+  if (!Array.isArray(current) || isLiteral(current)) {
+    return 1;
+  }
+  const [operator, ...operands] = current as unknown[];
+  if (operator === '=>') {
+    // The body of an inner function counts when that function is called.
+    return UNITS_OF_AN_INNER_FUNCTION;
+  }
+  if (operator === '.' || operator === '?.') {
+    // The name after the dot is no read of a name.
+    return 1 + unitsOf(operands[0], parameters, depth);
+  }
+  if (operator === '{}') {
+    let unitsOfObject = UNITS_OF_A_LIST_OR_AN_OBJECT;
+    for (const entry of listItems(operands[0] as AST | null)) {
+      // The short form `{ a }` writes a key, and reads the name as its value.
+      const unitsOfKey = typeof entry === 'string' ? UNITS_OF_A_KEY : 0;
+      unitsOfObject += unitsOfKey + unitsOf(entry, parameters, depth);
+    }
+    return unitsOfObject;
+  }
+  if (operator === ':') {
+    const [key, value] = operands;
+    // A key that is written as a name is no read of a name.
+    const unitsOfComputedKey = typeof key === 'string' ? 0 : unitsOf(key, parameters, depth);
+    return UNITS_OF_A_KEY + unitsOfComputedKey + unitsOf(value, parameters, depth);
+  }
+  // The commas of a sequence, of a list and of arguments are no work.
+  let units = operator === ',' ? 0 : 1;
+  if (operator === '[]' && operands.length === 1) {
+    // A list literal. A member read `a[b]` has two operands.
+    units = UNITS_OF_A_LIST_OR_AN_OBJECT;
+  }
+  for (const operand of operands) {
+    units += unitsOf(operand, parameters, depth);
+  }
+  return units;
+}
+
+// `...operand` in a list literal, in an object literal or as a parameter.
+function isSpread(node: unknown): node is [string, AST] {
+  return Array.isArray(node) && node[0] === '...';
 }
 
 // -----------------------------------------------------------------------------
@@ -508,30 +666,34 @@ function limitListOrMemberRead(engineOperator: Operator): Operator {
       // `object[key]`
       return engineOperator(first, textOperand(second));
     }
-    const listOf = engineOperator(first, second);
-    if (listOf === undefined) {
-      return undefined;
+    const items = listItems(first as AST | null);
+    const listOf = engineOperator([',', ...items.map(countedListItem)], second);
+    const writtenItems = items.filter((item) => !isSpread(item)).length;
+    if (listOf === undefined || writtenItems === 0) {
+      return listOf;
     }
     return (scope) => {
-      const list = listOf(scope) as unknown[];
       const run = currentRun;
       if (run !== undefined) {
-        // A spread copies each item of its list.
-        chargeRead(run, list.length);
-        countBuiltSize(run, list.length);
+        // Before the engine builds the list.
+        countBuiltSize(run, writtenItems);
       }
-      return list;
+      return listOf(scope) as unknown;
     };
   };
+}
+
+// The engine copies a spread of a list literal itself, without the operator `...`. So the operand
+// of the spread gets an operator that counts its value before the copy.
+function countedListItem(item: AST | null): unknown {
+  return isSpread(item) ? ['...', [LIST_SPREAD_OPERAND, item[1]]] : item;
 }
 
 function limitObject(engineOperator: Operator): Operator {
   return (body: unknown, second: unknown) => {
     const objectOf = engineOperator(body, second);
     // A spread counts its keys when it runs.
-    const writtenKeys = listItems(body as AST).filter(
-      (entry) => !(Array.isArray(entry) && entry[0] === '...'),
-    ).length;
+    const writtenKeys = listItems(body as AST).filter((entry) => !isSpread(entry)).length;
     if (objectOf === undefined || second !== undefined || writtenKeys === 0) {
       return objectOf;
     }
@@ -545,22 +707,35 @@ function limitObject(engineOperator: Operator): Operator {
   };
 }
 
-function limitTemplate(engineOperator: Operator): Operator {
+// The engine reads every part and then writes the text with `join('')`. This operator does the
+// same, and it counts the text before the join writes it. So it does not use the engine operator.
+function limitTemplate(): Operator {
   return (...parts: unknown[]) => {
-    const textOf = engineOperator(...parts.map(textOperand));
-    if (textOf === undefined) {
-      return undefined;
-    }
+    const valueOfEachPart = parts.map((part) => compile(textOperand(part) as AST));
     return (scope) => {
-      const text = textOf(scope) as string;
+      const values = valueOfEachPart.map((valueOf) => valueOf(scope) as unknown);
       const run = currentRun;
-      if (run !== undefined) {
-        chargeRead(run, text.length);
-        countBuiltSize(run, text.length);
+      if (run === undefined) {
+        return values.join('');
       }
-      return text;
+      const texts = values.map(textOfTemplatePart);
+      let length = 0;
+      for (const text of texts) {
+        length += text.length;
+      }
+      // The built size first: it is the limit that a long text passes.
+      countBuiltSize(run, length);
+      chargeRead(run, length);
+      return texts.join('');
     };
   };
+}
+
+// The text that `join` writes for one value: no text for `null` and `undefined`.
+function textOfTemplatePart(value: unknown): string {
+  // A template literal converts as `join` does. `String(value)` accepts a symbol, and `'' + value`
+  // reads `valueOf` first.
+  return value === null || value === undefined ? '' : `${value}`;
 }
 
 function limitPlus(engineOperator: Operator): Operator {
@@ -735,6 +910,14 @@ function chargeSpread(run: ExpressionRun, value: unknown): void {
   countBuiltSize(run, keys);
 }
 
+// A spread in a list literal: the engine copies the items of an array, and it writes any other
+// value as one item.
+function chargeSpreadInList(run: ExpressionRun, value: unknown): void {
+  const items = Array.isArray(value) ? value.length : 1;
+  chargeRead(run, items);
+  countBuiltSize(run, items);
+}
+
 /**
  * Counts the text that JavaScript writes for a list (`String(list)`, `list.join(separator)`)
  * before JavaScript writes it.
@@ -742,25 +925,30 @@ function chargeSpread(run: ExpressionRun, value: unknown): void {
  * @returns The length of the text.
  */
 function chargeTextOfList(run: ExpressionRun, list: List, separatorLength: number): number {
-  const { length } = measureTextOfList(run, { measured: undefined }, list, separatorLength);
-  chargeRead(run, length);
+  const length = measureTextOfList(run, [], list, separatorLength);
+  // The built size first: it is the limit that a long text passes.
   countBuiltSize(run, length);
+  chargeRead(run, length);
   return length;
 }
 
-const EMPTY_TEXT: TextOfList = { length: 0, conversions: 0 };
-
+/**
+ * Counts the items that JavaScript reads to write the text of a list, and measures that text.
+ * JavaScript converts an inner list again each time it meets the list, so no text is kept.
+ *
+ * @param listsAround - The lists that JavaScript converts now and that hold `list`.
+ * @returns The length of the text.
+ */
 function measureTextOfList(
   run: ExpressionRun,
-  // The lists inside the first list, each with its text. It exists from the first inner list on.
-  memo: { measured: Map<List, TextOfList> | undefined },
+  listsAround: List[],
   list: List,
   separatorLength: number,
-): TextOfList {
-  chargeRead(run, list.length);
+): number {
+  // Before the read of the items: a list with more items than the steps that are left stops.
+  countSteps(run, list.length);
   let length = separatorLength * Math.max(list.length - 1, 0);
-  let conversions = 0;
-  let isMeasuring = false;
+  listsAround.push(list);
   for (let index = 0; index < list.length; index += 1) {
     const item = list[index];
     if (item === null || item === undefined) {
@@ -768,34 +956,23 @@ function measureTextOfList(
     }
     if (typeof item === 'string') {
       length += item.length;
-      continue;
-    }
-    if (typeof item === 'object' && isList(item)) {
-      memo.measured ??= new Map<List, TextOfList>();
-      const measured = memo.measured;
-      if (!isMeasuring) {
-        // JavaScript writes a list inside itself as an empty text.
-        measured.set(list, EMPTY_TEXT);
-        isMeasuring = true;
+    } else if (typeof item === 'object' && isList(item)) {
+      // JavaScript compares an inner list with each list around it.
+      countSteps(run, listsAround.length);
+      // It writes a list inside itself as an empty text.
+      if (!listsAround.includes(item)) {
+        length += measureTextOfList(run, listsAround, item, 1);
       }
-      let textOfItem = measured.get(item);
-      if (textOfItem === undefined) {
-        textOfItem = measureTextOfList(run, memo, item, 1);
-      } else {
-        // JavaScript converts the items of the inner list again.
-        countSteps(run, textOfItem.conversions);
-      }
-      length += textOfItem.length;
-      conversions += textOfItem.conversions;
-      continue;
+    } else {
+      length += lengthAsText(item);
     }
-    countSteps(run, 1);
-    conversions += 1;
-    length += lengthAsText(item);
+    if (length > run.builtSizeLeft) {
+      // The text passes the limit already. A read of the other items would only cost time.
+      reachLimit(run, 'EXPRESSION_BUILDS_TOO_MUCH');
+    }
   }
-  const text: TextOfList = { length, conversions };
-  memo.measured?.set(list, text);
-  return text;
+  listsAround.pop();
+  return length;
 }
 
 function lengthAsText(value: unknown): number {
@@ -879,7 +1056,7 @@ function reachLimit(
   const { maxSteps, maxBuiltSize } = config.limits;
   const message =
     code === 'EXPRESSION_TOO_MANY_STEPS'
-      ? `The evaluation used more than ${maxSteps} steps. A call counts 1 step, and so does each call of an arrow function. A text or a list whose content is read counts 1 step or more for each ${SIZE_PER_STEP} characters or items. Do less work in one expression, or move the work into a host function called with $fn.<name>(...).`
+      ? `The evaluation used more than ${maxSteps} steps. A call counts 1 step. Each call of an arrow function counts 1 step, and at least 1 more for each ${UNITS_PER_STEP_OF_A_CALL} names, operators and literals of the function. A text or a list whose content is read counts 1 step or more for each ${SIZE_PER_STEP} characters or items, and a list that is converted to a text counts 1 step for each item. Do less work in one expression, or move the work into a host function called with $fn.<name>(...).`
       : `The evaluation built more than ${maxBuiltSize} characters, list items and object keys. Each text, list and object that the expression builds counts, also one that it builds only to build the next one. A chain of + counts only the text of the whole chain. Build less in one expression, or move the work into a host function called with $fn.<name>(...).`;
   const issue = { code, expression: config.expression, message, failsIn: 'strict-policy' } as const;
   if (config.policy !== 'strict') {

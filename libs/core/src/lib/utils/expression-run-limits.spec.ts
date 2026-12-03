@@ -105,14 +105,15 @@ describe('compileWithRunLimits', () => {
       expect(stepsOf('$fn.one() + $fn.one()')).toBe(2);
     });
 
-    it('counts 1 step for each call of an arrow function', () => {
+    it('counts 1 step for each call of a small arrow function', () => {
       const rows = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }];
 
       // The call of `map`, and 5 calls of the arrow function.
       expect(stepsOf('$form.rows.map(row => row.id)', { rows })).toBe(6);
-      // Each row calls `map` one time (5), and each inner arrow function runs 5 times (25).
+      // Each row calls `map` one time (5), and each inner arrow function runs 5 times (25). Each
+      // call of the outer function counts 2, because it creates the inner function (10).
       expect(stepsOf('$form.rows.map(row => $form.rows.map(other => other.id))', { rows })).toBe(
-        36,
+        41,
       );
     });
 
@@ -159,6 +160,37 @@ describe('compileWithRunLimits', () => {
 
       // The call of the method, and 3 calls of the arrow function.
       expect(stepsOf(text, { rows })).toBe(4);
+    });
+
+    it.each([
+      '$form.rows.every($form.toString)',
+      '$form.rows.map($fn.one)',
+      '$form.rows.filter($log)',
+      '$form.rows.reduce($fn.pass)',
+      // `find` and `some` stop at the first item. The method counts every item before it runs.
+      '$form.rows.find($fn.one)',
+      '$form.rows.some($fn.one)',
+    ])('counts 1 step for each item in %s, whose function is no arrow function', (text) => {
+      const rows = Array.from({ length: 1000 }, (_unused, id) => ({ id }));
+
+      // The call (1), the read of the list (1), and the 1000 items.
+      expect(stepsOf(text, { rows })).toBe(1002);
+    });
+
+    it('counts the items before the method calls a function that is no arrow function', () => {
+      const called = vi.fn();
+      const scope = { $form: { rows: [1, 2, 3] }, $fn: { called } };
+
+      // The call (1) and the 3 items need 4 steps.
+      expect(stoppedBy('$form.rows.map($fn.called)', scope, { ...NO_LIMITS, maxSteps: 3 })).toBe(
+        'EXPRESSION_TOO_MANY_STEPS',
+      );
+      expect(called).not.toHaveBeenCalled();
+    });
+
+    it('counts no item for an arrow function in parentheses', () => {
+      // The call of `map`, and 3 calls of the arrow function.
+      expect(stepsOf('$form.rows.map((row => row))', { rows: [1, 2, 3] })).toBe(4);
     });
 
     it('counts 1 step for an optional call', () => {
@@ -213,6 +245,160 @@ describe('compileWithRunLimits', () => {
     it('counts the calls that come after a method of a list with a number argument', () => {
       // The call of `slice` and the call of `one`. A number argument has no length to count.
       expect(stepsOf('[$form.list.slice(1), $fn.one()]', { list: [1, 2, 3] })).toBe(2);
+    });
+  });
+
+  describe('steps of one call of an arrow function', () => {
+    const TEN = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+    /** The steps of one call of the arrow function, which `map` calls 10 times. */
+    const stepsOfOneCall = (arrowFunction: string, ten: unknown[] = TEN): number =>
+      (stepsOf(`$form.ten.map(${arrowFunction})`, { ten }) - 1) / 10;
+
+    /**
+     * The same for an arrow function inside one more arrow function, which runs one time. The 4
+     * other steps: the two calls of `map`, and 2 for the outer function, which creates the inner
+     * one.
+     */
+    const stepsOfOneInnerCall = (arrowFunction: string): number =>
+      (stepsOf(`$form.one.map(outer => $form.ten.map(${arrowFunction}))`, { ten: TEN, one: [0] }) -
+        4) /
+      10;
+
+    it('counts 1 step for a function of up to 7 units, and 1 more for each 8 units', () => {
+      // 1 parameter, and 6, 7, 14 and 15 literals.
+      expect(stepsOfOneCall('a => (1, 1, 1, 1, 1, 1)')).toBe(1);
+      expect(stepsOfOneCall('a => (1, 1, 1, 1, 1, 1, 1)')).toBe(2);
+      expect(stepsOfOneCall('a => (1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)')).toBe(2);
+      expect(stepsOfOneCall('a => (1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)')).toBe(3);
+    });
+
+    it('counts 1 unit for each parameter', () => {
+      expect(stepsOfOneCall('(a, b, c, d, e, f) => 1')).toBe(1);
+      expect(stepsOfOneCall('(a, b, c, d, e, f, g) => 1')).toBe(2);
+    });
+
+    it('counts 1 unit for a name inside one arrow function', () => {
+      // 1 parameter and 6 names. The commas of the sequence count nothing.
+      expect(stepsOfOneCall('a => (z, z, z, z, z, z)')).toBe(1);
+      expect(stepsOfOneCall('a => (z, z, z, z, z, z, z)')).toBe(2);
+      expect(stepsOfOneCall('a => ($form, $form, $form, $form, $form, $form, $form)')).toBe(2);
+    });
+
+    it('counts 1 unit for a name for each arrow function around it', () => {
+      // 1 parameter, and 2 units for each name.
+      expect(stepsOfOneInnerCall('a => (z, z, z)')).toBe(1);
+      expect(stepsOfOneInnerCall('a => (z, z, z, z)')).toBe(2);
+      // A parameter of the outer function is such a name too.
+      expect(stepsOfOneInnerCall('a => (outer, outer, outer, outer)')).toBe(2);
+    });
+
+    it('counts 1 unit for a parameter that the function reads, at any depth', () => {
+      expect(stepsOfOneInnerCall('a => (a, a, a, a, a, a)')).toBe(1);
+      expect(stepsOfOneInnerCall('(a, b) => (a, b, a, b, a)')).toBe(1);
+      expect(stepsOfOneInnerCall('(...rest) => (rest, rest, rest, rest, rest, rest)')).toBe(1);
+      expect(stepsOfOneInnerCall('(a, ...rest) => (rest, rest, rest, rest, rest)')).toBe(1);
+    });
+
+    it('counts a parameter that the engine does not bind as a name outside the function', () => {
+      // The engine binds a plain name, and a rest parameter in the last place. The body reads
+      // any other name through the 2 arrow functions around it, for 2 units each.
+      expect(stepsOfOneInnerCall('(...rest, last) => (rest, rest, rest)')).toBe(2);
+      expect(stepsOfOneInnerCall('(a = 1) => (a, a, a, a)')).toBe(2);
+      expect(stepsOfOneInnerCall('({ a }) => (a, a, a, a)')).toBe(2);
+      expect(stepsOfOneInnerCall('[a] => (a, a, a, a)')).toBe(2);
+    });
+
+    it('counts 1 unit for each property read of a chain', () => {
+      const nested = TEN.map(() => ({ b: { c: { d: 1 } } }));
+
+      // 1 parameter, the name `a` two times, and 5 reads of a property: 8 units.
+      expect(stepsOfOneCall('a => (a.b.c.d, a.b.c)', nested)).toBe(2);
+    });
+
+    it('counts no unit for a property name, for a group and for an empty slot', () => {
+      const nested = TEN.map(() => ({ b: { c: { d: { e: { f: 1 } } } } }));
+
+      // 1 parameter, 5 reads of a property, and the name `a`.
+      expect(stepsOfOneCall('a => a.b.c.d.e.f', nested)).toBe(1);
+      expect(stepsOfOneInnerCall('a => a?.b?.c?.d?.e?.f')).toBe(1);
+      expect(stepsOfOneCall('a => ((((((((((1))))))))))')).toBe(1);
+      // 1 parameter, 3 for the list, and 3 literals. The 2 empty slots count nothing.
+      expect(stepsOfOneCall('a => [1, , 1, , 1]')).toBe(1);
+    });
+
+    it('counts 3 units for a list literal and for an object literal', () => {
+      // 1 parameter, 3 for the list, and 3 or 4 literals.
+      expect(stepsOfOneCall('a => [1, 1, 1]')).toBe(1);
+      expect(stepsOfOneCall('a => [1, 1, 1, 1]')).toBe(2);
+      // 1 parameter, and 3 for each empty list or object.
+      expect(stepsOfOneCall('a => ([], [])')).toBe(1);
+      expect(stepsOfOneCall('a => ([], [], 1)')).toBe(2);
+      expect(stepsOfOneCall('a => ({}, {})')).toBe(1);
+      expect(stepsOfOneCall('a => ({}, {}, 1)')).toBe(2);
+      // A read `a[0]` is no list: 1 parameter, and 3 for each read.
+      expect(stepsOfOneCall('a => (a[0], a[0])')).toBe(1);
+      expect(stepsOfOneCall('a => (a[0], a[0], 1)')).toBe(2);
+    });
+
+    it('counts 2 units for each key of an object literal, next to its value', () => {
+      // 1 parameter, 3 for the object, and 3 for the key with its value.
+      expect(stepsOfOneCall('a => ({ k: 1 })')).toBe(1);
+      expect(stepsOfOneCall('a => ({ k: 1, l: 1 })')).toBe(2);
+      // With 1 literal more: 8 units.
+      expect(stepsOfOneCall('a => (1, { k: 1 })')).toBe(2);
+      // The name of a key is no read of a name: the same 7 units inside 2 arrow functions.
+      expect(stepsOfOneInnerCall('a => ({ k: 1 })')).toBe(1);
+      // A key in the short form reads the name: 1 parameter, 3 for the object, and 2 times 3.
+      expect(stepsOfOneCall('a => ({ a })')).toBe(1);
+      expect(stepsOfOneCall('a => ({ a, a })')).toBe(2);
+      expect(stepsOfOneCall('a => (1, { a })')).toBe(2);
+      // A computed key has the units of the list that the engine builds for it: 1 parameter, 3
+      // for the object, 2 for the key, 4 for `[a]`, and the value are 11 units. The engine
+      // converts that list to a text, which counts 1 more step in each call.
+      expect(stepsOfOneCall('a => ({ [a]: 1 })')).toBe(3);
+      // With 12 units for `[a + a + a + a + a]`, the function has 19 units.
+      expect(stepsOfOneCall('a => ({ [a + a + a + a + a]: 1 })')).toBe(4);
+      // 1 parameter, 3 for the object, and 2 for each spread with its name.
+      expect(stepsOfOneCall('a => ({ ...a })')).toBe(1);
+      expect(stepsOfOneCall('a => ({ ...a, ...a })')).toBe(2);
+    });
+
+    it('counts 8 units for an arrow function inside the function', () => {
+      // 1 parameter, and 8 for the inner function that each call creates.
+      expect(stepsOfOneCall('a => b => 1')).toBe(2);
+      // The body of the inner function counts when that function is called.
+      expect(stepsOfOneCall('a => b => (z, z, z, z, z, z, z, z, z, z, z, z)')).toBe(2);
+      // With 6 and 7 literals more: 15 and 16 units.
+      expect(stepsOfOneCall('a => (b => 1, 1, 1, 1, 1, 1, 1)')).toBe(2);
+      expect(stepsOfOneCall('a => (b => 1, 1, 1, 1, 1, 1, 1, 1)')).toBe(3);
+    });
+
+    it('counts the units of a call, of a condition and of a template', () => {
+      // 1 parameter, the call, the read of `one` and the name `$fn`: 4 units. The call counts 1.
+      expect(stepsOfOneCall('a => $fn.one()')).toBe(2);
+      // 1 parameter, the `+`, and 2 conditions of 4 units: 10 units.
+      expect(stepsOfOneCall('a => (a ? 1 : 2) + (a ? 1 : 2)')).toBe(2);
+      expect(stepsOfOneCall('a => a ? 1 : 2')).toBe(1);
+      // 1 parameter, the template, 3 names and the 4 texts around them: 9 units.
+      expect(stepsOfOneCall('a => `${a}${a}${a}`')).toBe(2);
+    });
+
+    it('counts the steps of an arrow function that a host function calls', () => {
+      // The call of `twice`, and 2 calls of a function of 10 units: 3 for the list and 7 literals.
+      expect(stepsOf('$fn.twice(() => [1, 1, 1, 1, 1, 1, 1])')).toBe(5);
+    });
+
+    it('counts a name inside 7 arrow functions as 7 units', () => {
+      const sevenFunctionsAround = (body: string): string =>
+        `[[0]].map(l=>l.map(a=>l.map(b=>l.map(c=>l.map(d=>l.map(e=>l.map(f=>(${body}))))))))`;
+      const thirtyNames = Array.from({ length: 30 }, () => 'z').join(',');
+
+      // The inner function runs one time. With 1 name it has 8 units (2 steps), and with 30
+      // names it has 211 units (27 steps).
+      expect(stepsOf(sevenFunctionsAround(thirtyNames)) - stepsOf(sevenFunctionsAround('z'))).toBe(
+        25,
+      );
     });
   });
 
@@ -327,13 +513,40 @@ describe('compileWithRunLimits', () => {
       expect(stepsOf('$form.record[$form.long]', { ...$form, record })).toBe(5);
       expect(stepsOf('$form.record?.[$form.long]', { ...$form, record })).toBe(5);
       expect(stepsOf('$form.long in $form.record', { ...$form, record })).toBe(5);
-      expect(stepsOf('({ [$form.long]: 1 })', $form)).toBe(5);
+      // The engine converts a list of 1 item that holds the computed key: 1 more step.
+      expect(stepsOf('({ [$form.long]: 1 })', $form)).toBe(6);
     });
 
     it('counts the text of a template two times: as a part and as the text that it builds', () => {
       // The part has 5000 characters (5 steps), and the template writes 5001 characters (5 steps).
       expect(stepsOf('`${$form.long}!`', $form)).toBe(10);
       expect(stepsOf('`${$form.total} items`', { total: 3 })).toBe(0);
+    });
+
+    it('counts the text of a template before the engine writes it', () => {
+      const join = vi.spyOn(Array.prototype, 'join');
+      const long = textOf(5000);
+
+      expect(
+        stoppedBy('`${$form.long}${$form.long}`', scopeOf({ long }), {
+          ...NO_LIMITS,
+          maxBuiltSize: 9999,
+        }),
+      ).toBe('EXPRESSION_BUILDS_TOO_MUCH');
+      // No call of `join` got the two texts, so no text of 10000 characters exists.
+      const joined: unknown[] = join.mock.contexts;
+      expect(joined.some((list) => Array.isArray(list) && list.includes(long))).toBe(false);
+    });
+
+    it('measures each part of a template as the engine writes it', () => {
+      const $form = { none: null, total: 1.5, yes: true, pair: [1, [2, null]], record: { a: 1 } };
+
+      // No text for `null` and `undefined`.
+      expect(builtOf('`${$form.none}${$form.missing}`', $form)).toBe(0);
+      expect(builtOf('`${$form.total}${$form.yes}`', $form)).toBe(7);
+      // The list counts its text `1,2,` as a part, and the template counts it again.
+      expect(builtOf('`${$form.pair}`', $form)).toBe(8);
+      expect(builtOf('`${$form.record}`', $form)).toBe(15);
     });
   });
 
@@ -353,7 +566,7 @@ describe('compileWithRunLimits', () => {
       '`${$form.sevens}`',
       '$form.record[$form.sevens]',
       '$form.sevens in $form.record',
-    ])('counts 1 step for each item that is not a text in %s', (text) => {
+    ])('counts 1 step for each item in %s', (text) => {
       expect(stepsOf(text, $form)).toBe(10);
     });
 
@@ -394,32 +607,105 @@ describe('compileWithRunLimits', () => {
       expect(stepsOf('$form.total.toFixed($form.sevens)', $form)).toBe(11);
     });
 
-    it('counts 1 step for each 100 characters of a text argument of a method', () => {
+    it('counts 1 step for each 100 characters of a text argument that a method reads as a number', () => {
       const digits = `${'0'.repeat(4999)}2`;
 
-      // The call (1), the argument (50), and 3 x 5000 / 2000 for a search (7).
-      expect(stepsOf("'abc'.slice($form.digits)", { digits })).toBe(58);
       // The call (1) and the argument (50).
+      expect(stepsOf("'abc'.slice($form.digits)", { digits })).toBe(51);
+      expect(stepsOf("'abc'.at($form.digits)", { digits })).toBe(51);
       expect(stepsOf('$form.total.toFixed($form.digits)', { digits, total: 1.5 })).toBe(51);
-      // The call (1), the argument (50), and 3 x 5000 / 1000 for a search (15).
-      expect(stepsOf('$form.three.at($form.digits)', { digits, three: [1, 2, 3] })).toBe(66);
+      expect(stepsOf('$form.three.at($form.digits)', { digits, three: [1, 2, 3] })).toBe(51);
+      expect(stepsOf('$form.three.slice(0, $form.digits)', { digits, three: [1, 2, 3] })).toBe(51);
     });
 
     it('counts 1 step for each 1000 characters of the text that the list gives', () => {
       const words = Array.from({ length: 4 }, () => textOf(500));
 
-      // 2000 characters and 3 commas.
-      expect(stepsOf("$form.words == 'x'", { words })).toBe(2);
+      // The 4 items, and 2 for the 2000 characters and 3 commas.
+      expect(stepsOf("$form.words == 'x'", { words })).toBe(6);
     });
 
-    it('counts 1 step for each 1000 items that the conversion walks', () => {
-      const empty = Array.from({ length: 5000 }, () => null);
+    it.each([
+      ['null', null],
+      ['undefined', undefined],
+      ['an empty text', ''],
+    ])('counts 1 step for an item that is %s, which writes no text', (_name, item) => {
+      const items = Array.from({ length: 5000 }, () => item);
 
-      // 5 steps for the 5000 items, and 4 steps for the 4999 commas of the text.
-      expect(stepsOf("$form.empty == 'x'", { empty })).toBe(9);
+      // The call (1), the read of the list (5), and the 5000 items. The text is empty.
+      expect(stepsOf("$form.items.join('')", { items })).toBe(5006);
+      // The 5000 items, and 4 for the 4999 commas of the text.
+      expect(stepsOf("$form.items == 'x'", { items })).toBe(5004);
+    });
+
+    it('counts the items of a list before it reads them', () => {
+      const read = vi.fn(() => 'a');
+      const item = { toString: read };
+
+      expect(
+        stoppedBy("$form.items == 'x'", scopeOf({ items: [item, item, item] }), {
+          ...NO_LIMITS,
+          maxSteps: 2,
+        }),
+      ).toBe('EXPRESSION_TOO_MANY_STEPS');
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    it('stops the read of the items when their text is over the built size that is left', () => {
+      const read = vi.fn(() => 'abcd');
+      const item = { toString: read };
+      const limits = { ...NO_LIMITS, maxBuiltSize: 6 };
+
+      expect(
+        stoppedBy("$form.items.join('')", scopeOf({ items: [item, item, item, item] }), limits),
+      ).toBe('EXPRESSION_BUILDS_TOO_MUCH');
+      // The text has 8 characters after the second item, so the other 2 items are not read.
+      expect(read).toHaveBeenCalledTimes(2);
+
+      read.mockClear();
+      expect(
+        stoppedBy(
+          "$form.items.join('')",
+          scopeOf({
+            items: [
+              [item, item],
+              [item, item],
+            ],
+          }),
+          limits,
+        ),
+      ).toBe('EXPRESSION_BUILDS_TOO_MUCH');
+      // The inner list gives 9 characters with its comma, so the second inner list is not read.
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+
+    it('reads every item of a list with the warn policy after the warning', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const read = vi.fn(() => 'abcd');
+      const item = { toString: read };
+      const text = "$form.items.join('')";
+      const evaluate = compileWithRunLimits(parse(text), text, 'warn', {
+        ...NO_LIMITS,
+        maxBuiltSize: 6,
+      });
+
+      expect(evaluate(scopeOf({ items: [item, item, item, item] }))).toBe('abcdabcdabcdabcd');
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('counts 1 more step for an item that is a list for each list around it', () => {
+      // The 5000 items, and 1 more for each one, because the list `items` is around it.
+      expect(
+        stepsOf("$form.items.join('')", { items: Array.from({ length: 5000 }, () => []) }),
+      ).toBe(10_006);
+      // The item of `chain` (1 + 1), the item of the list inside it (1 + 2), and the item of the
+      // next one (1 + 3).
+      expect(stepsOf("$form.chain == 'x'", { chain: [[[[]]]] })).toBe(9);
     });
 
     it('counts the items of the lists inside the list', () => {
+      // The 2 items of `nested` (2 + 2), the items 1, 2 and 3 (3), the list `[4, 5]` (1 + 2),
+      // and its 2 items.
       expect(
         stepsOf("$form.nested == 'x'", {
           nested: [
@@ -427,30 +713,39 @@ describe('compileWithRunLimits', () => {
             [3, [4, 5]],
           ],
         }),
-      ).toBe(5);
+      ).toBe(12);
     });
 
     it('counts a list each time when the list holds it more than one time', () => {
       const inner = [7, 7, 7];
 
-      expect(stepsOf("$form.outer == 'x'", { outer: [inner, inner, inner, inner] })).toBe(12);
+      // 4 times: the item (1 + 1) and its 3 numbers.
+      expect(stepsOf("$form.outer == 'x'", { outer: [inner, inner, inner, inner] })).toBe(20);
     });
 
-    it('counts the items of an inner list again when the list holds its outer list two times', () => {
-      const middle = [[7, 7, 7]];
+    it('counts an inner list again in each conversion', () => {
+      const outer = [[7, 7, 7]];
 
-      // 3 numbers for each of the 2 places of `middle`.
-      expect(stepsOf("$form.outer == 'x'", { outer: [middle, middle] })).toBe(6);
+      // The item (1 + 1) and its 3 numbers, for each of the 2 conversions.
+      expect(stepsOf("[$form.outer == 'x', $form.outer == 'x']", { outer })).toBe(10);
+    });
+
+    it('stops a list that is nested deep', () => {
+      // The inner lists count 1 + 2 + ... + 1999 for the lists around them.
+      const deep: unknown = JSON.parse('['.repeat(2000) + ']'.repeat(2000));
+
+      expect(stoppedBy("$form.deep == 'x'", scopeOf({ deep }))).toBe('EXPRESSION_TOO_MANY_STEPS');
     });
 
     it('ends for a list that holds itself', () => {
       const cycle: unknown[] = [1, 2];
       cycle.push(cycle);
 
-      expect(stepsOf("$form.cycle == 'x'", { cycle })).toBe(2);
+      // The 3 items, and 1 more for the item that is a list.
+      expect(stepsOf("$form.cycle == 'x'", { cycle })).toBe(4);
       expect(compileStrict("$form.cycle == '1,2,'")(scopeOf({ cycle }))).toBe(true);
-      // The 2 numbers, and the call of `one`.
-      expect(stepsOf("$form.cycle == 'x' || $fn.one()", { cycle })).toBe(3);
+      // The same, and the call of `one`.
+      expect(stepsOf("$form.cycle == 'x' || $fn.one()", { cycle })).toBe(5);
     });
 
     it('measures the text of a list as JavaScript writes it', () => {
@@ -467,6 +762,18 @@ describe('compileWithRunLimits', () => {
       expect(builtOf("$form.nested == 'x'", { nested })).toBe(7);
       // "1,2,": a list inside itself is an empty text.
       expect(builtOf("$form.cycle == 'x'", { cycle })).toBe(4);
+    });
+
+    it('measures a list that holds a list around it, in each place where the list is', () => {
+      const holder: unknown[] = [];
+      const pair: unknown[] = [holder, textOf(1000)];
+      holder.push(pair);
+      const root = [pair, holder];
+
+      // Inside `pair`, `holder` writes no text. As the second item of `root`, `holder` writes
+      // the text of `pair`.
+      expect(String(root)).toHaveLength(2003);
+      expect(builtOf("$form.root == 'x'", { root })).toBe(2003);
     });
 
     it('counts the numbers of a typed array', () => {
@@ -529,6 +836,58 @@ describe('compileWithRunLimits', () => {
       expect(stepsOf('$form.text.includes($form.sevens)', $form)).toBe(1061);
     });
 
+    it('does not count the searched text of a text as a text that is converted to a number', () => {
+      const $form = { text: textOf(100_000), searched: 'b'.repeat(5000) };
+
+      // The call (1), the text (100), and 100000 x 5000 / 2000 for the search (250000).
+      expect(stepsOf('$form.text.includes($form.searched)', $form)).toBe(250_101);
+      expect(stepsOf('$form.text.indexOf($form.searched)', $form)).toBe(250_101);
+      expect(stepsOf('$form.text.lastIndexOf($form.searched)', $form)).toBe(250_101);
+    });
+
+    it('counts no search for a searched text that is longer than the text', () => {
+      // The call (1). JavaScript returns at once.
+      expect(stepsOf("'abc'.includes($form.long)", { long: textOf(5000) })).toBe(1);
+      // The searched text has the length of the text: the call (1), the text (5), and
+      // 5000 x 5000 / 2000 for the search (12500).
+      expect(
+        stepsOf('$form.long.includes($form.same)', { long: textOf(5000), same: textOf(5000) }),
+      ).toBe(12_506);
+    });
+
+    it('counts the start index of a search as a value that is converted to a number', () => {
+      const digits = '0'.repeat(5000);
+
+      // The call (1), and the 5000 digits of the start index (50).
+      expect(stepsOf("'abc'.indexOf('b', $form.digits)", { digits })).toBe(51);
+      expect(stepsOf('$form.three.indexOf(1, $form.digits)', { digits, three: [1, 2, 3] })).toBe(
+        51,
+      );
+      expect(stepsOf('$form.three.includes(1, $form.digits)', { digits, three: [1, 2, 3] })).toBe(
+        51,
+      );
+    });
+
+    it('does not count the searched value of a list as a value that is converted', () => {
+      const row = Array.from({ length: 1000 }, (_unused, id) => id);
+      const $form = { rows: [row, row, row], row, record: { a: 1 } };
+
+      // The call (1). JavaScript compares the searched value with each item and converts nothing.
+      expect(stepsOf('$form.rows.indexOf($form.row)', $form)).toBe(1);
+      expect(stepsOf('$form.rows.includes($form.row)', $form)).toBe(1);
+      expect(stepsOf('$form.rows.lastIndexOf($form.row)', $form)).toBe(1);
+      expect(stepsOf('$form.rows.includes($form.record)', $form)).toBe(1);
+    });
+
+    it('runs a search of each row in rows that are lists to the end', () => {
+      const rows = Array.from({ length: 1000 }, (_unused, id) =>
+        Array.from({ length: 1000 }, (_unused2, item) => id + item),
+      );
+      const text = '$form.rows.filter((row, index) => $form.rows.indexOf(row) === index).length';
+
+      expect(compileStrict(text)(scopeOf({ rows }))).toBe(1000);
+    });
+
     it('counts 1 step for each 200 items of a list that a method searches', () => {
       const rows = Array.from({ length: 25_000 }, (_unused, id) => ({ id }));
 
@@ -574,10 +933,11 @@ describe('compileWithRunLimits', () => {
     });
 
     it('counts 1 step for each 1000 characters of the text that it writes', () => {
-      expect(stepsOf("$form.words.join('')", { words })).toBe(3);
-      // 2000 characters of the words and 3 separators of 1000 characters.
+      // The call (1), the 4 items, and 2 for the 2000 characters.
+      expect(stepsOf("$form.words.join('')", { words })).toBe(7);
+      // The same, with 5 for the 2000 characters of the words and 3 separators of 1000 characters.
       expect(stepsOf('$form.words.join($form.separator)', { words, separator: textOf(1000) })).toBe(
-        6,
+        10,
       );
     });
 
@@ -632,17 +992,70 @@ describe('compileWithRunLimits', () => {
         { a: 3, b: 4 },
       ];
 
-      // The call of `map`, and for each row the arrow function and 2 keys.
+      // The call of `map`, and for each row 2 for the arrow function of 13 units and 2 keys.
       expect(stepsOf('$form.rows.map(row => ({ ...row, total: row.a + row.b }))', { rows })).toBe(
-        7,
+        9,
       );
     });
 
-    it('counts 1 step for each 1000 items of a list literal', () => {
+    it('counts 1 step for each 1000 items that a spread in a list literal copies', () => {
       const rows = Array.from({ length: 1500 }, (_unused, id) => ({ id }));
 
-      expect(stepsOf('[...$form.rows, ...$form.rows]', { rows })).toBe(3);
+      expect(stepsOf('[...$form.rows, ...$form.rows]', { rows })).toBe(2);
+      expect(
+        stepsOf('[...$form.rows, ...$form.rows, ...$form.long]', {
+          rows,
+          long: [...rows, ...rows],
+        }),
+      ).toBe(5);
       expect(stepsOf('[$form.rows, $form.rows]', { rows })).toBe(0);
+    });
+
+    it('counts the items of a spread in a list literal before the engine copies them', () => {
+      const next = vi.fn(() => [4]);
+      const scope = { $form: { rows: [1, 2, 3] }, $fn: { next } };
+
+      expect(
+        stoppedBy('[...$form.rows, ...$fn.next()]', scope, { ...NO_LIMITS, maxBuiltSize: 2 }),
+      ).toBe('EXPRESSION_BUILDS_TOO_MUCH');
+      // The first spread stops the evaluation, so the engine never reads the second one.
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('counts the written items of a list literal before the engine builds the list', () => {
+      const next = vi.fn(() => 3);
+      const scope = { $form: {}, $fn: { next } };
+
+      expect(stoppedBy('[1, 2, $fn.next()]', scope, { ...NO_LIMITS, maxBuiltSize: 2 })).toBe(
+        'EXPRESSION_BUILDS_TOO_MUCH',
+      );
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('counts a spread of a value that is no list as the 1 item that the engine writes', () => {
+      const $form = { text: 'abc', total: 1.5, bytes: new Uint8Array(5) };
+
+      expect(builtOf('[...$form.text]', $form)).toBe(1);
+      expect(builtOf('[...$form.total]', $form)).toBe(1);
+      expect(builtOf('[...$form.none]', $form)).toBe(1);
+      expect(builtOf('[...$form.bytes]', $form)).toBe(1);
+      expect(compileStrict('[...$form.text, ...$form.none]')(scopeOf($form))).toEqual([
+        'abc',
+        undefined,
+      ]);
+    });
+
+    it('stops a list that an expression without data copies into itself many times', () => {
+      const spreads = Array.from({ length: 20 }, () => '...a').join(',');
+      const grow = vi.fn((list: unknown[]) => list.length);
+      const scope = { $form: {}, $fn: { grow } };
+      const text = `[0,0,0,0,0,0].reduce(a=>[$fn.grow(a),${spreads}],[0])`;
+
+      expect(stoppedBy(text, scope)).toBe('EXPRESSION_BUILDS_TOO_MUCH');
+      // Each list has 1 item and 20 times the items of the list before it.
+      expect(grow.mock.results.map((result) => result.value as number)).toEqual([
+        1, 21, 421, 8421, 168_421, 3_368_421,
+      ]);
     });
   });
 
@@ -938,12 +1351,13 @@ describe('compileWithRunLimits', () => {
       };
       const scope = { $fn: { one: () => 1, swallow } };
 
-      // The third call passes the step limit. The host function catches the error, and the
-      // list of 2 items then passes the built size limit.
+      // The outer list counts its 2 items first. The third call passes the step limit. The host
+      // function catches the error, and the inner list of 2 items then passes the built size
+      // limit.
       expect(
         stoppedBy('[$fn.swallow(() => $fn.one()), [1, 2]]', scope, {
           maxSteps: 2,
-          maxBuiltSize: 1,
+          maxBuiltSize: 2,
         }),
       ).toBe('EXPRESSION_TOO_MANY_STEPS');
     });
@@ -1077,8 +1491,51 @@ describe('compileWithRunLimits', () => {
       ) => unknown;
       const $form = { rows: [1, 2, 3], stored };
 
-      // The call of `map`, 3 calls of the stored arrow function, and its 3 calls of `one`.
-      expect(stepsOf('$form.rows.map($form.stored)', $form)).toBe(7);
+      // The call of `map`, the 3 items because the function is not written in the call, 2 for
+      // each of the 3 calls of the stored arrow function of 8 units, and its 3 calls of `one`.
+      expect(stepsOf('$form.rows.map($form.stored)', $form)).toBe(13);
+    });
+
+    describe('an arrow function of an expression with another policy', () => {
+      const threeCalls = '() => [$fn.one(), $fn.one(), $fn.one()]';
+      const compileWith = (text: string, policy: 'strict' | 'warn', limits: ExpressionRunLimits) =>
+        compileWithRunLimits(parse(text), text, policy, limits);
+
+      it('gives a strict function its own count while a warn evaluation runs', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const stored = compileWith(threeCalls, 'strict', { ...NO_LIMITS, maxSteps: 2 })(scopeOf());
+        const evaluate = compileWith('$fn.stored()', 'warn', NO_LIMITS);
+
+        // The warn evaluation has a count and printed no warning. The function stops at its own
+        // limit, as it does when the warn expression is compiled without a count.
+        expect(() => evaluate({ $fn: { stored } })).toThrow(ExpressionRejectedError);
+        expect(() => evaluate({ $fn: { stored } })).toThrow(ExpressionRejectedError);
+        expect(warn).not.toHaveBeenCalled();
+      });
+
+      it('does not count a warn function in the strict evaluation that calls it', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const stored = compileWith(threeCalls, 'warn', { ...NO_LIMITS, maxSteps: 2 })(scopeOf());
+        const evaluate = compileWith('$fn.stored()', 'strict', { ...NO_LIMITS, maxSteps: 1 });
+
+        // The strict evaluation counts only its call of `stored`.
+        expect(evaluate({ $fn: { stored } })).toEqual([1, 1, 1]);
+        // The function has a count of its own, which prints the warning of its expression.
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls[0][0]).toContain(`Expression "${threeCalls}"`);
+      });
+
+      it('counts a warn function in the warn evaluation that calls it', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const stored = compileWith(threeCalls, 'warn', NO_LIMITS)(scopeOf());
+        const evaluate = compileWith('$fn.stored()', 'warn', { ...NO_LIMITS, maxSteps: 4 });
+
+        expect(evaluate({ $fn: { stored } })).toEqual([1, 1, 1]);
+        // The call of `stored`, 2 for the call of the function of 12 units, and its 3 calls of
+        // `one` are 6 steps.
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls[0][0]).toContain('Expression "$fn.stored()"');
+      });
     });
   });
 
@@ -1100,6 +1557,13 @@ describe('compileWithRunLimits', () => {
           nested: [[1, 2], [3], null, 'x'],
           record: { a: 1, b: 2, '1,2,3': 'by list' },
           symbol,
+          amount: { valueOf: () => 5, toString: () => 'five' },
+          counted: {
+            toString: () => {
+              calls += 1;
+              return 'counted';
+            },
+          },
         },
         $fn: {
           add: (left: number, right: number) => left + right,
@@ -1212,6 +1676,12 @@ describe('compileWithRunLimits', () => {
       '[1, , 2]',
       '[]',
       '[$form.a]',
+      '[...$form.list]',
+      '[...$form.list, ...$form.words]',
+      '[...$form.nested, ...$form.record, ...$form.a]',
+      '[, 1]',
+      '[($form.a, $form.b)]',
+      '[$fn.count(), ...$fn.fail(), $fn.count()]',
       '({ a: 1, b: $form.a, ...$form.record })',
       '({ key: $form.key }).key',
       "({ 'a b': 1 })",
@@ -1226,6 +1696,11 @@ describe('compileWithRunLimits', () => {
       '`a${$form.a}b${$form.none}c${$form.list}d${$form.empty}`',
       '`plain`',
       '`${$form.nested}`',
+      '`${$form.record}`',
+      '`${$form.symbol}`',
+      '`${$form.amount}`',
+      '`${$form.counted}${$form.counted}`',
+      '`${$fn.count()}${$fn.fail()}${$fn.count()}`',
       // Methods
       '$form.list.map(x => x * 2)',
       '$form.list.map((x, index) => x + index)',
@@ -1266,6 +1741,13 @@ describe('compileWithRunLimits', () => {
       '$form.list.map((...all, last) => last)',
       '$form.list.map($form.a)',
       '$form.list.map($fn.count)',
+      '$form.list.map()',
+      '$form.list.filter($log)',
+      '$form.list.map((x => x * 2))',
+      "$form.words.indexOf('c', '1')",
+      "$form.text.indexOf('c', '1')",
+      '$form.text.includes($form.none)',
+      '$form.nested.includes($form.none)',
       // Calls
       '$fn.add(1, 2)',
       '$fn.count()',
