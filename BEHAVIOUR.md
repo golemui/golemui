@@ -752,9 +752,10 @@ then the new config replaces that form (rule 25).
 
 In React, the form starts with the new config in an effect after that render. In that effect an
 object ref of the app (`useRef`) gets the handle of the new form. So a call from a `useEffect` of
-the component that renders the form reaches the new form and follows the rule above. Each handle
-calls only its own form, so a late call through the handle of the old form never reaches the new
-form.
+the component that renders the form reaches the new form and follows the rule above. The new form
+mounts its widgets after the calls of that effect, so the first render of each widget has their
+result, for example the data of a `setData` call. Each handle calls only its own form, so a late
+call through the handle of the old form never reaches the new form.
 
 - Scenario: a page creates the form, fills in a draft that it saved in `localStorage`, and then
   adds the form to the page.
@@ -978,7 +979,8 @@ did.
 - The value, the touched state and the validation result of an input belong to its path. They stay
   while the new definition has an input with that path. An input that keeps its uid and gets
   another path starts as a new input: it shows the value at the new path, and it sends `load`
-  again. A widget that gets another type sends `load` again too.
+  again. A widget that gets another type sends `load` again too. So the `load` handler of a widget
+  can run more than one time, as in React when a condition hides a widget and shows it again.
 - The value of an input that the new definition does not have is removed from the data.
 - A definition that cannot be used gives its form health error (rule 8), and the form keeps the
   definition that it has. The next definition that can be used clears the error. While the form
@@ -1031,6 +1033,21 @@ takes the place of a definition that waits.
   that `setData` sets while a definition waits stays when the form computes that definition. A
   text that the user types into `nickname` in that time is removed. With `setData` before the
   definition, the data is `{ name: 'Ada' }`.
+
+- Example, a definition right after a new config (rule 26): the app passes the config of the
+  selected customer, and an effect sends the definition that an agent made for that customer:
+
+  ```tsx
+  useEffect(() => {
+    formRef.current?.replaceDefinition(definitionOfAgent);
+  }, [config]);
+  ```
+
+  -> the form of the new config shows the definition of the agent first. An input that only the
+  `formDef` of the config has never mounts, and each `load` event has the event name of the
+  definition of the agent. A `setHealth({ status: 'ok' })` call before it in that effect does not
+  change this result. After a `setHealth` call with an error, the definition waits, and the form
+  shows the `formDef` of the config until `{ status: 'ok' }`.
 
 - Status: follows in React. Not yet in Angular, Vue and Lit: their form has no `replaceDefinition`,
   so an app passes a new config with the data of `getData` (rule 34), and the form starts again.
