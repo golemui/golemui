@@ -320,7 +320,13 @@ export function ReplaceDefinitionPage() {
   // After a preload, a form renders the component of each widget in its first render, as in an
   // app that renders on a server. Without a preload, each component loads in an effect.
   const preloadThenStartAgainAndSendDefinition = async () => {
-    await preloadFormWidgets({ widgetLoaders });
+    try {
+      await preloadFormWidgets({ widgetLoaders });
+    } catch (error) {
+      // React ignores the promise of a click handler, so the page shows the failed preload.
+      setShownData(`preloadFormWidgets failed\n${String(error)}`);
+      return;
+    }
     startAgainAndSendDefinition();
   };
 
