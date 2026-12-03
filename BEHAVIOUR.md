@@ -753,9 +753,9 @@ then the new config replaces that form (rule 25).
 In React, the form starts with the new config in an effect after that render. In that effect an
 object ref of the app (`useRef`) gets the handle of the new form. So a call from a `useEffect` of
 the component that renders the form reaches the new form and follows the rule above. The new form
-mounts its widgets after the calls of that effect, so the first render of each widget has their
-result, for example the data of a `setData` call. Each handle calls only its own form, so a late
-call through the handle of the old form never reaches the new form.
+mounts its widgets after the calls of that effect, so the first render of each widget has the
+result of these calls, for example the data of a `setData` call. Each handle calls only its own
+form, so a late call through the handle of the old form never reaches the new form.
 
 - Scenario: a page creates the form, fills in a draft that it saved in `localStorage`, and then
   adds the form to the page.
@@ -1046,8 +1046,16 @@ takes the place of a definition that waits.
   -> the form of the new config shows the definition of the agent first. An input that only the
   `formDef` of the config has never mounts, and each `load` event has the event name of the
   definition of the agent. A `setHealth({ status: 'ok' })` call before it in that effect does not
-  change this result. After a `setHealth` call with an error, the definition waits, and the form
-  shows the `formDef` of the config until `{ status: 'ok' }`.
+  change this result. The form shows the `formDef` of the config, and its widgets send their
+  `load` events, when the definition waits (after a `setHealth` call with an error until
+  `{ status: 'ok' }`, or for a text that the form cannot compute yet) and when the form cannot
+  use the definition (rule 8).
+
+  The effect also runs at the first mount, after the form has rendered the `formDef` of the first
+  config. When the widget components are loaded before that render (with `preloadFormWidgets`, as
+  in a page that renders on a server), the widgets of that `formDef` mount and send their `load`
+  events before the definition of the agent comes. So a definition that must show from the start
+  belongs in the `formDef` of the first config.
 
 - Status: follows in React. Not yet in Angular, Vue and Lit: their form has no `replaceDefinition`,
   so an app passes a new config with the data of `getData` (rule 34), and the form starts again.
