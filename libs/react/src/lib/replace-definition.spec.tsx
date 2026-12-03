@@ -16,6 +16,7 @@ import {
   createRef,
   type ReactElement,
   type RefObject,
+  StrictMode,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -764,12 +765,13 @@ describe('a call before the form of a new config has started', () => {
   type HostProps = {
     config: FormInitConfig<StubComponent>;
     formHealth?: (health: FormHealth) => void;
+    formEvent?: (event: { name: string }) => void;
     /** Runs in the effect of the host that follows a render with a new config. */
     onNewConfig?: (form: FormComponentHandle) => void;
   };
 
   /** A host that calls the form handle from an effect, right after it passed a new config. */
-  function Host({ config, formHealth, onNewConfig }: HostProps) {
+  function Host({ config, formHealth, formEvent, onNewConfig }: HostProps) {
     const formRef = useRef<FormComponentHandle>(null);
     useEffect(() => {
       if (formRef.current) {
@@ -784,11 +786,60 @@ describe('a call before the form of a new config has started', () => {
         config={config}
         validators={noopValidators}
         formHealth={formHealth}
+        formEvent={formEvent}
       />
     );
   }
 
   const nextDefinition = definition([firstName, lastName, email]);
+
+  const withLoadEvent = (widget: WidgetJson, eventName: string): WidgetJson => ({
+    ...widget,
+    on: { load: eventName },
+  });
+
+  /** The definition of each config of the load event specs. */
+  const configDefinition = definition([
+    withLoadEvent(firstName, 'firstNameOfConfigLoaded'),
+    withLoadEvent(lastName, 'lastNameLoaded'),
+  ]);
+
+  /** It keeps `firstName` with another event name, removes `lastName` and adds `email`. */
+  const definitionOfHost = definition([
+    withLoadEvent(firstName, 'firstNameOfHostLoaded'),
+    withLoadEvent(email, 'emailLoaded'),
+  ]);
+
+  type NewConfigOptions = {
+    /** Puts the host into another element, for example `StrictMode`. */
+    wrap?: (host: ReactElement) => ReactElement;
+    /** The widget loaders of both configs. The default ones are preloaded. */
+    loaders?: FormInitConfig<StubComponent>['widgetLoaders'];
+  };
+
+  /**
+   * Mounts a form, then passes a new config, and the effect of the host makes its calls.
+   *
+   * @param onNewConfig - The calls of the host for the form of the new config.
+   * @param options - Another parent element of the host, and other widget loaders.
+   * @returns The names of the form events that came after the new config.
+   */
+  const eventNamesAfterNewConfig = async (
+    onNewConfig: (form: FormComponentHandle) => void,
+    { wrap = (host) => host, loaders = widgetLoaders }: NewConfigOptions = {},
+  ) => {
+    const configOfSpec = () => buildConfig({ formDef: configDefinition, widgetLoaders: loaders });
+    const eventNames: string[] = [];
+    const formEvent = (event: { name: string }) => eventNames.push(event.name);
+    await render(wrap(<Host config={configOfSpec()} formEvent={formEvent} />));
+    eventNames.length = 0;
+    hookOutputs.length = 0;
+
+    await renderAgain(
+      wrap(<Host config={configOfSpec()} formEvent={formEvent} onNewConfig={onNewConfig} />),
+    );
+    return eventNames;
+  };
 
   it('gives a call of a host effect after a new config to the form of the new config', async () => {
     const oldStores = storeRecorder();
@@ -898,6 +949,101 @@ describe('a call before the form of a new config has started', () => {
     expect(seen).toHaveLength(2);
     expect(seen[0]).toMatchObject({ firstName: 'Ada' });
     expect(seen[1]).toMatchObject({ firstName: 'Grace' });
+  });
+
+  it.each([{ healthCallFirst: true }, { healthCallFirst: false }])(
+    'mounts only the widgets of a definition that the effect of the host sends, so only they send load (a health call before it: $healthCallFirst)',
+    async ({ healthCallFirst }) => {
+      const eventNames = await eventNamesAfterNewConfig((form) => {
+        if (healthCallFirst) {
+          form.setHealth({ status: 'ok' });
+        }
+        form.replaceDefinition(definitionOfHost);
+      });
+
+      expect(eventNames).toEqual(['firstNameOfHostLoaded', 'emailLoaded']);
+      // No render of the input that only the definition of the config has.
+      expect(rendersOf('lastName')).toBe(0);
+      expect(rendersOf('firstName')).toBe(1);
+      expect(byId('lastName')).toBeNull();
+      expect(byId('email')).not.toBeNull();
+    },
+  );
+
+  it('sends only the load events of a definition that follows a kept health call, in StrictMode', async () => {
+    const eventNames = await eventNamesAfterNewConfig(
+      (form) => {
+        form.setHealth({ status: 'ok' });
+        form.replaceDefinition(definitionOfHost);
+      },
+      { wrap: (host) => <StrictMode>{host}</StrictMode> },
+    );
+
+    expect(eventNames).toEqual(['firstNameOfHostLoaded', 'emailLoaded']);
+    expect(byId('lastName')).toBeNull();
+    expect(byId('email')).not.toBeNull();
+  });
+
+  it('sends only the load events of a definition that follows a kept health call when the widget components load in an effect', async () => {
+    // New loader functions, so no preload has their components.
+    const loadersWithoutPreload = {
+      ...widgetLoaders,
+      flex: () => widgetLoaders.flex(),
+      textinput: () => widgetLoaders.textinput(),
+    };
+
+    const eventNames = await eventNamesAfterNewConfig(
+      (form) => {
+        form.setHealth({ status: 'ok' });
+        form.replaceDefinition(definitionOfHost);
+      },
+      { loaders: loadersWithoutPreload },
+    );
+
+    expect(eventNames).toEqual(['firstNameOfHostLoaded', 'emailLoaded']);
+    expect(rendersOf('lastName')).toBe(0);
+    expect(byId('lastName')).toBeNull();
+    expect(byId('email')).not.toBeNull();
+  });
+
+  it('mounts the widgets when a health call is the only kept call', async () => {
+    const eventNames = await eventNamesAfterNewConfig((form) => form.setHealth({ status: 'ok' }));
+
+    expect(eventNames).toEqual(['firstNameOfConfigLoaded', 'lastNameLoaded']);
+    expect(rendersOf('firstName')).toBe(1);
+    expect(rendersOf('lastName')).toBe(1);
+  });
+
+  it('mounts the widgets with the data of a kept setData call', async () => {
+    await eventNamesAfterNewConfig((form) => {
+      form.setHealth({ status: 'ok' });
+      form.setData({ firstName: 'Ada' });
+    });
+
+    // One render, so the input never showed the data of the config.
+    expect(rendersOf('firstName')).toBe(1);
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Ada');
+  });
+
+  it('mounts the widgets of the config while a kept definition waits for an error of the host', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const captured: { form: FormComponentHandle | null } = { form: null };
+    const eventNames = await eventNamesAfterNewConfig((form) => {
+      captured.form = form;
+      form.setHealth(hostError);
+      form.replaceDefinition(definitionOfHost);
+    });
+
+    expect(eventNames).toEqual(['firstNameOfConfigLoaded', 'lastNameLoaded']);
+    expect(byId('lastName')).not.toBeNull();
+    expect(byId('email')).toBeNull();
+
+    await act(async () => captured.form?.setHealth({ status: 'ok' }));
+
+    // The input `firstName` stays, so it sends no second load event.
+    expect(eventNames).toEqual(['firstNameOfConfigLoaded', 'lastNameLoaded', 'emailLoaded']);
+    expect(byId('lastName')).toBeNull();
+    expect(byId('email')).not.toBeNull();
   });
 });
 

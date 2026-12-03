@@ -19,6 +19,7 @@ import {
   useId,
   useImperativeHandle,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -133,9 +134,12 @@ export interface FormComponentHandle {
    * is not enumerable and a key that is a symbol, so a getter under such a key runs.
    *
    * A call from a `useEffect` of the host right after a new `config` goes to the form of that
-   * config, as a `setData` call does. After a `setHealth` call in that effect, the form keeps
-   * each later call until it has started, so `getData` before the start does not show the
-   * removal of the new definition.
+   * config, as a `setData` call does. The new form mounts its widgets after the calls of that
+   * effect. So when the effect sends a definition that does not wait, the new form shows that
+   * definition first: a widget that only `config.formDef` has never mounts, and each `load`
+   * event has the event name of the new definition. After a `setHealth` call in that effect, the
+   * form keeps each later call until it has started, so `getData` before the start does not show
+   * the removal of the new definition.
    *
    * @param formDef - The new definition, in the format of `config.formDef`: a JSON text, or an
    * object whose `form` is a list of widgets or a layout.
@@ -408,6 +412,8 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
     const [instance, setInstance] = useState(() =>
       createFormInstance(config, validators, generatedFormName, 0, handleState),
     );
+    // Renders the form again after the kept calls of a start. Its count is not read.
+    const [, renderAfterKeptCalls] = useReducer((renders: number) => renders + 1, 0);
 
     const callbacksRef = useRef({ formHealth, formEvent, formSubmit });
     callbacksRef.current = { formHealth, formEvent, formSubmit };
@@ -483,6 +489,11 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
         handleState.appliedCount = 0;
         handleState.uncommittedStore = null;
       }
+      if (keptCalls.length > 0) {
+        // The render of this commit left out the widget tree. The next render mounts it before
+        // the browser paints.
+        renderAfterKeptCalls();
+      }
     }, [instance, handleState]);
 
     const onFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -496,7 +507,13 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
     const errorFallback =
       widgetErrorFallback ?? (headless ? headlessWidgetErrorFallback : undefined);
 
-    const widgetTree = formLayoutField && (
+    // A kept call can change what the form shows, for example with a new definition. So the
+    // widgets mount after the kept calls, and no widget of the state before them sends `load`.
+    // Once a call is kept, the list is not empty until the layout effect above has applied it.
+    const waitsForKeptCalls =
+      handleState.uncommittedStore === instance.store && handleState.keptCalls.length > 0;
+
+    const widgetTree = !waitsForKeptCalls && formLayoutField && (
       <WidgetErrorBoundary
         key={instance.generation}
         widget={formLayoutField}

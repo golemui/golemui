@@ -224,6 +224,61 @@ describe.skipIf(process.env.REACT18 === '1')('rendering a headless form without 
       }
     });
 
+    it('mounts only the widgets of a definition that a useEffect of the host sends after a health call and a new config', async () => {
+      const receivedEventNames: string[] = [];
+      const firstConfig = buildFormConfig();
+      const nextConfig = buildFormConfig();
+      // The input stays with another label and another event name, and the button is gone.
+      const definitionOfHost = {
+        form: {
+          uid: 'root',
+          kind: 'layout',
+          type: 'grid',
+          children: [
+            {
+              kind: 'input',
+              type: 'textinput',
+              path: 'firstName',
+              label: 'Given name',
+              on: { load: 'textOfHostLoaded' },
+            },
+          ],
+        },
+      };
+      function Host() {
+        const [config, setConfig] = useState(firstConfig);
+        const formRef = useRef<FormComponentHandle>(null);
+        useEffect(() => {
+          if (config === nextConfig) {
+            formRef.current?.setHealth({ status: 'ok' });
+            formRef.current?.replaceDefinition(definitionOfHost);
+          }
+        }, [config]);
+        return (
+          <>
+            {createElement('stub-next-customer', { onPress: () => setConfig(nextConfig) })}
+            <FormComponent
+              ref={formRef}
+              config={config}
+              validators={noopValidators}
+              formEvent={(event) => receivedEventNames.push(event.name)}
+              headless
+            />
+          </>
+        );
+      }
+      const rendered = await renderToObjects(<Host />, rootKind);
+      receivedEventNames.length = 0;
+
+      await rendered.act(() => rendered.findByType('stub-next-customer').props.onPress());
+
+      expect(receivedEventNames).toEqual(['textOfHostLoaded']);
+      expect(rendered.findByType('stub-input').props.label).toBe('Given name');
+      expect(rendered.hostTypes()).not.toContain('stub-button');
+
+      await rendered.unmount();
+    });
+
     it('renders only the stub elements and logs nothing', async () => {
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       try {
