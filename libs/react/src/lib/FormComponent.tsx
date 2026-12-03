@@ -534,6 +534,7 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
         <Boundary health={healthError ?? { status: 'ok' }}>
           {headless ? (
             // One element for a custom boundary, also while the widgets wait for the kept calls.
+            // eslint-disable-next-line react/jsx-no-useless-fragment
             <>{widgetTree}</>
           ) : (
             <div className="gui-form">
