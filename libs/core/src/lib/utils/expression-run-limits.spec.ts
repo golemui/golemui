@@ -181,6 +181,29 @@ describe('compileWithRunLimits', () => {
       expect(() => evaluate(scopeOf({ text: 'abc' }))).toThrow(TypeError);
     });
 
+    it('reads a method one time, and throws the TypeError when it is not a function', () => {
+      let reads = 0;
+      const scope = {
+        $fn: {
+          get later() {
+            reads += 1;
+            // A second read would give a function.
+            return reads === 1 ? undefined : (value: number) => value * 10;
+          },
+        },
+      };
+      let thrown: unknown;
+      try {
+        compileStrict('$fn.later(4)', { ...NO_LIMITS, maxSteps: 0 })(scope);
+      } catch (error) {
+        thrown = error;
+      }
+
+      expect(thrown).toBeInstanceOf(TypeError);
+      expect((thrown as Error).message).toBe('later is not a function');
+      expect(reads).toBe(1);
+    });
+
     it('passes no argument to a function that is called without an argument', () => {
       const scope = { $fn: { count: (...values: unknown[]) => values.length } };
 
@@ -692,9 +715,23 @@ describe('compileWithRunLimits', () => {
       expect(builtOf("$form.photos[0] ? $form.photos[0] : ''", { photos })).toBe(0);
     });
 
+    it('does not count a list that is an item of a list', () => {
+      const lists = [Array.from({ length: 1000 }, (_unused, index) => index), [1]];
+
+      expect(builtOf('$form.lists.at(0)', { lists })).toBe(0);
+      expect(builtOf('$form.lists.find(list => true)', { lists })).toBe(0);
+      expect(builtOf('$form.lists.reduce((kept, list) => kept)', { lists })).toBe(0);
+    });
+
     it('does not count what a host function returns', () => {
       expect(builtOf('$fn.text()')).toBe(0);
       expect(builtOf('$fn.list()')).toBe(0);
+    });
+
+    it('does not count the list of a host function that has the name of a list method', () => {
+      const scope = { $fn: { filter: () => [1, 2, 3] } };
+
+      expect(stoppedBy('$fn.filter()', scope, { ...NO_LIMITS, maxBuiltSize: 0 })).toBeUndefined();
     });
 
     it('counts the text that join writes', () => {
@@ -736,6 +773,22 @@ describe('compileWithRunLimits', () => {
       expect(
         compileStrict('$form.items.reduce((sum, item) => sum + item, 0)')(scopeOf({ items })),
       ).toBe(100_000);
+    });
+
+    it('runs a lookup of a list of codes for each of 10000 rows to the end', () => {
+      const allowed = Array.from({ length: 20 }, (_unused, kind) =>
+        Array.from({ length: 1000 }, (_unused2, code) => kind * 1000 + code),
+      );
+      const rows = Array.from({ length: 10_000 }, (_unused, id) => ({
+        kind: id % 20,
+        value: (id % 20) * 1000,
+      }));
+
+      expect(
+        compileStrict(
+          '$form.rows.filter(row => $form.allowed.at(row.kind).includes(row.value)).length',
+        )(scopeOf({ rows, allowed })),
+      ).toBe(10_000);
     });
 
     it('stops three nested loops over 200 rows', () => {

@@ -36,8 +36,9 @@ export const EXPRESSION_RUN_LIMITS = {
   maxSteps: 1_000_000,
   /**
    * What one evaluation builds, as one total: the characters of each text that `+`, a template,
-   * `join` or a method of a text gives, the items of each list that a method of a list or a list
-   * literal gives, and the keys of each object literal.
+   * `join` or a method of a text gives (a chain of `+` counts only the text of the whole chain),
+   * the items of each list that `map`, `filter`, `slice` or a list literal gives, and the keys of
+   * each object literal.
    */
   maxBuiltSize: 10_000_000,
 } as const;
@@ -61,6 +62,10 @@ const ITEMS_PER_STEP_OF_A_SEARCH = 200;
 const METHODS_WITH_A_CALLBACK = new Set(['map', 'filter', 'reduce', 'find', 'some', 'every']);
 
 const METHODS_THAT_SEARCH_A_LIST = new Set(['includes', 'indexOf', 'lastIndexOf']);
+
+// The methods of a list that build a new list. `at`, `find` and `reduce` return a value that
+// exists already: an item of the list, or a value of the callback.
+const METHODS_THAT_BUILD_A_LIST = new Set(['map', 'filter', 'slice']);
 
 // Three operators that exist only while this module compiles. The parser never writes them. Each
 // one evaluates its operand, counts the value and returns it.
@@ -270,8 +275,8 @@ function countValueOf(
   charge: (run: ExpressionRun, value: unknown) => void,
 ): Evaluator {
   const valueOf = compile(operand as AST);
-  return (ctx) => {
-    const value: unknown = valueOf(ctx);
+  return (scope) => {
+    const value: unknown = valueOf(scope);
     const run = currentRun;
     if (run !== undefined) {
       charge(run, value);
@@ -299,12 +304,12 @@ function limitCall(engineOperator: Operator, isOptionalCall: boolean): Operator 
     if (evaluate === undefined) {
       return evaluate;
     }
-    return (ctx) => {
+    return (scope) => {
       const run = currentRun;
       if (run !== undefined) {
         countSteps(run, 1);
       }
-      return evaluate(ctx);
+      return evaluate(scope);
     };
   };
 }
@@ -337,8 +342,8 @@ function compileMethodCall(
   const methodName = member[2];
   const receiverOf = compile(member[1]);
   const argumentsOf = compileArguments(args);
-  return (ctx) => {
-    const receiver = receiverOf(ctx);
+  return (scope) => {
+    const receiver = receiverOf(scope);
     if (isOptionalReceiver && (receiver === null || receiver === undefined)) {
       return undefined;
     }
@@ -347,10 +352,10 @@ function compileMethodCall(
     if (isOptionalCall && (method === null || method === undefined)) {
       return undefined;
     }
-    const values = argumentsOf(ctx);
+    const values = argumentsOf(scope);
     if (typeof method !== 'function') {
-      // This call throws the TypeError of a value that is not a function, as the engine does.
-      return receiver[methodName](...values);
+      // As in the engine, the error comes after the arguments ran.
+      throw new TypeError(`${methodName} is not a function`);
     }
     const run = currentRun;
     if (run === undefined) {
@@ -359,7 +364,7 @@ function compileMethodCall(
     countSteps(run, 1);
     chargeMethodCall(run, receiver, methodName, values);
     const result: unknown = Reflect.apply(method, receiver, values);
-    countMethodResult(run, receiver, result);
+    countMethodResult(run, receiver, methodName, result);
     return result;
   };
 }
@@ -373,16 +378,16 @@ function hasEmptyArgument(args: unknown): boolean {
 }
 
 // The argument list as the engine compiles it: none, one, or the operands of a `,` node.
-function compileArguments(args: unknown): (ctx: unknown) => unknown[] {
+function compileArguments(args: unknown): (scope: unknown) => unknown[] {
   if (args === null || args === undefined) {
     return () => [];
   }
   if (Array.isArray(args) && args[0] === ',') {
     const each = args.slice(1).map((item) => compile(item as AST));
-    return (ctx) => each.map((valueOf) => valueOf(ctx) as unknown);
+    return (scope) => each.map((valueOf) => valueOf(scope) as unknown);
   }
   const single = compile(args as AST);
-  return (ctx) => [single(ctx)];
+  return (scope) => [single(scope)];
 }
 
 function chargeMethodCall(
@@ -451,14 +456,18 @@ function lengthOfSeparator(run: ExpressionRun, separator: unknown): number {
   return isList(separator) ? chargeTextOfList(run, separator, 1) : lengthAsText(separator);
 }
 
-function countMethodResult(run: ExpressionRun, receiver: unknown, result: unknown): void {
+function countMethodResult(
+  run: ExpressionRun,
+  receiver: unknown,
+  methodName: string,
+  result: unknown,
+): void {
   if (typeof receiver === 'string' || typeof receiver === 'number') {
     if (typeof result === 'string' || isList(result)) {
       countBuiltSize(run, result.length);
     }
-  } else if (isList(receiver) && typeof result !== 'string' && isList(result)) {
-    // A text out of a list is an item of the list or the text of `join`, which is counted
-    // before the call.
+  } else if (isList(receiver) && METHODS_THAT_BUILD_A_LIST.has(methodName) && isList(result)) {
+    // The text of `join` is counted before the call.
     countBuiltSize(run, result.length);
   }
 }
@@ -473,8 +482,8 @@ function limitArrowFunction(engineOperator: Operator, config: ExpressionRunConfi
     if (createFunction === undefined) {
       return undefined;
     }
-    return (ctx) => {
-      const arrowFunction = createFunction(ctx) as (...args: unknown[]) => unknown;
+    return (scope) => {
+      const arrowFunction = createFunction(scope) as (...args: unknown[]) => unknown;
       return (...args: unknown[]): unknown => {
         const run = currentRun;
         if (run === undefined) {
@@ -503,8 +512,8 @@ function limitListOrMemberRead(engineOperator: Operator): Operator {
     if (listOf === undefined) {
       return undefined;
     }
-    return (ctx) => {
-      const list = listOf(ctx) as unknown[];
+    return (scope) => {
+      const list = listOf(scope) as unknown[];
       const run = currentRun;
       if (run !== undefined) {
         // A spread copies each item of its list.
@@ -526,12 +535,12 @@ function limitObject(engineOperator: Operator): Operator {
     if (objectOf === undefined || second !== undefined || writtenKeys === 0) {
       return objectOf;
     }
-    return (ctx) => {
+    return (scope) => {
       const run = currentRun;
       if (run !== undefined) {
         countBuiltSize(run, writtenKeys);
       }
-      return objectOf(ctx);
+      return objectOf(scope);
     };
   };
 }
@@ -542,8 +551,8 @@ function limitTemplate(engineOperator: Operator): Operator {
     if (textOf === undefined) {
       return undefined;
     }
-    return (ctx) => {
-      const text = textOf(ctx) as string;
+    return (scope) => {
+      const text = textOf(scope) as string;
       const run = currentRun;
       if (run !== undefined) {
         chargeRead(run, text.length);
@@ -564,9 +573,9 @@ function limitPlus(engineOperator: Operator): Operator {
     const rightOf = compile(rightNode as AST);
     const leftIsCounted = buildsText(leftNode);
     const rightIsCounted = buildsText(rightNode);
-    return (ctx) => {
-      const left = leftOf(ctx);
-      const right = rightOf(ctx);
+    return (scope) => {
+      const left = leftOf(scope);
+      const right = rightOf(scope);
       const run = currentRun;
       if (run === undefined || (typeof left === 'number' && typeof right === 'number')) {
         return left + right;
@@ -608,9 +617,9 @@ function limitComparison(
   return (leftNode: unknown, rightNode: unknown) => {
     const leftOf = compile(leftNode as AST);
     const rightOf = compile(rightNode as AST);
-    return (ctx) => {
-      const left: unknown = leftOf(ctx);
-      const right: unknown = rightOf(ctx);
+    return (scope) => {
+      const left: unknown = leftOf(scope);
+      const right: unknown = rightOf(scope);
       const run = currentRun;
       if (run !== undefined) {
         charge(run, left, right);
@@ -762,7 +771,8 @@ function measureTextOfList(
       continue;
     }
     if (typeof item === 'object' && isList(item)) {
-      const measured = (memo.measured ??= new Map<List, TextOfList>());
+      memo.measured ??= new Map<List, TextOfList>();
+      const measured = memo.measured;
       if (!isMeasuring) {
         // JavaScript writes a list inside itself as an empty text.
         measured.set(list, EMPTY_TEXT);
@@ -870,7 +880,7 @@ function reachLimit(
   const message =
     code === 'EXPRESSION_TOO_MANY_STEPS'
       ? `The evaluation used more than ${maxSteps} steps. A call counts 1 step, and so does each call of an arrow function. A text or a list whose content is read counts 1 step or more for each ${SIZE_PER_STEP} characters or items. Do less work in one expression, or move the work into a host function called with $fn.<name>(...).`
-      : `The evaluation built more than ${maxBuiltSize} characters, list items and object keys. Each text, list and object that the expression builds counts, also one that it builds only to build the next one. Build less in one expression, or move the work into a host function called with $fn.<name>(...).`;
+      : `The evaluation built more than ${maxBuiltSize} characters, list items and object keys. Each text, list and object that the expression builds counts, also one that it builds only to build the next one. A chain of + counts only the text of the whole chain. Build less in one expression, or move the work into a host function called with $fn.<name>(...).`;
   const issue = { code, expression: config.expression, message, failsIn: 'strict-policy' } as const;
   if (config.policy !== 'strict') {
     config.warned = true;
