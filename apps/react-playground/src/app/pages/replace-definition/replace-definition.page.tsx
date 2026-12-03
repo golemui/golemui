@@ -1,8 +1,13 @@
-import type { FormEvent, FormHealth, FormSubmitEvent } from '@golemui/core';
-import { GuiForm } from '@golemui/gui-react';
+import {
+  type FormEvent,
+  type FormHealth,
+  type FormSubmitEvent,
+  preloadFormWidgets,
+} from '@golemui/core';
+import { GuiForm, widgetLoaders } from '@golemui/gui-react';
 import type { GuiFormInitConfig } from '@golemui/gui-shared';
 import type { FormComponentHandle } from '@golemui/react';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 type WidgetJson = Record<string, unknown>;
@@ -197,6 +202,18 @@ const definitionButtons: { label: string; formDef: FormDefinition }[] = [
   { label: 'A text that is not JSON', formDef: '{ not json' },
 ];
 
+// Another `load` event name for "Name", so the events panel shows which definition mounted it.
+const definitionAfterNewConfig: FormDefinition = {
+  form: [
+    { ...nameInput, on: { load: 'nameLoadedV2', change: 'nameChanged' } },
+    vatInput,
+    contactNameInput,
+    birthInput,
+    members,
+    submitButton,
+  ],
+};
+
 const hostError: FormHealth = {
   status: 'errored',
   code: 10_001,
@@ -282,6 +299,31 @@ export function ReplaceDefinitionPage() {
     setShownData('');
   };
 
+  // True from the click on the button until the effect that follows the new config.
+  const sendsDefinitionAfterNewConfig = useRef(false);
+
+  // Runs right after the render with a new config, before the form of that config has started.
+  useEffect(() => {
+    if (!sendsDefinitionAfterNewConfig.current) {
+      return;
+    }
+    sendsDefinitionAfterNewConfig.current = false;
+    formRef.current?.setHealth({ status: 'ok' });
+    formRef.current?.replaceDefinition(definitionAfterNewConfig);
+  }, [config]);
+
+  const startAgainAndSendDefinition = () => {
+    sendsDefinitionAfterNewConfig.current = true;
+    startAgain();
+  };
+
+  // After a preload, a form renders the component of each widget in its first render, as in an
+  // app that renders on a server. Without a preload, each component loads in an effect.
+  const preloadThenStartAgainAndSendDefinition = async () => {
+    await preloadFormWidgets({ widgetLoaders });
+    startAgainAndSendDefinition();
+  };
+
   return (
     <>
       <style>{pageStyles}</style>
@@ -335,6 +377,12 @@ export function ReplaceDefinitionPage() {
               </button>
               <button type="button" onClick={startAgain}>
                 Start again with a new config
+              </button>
+              <button type="button" onClick={startAgainAndSendDefinition}>
+                Start again, then setHealth and a definition in the same effect
+              </button>
+              <button type="button" onClick={preloadThenStartAgainAndSendDefinition}>
+                Preload the widgets, then the same
               </button>
             </div>
           </section>
