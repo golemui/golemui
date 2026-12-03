@@ -193,7 +193,11 @@ export type ExpressionScope = Record<string, unknown>;
 export type CompiledExpression = {
   /** The text that a message about this expression quotes. */
   source: string;
-  /** Returns the result for the scope. It throws `failure` when the expression has one. */
+  /**
+   * Returns the result for the scope. It throws `failure` when the expression has one. With the
+   * `strict` policy it also throws an `ExpressionRejectedError` when an evaluation passes a run
+   * limit.
+   */
   evaluate: (scope: ExpressionScope) => unknown;
   /**
    * Why the expression cannot run: it does not parse, the expression check rejects it (an
