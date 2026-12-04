@@ -495,9 +495,15 @@ describe('compileWithRunLimits', () => {
       },
     );
 
-    it('counts a text that == compares with a list as a text that is read', () => {
-      // The list becomes the text "7,7" (2 steps). JavaScript then compares two texts (5 steps).
-      expect(stepsOf('$form.long == $form.pair', { ...$form, pair: [7, 7] })).toBe(7);
+    it('counts a text that == compares with a list as a text that is compared', () => {
+      // The list becomes the text "7,7" (2 steps). Two texts of different lengths are not equal,
+      // and no character is read.
+      expect(stepsOf('$form.long == $form.pair', { ...$form, pair: [7, 7] })).toBe(2);
+      // The list becomes a text of 5000 characters (1 step for the item, 5 for the text).
+      // JavaScript then compares two texts of the same length (5 steps).
+      expect(stepsOf('$form.long == $form.wrapped', { ...$form, wrapped: [textOf(5000)] })).toBe(
+        11,
+      );
     });
 
     it('counts no step when == compares a text with null or undefined', () => {
@@ -505,9 +511,10 @@ describe('compileWithRunLimits', () => {
       expect(stepsOf('$form.none == $form.long', $form)).toBe(0);
     });
 
-    it('counts a text that == compares with a function as a text that is read', () => {
-      // The function becomes a text (1 step). JavaScript then compares two texts (5 steps).
-      expect(stepsOf('$fn.one == $form.long', $form)).toBe(6);
+    it('counts a text that == compares with a function as a text that is compared', () => {
+      // The function becomes the text of its source (1 step), which is shorter than the text.
+      // Two texts of different lengths are not equal, and no character is read.
+      expect(stepsOf('$fn.one == $form.long', $form)).toBe(1);
     });
 
     it('counts a long text that the expression writes and converts to a number', () => {
@@ -881,13 +888,369 @@ describe('compileWithRunLimits', () => {
     });
   });
 
+  describe('steps of an object that is converted and is no list', () => {
+    const $form = {
+      digits: `${'0'.repeat(4999)}2`,
+      long: textOf(5000),
+      same: textOf(5000),
+      record: { a: 1 },
+      three: [1, 2, 3],
+      total: 1.5,
+    };
+
+    it.each([
+      '+{ valueOf: () => $form.digits }',
+      '-{ valueOf: () => $form.digits }',
+      '~{ valueOf: () => $form.digits }',
+      '({ valueOf: () => $form.digits }) * 1',
+      '1 * ({ valueOf: () => $form.digits })',
+      '({ valueOf: () => $form.digits }) - 1',
+      '({ valueOf: () => $form.digits }) / 1',
+      '({ valueOf: () => $form.digits }) % 7',
+      '({ valueOf: () => $form.digits }) ** 1',
+      '({ valueOf: () => $form.digits }) | 0',
+      '({ valueOf: () => $form.digits }) & 1',
+      '({ valueOf: () => $form.digits }) ^ 1',
+      '({ valueOf: () => $form.digits }) << 1',
+      '({ valueOf: () => $form.digits }) >> 1',
+      '({ valueOf: () => $form.digits }) >>> 1',
+      '({ valueOf: () => $form.digits }) < 5',
+      '5 >= ({ valueOf: () => $form.digits })',
+      '({ valueOf: () => $form.digits }) == 5',
+      '5 != ({ valueOf: () => $form.digits })',
+    ])('counts the text that the function of the object returns as a number in %s', (text) => {
+      // The object (1), the call of its function (1), and the 5000 digits (50).
+      expect(stepsOf(text, $form)).toBe(52);
+    });
+
+    it('counts the text that the function of the object returns as a text that is compared', () => {
+      // The object (1), the call of its function (1), and the 5000 characters (5). JavaScript
+      // compares two texts, and converts neither to a number.
+      expect(stepsOf('({ toString: () => $form.long }) < $form.same', $form)).toBe(7);
+      expect(stepsOf('({ toString: () => $form.long }) == $form.same', $form)).toBe(7);
+      // Two texts of different lengths are not equal, and no character is read.
+      expect(stepsOf("({ toString: () => $form.long }) == 'x'", $form)).toBe(2);
+    });
+
+    it('counts the text that the function of the object returns as a property key', () => {
+      // The object (1), the call of its function (1), and the 5000 characters of the key (5).
+      expect(stepsOf('$form.record[{ toString: () => $form.long }]', $form)).toBe(7);
+      expect(stepsOf('$form.record?.[{ toString: () => $form.long }]', $form)).toBe(7);
+      expect(stepsOf('({ toString: () => $form.long }) in $form.record', $form)).toBe(7);
+    });
+
+    it('counts the text that the function of the object returns as the searched text of a text', () => {
+      const texts = { text: textOf(100_000), searched: 'b'.repeat(20) };
+
+      // The call (1), the text (100), the object (1), the call of its function (1), and the
+      // search for 20 characters (8000).
+      expect(stepsOf('$form.text.includes({ toString: () => $form.searched })', texts)).toBe(8103);
+      expect(stepsOf('$form.text.indexOf({ toString: () => $form.searched })', texts)).toBe(8103);
+    });
+
+    it.each([
+      "'abc'.slice({ valueOf: () => $form.digits })",
+      "'abc'.slice(0, { valueOf: () => $form.digits })",
+      "'abc'.at({ valueOf: () => $form.digits })",
+      "'abc'.indexOf('b', { valueOf: () => $form.digits })",
+      "'abc'.includes('b', { valueOf: () => $form.digits })",
+      '$form.total.toFixed({ valueOf: () => $form.digits })',
+      '$form.three.at({ valueOf: () => $form.digits })',
+      '$form.three.slice({ valueOf: () => $form.digits })',
+      '$form.three.slice(0, { valueOf: () => $form.digits })',
+      '$form.three.includes(1, { valueOf: () => $form.digits })',
+      '$form.three.indexOf(1, { valueOf: () => $form.digits })',
+      // A search in a list of one item reads its start index.
+      '[5].includes(5, { valueOf: () => $form.digits })',
+    ])('counts the text that the function of the object returns as a number in %s', (text) => {
+      // The call (1), the object (1), the call of its function (1), and the 5000 digits (50).
+      expect(stepsOf(text, $form)).toBe(53);
+    });
+
+    it('counts the object and no text when a method does not convert the argument', () => {
+      // The call (1) and the object (1). `slice` reads 2 arguments, and `trim` reads none.
+      expect(stepsOf("'abc'.slice(0, 1, { valueOf: () => $form.digits })", $form)).toBe(2);
+      expect(stepsOf("'abc'.trim({ valueOf: () => $form.digits })", $form)).toBe(2);
+      // A search in a list without items does not convert its start index.
+      expect(stepsOf('[].includes(1, { valueOf: () => $form.digits })', $form)).toBe(2);
+    });
+
+    it('counts a text that a method does not read as a text that is converted to a number', () => {
+      // The call (1) and the 5000 digits (50). The limit code does not know that the method
+      // reads no third argument.
+      expect(stepsOf("'abc'.slice(0, 1, $form.digits)", $form)).toBe(51);
+      expect(stepsOf("'abc'.includes('b', 0, $form.digits)", $form)).toBe(51);
+    });
+
+    it('counts a list that is compared with a number as a list that is converted, one time', () => {
+      const numbers = Array.from({ length: 200 }, () => 7);
+
+      // The 200 items. The text of the list has 399 characters, and it counts as built.
+      expect(stepsOf('$form.numbers == 5', { numbers })).toBe(200);
+      expect(stepsOf('$form.numbers < 5', { numbers })).toBe(200);
+    });
+
+    it('counts a searched value with Symbol.match as includes of a text reads it', () => {
+      const values = {
+        // `includes` reads a regular expression with a false `Symbol.match` as any other object.
+        searched: Object.assign(/b/, { [Symbol.match]: false }),
+      };
+
+      // The call (1) and the object (1).
+      expect(stepsOf("'a/b/c'.includes($form.searched)", values)).toBe(2);
+      expect(compileStrict("'a/b/c'.includes($form.searched)")(scopeOf(values))).toBe(true);
+    });
+
+    it('stops at a limit that the function of the object reaches', () => {
+      // The object (1), 2 for the call of its function of 13 units, the call of `map` (1), and
+      // the 3 calls of the inner function.
+      const text = '+{ valueOf: () => $form.three.map(item => item).length }';
+
+      expect(stepsOf(text, $form)).toBe(7);
+      expect(stoppedBy(text, scopeOf($form), { ...NO_LIMITS, maxSteps: 6 })).toBe(
+        'EXPRESSION_TOO_MANY_STEPS',
+      );
+    });
+
+    it('throws a TypeError for an object whose functions return no value that can be converted', () => {
+      const evaluate = compileStrict(
+        '+{ valueOf: () => $form.three, toString: () => $form.record }',
+      );
+
+      expect(() => evaluate(scopeOf($form))).toThrow(TypeError);
+    });
+
+    it('throws a TypeError for an object whose Symbol.toPrimitive is no function', () => {
+      const evaluate = () =>
+        compileStrict('+$form.wrong')(scopeOf({ wrong: { [Symbol.toPrimitive]: 1 } }));
+
+      expect(evaluate).toThrow(TypeError);
+      expect(evaluate).toThrow('Symbol.toPrimitive is not a function');
+    });
+
+    it('converts a Date and an object with Symbol.toPrimitive as JavaScript does', () => {
+      const hints: string[] = [];
+      const values = {
+        start: new Date(2026, 0, 1),
+        end: new Date(2026, 0, 2),
+        record: { 'by text': 1 },
+        exotic: {
+          [Symbol.toPrimitive]: (hint: string) => {
+            hints.push(hint);
+            return hint === 'number' ? 21 : 'by text';
+          },
+        },
+      };
+      const valueOf = (text: string) => compileStrict(text)(scopeOf(values));
+
+      expect(valueOf('$form.end - $form.start')).toBe(86_400_000);
+      expect(valueOf('$form.start < $form.end')).toBe(true);
+      expect(valueOf('$form.exotic * 2')).toBe(42);
+      expect(valueOf('$form.exotic > 20')).toBe(true);
+      expect(valueOf("$form.exotic == 'by text'")).toBe(true);
+      expect(valueOf('$form.record[$form.exotic]')).toBe(1);
+      expect(valueOf("'it is by text'.includes($form.exotic)")).toBe(true);
+      expect(hints).toEqual(['number', 'number', 'default', 'string', 'string']);
+
+      // The object as the right operand.
+      hints.length = 0;
+      expect(valueOf('20 < $form.exotic')).toBe(true);
+      expect(valueOf("'by text' == $form.exotic")).toBe(true);
+      expect(hints).toEqual(['number', 'default']);
+    });
+
+    it('gives a method that a host wrote for its own list the arguments as they are', () => {
+      const options = { from: 1 };
+      const own = Object.assign([1, 2, 3], {
+        slice: (argument: unknown) => argument,
+        join: (argument: unknown) => argument,
+        includes: (_searched: unknown, argument: unknown) => argument,
+      });
+      const ownBytes = Object.assign(new Uint8Array(2), {
+        map: (callback: () => unknown) => callback(),
+      });
+      const scope = scopeOf({ own, ownBytes, options });
+
+      expect(compileStrict('$form.own.slice($form.options)')(scope)).toBe(options);
+      expect(compileStrict('$form.own.join($form.options)')(scope)).toBe(options);
+      expect(compileStrict('$form.own.includes(1, $form.options)')(scope)).toBe(options);
+      expect(compileStrict('$form.ownBytes.map(() => $form.options)')(scope)).toBe(options);
+    });
+
+    it('counts the arguments of a method that a host wrote for its own list as before', () => {
+      const own = Object.assign([1, 2, 3], {
+        slice: () => 0,
+        join: () => 0,
+      });
+      const values = { own, digits: $form.digits, three: [1, 2, 3] };
+
+      // The call (1) and the 5000 digits (50): the text counts as a number.
+      expect(stepsOf('$form.own.slice($form.digits)', values)).toBe(51);
+      // The call (1), the 3 items of the separator, and the 3 items of the list.
+      expect(stepsOf('$form.own.join($form.three)', values)).toBe(7);
+      // The text of the separator (5 characters), and the 3 items with 2 separators (13).
+      expect(builtOf('$form.own.join($form.three)', values)).toBe(18);
+      // The call (1) and the 3 items of the list. The separator has 1 character.
+      expect(stepsOf('$form.own.join(5)', values)).toBe(4);
+      expect(builtOf('$form.own.join(5)', values)).toBe(5);
+    });
+  });
+
+  describe('steps of map of a typed array', () => {
+    const digits = `${'0'.repeat(4999)}2`;
+    const bytes = () => new Uint8Array(3);
+
+    it('counts each text that the function returns as a text that is converted to a number', () => {
+      // The call of `map` (1), and for each of the 3 bytes the call of the function (1) and the
+      // 5000 digits (50).
+      expect(stepsOf('$form.bytes.map(b => $form.digits)', { bytes: bytes(), digits })).toBe(154);
+      // `map` of a list converts no value.
+      expect(stepsOf('$form.list.map(b => $form.digits)', { list: [1, 2, 3], digits })).toBe(4);
+    });
+
+    it('counts each list that the function returns as a list that is converted to a text', () => {
+      const sevens = Array.from({ length: 10 }, () => 7);
+
+      // The call of `map` (1), and for each byte the call of the function (1) and the 10 items.
+      expect(stepsOf('$form.bytes.map(b => $form.sevens)', { bytes: bytes(), sevens })).toBe(34);
+    });
+
+    it('counts each object that the function returns as an object that is converted', () => {
+      // The call of `map` (1), and for each byte: 2 for the call of the function of 14 units,
+      // the object (1), the call of its function (1), and the 5000 digits (50).
+      expect(
+        stepsOf('$form.bytes.map(b => ({ valueOf: () => $form.digits }))', {
+          bytes: bytes(),
+          digits,
+        }),
+      ).toBe(163);
+    });
+
+    it('stops a loop of conversions that the count of the calls does not stop', () => {
+      const $form = { bytes: new Uint8Array(1000), digits: '1'.repeat(100_000) };
+
+      // Each byte counts 1001 steps: the call, and 1000 for the 100000 digits.
+      expect(stoppedBy('$form.bytes.map(b => $form.digits).length', scopeOf($form))).toBe(
+        'EXPRESSION_TOO_MANY_STEPS',
+      );
+    });
+
+    it('calls a function that is no arrow function with the arguments and the this value of map', () => {
+      const calls: unknown[][] = [];
+      const record = { a: 1 };
+      const typedArray = new Uint8Array([7, 8]);
+      const scope = {
+        $form: { bytes: typedArray, record },
+        $fn: {
+          double(this: unknown, ...args: unknown[]) {
+            calls.push([this, ...args]);
+            return (args[0] as number) * 2;
+          },
+        },
+      };
+
+      expect(compileStrict('$form.bytes.map($fn.double, $form.record)')(scope)).toEqual(
+        new Uint8Array([14, 16]),
+      );
+      expect(calls).toEqual([
+        [record, 7, 0, typedArray],
+        [record, 8, 1, typedArray],
+      ]);
+    });
+  });
+
+  describe('steps of trim', () => {
+    it('counts 1 step for each 100 characters that it removes', () => {
+      // The call (1), the text (5), and the 5000 removed characters (50).
+      expect(stepsOf('$form.text.trim()', { text: ' '.repeat(5000) })).toBe(56);
+      expect(stepsOf('$form.text.trim()', { text: '\u3000'.repeat(5000) })).toBe(56);
+      // The call (1), the text (5), and 250 + 250 removed characters (5).
+      expect(
+        stepsOf('$form.text.trim()', {
+          text: `${' '.repeat(250)}${textOf(4500)}${' '.repeat(250)}`,
+        }),
+      ).toBe(11);
+      // The call (1). 99 removed characters round down to 0.
+      expect(stepsOf('$form.text.trim()', { text: `${' '.repeat(99)}a` })).toBe(1);
+    });
+
+    it('counts the characters that trimStart and trimEnd remove', () => {
+      // The check accepts these two methods only with the `warn` policy, whose warning has the
+      // same count. The call (1), the text (5), and the 5000 removed characters (50).
+      expect(stepsOf('$form.text.trimStart()', { text: ' '.repeat(5000) })).toBe(56);
+      expect(stepsOf('$form.text.trimEnd()', { text: ' '.repeat(5000) })).toBe(56);
+    });
+
+    it('counts no removed character for a text without white space at its ends', () => {
+      // The call (1) and the text (5).
+      expect(stepsOf('$form.text.trim()', { text: `a${' '.repeat(4998)}a` })).toBe(6);
+      // No other method of a text counts the difference of the lengths.
+      expect(stepsOf('$form.text.slice(0, 1)', { text: ' '.repeat(5000) })).toBe(6);
+    });
+
+    it('stops a loop that removes white space, which builds no text', () => {
+      const text =
+        '[[0,1,2,3,4,5,6,7,8,9]].map(l => l.map(a => l.map(b => l.map(c => $form.spaces.trim()))))';
+
+      // Each of the 1000 calls counts 1103: 2 for the function of 8 units, the call (1), the
+      // text (100), and the 100000 removed characters (1000).
+      expect(stoppedBy(text, scopeOf({ spaces: ' '.repeat(100_000) }))).toBe(
+        'EXPRESSION_TOO_MANY_STEPS',
+      );
+    });
+  });
+
   describe('steps of a search', () => {
-    it('counts the product of the two lengths for a search of a text in a text', () => {
+    it('counts the text and the product of the two lengths for a search of a text in a text', () => {
       const $form = { text: textOf(100_000), searched: 'b'.repeat(20) };
 
-      // The call (1), the text (100), and 100000 x 20 / 2000 for the search (1000).
-      expect(stepsOf('$form.text.includes($form.searched)', $form)).toBe(1101);
-      expect(stepsOf('$form.text.indexOf($form.searched)', $form)).toBe(1101);
+      // The call (1), the text (100), 100000 / 25 for the characters of the text (4000), and
+      // 100000 x 20 / 500 for the product (4000).
+      expect(stepsOf('$form.text.includes($form.searched)', $form)).toBe(8101);
+      expect(stepsOf('$form.text.indexOf($form.searched)', $form)).toBe(8101);
+    });
+
+    it('counts 1 step for each 25 characters of the text for a searched text of 2 or more characters', () => {
+      const text = textOf(1000);
+
+      // The call (1), the text (1), 1000 / 25 (40), and 1000 x 2 / 500 (4).
+      expect(stepsOf("$form.text.includes('ab')", { text })).toBe(46);
+      // The call (1), the text (1), and 1000 x 1 / 500 (2). One character has no such count.
+      expect(stepsOf("$form.text.includes('b')", { text })).toBe(4);
+      // The call (1) and the text (1). An empty text is found at once.
+      expect(stepsOf("$form.text.includes('')", { text })).toBe(2);
+      // The call (1), 999 / 25 rounded down (39), and 999 x 2 / 500 rounded down (3).
+      expect(stepsOf("$form.text.includes('ab')", { text: textOf(999) })).toBe(43);
+    });
+
+    it('counts a searched value that is no text and no object with the length of its text', () => {
+      const text = '1'.repeat(100_000);
+      const stepsWith = (searched: unknown) =>
+        stepsOf('$form.text.includes($form.searched)', { text, searched });
+
+      // The call (1), the text (100), 100000 / 25 (4000), and 100000 x 4 / 500 (800): "1e-7",
+      // "true" and "null" have 4 characters.
+      expect(stepsWith(1e-7)).toBe(4901);
+      expect(stepsWith(true)).toBe(4901);
+      expect(stepsWith(null)).toBe(4901);
+      // "undefined" has 9 characters: 100000 x 9 / 500 (1800).
+      expect(stepsWith(undefined)).toBe(5901);
+      expect(stepsOf('$form.text.includes()', { text })).toBe(5901);
+      expect(stepsOf('$form.text.indexOf()', { text })).toBe(5901);
+      // "12" has 2 characters: 100000 x 2 / 500 (400).
+      expect(stepsWith(BigInt(12))).toBe(4501);
+      // "5" has 1 character: the call (1), the text (100), and 100000 x 1 / 500 (200).
+      expect(stepsWith(5)).toBe(301);
+    });
+
+    it('stops two loops that search a text of 999 characters for 2 characters', () => {
+      const rows = Array.from({ length: 300 }, () => 0);
+      const text = "$form.rows.map(a => $form.rows.map(b => $form.text.includes('xy'))).length";
+
+      // Each of the 90000 searches counts 43, and the read of the text counts 0.
+      expect(stoppedBy(text, scopeOf({ rows, text: textOf(999) }))).toBe(
+        'EXPRESSION_TOO_MANY_STEPS',
+      );
     });
 
     it('counts the search before it runs', () => {
@@ -902,27 +1265,29 @@ describe('compileWithRunLimits', () => {
     it('counts a list that is the searched text of a text', () => {
       const $form = { text: textOf(100_000), sevens: Array.from({ length: 10 }, () => 7) };
 
-      // The call (1), the text (100), the 10 numbers, and 100000 x 19 / 2000 for the search (950).
-      expect(stepsOf('$form.text.includes($form.sevens)', $form)).toBe(1061);
+      // The call (1), the text (100), the 10 numbers, 100000 / 25 (4000), and 100000 x 19 / 500
+      // for the text "7,7,7,7,7,7,7,7,7,7" (3800).
+      expect(stepsOf('$form.text.includes($form.sevens)', $form)).toBe(7911);
     });
 
     it('does not count the searched text of a text as a text that is converted to a number', () => {
       const $form = { text: textOf(100_000), searched: 'b'.repeat(5000) };
 
-      // The call (1), the text (100), and 100000 x 5000 / 2000 for the search (250000).
-      expect(stepsOf('$form.text.includes($form.searched)', $form)).toBe(250_101);
-      expect(stepsOf('$form.text.indexOf($form.searched)', $form)).toBe(250_101);
-      expect(stepsOf('$form.text.lastIndexOf($form.searched)', $form)).toBe(250_101);
+      // The call (1), the text (100), 100000 / 25 (4000), and 100000 x 5000 / 500 for the product
+      // (1000000). As a number, the 5000 characters would count 50 more.
+      expect(stepsOf('$form.text.includes($form.searched)', $form)).toBe(1_004_101);
+      expect(stepsOf('$form.text.indexOf($form.searched)', $form)).toBe(1_004_101);
+      expect(stepsOf('$form.text.lastIndexOf($form.searched)', $form)).toBe(1_004_101);
     });
 
     it('counts no search for a searched text that is longer than the text', () => {
       // The call (1). JavaScript does not search.
       expect(stepsOf("'abc'.includes($form.long)", { long: textOf(5000) })).toBe(1);
-      // The searched text has the length of the text: the call (1), the text (5), and
-      // 5000 x 5000 / 2000 for the search (12500).
+      // The searched text has the length of the text: the call (1), the text (5), 5000 / 25
+      // (200), and 5000 x 5000 / 500 for the product (50000).
       expect(
         stepsOf('$form.long.includes($form.same)', { long: textOf(5000), same: textOf(5000) }),
-      ).toBe(12_506);
+      ).toBe(50_206);
     });
 
     it('counts the start index of a search as a value that is converted to a number', () => {
@@ -1486,6 +1851,11 @@ describe('compileWithRunLimits', () => {
       ['({ a: 1 })', {}],
       ['`${$form.a}`', { a: 1 }],
       ['$form.long === $form.same', { long: textOf(5000), same: textOf(5000) }],
+      ['+$form.digits', { digits: '1'.repeat(5000) }],
+      ['$form.record[$form.long]', { record: { a: 1 }, long: textOf(5000) }],
+      ['({ [$form.long]: 1 })', { long: textOf(5000) }],
+      ['({ ...$form.record })', { record: { a: 1 } }],
+      ['[...$form.rows]', { rows: Array.from({ length: 5000 }, () => 1) }],
     ])('runs %s with no count after the one warning', (text, $form) => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const evaluate = compileWarn(text, { maxSteps: 0, maxBuiltSize: 0 });
@@ -1606,12 +1976,80 @@ describe('compileWithRunLimits', () => {
         expect(warn).toHaveBeenCalledTimes(1);
         expect(warn.mock.calls[0][0]).toContain('Expression "$fn.stored()"');
       });
+
+      describe('a strict function that a warn function calls in a strict evaluation', () => {
+        // The function of the warn expression calls its argument for each of 3 rows.
+        const loopText = 'callback => $form.rows.map(row => callback(row))';
+        const loopScope = { $form: { rows: [1, 2, 3] } };
+        const strictText = '$fn.loop(row => $fn.one())';
+        const stoppedWith = (loop: unknown, maxSteps: number) =>
+          stoppedBy(strictText, { $fn: { loop, one: () => 1 } }, { ...NO_LIMITS, maxSteps });
+
+        // The strict evaluation counts 7: its call of `loop`, and for each of the 3 rows the call
+        // of its function and the call of `one`.
+        it('counts the function in the strict evaluation', () => {
+          vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+          const loop = compileWith(loopText, 'warn', NO_LIMITS)(loopScope);
+
+          expect(stoppedWith(loop, 7)).toBeUndefined();
+          expect(stoppedWith(loop, 6)).toBe('EXPRESSION_TOO_MANY_STEPS');
+        });
+
+        it('counts the function in the strict evaluation after the warning of the warn expression', () => {
+          const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+          const loop = compileWith(loopText, 'warn', { ...NO_LIMITS, maxSteps: 0 })(loopScope) as (
+            callback: (row: number) => unknown,
+          ) => unknown;
+          // This call passes the limit of the warn expression, which prints its one warning.
+          loop((row) => row);
+          expect(warn).toHaveBeenCalledTimes(1);
+
+          expect(stoppedWith(loop, 7)).toBeUndefined();
+          expect(stoppedWith(loop, 6)).toBe('EXPRESSION_TOO_MANY_STEPS');
+          expect(warn).toHaveBeenCalledTimes(1);
+        });
+
+        it('counts the function in the strict evaluation when the warn expression has no count', () => {
+          // Outside dev mode, a warn expression is compiled without the limits.
+          const loop = compile(parse(loopText))(loopScope);
+
+          expect(stoppedWith(loop, 7)).toBeUndefined();
+          expect(stoppedWith(loop, 6)).toBe('EXPRESSION_TOO_MANY_STEPS');
+        });
+
+        it('does not count the warn function in the strict evaluation', () => {
+          const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+          // The function of the warn expression counts 7 steps of its own: the call of `map`, 2
+          // for each of the 3 calls of its inner function of 8 units. Its limit is 6.
+          const loop = compileWith(loopText, 'warn', { ...NO_LIMITS, maxSteps: 6 })(loopScope);
+
+          expect(stoppedWith(loop, 7)).toBeUndefined();
+          expect(warn).toHaveBeenCalledTimes(1);
+          expect(warn.mock.calls[0][0]).toContain(`Expression "${loopText}"`);
+        });
+      });
+
+      it('goes on with the count of a strict evaluation after a warn evaluation inside it', () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const inner = compileWith('[$fn.one(), $fn.one()]', 'warn', NO_LIMITS);
+        const $fn = { one: () => 1, inner: () => inner({ $fn: { one: () => 1 } }) };
+
+        // The strict evaluation counts its 3 calls. The 2 calls of the warn evaluation are not
+        // its steps.
+        const text = '[$fn.one(), $fn.inner(), $fn.one()]';
+        expect(stoppedBy(text, { $fn }, { ...NO_LIMITS, maxSteps: 3 })).toBeUndefined();
+        expect(stoppedBy(text, { $fn }, { ...NO_LIMITS, maxSteps: 2 })).toBe(
+          'EXPRESSION_TOO_MANY_STEPS',
+        );
+      });
     });
   });
 
   describe('the engine', () => {
     const parityScope = () => {
       let calls = 0;
+      // The labels of the calls of `$fn.note`, and the hints that `exotic` is converted with.
+      const notes: string[] = [];
       const symbol = Symbol('a symbol');
       const scope = {
         $form: {
@@ -1625,7 +2063,7 @@ describe('compileWithRunLimits', () => {
           list: [1, 2, 3],
           words: ['a', 'b', 'c'],
           nested: [[1, 2], [3], null, 'x'],
-          record: { a: 1, b: 2, '1,2,3': 'by list' },
+          record: { a: 1, b: 2, '1,2,3': 'by list', '2': 'by number' },
           symbol,
           amount: { valueOf: () => 5, toString: () => 'five' },
           counted: {
@@ -1634,6 +2072,37 @@ describe('compileWithRunLimits', () => {
               return 'counted';
             },
           },
+          big: BigInt(12),
+          date: new Date(2026, 0, 1),
+          pattern: /b/,
+          bytes: new Uint8Array([1, 2, 3]),
+          bigs: new BigInt64Array([BigInt(1), BigInt(2)]),
+          exotic: {
+            [Symbol.toPrimitive]: (hint: string) => {
+              notes.push(hint);
+              return hint === 'number' ? 2 : 'b';
+            },
+          },
+          brokenExotic: { [Symbol.toPrimitive]: () => ({}) },
+          wrongExotic: { [Symbol.toPrimitive]: 1 },
+          plainExotic: { [Symbol.toPrimitive]: null, valueOf: () => 2 },
+          // `includes` of a text reads `Symbol.match` to find a regular expression.
+          matchable: {
+            [Symbol.match]: true,
+            toString: () => {
+              notes.push('matchable');
+              return 'b';
+            },
+          },
+          notMatchable: Object.assign(/b/, { [Symbol.match]: false }),
+          patternWithoutMatch: Object.assign(/b/, { [Symbol.match]: undefined }),
+          noBytes: new Uint8Array(0),
+          own: Object.assign([1, 2, 3], {
+            slice: (...values: unknown[]) => values,
+            join: (...values: unknown[]) => values,
+            includes: (...values: unknown[]) => values,
+            at: (...values: unknown[]) => values,
+          }),
         },
         $fn: {
           add: (left: number, right: number) => left + right,
@@ -1646,32 +2115,302 @@ describe('compileWithRunLimits', () => {
           fail: () => {
             throw new RangeError('The host function failed.');
           },
+          note: (label: string, value: unknown) => {
+            notes.push(label);
+            return value;
+          },
         },
         $log: (value: unknown) => {
           calls += 1;
           return value;
         },
       };
-      return { scope, callsOf: () => calls };
+      return { scope, callsOf: () => calls, notesOf: () => notes };
     };
 
-    /** The value or the error of one compile and one evaluation, and the host calls that ran. */
+    /**
+     * The value or the error of one compile and one evaluation, the count of the host calls that
+     * ran, and the labels of the calls of `$fn.note` in their order.
+     */
     const outcomeOf = (
       text: string,
       compileText: (ast: ReturnType<typeof parse>) => (scope: unknown) => unknown,
     ) => {
-      const { scope, callsOf } = parityScope();
+      const { scope, callsOf, notesOf } = parityScope();
       try {
         // `parse` is inside, because each compile gets a syntax tree of its own.
         const value = compileText(parse(normalizeArrayIndexes(text)))(scope);
-        return { value, calls: callsOf() };
+        return { value, calls: callsOf(), notes: notesOf() };
       } catch (error) {
         const failure = error as Error;
         // An error of the engine has a text of its own. A TypeError of V8 quotes the source code.
         const message = failure.constructor === Error ? failure.message : undefined;
-        return { error: failure.constructor.name, message, calls: callsOf() };
+        return { error: failure.constructor.name, message, calls: callsOf(), notes: notesOf() };
       }
     };
+
+    // Objects that an expression writes. Each conversion calls `$fn.note` with a label.
+    const six = "({ valueOf: () => $fn.note('six', 6) })";
+    const two = "({ valueOf: () => $fn.note('two', 2) })";
+    const textB = "({ toString: () => $fn.note('b', 'b') })";
+    const keyA = "({ toString: () => $fn.note('a', 'a') })";
+    // `valueOf` gives a number and `toString` gives a text, so the result shows which one ran.
+    const both = "({ valueOf: () => $fn.note('value', 2), toString: () => $fn.note('text', 'b') })";
+    // `valueOf` gives an object, so JavaScript calls `toString` after it.
+    const second =
+      "({ valueOf: () => $fn.note('value', $form.record), toString: () => $fn.note('text', '2') })";
+    const neither = '({ valueOf: () => $form.record, toString: () => $form.record })';
+    // A method reads `undefined` as an argument that is not given, and not as the number 0.
+    const nothing = '({ valueOf: () => $form.none, toString: () => $form.none })';
+    const symbolOf = '({ valueOf: () => $form.symbol, toString: () => $form.symbol })';
+    // `toString` gives an object, so JavaScript calls `valueOf` after it for a text.
+    const textSecond =
+      "({ toString: () => $fn.note('text', $form.record), valueOf: () => $fn.note('value', 'a') })";
+    // JavaScript does not call a `valueOf` that is no function.
+    const noValueOf = "({ valueOf: 5, toString: () => $fn.note('text', '7') })";
+
+    const binaryOperators = [
+      ...['-', '*', '/', '%', '**', '|', '&', '^', '<<', '>>', '>>>'],
+      ...['<', '>', '<=', '>=', '==', '!=', '===', '!=='],
+    ];
+
+    it.each([
+      // Both operands are evaluated before the left one is converted, and then the right one.
+      ...binaryOperators.map(
+        (operator) => `$fn.note('left', ${six}) ${operator} $fn.note('right', ${two})`,
+      ),
+      ...binaryOperators.map((operator) => `${six} ${operator} 4`),
+      ...binaryOperators.map((operator) => `4 ${operator} ${two}`),
+      ...binaryOperators.map((operator) => `${both} ${operator} ${second}`),
+      ...binaryOperators.map((operator) => `$form.exotic ${operator} $form.date`),
+      ...binaryOperators.map((operator) => `$form.list ${operator} ${two}`),
+      ...binaryOperators.map((operator) => `$form.text ${operator} ${textB}`),
+      ...binaryOperators.map((operator) => `$form.big ${operator} ${two}`),
+      ...binaryOperators.map((operator) => `$form.symbol ${operator} ${two}`),
+      ...binaryOperators.map((operator) => `${six} ${operator} ${symbolOf}`),
+      ...binaryOperators.map((operator) => `${neither} ${operator} ${two}`),
+      // Unary operators
+      `-${six}`,
+      `+${six}`,
+      `~${six}`,
+      `-${both}`,
+      `+${second}`,
+      `~${neither}`,
+      '-$form.exotic',
+      '+$form.date',
+      `+${symbolOf}`,
+      '+$form.brokenExotic',
+      '+$form.wrongExotic',
+      '+$form.plainExotic',
+      `${noValueOf} - 1`,
+      `+${noValueOf}`,
+      // An object that == does not convert
+      `${six} == $form.none`,
+      `${six} == $form.empty`,
+      `${six} == $form.record`,
+      `$form.empty != ${six}`,
+      `${six} == true`,
+      "$form.amount == 'five'",
+      '$form.amount == 5',
+      '$form.date == $form.date',
+      "$form.exotic == 'b'",
+      // + and a template convert as before
+      `${six} + ${two}`,
+      `${both} + ''`,
+      `\`\${${both}}\``,
+      '$form.exotic + 1',
+      '`${$form.exotic}`',
+      // Property keys
+      `$form.record[${keyA}]`,
+      `$form.record?.[${keyA}]`,
+      `$form.none?.[${keyA}]`,
+      `$form.record[${both}]`,
+      `$form.record[${second}]`,
+      `$form.record[${neither}]`,
+      `$form.record[${symbolOf}]`,
+      '$form.record[$form.exotic]',
+      '$form.record[$form.date]',
+      `$form.record[${textSecond}]`,
+      "$form.record[{ toString: () => '__proto__' }]",
+      `$fn.note('object', $form.record)[$fn.note('key', ${keyA})]`,
+      `${keyA} in $form.record`,
+      `${both} in $form.record`,
+      `${symbolOf} in $form.record`,
+      `${neither} in $form.record`,
+      '$form.exotic in $form.record',
+      `${keyA} in $form.a`,
+      `${keyA} in $form.none`,
+      `$fn.note('key', ${keyA}) in $fn.note('object', $form.record)`,
+      '({ [$form.amount]: 1 })',
+      // The searched value and the start index of a search in a text
+      `$form.text.includes(${textB})`,
+      `$form.text.indexOf(${textB})`,
+      `$form.text.includes(${both})`,
+      `$form.text.includes(${second})`,
+      `$form.text.includes(${neither})`,
+      `$form.text.includes(${symbolOf}, ${two})`,
+      `$form.text.includes(${textB}, ${two})`,
+      `$form.text.indexOf(${textB}, ${two})`,
+      `$form.text.includes('c', ${two})`,
+      '$form.text.includes($form.exotic)',
+      '$form.text.includes($form.pattern)',
+      `$form.text.includes($form.pattern, ${two})`,
+      '$form.text.indexOf($form.pattern)',
+      '$form.text.includes($form.matchable)',
+      '$form.text.indexOf($form.matchable)',
+      "'a/b/c'.includes($form.notMatchable)",
+      '$form.text.includes($form.patternWithoutMatch)',
+      `$form.text.includes(${textSecond})`,
+      `$form.text.includes($form.symbol, ${two})`,
+      "'a,b'.includes($form.words)",
+      "'1e-7'.includes(1e-7)",
+      "'null'.includes($form.empty)",
+      "'undefined'.includes()",
+      "'undefined'.indexOf()",
+      "'true'.includes(true)",
+      "'x12'.includes($form.big)",
+      "'x12'.indexOf($form.big, '1')",
+      // Arguments that a method reads as numbers
+      `$form.text.slice(${two})`,
+      `$form.text.slice($fn.note('first', ${two}), $fn.note('last', ${six}))`,
+      `$form.text.slice(0, 1, ${two})`,
+      `$form.text.slice(${neither})`,
+      `$form.text.slice(${symbolOf}, ${two})`,
+      `$form.text.slice(0, ${nothing})`,
+      '$form.text.slice(1, $form.none)',
+      '$form.list.slice(1, $form.none)',
+      `$form.text.slice($form.big, ${two})`,
+      `$form.text.includes('c', ${nothing})`,
+      `$form.text.at(${nothing})`,
+      `$form.b.toFixed(${nothing})`,
+      `$form.list.slice(0, ${nothing})`,
+      `$form.list.at($form.big, ${two})`,
+      `$form.list.includes(1, ${nothing})`,
+      `$form.bytes.slice(0, ${nothing})`,
+      `$form.text.at(${two})`,
+      `$form.text.at(${both})`,
+      `$form.text.trim(${two})`,
+      `$form.text.toUpperCase(${two})`,
+      `$form.b.toFixed(${two})`,
+      `$form.b.toFixed(${second})`,
+      '$form.b.toFixed($form.exotic)',
+      `$form.list.slice(${two})`,
+      `$form.list.slice(${two}, ${six})`,
+      `$form.list.at(${two})`,
+      `$form.list.at(${symbolOf})`,
+      `$form.list.includes(3, ${two})`,
+      `$form.list.indexOf(3, ${two})`,
+      `[].includes(3, ${two})`,
+      `[].indexOf(3, ${two})`,
+      `$form.list.includes(${six}, ${two})`,
+      `$form.list.map(x => x, ${two})`,
+      // The separator of join
+      `$form.list.join(${textB})`,
+      `[].join(${textB})`,
+      `$form.list.join(${both})`,
+      `$form.list.join(${neither})`,
+      `$form.list.join(${symbolOf})`,
+      `$form.list.join(${nothing})`,
+      `$form.list.join(${textSecond})`,
+      `$form.bytes.map(b => ${nothing})`,
+      `$form.record[${nothing}]`,
+      `$form.text.includes(${nothing})`,
+      '$form.list.join($form.symbol)',
+      '$form.list.join($form.exotic)',
+      '$form.list.join($form.words)',
+      '$form.list.join($form.a)',
+      // Typed arrays
+      `$form.bytes.map(b => ${six})`,
+      `$form.bytes.map(b => ({ valueOf: () => $fn.note('byte', b + 1) }))`,
+      `$form.bytes.map(b => ${second})`,
+      `$form.bytes.map(b => ${neither})`,
+      `$form.bytes.map(b => ${symbolOf})`,
+      "$form.bytes.map(b => '7')",
+      '$form.bytes.map(b => $form.list)',
+      '$form.bytes.map(b => $form.exotic)',
+      '$form.bytes.map($fn.count)',
+      '$form.bytes.map($fn.entries)',
+      '$form.bytes.map($form.a)',
+      '$form.bytes.map()',
+      '$form.noBytes.map($form.a)',
+      '$form.bytes.filter(b => $form.exotic)',
+      `$form.bytes.slice(${two})`,
+      `$form.bytes.at(${two})`,
+      `$form.bytes.join(${textB})`,
+      `$form.bytes.includes(3, ${two})`,
+      "$form.bigs.map(b => '7')",
+      '$form.bigs.map(b => 7)',
+      `$form.bigs.map(b => ${symbolOf})`,
+      // A method that a host wrote for its own list gets each argument as it is
+      `$form.own.slice(${two}, ${six}).length`,
+      `$form.own.join('-', ${two}).length`,
+      `$form.own.includes(3, ${two}).length`,
+      `$form.own.at(${two}).length`,
+    ])('converts an object one time and in the order of the engine for %s', (text) => {
+      const plain = outcomeOf(text, (ast) => compile(ast));
+      const limited = outcomeOf(text, (ast) => compileWithRunLimits(ast, text, 'strict'));
+
+      expect(limited).toEqual(plain);
+    });
+
+    it.each([
+      `${symbolOf} - 1`,
+      '$form.symbol * 2',
+      `$form.text.slice(${symbolOf})`,
+      '$form.text.slice($form.big)',
+      `$form.list.at(1, ${two}) + $form.list.at($form.big)`,
+      `$form.list.join(${symbolOf})`,
+      '$form.list.join($form.symbol)',
+      `$form.text.includes(${symbolOf})`,
+      '$form.text.indexOf($form.symbol)',
+      '$form.text.includes($form.pattern)',
+      `+${neither}`,
+      '+$form.brokenExotic',
+      `$form.record[${neither}]`,
+      `$form.bytes.map(b => ${symbolOf})`,
+    ])('throws the TypeError of JavaScript, with its message, for %s', (text) => {
+      const failureOf = (
+        compileText: (ast: ReturnType<typeof parse>) => (scope: unknown) => unknown,
+      ): string => {
+        try {
+          compileText(parse(normalizeArrayIndexes(text)))(parityScope().scope);
+          return 'no error';
+        } catch (error) {
+          return `${(error as Error).constructor.name}: ${(error as Error).message}`;
+        }
+      };
+      const expected = failureOf((ast) => compile(ast));
+
+      expect(expected).toMatch(/^TypeError: /);
+      expect(failureOf((ast) => compileWithRunLimits(ast, text, 'strict'))).toBe(expected);
+    });
+
+    it('gives the tested conversions a value and an order of calls to compare', () => {
+      const outcome = (text: string) => outcomeOf(text, (ast) => compile(ast));
+
+      // The notes show that both operands are evaluated first, and which function converts.
+      expect(outcome(`$fn.note('left', ${six}) - $fn.note('right', ${two})`)).toEqual({
+        value: 4,
+        calls: 0,
+        notes: ['left', 'right', 'six', 'two'],
+      });
+      expect(outcome(`${both} * ${second}`).notes).toEqual(['value', 'value', 'text']);
+      expect(outcome(`$form.record[${both}]`).notes).toEqual(['text']);
+      expect(outcome('$form.exotic < $form.date').notes).toEqual(['number']);
+      expect(outcome(`$form.text.includes($form.pattern, ${two})`)).toEqual({
+        error: 'TypeError',
+        message: undefined,
+        calls: 0,
+        notes: [],
+      });
+      expect(outcome(`[].includes(3, ${two})`).notes).toEqual([]);
+      expect(outcome(`[].join(${textB})`).notes).toEqual(['b']);
+      expect(outcome(`$form.own.slice(${two}, ${six}).length`)).toEqual({
+        value: 2,
+        calls: 0,
+        notes: [],
+      });
+    });
 
     it.each([
       // Operators

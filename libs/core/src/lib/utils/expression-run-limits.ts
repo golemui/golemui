@@ -34,13 +34,17 @@ export const EXPRESSION_RUN_LIMITS = {
    *   value that a method is called on, a text that an operator compares, a text that is a
    *   property key.
    * - A text that is converted to a number counts 1 for each 100 characters.
+   * - `trim` counts 1 for each 100 characters that it removes.
    * - A search in a list (`includes`, `indexOf`) counts 1 for each 200 items. A search of a text
    *   counts also the length of the text for each item, divided by 1000.
    * - A search of a text in a text (`includes`, `indexOf`) counts the product of the two lengths,
-   *   divided by 2000, when the searched text is not longer than the text.
+   *   divided by 500. A searched text of 2 or more characters counts also 1 for each 25
+   *   characters of the text. Both count only when the searched text is not longer than the
+   *   text. A searched value that is no text counts with the length of its text.
    * - A list that is converted to a text (by `join`, by an operator, as a property key) counts 1
    *   for each item, and 1 more for an item that is a list for each list around it. Any other
-   *   object that is converted counts 1.
+   *   object that is converted counts 1, and the value that its conversion gives counts as a
+   *   value of that place.
    * - A spread in an object literal counts 1 for each key, item or character that it copies. A
    *   spread in a list literal counts 1 for each 1000 items that it copies.
    */
@@ -69,6 +73,17 @@ const CHARACTERS_PER_STEP_OF_A_NUMBER = 100;
 // A search compares the value with each item, which takes about 5 times longer than a read.
 const ITEMS_PER_STEP_OF_A_SEARCH = 200;
 
+// A search for a text of 2 or more characters can compare at each place of the text, which takes
+// up to 9 nanoseconds for a place.
+const CHARACTERS_PER_STEP_OF_A_TEXT_SEARCH = 25;
+
+// A search can compare each character of the text with each character of the searched text, which
+// takes up to 0.44 nanoseconds for a pair of characters.
+const CHARACTER_PAIRS_PER_STEP_OF_A_TEXT_SEARCH = 500;
+
+// `trim` reads each character that it removes, which takes up to 2.9 nanoseconds.
+const REMOVED_CHARACTERS_PER_STEP = 100;
+
 // Each 8 units of an arrow function add 1 step to each call. One unit takes 5 to 45 nanoseconds.
 const UNITS_PER_STEP_OF_A_CALL = 8;
 
@@ -93,12 +108,34 @@ const METHODS_THAT_SEARCH = new Set(['includes', 'indexOf', 'lastIndexOf']);
 // exists already: an item of the list, or a value of the callback.
 const METHODS_THAT_BUILD_A_LIST = new Set(['map', 'filter', 'slice']);
 
-// Four operators that exist only while this module compiles. The parser never writes them. Each
-// one evaluates its operand, counts the value and returns it.
+// The methods of a text that remove the white space at its ends.
+const METHODS_THAT_TRIM = new Set(['trim', 'trimStart', 'trimEnd']);
+
+// The count of leading arguments that a method of a text, of a number or of a list converts to a
+// number.
+const NUMBER_ARGUMENTS_OF_METHOD = new Map([
+  ['slice', 2],
+  ['at', 1],
+  ['toFixed', 1],
+]);
+
+// The prototype with the methods of every typed array.
+const TYPED_ARRAY_PROTOTYPE: unknown = Object.getPrototypeOf(Uint8Array.prototype);
+
+// The functions of an object that JavaScript calls to convert it, in the order of each hint.
+const CONVERSIONS_TO_A_TEXT = ['toString', 'valueOf'];
+const CONVERSIONS_TO_A_NUMBER = ['valueOf', 'toString'];
+
+// Five operators that exist only while this module compiles. The parser never writes them. Each
+// one evaluates its operand, counts the value and returns the value for the operator around it.
 const TEXT_OPERAND = 'run limits: operand converted to a text';
+const KEY_OPERAND = 'run limits: operand that is a property key';
 const NUMBER_OPERAND = 'run limits: operand converted to a number';
 const SPREAD_OPERAND = 'run limits: spread operand';
 const LIST_SPREAD_OPERAND = 'run limits: spread operand of a list literal';
+
+/** The evaluation of one policy that runs now. `run` is undefined between evaluations. */
+type CurrentRun = { run: ExpressionRun | undefined };
 
 type ExpressionRunConfig = {
   expression: string;
@@ -106,6 +143,8 @@ type ExpressionRunConfig = {
   limits: ExpressionRunLimits;
   /** True after the one warning of the `warn` policy. */
   warned: boolean;
+  /** The evaluation of this policy that runs now. */
+  current: CurrentRun;
 };
 
 /** The count of one evaluation. */
@@ -122,8 +161,12 @@ type ExpressionRun = {
   failure: ExpressionRejectedError | undefined;
 };
 
-// The evaluation that runs now. Undefined between evaluations.
-let currentRun: ExpressionRun | undefined;
+// One current evaluation for each policy. An evaluation of one policy can call an arrow function
+// of an expression with the other policy, and each expression counts only in an evaluation of
+// its own policy. Outside dev mode a `warn` expression has no count, so this gives the same
+// result in dev mode.
+const CURRENT_STRICT_RUN: CurrentRun = { run: undefined };
+const CURRENT_WARN_RUN: CurrentRun = { run: undefined };
 
 // The arrow functions around the node that the engine compiles now.
 let arrowFunctionsAround = 0;
@@ -132,6 +175,25 @@ let arrowFunctionsAround = 0;
 type List = ArrayLike<unknown>;
 
 type OperatorLimit = (engineOperator: Operator, config: ExpressionRunConfig) => Operator;
+
+/** How JavaScript converts an object to a value that is no object: the functions that it tries. */
+type ConversionHint = 'number' | 'string' | 'default';
+
+type BinaryOperation = (left: unknown, right: unknown) => unknown;
+
+/**
+ * Counts the two operand values of an operator, converts an operand that is an object, and
+ * returns what the operation gives for the two values.
+ */
+type ComputeWithCount = (
+  run: ExpressionRun,
+  left: unknown,
+  right: unknown,
+  operation: BinaryOperation,
+) => unknown;
+
+/** Counts the value of an operand, and returns the value for the operator around it. */
+type CountOfOperand = (run: ExpressionRun, value: unknown) => unknown;
 
 /**
  * Compiles a syntax tree that the expression check accepted with the policy.
@@ -183,7 +245,13 @@ export function compileWithRunLimits(
   policy: ExpressionPolicy,
   limits: ExpressionRunLimits = EXPRESSION_RUN_LIMITS,
 ): Evaluator {
-  const config: ExpressionRunConfig = { expression, policy, limits, warned: false };
+  const config: ExpressionRunConfig = {
+    expression,
+    policy,
+    limits,
+    warned: false,
+    current: policy === 'strict' ? CURRENT_STRICT_RUN : CURRENT_WARN_RUN,
+  };
   const evaluate = compileWithLimitedOperators(ast as AST, config);
   return (scope?: unknown) => runWithLimits(config, evaluate, scope);
 }
@@ -192,58 +260,54 @@ export function compileWithRunLimits(
 // The operators that count
 // -----------------------------------------------------------------------------
 
-const convertEachOperandToANumber: OperatorLimit =
-  (engineOperator) =>
-  (...operands: unknown[]) =>
-    engineOperator(...operands.map(numberOperand));
-
+// The casts of the operations below are only for the type check: JavaScript applies each
+// operator to the two values as they are.
 const OPERATOR_LIMITS: Record<string, OperatorLimit> = {
-  '()': (engineOperator) => limitCall(engineOperator, false),
-  '?.()': (engineOperator) => limitCall(engineOperator, true),
+  '()': (engineOperator, config) => limitCall(engineOperator, config, false),
+  '?.()': (engineOperator, config) => limitCall(engineOperator, config, true),
   '=>': limitArrowFunction,
   '[]': limitListOrMemberRead,
   '?.[]': (engineOperator) => (object: unknown, key: unknown) =>
-    engineOperator(object, textOperand(key)),
+    engineOperator(object, keyOperand(key)),
   '{}': limitObject,
-  // A key that is not a plain name becomes a property key when the object is built.
+  // A key that is not a plain name becomes a property key when the object is built. The engine
+  // holds it as a list of one item, which JavaScript converts then.
   ':': (engineOperator) => (key: unknown, value: unknown) =>
     engineOperator(Array.isArray(key) ? textOperand(key) : key, value),
   '...': (engineOperator) => (operand: unknown) =>
     engineOperator(operand === null || operand === undefined ? operand : [SPREAD_OPERAND, operand]),
   '`': limitTemplate,
   '+': limitPlus,
-  '===': () => limitComparison((left, right) => left === right, chargeStrictEquality),
-  '!==': () => limitComparison((left, right) => left !== right, chargeStrictEquality),
+  '===': limitBinaryOperator((left, right) => left === right, computeStrictEquality),
+  '!==': limitBinaryOperator((left, right) => left !== right, computeStrictEquality),
   // `==` and `!=` are on purpose here: they are these operators of an expression.
-  '==': () => limitComparison((left, right) => left == right, chargeLooseEquality),
-  '!=': () => limitComparison((left, right) => left != right, chargeLooseEquality),
-  // JavaScript compares the two values as they are. The casts are only for the type check.
-  '<': () => limitComparison((left, right) => (left as number) < (right as number), chargeOrder),
-  '>': () => limitComparison((left, right) => (left as number) > (right as number), chargeOrder),
-  '<=': () => limitComparison((left, right) => (left as number) <= (right as number), chargeOrder),
-  '>=': () => limitComparison((left, right) => (left as number) >= (right as number), chargeOrder),
-  '-': convertEachOperandToANumber,
-  '*': convertEachOperandToANumber,
-  '/': convertEachOperandToANumber,
-  '%': convertEachOperandToANumber,
-  '**': convertEachOperandToANumber,
-  '|': convertEachOperandToANumber,
-  '&': convertEachOperandToANumber,
-  '^': convertEachOperandToANumber,
-  '<<': convertEachOperandToANumber,
-  '>>': convertEachOperandToANumber,
-  '>>>': convertEachOperandToANumber,
-  '~': convertEachOperandToANumber,
-  // `key in object` converts only the key.
-  in: (engineOperator) => (key: unknown, object: unknown) =>
-    engineOperator(textOperand(key), object),
+  '==': limitBinaryOperator((left, right) => left == right, computeLooseEquality),
+  '!=': limitBinaryOperator((left, right) => left != right, computeLooseEquality),
+  '<': limitBinaryOperator((left, right) => (left as number) < (right as number), computeOrder),
+  '>': limitBinaryOperator((left, right) => (left as number) > (right as number), computeOrder),
+  '<=': limitBinaryOperator((left, right) => (left as number) <= (right as number), computeOrder),
+  '>=': limitBinaryOperator((left, right) => (left as number) >= (right as number), computeOrder),
+  '-': limitArithmetic((left, right) => (left as number) - (right as number)),
+  '*': limitArithmetic((left, right) => (left as number) * (right as number)),
+  '/': limitArithmetic((left, right) => (left as number) / (right as number)),
+  '%': limitArithmetic((left, right) => (left as number) % (right as number)),
+  '**': limitArithmetic((left, right) => (left as number) ** (right as number)),
+  '|': limitArithmetic((left, right) => (left as number) | (right as number)),
+  '&': limitArithmetic((left, right) => (left as number) & (right as number)),
+  '^': limitArithmetic((left, right) => (left as number) ^ (right as number)),
+  '<<': limitArithmetic((left, right) => (left as number) << (right as number)),
+  '>>': limitArithmetic((left, right) => (left as number) >> (right as number)),
+  '>>>': limitArithmetic((left, right) => (left as number) >>> (right as number)),
+  '~': (engineOperator) => (operand: unknown) => engineOperator(numberOperand(operand)),
+  in: limitIn,
 };
 
-const COUNTING_OPERATORS: Record<string, Operator> = {
-  [TEXT_OPERAND]: (operand: unknown) => countValueOf(operand, chargeValueAsText),
-  [NUMBER_OPERAND]: (operand: unknown) => countValueOf(operand, chargeValueAsNumber),
-  [SPREAD_OPERAND]: (operand: unknown) => countValueOf(operand, chargeSpread),
-  [LIST_SPREAD_OPERAND]: (operand: unknown) => countValueOf(operand, chargeSpreadInList),
+const COUNTING_OPERATORS: Record<string, CountOfOperand> = {
+  [TEXT_OPERAND]: unchanged(chargeValueAsText),
+  [KEY_OPERAND]: countAsPropertyKey,
+  [NUMBER_OPERAND]: countAsNumber,
+  [SPREAD_OPERAND]: unchanged(chargeSpread),
+  [LIST_SPREAD_OPERAND]: unchanged(chargeSpreadInList),
 };
 
 /** The operators of the expression engine that {@link compileWithRunLimits} replaces. */
@@ -263,9 +327,9 @@ function compileWithLimitedOperators(ast: AST, config: ExpressionRunConfig): Eva
       engineOperators.set(name, engineOperator);
       operators[name] = OPERATOR_LIMITS[name](engineOperator, config);
     }
-    for (const [name, countingOperator] of Object.entries(COUNTING_OPERATORS)) {
+    for (const [name, count] of Object.entries(COUNTING_OPERATORS)) {
       engineOperators.set(name, operators[name]);
-      operators[name] = countingOperator;
+      operators[name] = (operand: unknown) => countValueOf(operand, config, count);
     }
     return compile(ast);
   } finally {
@@ -279,11 +343,18 @@ function compileWithLimitedOperators(ast: AST, config: ExpressionRunConfig): Eva
   }
 }
 
-// A property key or a part of a template: JavaScript converts its value to a text.
+// A part of a template, or the computed key of an object literal: JavaScript converts its value
+// to a text when the template or the object is built.
 function textOperand(node: unknown): unknown {
   return countedOperand(TEXT_OPERAND, node);
 }
 
+// The key of `object[key]`: JavaScript converts its value to a property key.
+function keyOperand(node: unknown): unknown {
+  return countedOperand(KEY_OPERAND, node);
+}
+
+// The operand of a unary `+`, `-` or `~`: JavaScript converts its value to a number.
 function numberOperand(node: unknown): unknown {
   return countedOperand(NUMBER_OPERAND, node);
 }
@@ -305,15 +376,22 @@ function countedOperand(countingOperator: string, node: unknown): unknown {
 
 function countValueOf(
   operand: unknown,
-  charge: (run: ExpressionRun, value: unknown) => void,
+  config: ExpressionRunConfig,
+  count: CountOfOperand,
 ): Evaluator {
   const valueOf = compile(operand as AST);
+  const { current } = config;
   return (scope) => {
     const value: unknown = valueOf(scope);
-    const run = currentRun;
-    if (run !== undefined) {
-      charge(run, value);
-    }
+    const run = current.run;
+    return run === undefined ? value : count(run, value);
+  };
+}
+
+// A count that leaves the value as it is.
+function unchanged(charge: (run: ExpressionRun, value: unknown) => void): CountOfOperand {
+  return (run, value) => {
+    charge(run, value);
     return value;
   };
 }
@@ -322,7 +400,12 @@ function countValueOf(
 // Calls
 // -----------------------------------------------------------------------------
 
-function limitCall(engineOperator: Operator, isOptionalCall: boolean): Operator {
+function limitCall(
+  engineOperator: Operator,
+  config: ExpressionRunConfig,
+  isOptionalCall: boolean,
+): Operator {
+  const { current } = config;
   return (callee: unknown, args: unknown) => {
     // `(a)` is a group, not a call.
     if (!isOptionalCall && args === undefined) {
@@ -331,14 +414,14 @@ function limitCall(engineOperator: Operator, isOptionalCall: boolean): Operator 
     // The engine takes a callee out of its group for a call, and not for an optional call.
     const member = isOptionalCall ? callee : withoutGroups(callee as AST);
     if (isMethodRead(member)) {
-      return compileMethodCall(member, args, isOptionalCall);
+      return compileMethodCall(member, args, isOptionalCall, current);
     }
     const evaluate = engineOperator(callee, args);
     if (evaluate === undefined) {
       return evaluate;
     }
     return (scope) => {
-      const run = currentRun;
+      const run = current.run;
       if (run !== undefined) {
         countSteps(run, 1);
       }
@@ -366,6 +449,7 @@ function compileMethodCall(
   member: [string, AST, string],
   args: unknown,
   isOptionalCall: boolean,
+  current: CurrentRun,
 ): Evaluator {
   // The engine checks this for a call, and not for an optional call.
   if (!isOptionalCall && hasEmptyArgument(args)) {
@@ -391,12 +475,13 @@ function compileMethodCall(
       // As in the engine, the error comes after the arguments ran.
       throw new TypeError(`${methodName} is not a function`);
     }
-    const run = currentRun;
+    const run = current.run;
     if (run === undefined) {
       return Reflect.apply(method, receiver, values);
     }
     countSteps(run, 1);
-    chargeMethodCall(run, receiver, methodName, values, callbackIsArrowFunction);
+    // The count converts an argument that is an object, and writes the value into `values`.
+    chargeMethodCall(run, receiver, methodName, method, values, callbackIsArrowFunction);
     const result: unknown = Reflect.apply(method, receiver, values);
     countMethodResult(run, receiver, methodName, result);
     return result;
@@ -430,19 +515,27 @@ function compileArguments(args: unknown): (scope: unknown) => unknown[] {
   return (scope) => [single(scope)];
 }
 
+/**
+ * Counts a method call before it runs.
+ *
+ * It converts an argument that is an object when the method converts that argument, in the order
+ * of the method, and writes the value into `values`. So JavaScript does not convert the object a
+ * second time, and the count is the count of the value that the method reads.
+ */
 function chargeMethodCall(
   run: ExpressionRun,
   receiver: unknown,
   methodName: string,
+  method: unknown,
   values: unknown[],
   callbackIsArrowFunction: boolean,
 ): void {
   if (typeof receiver === 'string') {
     chargeMethodOfText(run, receiver, methodName, values);
   } else if (typeof receiver === 'number') {
-    chargeArgumentsAsNumbers(run, values, 0);
+    convertNumberArguments(run, methodName, values);
   } else if (isList(receiver)) {
-    chargeMethodOfList(run, receiver, methodName, values, callbackIsArrowFunction);
+    chargeMethodOfList(run, receiver, methodName, method, values, callbackIsArrowFunction);
   }
 }
 
@@ -454,28 +547,82 @@ function chargeMethodOfText(
 ): void {
   chargeRead(run, text.length);
   if (!METHODS_THAT_SEARCH.has(methodName)) {
-    chargeArgumentsAsNumbers(run, values, 0);
+    convertNumberArguments(run, methodName, values);
     return;
   }
-  // JavaScript converts the searched value to a text.
-  const searched = values[0];
-  const lengthOfSearched =
-    typeof searched === 'string' ? searched.length : chargeConvertedObject(run, searched);
-  // A search can compare each character of the text with each character of the searched text.
-  // JavaScript does not search for a searched text that is longer than the text.
-  if (lengthOfSearched <= text.length) {
-    countSteps(run, Math.floor((text.length * lengthOfSearched) / (2 * SIZE_PER_STEP)));
+  const searched = searchedTextOf(run, methodName, values);
+  if (searched === undefined) {
+    // `includes` throws its TypeError for a regular expression before it reads the start index.
+    return;
   }
-  chargeArgumentsAsNumbers(run, values, 1);
+  chargeSearchInText(run, text.length, searched.length);
+  if (values.length > 1) {
+    values[1] = countAsNumberArgument(run, values[1]);
+  }
+  chargeArgumentsThatStay(run, values, 2);
+}
+
+/**
+ * The text that a search method of a text searches for: JavaScript converts the searched value,
+ * which is the first argument, to a text. This function writes that text into `values`.
+ *
+ * @returns The text, or undefined for a regular expression, which `includes` throws a
+ *   `TypeError` for.
+ */
+function searchedTextOf(
+  run: ExpressionRun,
+  methodName: string,
+  values: unknown[],
+): string | undefined {
+  const searched = values[0];
+  if (typeof searched === 'string') {
+    return searched;
+  }
+  if (methodName === 'includes' && isRegularExpression(searched)) {
+    return undefined;
+  }
+  // A value that is no object has one text, such as "1e-7" for a number.
+  const text = convertToText(run, searched);
+  values[0] = text;
+  return text;
+}
+
+// The check of `includes` of a text, which accepts no regular expression as the searched value.
+function isRegularExpression(value: unknown): boolean {
+  if (!isObject(value)) {
+    return false;
+  }
+  const matcher: unknown = (value as Record<symbol, unknown>)[Symbol.match];
+  return matcher === undefined ? value instanceof RegExp : Boolean(matcher);
+}
+
+// The steps of a search of a text in a text, counted before the search runs.
+function chargeSearchInText(run: ExpressionRun, textLength: number, searchedLength: number): void {
+  // JavaScript does not search for a searched text that is longer than the text.
+  if (searchedLength > textLength) {
+    return;
+  }
+  if (searchedLength >= 2) {
+    // One character is found with one read of the text. A longer searched text is compared at
+    // each place where its first character is.
+    countSteps(run, Math.floor(textLength / CHARACTERS_PER_STEP_OF_A_TEXT_SEARCH));
+  }
+  countSteps(
+    run,
+    Math.floor((textLength * searchedLength) / CHARACTER_PAIRS_PER_STEP_OF_A_TEXT_SEARCH),
+  );
 }
 
 function chargeMethodOfList(
   run: ExpressionRun,
   list: List,
   methodName: string,
+  method: unknown,
   values: unknown[],
   callbackIsArrowFunction: boolean,
 ): void {
+  // A method with this name that a host wrote for its own list gets each argument as it is.
+  const isBuiltIn = isBuiltInMethodOfList(list, methodName, method);
   if (METHODS_THAT_SEARCH.has(methodName)) {
     countSteps(run, Math.floor(list.length / ITEMS_PER_STEP_OF_A_SEARCH));
     // JavaScript compares the searched value with each item, and converts neither.
@@ -484,7 +631,12 @@ function chargeMethodOfList(
       // The comparison of two texts can read each character of the searched text.
       countSteps(run, Math.floor((list.length * searched.length) / SIZE_PER_STEP));
     }
-    chargeArgumentsAsNumbers(run, values, 1);
+    // JavaScript reads the start index only when the list has items.
+    const readsStartIndex = isBuiltIn && list.length > 0 && values.length > 1;
+    if (readsStartIndex) {
+      values[1] = countAsNumberArgument(run, values[1]);
+    }
+    chargeArgumentsThatStay(run, values, readsStartIndex ? 2 : 1);
     return;
   }
   chargeRead(run, list.length);
@@ -494,32 +646,97 @@ function chargeMethodOfList(
       // time for each item at most.
       countSteps(run, list.length);
     }
+    if (isBuiltIn && methodName === 'map' && !Array.isArray(list)) {
+      countEachValueOfCallback(run, values);
+    }
     return;
   }
   if (methodName === 'join') {
-    chargeTextOfList(run, list, lengthOfSeparator(run, values[0]));
+    chargeTextOfList(run, list, lengthOfSeparator(run, values, isBuiltIn));
     return;
   }
-  chargeArgumentsAsNumbers(run, values, 0);
+  if (isBuiltIn) {
+    convertNumberArguments(run, methodName, values);
+  } else {
+    chargeArgumentsThatStay(run, values, 0);
+  }
 }
 
-// `slice`, `at` and `toFixed` convert each argument to a number. A search converts its start
-// index, which comes after the searched value.
-function chargeArgumentsAsNumbers(run: ExpressionRun, values: unknown[], first: number): void {
+// True for the method that JavaScript gives an array or a typed array.
+function isBuiltInMethodOfList(list: List, methodName: string, method: unknown): boolean {
+  const prototype = Array.isArray(list) ? Array.prototype : TYPED_ARRAY_PROTOTYPE;
+  return method === (prototype as Record<string, unknown>)[methodName];
+}
+
+// `map` of a typed array converts each value of its function to a number, between two calls of
+// the function. So `map` gets a function that counts each value and converts an object.
+function countEachValueOfCallback(run: ExpressionRun, values: unknown[]): void {
+  const callback = values[0];
+  if (typeof callback !== 'function') {
+    // `map` throws its TypeError.
+    return;
+  }
+  values[0] = function (this: unknown, ...args: unknown[]): unknown {
+    return countAsNumber(run, Reflect.apply(callback, this, args));
+  };
+}
+
+// `slice`, `at` and `toFixed` convert their first arguments to numbers, in their order.
+function convertNumberArguments(run: ExpressionRun, methodName: string, values: unknown[]): void {
+  const converted = Math.min(NUMBER_ARGUMENTS_OF_METHOD.get(methodName) ?? 0, values.length);
+  for (let index = 0; index < converted; index += 1) {
+    values[index] = countAsNumberArgument(run, values[index]);
+  }
+  chargeArgumentsThatStay(run, values, converted);
+}
+
+/**
+ * Counts an argument that a method converts to a number, and converts an object.
+ *
+ * @returns The argument for the method. For an object it is the number, and not the value that
+ *   the conversion of the object gives: that value can be `undefined`, which a method reads as an
+ *   argument that is not given, such as the end of `slice`.
+ */
+function countAsNumberArgument(run: ExpressionRun, value: unknown): unknown {
+  const converted = countAsNumber(run, value);
+  if (typeof converted === 'bigint') {
+    // The method throws here, before it converts the next argument.
+    throw new TypeError('Cannot convert a BigInt value to a number');
+  }
+  return isObject(value) ? Number(converted) : converted;
+}
+
+// The limit code does not know whether the method reads these arguments. Each one counts as a
+// value that is converted to a number, and the method gets it as it is.
+function chargeArgumentsThatStay(run: ExpressionRun, values: unknown[], first: number): void {
   for (let index = first; index < values.length; index += 1) {
-    chargeValueAsNumber(run, values[index]);
+    const value = values[index];
+    if (typeof value === 'string') {
+      chargeTextAsNumber(run, value);
+    } else {
+      chargeConvertedObject(run, value);
+    }
   }
 }
 
 // The length of the separator as `join` writes it. Without a separator, it writes a comma.
-function lengthOfSeparator(run: ExpressionRun, separator: unknown): number {
+function lengthOfSeparator(run: ExpressionRun, values: unknown[], isBuiltIn: boolean): number {
+  const separator = values[0];
   if (separator === undefined) {
     return 1;
   }
   if (typeof separator === 'string') {
     return separator.length;
   }
-  return isList(separator) ? chargeTextOfList(run, separator, 1) : lengthAsText(run, separator);
+  if (!isBuiltIn) {
+    // The method of a host gets the value as it is.
+    return isList(separator) ? chargeTextOfList(run, separator, 1) : lengthAsText(run, separator);
+  }
+  // `join` converts the separator to a text before it reads the items. It gets the text and not
+  // the value of the conversion: it reads `undefined` as a separator that is not given.
+  const text = convertToText(run, separator);
+  values[0] = text;
+  return text.length;
 }
 
 function countMethodResult(
@@ -531,6 +748,14 @@ function countMethodResult(
   if (typeof receiver === 'string' || typeof receiver === 'number') {
     if (typeof result === 'string' || isList(result)) {
       countBuiltSize(run, result.length);
+    }
+    if (
+      typeof receiver === 'string' &&
+      typeof result === 'string' &&
+      METHODS_THAT_TRIM.has(methodName)
+    ) {
+      // `trim` reads each character that it removes, and only its result gives their count.
+      countSteps(run, Math.floor((receiver.length - result.length) / REMOVED_CHARACTERS_PER_STEP));
     }
   } else if (isList(receiver) && METHODS_THAT_BUILD_A_LIST.has(methodName) && isList(result)) {
     // The text of `join` is counted before the call.
@@ -559,16 +784,15 @@ function limitArrowFunction(engineOperator: Operator, config: ExpressionRunConfi
       return undefined;
     }
     const functionOf = createFunction;
-    const { policy } = config;
+    const { current } = config;
     return (scope) => {
       const arrowFunction = functionOf(scope) as (...args: unknown[]) => unknown;
       return (...args: unknown[]): unknown => {
-        const run = currentRun;
-        if (run === undefined || run.config.policy !== policy) {
+        const run = current.run;
+        if (run === undefined) {
           // No evaluation with the policy of this expression runs: a host, such as a widget,
-          // calls the function later, or an evaluation with the other policy calls it. The call
-          // gets a count of its own. A `warn` expression has no count outside dev mode, so this
-          // gives the same result in dev mode.
+          // calls the function later, or only an evaluation with the other policy runs. The
+          // call gets a count of its own.
           return runWithLimits(config, () => arrowFunction(...args), undefined);
         }
         countSteps(run, stepsOfOneCall);
@@ -667,11 +891,12 @@ function isSpread(node: unknown): node is [string, AST] {
 // Lists, objects and texts that an expression builds
 // -----------------------------------------------------------------------------
 
-function limitListOrMemberRead(engineOperator: Operator): Operator {
+function limitListOrMemberRead(engineOperator: Operator, config: ExpressionRunConfig): Operator {
+  const { current } = config;
   return (first: unknown, second: unknown) => {
     if (second !== undefined) {
-      // `object[key]`
-      return engineOperator(first, textOperand(second));
+      // `object[key]`. The engine evaluates and converts the key before it evaluates the object.
+      return engineOperator(first, keyOperand(second));
     }
     const items = listItems(first as AST | null);
     const listOf = engineOperator([',', ...items.map(countedListItem)], second);
@@ -680,7 +905,7 @@ function limitListOrMemberRead(engineOperator: Operator): Operator {
       return listOf;
     }
     return (scope) => {
-      const run = currentRun;
+      const run = current.run;
       if (run !== undefined) {
         // Before the engine builds the list.
         countBuiltSize(run, writtenItems);
@@ -696,7 +921,8 @@ function countedListItem(item: AST | null): unknown {
   return isSpread(item) ? ['...', [LIST_SPREAD_OPERAND, item[1]]] : item;
 }
 
-function limitObject(engineOperator: Operator): Operator {
+function limitObject(engineOperator: Operator, config: ExpressionRunConfig): Operator {
+  const { current } = config;
   return (body: unknown, second: unknown) => {
     const objectOf = engineOperator(body, second);
     // A spread counts its keys when it runs.
@@ -705,7 +931,7 @@ function limitObject(engineOperator: Operator): Operator {
       return objectOf;
     }
     return (scope) => {
-      const run = currentRun;
+      const run = current.run;
       if (run !== undefined) {
         countBuiltSize(run, writtenKeys);
       }
@@ -716,12 +942,13 @@ function limitObject(engineOperator: Operator): Operator {
 
 // The engine reads every part and then writes the text with `join('')`. This operator does the
 // same, and it counts the text before the join writes it. So it does not use the engine operator.
-function limitTemplate(): Operator {
+function limitTemplate(_engineOperator: Operator, config: ExpressionRunConfig): Operator {
+  const { current } = config;
   return (...parts: unknown[]) => {
     const valueOfEachPart = parts.map((part) => compile(textOperand(part) as AST));
     return (scope) => {
       const values = valueOfEachPart.map((valueOf) => valueOf(scope) as unknown);
-      const run = currentRun;
+      const run = current.run;
       if (run === undefined) {
         return values.join('');
       }
@@ -745,7 +972,8 @@ function textOfTemplatePart(value: unknown): string {
   return value === null || value === undefined ? '' : `${value}`;
 }
 
-function limitPlus(engineOperator: Operator): Operator {
+function limitPlus(engineOperator: Operator, config: ExpressionRunConfig): Operator {
+  const { current } = config;
   return (leftNode: unknown, rightNode: unknown) => {
     if (rightNode === undefined) {
       // `+a` converts its operand to a number.
@@ -758,10 +986,11 @@ function limitPlus(engineOperator: Operator): Operator {
     return (scope) => {
       const left = leftOf(scope);
       const right = rightOf(scope);
-      const run = currentRun;
+      const run = current.run;
       if (run === undefined || (typeof left === 'number' && typeof right === 'number')) {
         return left + right;
       }
+      // JavaScript converts an object one time here, and the text that `+` builds is counted.
       chargeConvertedObject(run, left);
       chargeConvertedObject(run, right);
       const sum: unknown = left + right;
@@ -789,26 +1018,71 @@ function buildsText(node: unknown): boolean {
 }
 
 // -----------------------------------------------------------------------------
-// Comparisons
+// Operators of two operands
 // -----------------------------------------------------------------------------
 
-function limitComparison(
-  compare: (left: unknown, right: unknown) => boolean,
-  charge: (run: ExpressionRun, left: unknown, right: unknown) => void,
-): Operator {
-  return (leftNode: unknown, rightNode: unknown) => {
-    const leftOf = compile(leftNode as AST);
-    const rightOf = compile(rightNode as AST);
-    return (scope) => {
-      const left: unknown = leftOf(scope);
-      const right: unknown = rightOf(scope);
-      const run = currentRun;
-      if (run !== undefined) {
-        charge(run, left, right);
-      }
-      return compare(left, right);
+/**
+ * An operator that this module evaluates in place of the engine. The engine has no other code for
+ * it than the operator of JavaScript.
+ *
+ * JavaScript evaluates both operands before it converts one. So the count and the conversion of
+ * an operand that is an object come after both evaluations, the left operand first.
+ */
+function limitBinaryOperator(
+  operation: BinaryOperation,
+  computeWithCount: ComputeWithCount,
+): OperatorLimit {
+  return (_engineOperator, config) => {
+    const { current } = config;
+    return (leftNode: unknown, rightNode: unknown) => {
+      const leftOf = compile(leftNode as AST);
+      const rightOf = compile(rightNode as AST);
+      return (scope) => {
+        const left: unknown = leftOf(scope);
+        const right: unknown = rightOf(scope);
+        const run = current.run;
+        // Two numbers have no content to count.
+        if (run === undefined || (typeof left === 'number' && typeof right === 'number')) {
+          return operation(left, right);
+        }
+        return computeWithCount(run, left, right, operation);
+      };
     };
   };
+}
+
+// `-`, `*`, `/`, `%`, `**` and the bit operators convert each operand to a number.
+function limitArithmetic(operation: BinaryOperation): OperatorLimit {
+  const limitBinary = limitBinaryOperator(operation, computeArithmetic);
+  return (engineOperator, config) => {
+    const binaryOperator = limitBinary(engineOperator, config);
+    return (leftNode: unknown, rightNode: unknown) =>
+      rightNode === undefined
+        ? // `-a` has one operand, which the engine applies its operator to.
+          engineOperator(numberOperand(leftNode), rightNode)
+        : binaryOperator(leftNode, rightNode);
+  };
+}
+
+function computeArithmetic(
+  run: ExpressionRun,
+  left: unknown,
+  right: unknown,
+  operation: BinaryOperation,
+): unknown {
+  const convertedLeft = countAsNumber(run, left);
+  return operation(convertedLeft, countAsNumber(run, right));
+}
+
+// `===` and `!==` convert no operand.
+function computeStrictEquality(
+  run: ExpressionRun,
+  left: unknown,
+  right: unknown,
+  operation: BinaryOperation,
+): unknown {
+  chargeStrictEquality(run, left, right);
+  return operation(left, right);
 }
 
 // `===` and `!==` read characters only for two texts of the same length.
@@ -818,42 +1092,77 @@ function chargeStrictEquality(run: ExpressionRun, left: unknown, right: unknown)
   }
 }
 
-function chargeLooseEquality(run: ExpressionRun, left: unknown, right: unknown): void {
+// `==` and `!=` convert an object only for a comparison with a value that is no object, and not
+// with `null` or `undefined`.
+function computeLooseEquality(
+  run: ExpressionRun,
+  left: unknown,
+  right: unknown,
+  operation: BinaryOperation,
+): unknown {
   if (left === null || left === undefined || right === null || right === undefined) {
-    return;
+    return operation(left, right);
   }
-  if (typeof left === 'string' && typeof right === 'string') {
-    chargeStrictEquality(run, left, right);
-    return;
-  }
-  chargeLooselyComparedValue(run, left, right);
-  chargeLooselyComparedValue(run, right, left);
-}
-
-function chargeLooselyComparedValue(run: ExpressionRun, value: unknown, other: unknown): void {
-  const otherIsObject = typeof other === 'object' || typeof other === 'function';
-  if (typeof value !== 'string') {
-    if (!otherIsObject) {
-      // JavaScript converts an object only for a comparison with a value that is not an object.
-      chargeConvertedObject(run, value);
-    }
-  } else if (otherIsObject) {
-    // The object becomes a text, and JavaScript compares two texts.
-    chargeRead(run, value.length);
+  const convertedLeft = isObject(right) ? left : convertObject(run, left, 'default');
+  const convertedRight = isObject(left) ? right : convertObject(run, right, 'default');
+  if (typeof convertedLeft === 'string' && typeof convertedRight === 'string') {
+    chargeStrictEquality(run, convertedLeft, convertedRight);
   } else {
-    chargeTextAsNumber(run, value);
+    chargeTextComparedAsNumber(run, convertedLeft, left);
+    chargeTextComparedAsNumber(run, convertedRight, right);
+  }
+  return operation(convertedLeft, convertedRight);
+}
+
+// `<`, `>`, `<=` and `>=` convert an object to a number or to a text. They compare two texts
+// character by character, and they convert any other operand to a number.
+function computeOrder(
+  run: ExpressionRun,
+  left: unknown,
+  right: unknown,
+  operation: BinaryOperation,
+): unknown {
+  const convertedLeft = convertObject(run, left, 'number');
+  const convertedRight = convertObject(run, right, 'number');
+  if (typeof convertedLeft === 'string' && typeof convertedRight === 'string') {
+    chargeRead(run, Math.min(convertedLeft.length, convertedRight.length));
+  } else {
+    chargeTextComparedAsNumber(run, convertedLeft, left);
+    chargeTextComparedAsNumber(run, convertedRight, right);
+  }
+  return operation(convertedLeft, convertedRight);
+}
+
+// One operand of a comparison with a value that is no text: JavaScript converts a text to a
+// number. The text of a list is counted when the list is measured.
+function chargeTextComparedAsNumber(
+  run: ExpressionRun,
+  converted: unknown,
+  operand: unknown,
+): void {
+  if (typeof converted === 'string' && !isList(operand)) {
+    chargeTextAsNumber(run, converted);
   }
 }
 
-// `<`, `>`, `<=` and `>=` compare two texts character by character. They convert any other
-// operand to a number.
-function chargeOrder(run: ExpressionRun, left: unknown, right: unknown): void {
-  if (typeof left === 'string' && typeof right === 'string') {
-    chargeRead(run, Math.min(left.length, right.length));
-    return;
-  }
-  chargeValueAsNumber(run, left);
-  chargeValueAsNumber(run, right);
+// `key in object` converts the key to a property key, and only when the right operand is an
+// object. So the conversion comes after both evaluations.
+function limitIn(_engineOperator: Operator, config: ExpressionRunConfig): Operator {
+  const { current } = config;
+  return (keyNode: unknown, objectNode: unknown) => {
+    const keyOf = compile(keyNode as AST);
+    const objectOf = compile(objectNode as AST);
+    return (scope) => {
+      const key: unknown = keyOf(scope);
+      const object: unknown = objectOf(scope);
+      const run = current.run;
+      if (run === undefined || !isObject(object)) {
+        // Without an object, JavaScript throws its TypeError here.
+        return (key as PropertyKey) in (object as object);
+      }
+      return (countAsPropertyKey(run, key) as PropertyKey) in object;
+    };
+  };
 }
 
 // -----------------------------------------------------------------------------
@@ -864,7 +1173,11 @@ function isList(value: unknown): value is List {
   return Array.isArray(value) || (ArrayBuffer.isView(value) && !(value instanceof DataView));
 }
 
-// A value that JavaScript converts to a text: a text is only read.
+function isObject(value: unknown): value is object {
+  return value !== null && (typeof value === 'object' || typeof value === 'function');
+}
+
+// A value that JavaScript converts to a text later: a text is only read.
 function chargeValueAsText(run: ExpressionRun, value: unknown): void {
   if (typeof value === 'string') {
     chargeRead(run, value.length);
@@ -874,16 +1187,59 @@ function chargeValueAsText(run: ExpressionRun, value: unknown): void {
 }
 
 /**
- * Counts a value that JavaScript converts to a number.
+ * Counts a value that JavaScript converts to a number in this place, and converts an object.
  *
- * @returns The length of the text of the value, when the value is a text or a list. If not, 0.
+ * @returns The value for the operator or the method: the value itself, or the value that the
+ *   conversion of an object gives.
  */
-function chargeValueAsNumber(run: ExpressionRun, value: unknown): number {
+function countAsNumber(run: ExpressionRun, value: unknown): unknown {
   if (typeof value === 'string') {
     chargeTextAsNumber(run, value);
-    return value.length;
+    return value;
   }
-  return chargeConvertedObject(run, value);
+  const converted = convertObject(run, value, 'number');
+  if (typeof converted === 'symbol') {
+    // JavaScript throws here, before it converts the next operand or argument.
+    throw new TypeError('Cannot convert a Symbol value to a number');
+  }
+  // The text of a list is counted when the list is measured.
+  if (typeof converted === 'string' && !isList(value)) {
+    chargeTextAsNumber(run, converted);
+  }
+  return converted;
+}
+
+/**
+ * Counts a value that JavaScript converts to a property key in this place, and converts an
+ * object.
+ *
+ * @returns The key: the value itself, or the value that the conversion of an object gives.
+ */
+function countAsPropertyKey(run: ExpressionRun, value: unknown): unknown {
+  if (typeof value === 'string') {
+    chargeRead(run, value.length);
+    return value;
+  }
+  const converted = convertObject(run, value, 'string');
+  // The text of a list is counted when the list is measured.
+  if (typeof converted === 'string' && !isList(value)) {
+    chargeRead(run, converted.length);
+  }
+  return converted;
+}
+
+/**
+ * Counts a value that a method converts to a text in this place, and converts it.
+ *
+ * @returns The text that the method reads.
+ */
+function convertToText(run: ExpressionRun, value: unknown): string {
+  const converted = convertObject(run, value, 'string');
+  if (typeof converted === 'symbol') {
+    // The method throws here, before it converts the next argument.
+    throw new TypeError('Cannot convert a Symbol value to a string');
+  }
+  return String(converted);
 }
 
 function chargeTextAsNumber(run: ExpressionRun, text: string): void {
@@ -892,16 +1248,68 @@ function chargeTextAsNumber(run: ExpressionRun, text: string): void {
   }
 }
 
-// JavaScript converts a list item by item. Any other object, such as a Date, is one conversion.
-function chargeConvertedObject(run: ExpressionRun, value: unknown): number {
-  if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
-    return 0;
+// An object that JavaScript converts later, in a place where the text that it builds is counted
+// or where a method gets the object as it is. JavaScript converts a list item by item. Any other
+// object, such as a Date, is one conversion.
+function chargeConvertedObject(run: ExpressionRun, value: unknown): void {
+  if (!isObject(value)) {
+    return;
   }
   if (isList(value)) {
-    return chargeTextOfList(run, value, 1);
+    chargeTextOfList(run, value, 1);
+  } else {
+    countSteps(run, 1);
   }
-  countSteps(run, 1);
-  return 0;
+}
+
+/**
+ * Counts an object that JavaScript converts in this place, and runs the conversion. The operator
+ * or the method then gets a value that is no object, so JavaScript does not convert the object a
+ * second time, and the caller can count the value that the conversion gives.
+ *
+ * @param value - The value of the operand or the argument.
+ * @param hint - The kind of value that JavaScript asks the object for in this place.
+ * @returns The value itself when it is no object. If not, the value of the conversion.
+ */
+function convertObject(run: ExpressionRun, value: unknown, hint: ConversionHint): unknown {
+  if (!isObject(value)) {
+    return value;
+  }
+  // The same count as for an object that JavaScript converts later.
+  chargeConvertedObject(run, value);
+  return primitiveOf(value, hint);
+}
+
+/**
+ * Converts an object to a value that is no object, with the steps of JavaScript: the function
+ * `Symbol.toPrimitive` of the object, or its `valueOf` and its `toString` in the order of the
+ * hint.
+ *
+ * @throws A `TypeError` when no function gives a value that is no object, as JavaScript does.
+ */
+function primitiveOf(value: object, hint: ConversionHint): unknown {
+  const convert: unknown = (value as Record<symbol, unknown>)[Symbol.toPrimitive];
+  if (convert !== undefined && convert !== null) {
+    if (typeof convert !== 'function') {
+      throw new TypeError('Symbol.toPrimitive is not a function');
+    }
+    const converted: unknown = Reflect.apply(convert, value, [hint]);
+    if (isObject(converted)) {
+      throw new TypeError('Cannot convert object to primitive value');
+    }
+    return converted;
+  }
+  const names = hint === 'string' ? CONVERSIONS_TO_A_TEXT : CONVERSIONS_TO_A_NUMBER;
+  for (const name of names) {
+    const method: unknown = (value as Record<string, unknown>)[name];
+    if (typeof method === 'function') {
+      const converted: unknown = Reflect.apply(method, value, []);
+      if (!isObject(converted)) {
+        return converted;
+      }
+    }
+  }
+  throw new TypeError('Cannot convert object to primitive value');
 }
 
 // The engine reads the keys of the value. A text or a list has one key for each character or
@@ -1001,13 +1409,15 @@ function lengthAsText(run: ExpressionRun, value: unknown): number {
 // The count
 // -----------------------------------------------------------------------------
 
-// One evaluation with a count of its own. The count of an outer evaluation goes on after it.
+// One evaluation with a count of its own. The count of an outer evaluation of the same policy
+// goes on after it.
 function runWithLimits<Argument>(
   config: ExpressionRunConfig,
   evaluate: (argument: Argument) => unknown,
   argument: Argument,
 ): unknown {
-  const outerRun = currentRun;
+  const { current } = config;
+  const outerRun = current.run;
   // A `warn` expression prints one warning. After it, a count has no use.
   const run: ExpressionRun | undefined = config.warned
     ? undefined
@@ -1018,7 +1428,7 @@ function runWithLimits<Argument>(
         listsInConversion: undefined,
         failure: undefined,
       };
-  currentRun = run;
+  current.run = run;
   let result: unknown;
   try {
     result = evaluate(argument);
@@ -1026,7 +1436,7 @@ function runWithLimits<Argument>(
     // A host function can catch the error of a limit and throw another error.
     throw run?.failure ?? error;
   } finally {
-    currentRun = outerRun;
+    current.run = outerRun;
   }
   if (run?.failure !== undefined) {
     // A host function caught the error of a limit and returned a value.
