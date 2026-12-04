@@ -22,10 +22,11 @@ export const EXPRESSION_RUN_LIMITS = {
    *
    * - A call counts 1.
    * - Each call of an arrow function counts 1, and 1 more for each 8 units of the function. A
-   *   parameter, a name, a literal, an operator and a call are 1 unit each. A name that is not a
-   *   parameter of the function counts 1 unit for each arrow function around it. A list literal
-   *   and an object literal are 3 units, and each key of an object literal is 2 units more. An
-   *   arrow function inside the function is 8 units.
+   *   parameter, a name, a literal, an operator, a call, a property read and a template are 1
+   *   unit each. A group, a property name and a comma are no unit. A name that is not a parameter
+   *   of the function counts 1 unit for each arrow function around it. A list literal and an
+   *   object literal are 3 units, and each key of an object literal is 2 units more. An arrow
+   *   function inside the function is 8 units.
    * - A list method that calls a function (`map`, `filter`, `reduce`, `find`, `some`, `every`)
    *   counts 1 for each item of the list, when the function is not an arrow function written in
    *   the call.
@@ -36,7 +37,7 @@ export const EXPRESSION_RUN_LIMITS = {
    * - A search in a list (`includes`, `indexOf`) counts 1 for each 200 items. A search of a text
    *   counts also the length of the text for each item, divided by 1000.
    * - A search of a text in a text (`includes`, `indexOf`) counts the product of the two lengths,
-   *   divided by 2000.
+   *   divided by 2000, when the searched text is not longer than the text.
    * - A list that is converted to a text (by `join`, by an operator, as a property key) counts 1
    *   for each item, and 1 more for an item that is a list for each list around it. Any other
    *   object that is converted counts 1.
@@ -68,8 +69,7 @@ const CHARACTERS_PER_STEP_OF_A_NUMBER = 100;
 // A search compares the value with each item, which takes about 5 times longer than a read.
 const ITEMS_PER_STEP_OF_A_SEARCH = 200;
 
-// The units of an arrow function that one more step of a call stands for. One unit takes 5 to 45
-// nanoseconds.
+// Each 8 units of an arrow function add 1 step to each call. One unit takes 5 to 45 nanoseconds.
 const UNITS_PER_STEP_OF_A_CALL = 8;
 
 // The engine builds an entry for each key of an object literal, which takes as long as 2 units.
@@ -113,6 +113,11 @@ type ExpressionRun = {
   config: ExpressionRunConfig;
   stepsLeft: number;
   builtSizeLeft: number;
+  /**
+   * The lists that the evaluation converts to a text now, the outer list first. It exists from
+   * the first conversion of a list on.
+   */
+  listsInConversion: List[] | undefined;
   /** The error of the first limit that the evaluation reached with the `strict` policy. */
   failure: ExpressionRejectedError | undefined;
 };
@@ -457,7 +462,7 @@ function chargeMethodOfText(
   const lengthOfSearched =
     typeof searched === 'string' ? searched.length : chargeConvertedObject(run, searched);
   // A search can compare each character of the text with each character of the searched text.
-  // JavaScript returns at once for a searched text that is longer than the text.
+  // JavaScript does not search for a searched text that is longer than the text.
   if (lengthOfSearched <= text.length) {
     countSteps(run, Math.floor((text.length * lengthOfSearched) / (2 * SIZE_PER_STEP)));
   }
@@ -514,7 +519,7 @@ function lengthOfSeparator(run: ExpressionRun, separator: unknown): number {
   if (typeof separator === 'string') {
     return separator.length;
   }
-  return isList(separator) ? chargeTextOfList(run, separator, 1) : lengthAsText(separator);
+  return isList(separator) ? chargeTextOfList(run, separator, 1) : lengthAsText(run, separator);
 }
 
 function countMethodResult(
@@ -574,8 +579,8 @@ function limitArrowFunction(engineOperator: Operator, config: ExpressionRunConfi
 }
 
 /**
- * The size of an arrow function in units, which stands for the time of one call. A parameter is
- * 1 unit, and so is each node of the body.
+ * The size of an arrow function in units, as a measure of the time of one call. A parameter is 1
+ * unit, and so is each node of the body.
  *
  * @param parameters - The parameter node of the arrow function.
  * @param body - The body node.
@@ -635,8 +640,10 @@ function unitsOf(node: unknown, parameters: ReadonlySet<string>, depth: number):
   }
   if (operator === ':') {
     const [key, value] = operands;
-    // A key that is written as a name is no read of a name.
-    const unitsOfComputedKey = typeof key === 'string' ? 0 : unitsOf(key, parameters, depth);
+    // A key that is written as a name, in quotes or as a number is no read. The engine holds a
+    // computed key `[key]` as a list literal.
+    const isWrittenKey = typeof key === 'string' || (Array.isArray(key) && isLiteral(key));
+    const unitsOfComputedKey = isWrittenKey ? 0 : unitsOf(key, parameters, depth);
     return UNITS_OF_A_KEY + unitsOfComputedKey + unitsOf(value, parameters, depth);
   }
   // The commas of a sequence, of a list and of arguments are no work.
@@ -925,7 +932,7 @@ function chargeSpreadInList(run: ExpressionRun, value: unknown): void {
  * @returns The length of the text.
  */
 function chargeTextOfList(run: ExpressionRun, list: List, separatorLength: number): number {
-  const length = measureTextOfList(run, [], list, separatorLength);
+  const length = measureTextOfList(run, list, separatorLength);
   // The built size first: it is the limit that a long text passes.
   countBuiltSize(run, length);
   chargeRead(run, length);
@@ -936,49 +943,55 @@ function chargeTextOfList(run: ExpressionRun, list: List, separatorLength: numbe
  * Counts the items that JavaScript reads to write the text of a list, and measures that text.
  * JavaScript converts an inner list again each time it meets the list, so no text is kept.
  *
- * @param listsAround - The lists that JavaScript converts now and that hold `list`.
  * @returns The length of the text.
  */
-function measureTextOfList(
-  run: ExpressionRun,
-  listsAround: List[],
-  list: List,
-  separatorLength: number,
-): number {
+function measureTextOfList(run: ExpressionRun, list: List, separatorLength: number): number {
+  const listsAround = (run.listsInConversion ??= []);
+  if (listsAround.length > 0) {
+    // JavaScript compares the list with each list that it converts now, also when the `toString`
+    // of an item starts this conversion. A list inside its own conversion is an empty text.
+    countSteps(run, listsAround.length);
+    if (listsAround.includes(list)) {
+      return 0;
+    }
+  }
   // Before the read of the items: a list with more items than the steps that are left stops.
   countSteps(run, list.length);
   let length = separatorLength * Math.max(list.length - 1, 0);
   listsAround.push(list);
-  for (let index = 0; index < list.length; index += 1) {
-    const item = list[index];
-    if (item === null || item === undefined) {
-      continue;
-    }
-    if (typeof item === 'string') {
-      length += item.length;
-    } else if (typeof item === 'object' && isList(item)) {
-      // JavaScript compares an inner list with each list around it.
-      countSteps(run, listsAround.length);
-      // It writes a list inside itself as an empty text.
-      if (!listsAround.includes(item)) {
-        length += measureTextOfList(run, listsAround, item, 1);
+  try {
+    for (let index = 0; index < list.length; index += 1) {
+      const item = list[index];
+      if (item === null || item === undefined) {
+        continue;
       }
-    } else {
-      length += lengthAsText(item);
+      if (typeof item === 'string') {
+        length += item.length;
+      } else if (typeof item === 'object' && isList(item)) {
+        length += measureTextOfList(run, item, 1);
+      } else {
+        length += lengthAsText(run, item);
+      }
+      if (length > run.builtSizeLeft) {
+        // The text passes the limit already. A read of the other items would only cost time.
+        reachLimit(run, 'EXPRESSION_BUILDS_TOO_MUCH');
+      }
     }
-    if (length > run.builtSizeLeft) {
-      // The text passes the limit already. A read of the other items would only cost time.
-      reachLimit(run, 'EXPRESSION_BUILDS_TOO_MUCH');
-    }
+  } finally {
+    // A host function can catch an error of the measure, and the evaluation goes on.
+    listsAround.pop();
   }
-  listsAround.pop();
   return length;
 }
 
-function lengthAsText(value: unknown): number {
+function lengthAsText(run: ExpressionRun, value: unknown): number {
   try {
     return String(value).length;
   } catch {
+    if (run.failure !== undefined) {
+      // A function of the expression reached a limit in the conversion.
+      throw run.failure;
+    }
     // The conversion of the engine throws the same error when it runs.
     return 0;
   }
@@ -1002,6 +1015,7 @@ function runWithLimits<Argument>(
         config,
         stepsLeft: config.limits.maxSteps,
         builtSizeLeft: config.limits.maxBuiltSize,
+        listsInConversion: undefined,
         failure: undefined,
       };
   currentRun = run;
@@ -1056,7 +1070,7 @@ function reachLimit(
   const { maxSteps, maxBuiltSize } = config.limits;
   const message =
     code === 'EXPRESSION_TOO_MANY_STEPS'
-      ? `The evaluation used more than ${maxSteps} steps. A call counts 1 step. Each call of an arrow function counts 1 step, and at least 1 more for each ${UNITS_PER_STEP_OF_A_CALL} names, operators and literals of the function. A text or a list whose content is read counts 1 step or more for each ${SIZE_PER_STEP} characters or items, and a list that is converted to a text counts 1 step for each item. Do less work in one expression, or move the work into a host function called with $fn.<name>(...).`
+      ? `The evaluation used more than ${maxSteps} steps. A call counts 1 step. Each call of an arrow function counts 1 step, and about 1 more for each ${UNITS_PER_STEP_OF_A_CALL} names, operators and literals of the function. A text or a list whose content is read counts 1 step or more for each ${SIZE_PER_STEP} characters or items, and a list that is converted to a text counts 1 step for each item. Do less work in one expression, or move the work into a host function called with $fn.<name>(...).`
       : `The evaluation built more than ${maxBuiltSize} characters, list items and object keys. Each text, list and object that the expression builds counts, also one that it builds only to build the next one. A chain of + counts only the text of the whole chain. Build less in one expression, or move the work into a host function called with $fn.<name>(...).`;
   const issue = { code, expression: config.expression, message, failsIn: 'strict-policy' } as const;
   if (config.policy !== 'strict') {

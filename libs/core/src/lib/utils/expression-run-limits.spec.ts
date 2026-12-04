@@ -364,6 +364,14 @@ describe('compileWithRunLimits', () => {
       expect(stepsOfOneCall('a => ({ ...a, ...a })')).toBe(2);
     });
 
+    it('counts a key in quotes and a number key as a key that is a name', () => {
+      // 1 parameter, 3 for the object, and 3 for the key with its value.
+      expect(stepsOfOneCall("a => ({ 'k': 1 })")).toBe(1);
+      expect(stepsOfOneCall('a => ({ 1: 1 })')).toBe(1);
+      // 13 units.
+      expect(stepsOfOneCall("a => ({ 'k': 1, 'l': 1, 'm': 1 })")).toBe(2);
+    });
+
     it('counts 8 units for an arrow function inside the function', () => {
       // 1 parameter, and 8 for the inner function that each call creates.
       expect(stepsOfOneCall('a => b => 1')).toBe(2);
@@ -776,6 +784,47 @@ describe('compileWithRunLimits', () => {
       expect(builtOf("$form.root == 'x'", { root })).toBe(2003);
     });
 
+    it('measures a list that the function of its item converts as an empty text', () => {
+      const form: { list?: unknown } = {};
+      form.list = compileStrict('[{ toString: () => `<${$form.list}>` }]')(scopeOf(form));
+
+      // JavaScript writes the list as an empty text inside the conversion of the list.
+      expect(compileStrict("'' + $form.list")(scopeOf(form))).toBe('<>');
+      expect(compileStrict('$form.list.join()')(scopeOf(form))).toBe('<>');
+      expect(compileStrict('`${$form.list}`')(scopeOf(form))).toBe('<>');
+    });
+
+    it('measures a list again after a host function catches an error of its measure', () => {
+      const swallow = (callback: () => unknown): unknown => {
+        try {
+          return callback();
+        } catch {
+          return 'caught';
+        }
+      };
+      const text = "[$fn.swallow(() => $form.flaky == 'x'), $form.flaky == 'x']";
+      const isStoppedAt = (maxBuiltSize: number): boolean => {
+        let reads = 0;
+        // The first read of the item throws, in the measure of the first comparison.
+        const flaky = new Proxy([textOf(1000)], {
+          get: (target, key, receiver) => {
+            if (key === '0') {
+              reads += 1;
+              if (reads === 1) {
+                throw new RangeError('The first read fails.');
+              }
+            }
+            return Reflect.get(target, key, receiver) as unknown;
+          },
+        });
+        const scope = { $form: { flaky }, $fn: { swallow } };
+        return stoppedBy(text, scope, { ...NO_LIMITS, maxBuiltSize }) !== undefined;
+      };
+
+      // The 2 items of the list literal, and the text of the second comparison.
+      expect(lowestLimit(isStoppedAt)).toBe(1002);
+    });
+
     it('counts the numbers of a typed array', () => {
       expect(stepsOf("$form.bytes == 'x'", { bytes: new Uint8Array(10) })).toBe(10);
     });
@@ -808,6 +857,27 @@ describe('compileWithRunLimits', () => {
           (maxBuiltSize) => stoppedBy(text, scope, { ...NO_LIMITS, maxBuiltSize }) !== undefined,
         ),
       ).toBe(8);
+    });
+
+    it('converts no item after an item whose conversion reaches the limit', () => {
+      let conversions = 0;
+      const counted = {
+        toString: () => {
+          conversions += 1;
+          return 'x';
+        },
+      };
+      // The function of the first item counts 2 steps for its call, and its `map` passes the
+      // limit.
+      const evaluate = compileStrict(
+        "[{ toString: () => $form.rows.map(row => row).length + '' }, $form.counted] == 'x'",
+        { ...NO_LIMITS, maxSteps: 4 },
+      );
+
+      expect(() => evaluate(scopeOf({ rows: [1, 2, 3], counted }))).toThrow(
+        ExpressionRejectedError,
+      );
+      expect(conversions).toBe(0);
     });
   });
 
@@ -846,7 +916,7 @@ describe('compileWithRunLimits', () => {
     });
 
     it('counts no search for a searched text that is longer than the text', () => {
-      // The call (1). JavaScript returns at once.
+      // The call (1). JavaScript does not search.
       expect(stepsOf("'abc'.includes($form.long)", { long: textOf(5000) })).toBe(1);
       // The searched text has the length of the text: the call (1), the text (5), and
       // 5000 x 5000 / 2000 for the search (12500).
@@ -927,7 +997,7 @@ describe('compileWithRunLimits', () => {
     const sevens = Array.from({ length: 10 }, () => 7);
     const words = Array.from({ length: 4 }, () => textOf(500));
 
-    it('counts 1 step for each item that is not a text', () => {
+    it('counts 1 step for each item', () => {
       expect(stepsOf("$form.sevens.join(',')", { sevens })).toBe(11);
       expect(stepsOf('$form.sevens.join()', { sevens })).toBe(11);
     });
