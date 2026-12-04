@@ -451,21 +451,141 @@ describe('compileWithRunLimits', () => {
     const $form = { long: textOf(5000), same: textOf(5000), short: textOf(3000) };
 
     it.each(['===', '!==', '==', '!='])(
-      'counts 1 step for each 1000 characters when %s compares two texts of one length',
+      'counts 1 step for each 500 characters when %s compares two texts of one length',
       (operator) => {
-        expect(stepsOf(`$form.long ${operator} $form.same`, $form)).toBe(5);
+        expect(stepsOf(`$form.long ${operator} $form.same`, $form)).toBe(10);
         // Two texts of different lengths are not equal, and no character is read.
         expect(stepsOf(`$form.long ${operator} $form.short`, $form)).toBe(0);
       },
     );
 
     it.each(['<', '>', '<=', '>='])(
-      'counts 1 step for each 1000 characters of the shorter text when %s compares two texts',
+      'counts 1 step for each 500 characters of the shorter text when %s compares two texts',
       (operator) => {
-        expect(stepsOf(`$form.long ${operator} $form.same`, $form)).toBe(5);
-        expect(stepsOf(`$form.long ${operator} $form.short`, $form)).toBe(3);
+        expect(stepsOf(`$form.long ${operator} $form.same`, $form)).toBe(10);
+        expect(stepsOf(`$form.long ${operator} $form.short`, $form)).toBe(6);
       },
     );
+
+    describe('texts that are shorter than one step', () => {
+      const half = '1'.repeat(50);
+
+      it('adds up the characters of the texts that one evaluation converts to numbers', () => {
+        // The first `-` converts two texts, and each other `-` converts one: 200 characters.
+        expect(stepsOf('$form.half - $form.half - $form.half - $form.half', { half })).toBe(2);
+        // 150 characters are 1 step. The other 50 characters stay in the count.
+        expect(stepsOf('$form.half - $form.half - $form.half', { half })).toBe(1);
+        expect(stepsOf('$form.half - 0', { half })).toBe(0);
+      });
+
+      it('counts 99 steps for 100 conversions of a text of 99 characters', () => {
+        const rows = Array.from({ length: 100 }, () => '1'.repeat(99));
+
+        // The call of `map` (1), 100 calls of the function of 4 units (100), and 9900 characters
+        // (99).
+        expect(stepsOf('$form.rows.map(text => text - 0)', { rows })).toBe(200);
+      });
+
+      it.each(['<', '>', '<=', '>=', '===', '!==', '==', '!='])(
+        'adds up the characters of the texts that %s compares in one evaluation',
+        (operator) => {
+          const texts = { left: textOf(250), right: textOf(250) };
+          const comparison = `$form.left ${operator} $form.right`;
+
+          // Each comparison reads 250 characters, which is half a step.
+          expect(stepsOf(comparison, texts)).toBe(0);
+          expect(stepsOf(`[${comparison}, ${comparison}]`, texts)).toBe(1);
+          expect(stepsOf(`[${comparison}, ${comparison}, ${comparison}]`, texts)).toBe(1);
+          expect(
+            stepsOf(`[${comparison}, ${comparison}, ${comparison}, ${comparison}]`, texts),
+          ).toBe(2);
+        },
+      );
+
+      it('counts 500 steps for two texts of 250000 characters that an operator compares', () => {
+        const texts = { left: textOf(250_000), right: textOf(250_000) };
+
+        expect(stepsOf('$form.left === $form.right', texts)).toBe(500);
+        expect(stepsOf('$form.left < $form.right', texts)).toBe(500);
+      });
+
+      it('adds up a conversion and a comparison in one count', () => {
+        const texts = { half, left: textOf(250), right: textOf(250) };
+
+        // 50 converted characters and 250 compared characters are half a step each.
+        expect(stepsOf('[$form.half - 0, $form.left < $form.right]', texts)).toBe(1);
+      });
+
+      it('counts a short text that the expression writes under a unary operator', () => {
+        expect(stepsOf(`[+'${half}', -'${half}']`)).toBe(1);
+        expect(stepsOf(`[~'${half}', ~'${half}', ~'${half}', ~'${half}']`)).toBe(2);
+        // A number that the expression writes is no text.
+        expect(stepsOf('[-5, +5, ~5]')).toBe(0);
+      });
+
+      it('counts a text of one character that the expression writes under a unary operator', () => {
+        const rows = Array.from({ length: 100 }, () => 0);
+
+        // The call of `map` (1), 100 calls of the function of 3 units (100), and 100 characters
+        // (1).
+        expect(stepsOf("$form.rows.map(row => +'1')", { rows })).toBe(102);
+      });
+
+      it('counts two loops that convert a text of 99 characters 32 times in each call', () => {
+        const rows = Array.from({ length: 40 }, () => '1'.repeat(99));
+        const eight = '(t-t-t-t-t-t-t-t)';
+        const text = `$form.rows.map(a => $form.rows.map(t => ${eight}-${eight}-${eight}-${eight})).length`;
+
+        // Each of the 1600 inner calls counts 9 steps for its 64 units, and 31.68 steps for the
+        // 3168 characters of its 32 conversions (65088). The outer loop counts 121.
+        expect(stepsOf(text, { rows })).toBe(65_209);
+      });
+
+      it('adds up the places and the characters of the text searches of one evaluation', () => {
+        const texts = { text: textOf(9), searched: 'b'.repeat(5) };
+        const search = '$form.text.includes($form.searched)';
+
+        // The searched text fits at 5 places. Each search counts its call, 5 places / 25 and 5
+        // places x 5 characters / 500, which is a quarter of a step.
+        expect(stepsOf(search, texts)).toBe(1);
+        expect(stepsOf(`[${search}, ${search}, ${search}]`, texts)).toBe(3);
+        expect(stepsOf(`[${search}, ${search}, ${search}, ${search}]`, texts)).toBe(5);
+        expect(stepsOf(`[${Array.from({ length: 8 }, () => search).join(', ')}]`, texts)).toBe(10);
+      });
+
+      it('adds up the characters of the searches for one character in a text', () => {
+        const text = textOf(250);
+        const search = "$form.text.includes('b')";
+
+        // Each search counts its call and 250 places x 1 character / 500, which is half a step.
+        expect(stepsOf(search, { text })).toBe(1);
+        expect(stepsOf(`[${search}, ${search}]`, { text })).toBe(3);
+        expect(stepsOf(`[${search}, ${search}, ${search}]`, { text })).toBe(4);
+      });
+
+      it('adds up a conversion and a text search in one count', () => {
+        const texts = { half, text: textOf(250) };
+
+        // 50 converted characters and 250 places of one character are half a step each. The call
+        // of `includes` counts 1.
+        expect(stepsOf("[$form.half - 0, $form.text.includes('b')]", texts)).toBe(2);
+      });
+
+      it('counts two loops that search a text of 127 characters 16 times in each call', () => {
+        const rowsOf = (text: string) => Array.from({ length: 40 }, () => text);
+        const searches = Array.from({ length: 16 }, () => 't.includes(s)').join(', ');
+        const text = `$form.texts.map(t => $form.searched.map(s => [${searches}])).length`;
+        const texts = rowsOf(textOf(127));
+        // JavaScript does not search for a text that is longer than the text.
+        const withNoSearch = stepsOf(text, { texts, searched: rowsOf('b'.repeat(128)) });
+
+        // A searched text of 124 characters fits at 4 places. Each of the 25600 searches counts 4
+        // places / 25 and 4 places x 124 characters / 500, which is 1.152 steps.
+        expect(stepsOf(text, { texts, searched: rowsOf('b'.repeat(124)) })).toBe(
+          withNoSearch + 29_491,
+        );
+      });
+    });
 
     it.each([
       '$form.digits * 1',
@@ -500,9 +620,9 @@ describe('compileWithRunLimits', () => {
       // and no character is read.
       expect(stepsOf('$form.long == $form.pair', { ...$form, pair: [7, 7] })).toBe(2);
       // The list becomes a text of 5000 characters (1 step for the item, 5 for the text).
-      // JavaScript then compares two texts of the same length (5 steps).
+      // JavaScript then compares two texts of the same length (10 steps).
       expect(stepsOf('$form.long == $form.wrapped', { ...$form, wrapped: [textOf(5000)] })).toBe(
-        11,
+        16,
       );
     });
 
@@ -530,6 +650,16 @@ describe('compileWithRunLimits', () => {
       expect(stepsOf('$form.long in $form.record', { ...$form, record })).toBe(5);
       // The engine converts a list of 1 item that holds the computed key: 1 more step.
       expect(stepsOf('({ [$form.long]: 1 })', $form)).toBe(6);
+    });
+
+    it('counts a text of 1000 characters that the expression writes as a property key or as a part of a template', () => {
+      const record = { a: 1 };
+
+      expect(stepsOf(`$form.record['${textOf(1000)}']`, { record })).toBe(1);
+      expect(stepsOf(`$form.record['${textOf(999)}']`, { record })).toBe(0);
+      // The part (1), and the text that the template builds (1).
+      expect(stepsOf(`\`\${'${textOf(1000)}'}\``)).toBe(2);
+      expect(stepsOf(`\`\${'${textOf(999)}'}\``)).toBe(0);
     });
 
     it('counts the text of a template two times: as a part and as the text that it builds', () => {
@@ -1015,10 +1145,10 @@ describe('compileWithRunLimits', () => {
     });
 
     it('counts the text that the function of the object returns as a text that is compared', () => {
-      // The object (1), the call of its function (1), and the 5000 characters (5). JavaScript
+      // The object (1), the call of its function (1), and the 5000 characters (10). JavaScript
       // compares two texts, and converts neither to a number.
-      expect(stepsOf('({ toString: () => $form.long }) < $form.same', $form)).toBe(7);
-      expect(stepsOf('({ toString: () => $form.long }) == $form.same', $form)).toBe(7);
+      expect(stepsOf('({ toString: () => $form.long }) < $form.same', $form)).toBe(12);
+      expect(stepsOf('({ toString: () => $form.long }) == $form.same', $form)).toBe(12);
       // Two texts of different lengths are not equal, and no character is read.
       expect(stepsOf("({ toString: () => $form.long }) == 'x'", $form)).toBe(2);
       expect(stepsOf("({ toString: () => 'x' }) == $form.same", $form)).toBe(2);
@@ -1035,9 +1165,9 @@ describe('compileWithRunLimits', () => {
       const texts = { text: textOf(100_000), searched: 'b'.repeat(20) };
 
       // The call (1), the text (100), the object (1), the call of its function (1), and the
-      // search for 20 characters (8000).
-      expect(stepsOf('$form.text.includes({ toString: () => $form.searched })', texts)).toBe(8103);
-      expect(stepsOf('$form.text.indexOf({ toString: () => $form.searched })', texts)).toBe(8103);
+      // search for 20 characters (7998).
+      expect(stepsOf('$form.text.includes({ toString: () => $form.searched })', texts)).toBe(8101);
+      expect(stepsOf('$form.text.indexOf({ toString: () => $form.searched })', texts)).toBe(8101);
     });
 
     it.each([
@@ -1335,26 +1465,53 @@ describe('compileWithRunLimits', () => {
   });
 
   describe('steps of a search', () => {
-    it('counts the text and the product of the two lengths for a search of a text in a text', () => {
+    it('counts the places where the searched text fits for a search of a text in a text', () => {
       const $form = { text: textOf(100_000), searched: 'b'.repeat(20) };
 
-      // The call (1), the text (100), 100000 / 25 for the characters of the text (4000), and
-      // 100000 x 20 / 500 for the product (4000).
-      expect(stepsOf('$form.text.includes($form.searched)', $form)).toBe(8101);
-      expect(stepsOf('$form.text.indexOf($form.searched)', $form)).toBe(8101);
+      // The call (1), the text (100), 99981 places / 25 (3999), and 99981 places x 20
+      // characters / 500 (3999).
+      expect(stepsOf('$form.text.includes($form.searched)', $form)).toBe(8099);
+      expect(stepsOf('$form.text.indexOf($form.searched)', $form)).toBe(8099);
     });
 
-    it('counts 1 step for each 25 characters of the text for a searched text of 2 or more characters', () => {
-      const text = textOf(1000);
+    it('counts 1 step for each 25 places for a searched text of 2 or more characters', () => {
+      const text = textOf(1001);
 
-      // The call (1), the text (1), 1000 / 25 (40), and 1000 x 2 / 500 (4).
+      // The call (1), the text (1), 1000 places / 25 (40), and 1000 x 2 / 500 (4).
       expect(stepsOf("$form.text.includes('ab')", { text })).toBe(46);
-      // The call (1), the text (1), and 1000 x 1 / 500 (2). One character has no such count.
+      // The call (1), the text (1), and 1001 places x 1 / 500 (2). One character has no count
+      // for each 25 places.
       expect(stepsOf("$form.text.includes('b')", { text })).toBe(4);
       // The call (1) and the text (1). An empty text is found at once.
       expect(stepsOf("$form.text.includes('')", { text })).toBe(2);
-      // The call (1), 999 / 25 rounded down (39), and 999 x 2 / 500 rounded down (3).
-      expect(stepsOf("$form.text.includes('ab')", { text: textOf(999) })).toBe(43);
+      // The call (1), the text (1), and 43 for the search: 999 places / 25 (39.96) and 999 x 2 /
+      // 500 (3.996) add up to 43.956.
+      expect(stepsOf("$form.text.includes('ab')", { text: textOf(1000) })).toBe(45);
+    });
+
+    it('counts few steps for a searched text that is close to the length of the text', () => {
+      const stepsWith = (textLength: number, searchedLength: number) =>
+        stepsOf('$form.text.includes($form.searched)', {
+          text: textOf(textLength),
+          searched: 'b'.repeat(searchedLength),
+        });
+
+      // The call (1), the text (25), 5001 places / 25 (200), and 5001 x 20000 / 500 (200040).
+      expect(stepsWith(25_000, 20_000)).toBe(200_266);
+      // The call (1), the text (22), and 1 place x 22500 / 500 (45).
+      expect(stepsWith(22_500, 22_500)).toBe(68);
+      // The call (1), and 1 place / 25 with 1 place x 499 / 500, which is 1.038 steps (1).
+      expect(stepsWith(499, 499)).toBe(2);
+      // The call (1), the text (100), 10001 places / 25 (400), and 10001 x 90000 / 500
+      // (1800180).
+      expect(stepsWith(100_000, 90_000)).toBe(1_800_681);
+    });
+
+    it('runs a search for a text of 20000 characters in a text of 25000 to the end', () => {
+      const $form = { text: `${textOf(5000)}${'b'.repeat(20_000)}`, searched: 'b'.repeat(20_000) };
+
+      expect(compileStrict('$form.text.includes($form.searched)')(scopeOf($form))).toBe(true);
+      expect(compileStrict('$form.text.lastIndexOf($form.searched)')(scopeOf($form))).toBe(5000);
     });
 
     it('counts a searched value that is no text and no object with the length of its text', () => {
@@ -1362,17 +1519,19 @@ describe('compileWithRunLimits', () => {
       const stepsWith = (searched: unknown) =>
         stepsOf('$form.text.includes($form.searched)', { text, searched });
 
-      // The call (1), the text (100), 100000 / 25 (4000), and 100000 x 4 / 500 (800): "1e-7",
-      // "true" and "null" have 4 characters.
-      expect(stepsWith(1e-7)).toBe(4901);
-      expect(stepsWith(true)).toBe(4901);
-      expect(stepsWith(null)).toBe(4901);
-      // "undefined" has 9 characters: 100000 x 9 / 500 (1800).
-      expect(stepsWith(undefined)).toBe(5901);
-      expect(stepsOf('$form.text.includes()', { text })).toBe(5901);
-      expect(stepsOf('$form.text.indexOf()', { text })).toBe(5901);
-      // "12" has 2 characters: 100000 x 2 / 500 (400).
-      expect(stepsWith(BigInt(12))).toBe(4501);
+      // The call (1), the text (100), and 4799 for the search: 99997 places / 25 (3999.88) and
+      // 99997 x 4 / 500 (799.976) add up to 4799.856. "1e-7", "true" and "null" have 4 characters.
+      expect(stepsWith(1e-7)).toBe(4900);
+      expect(stepsWith(true)).toBe(4900);
+      expect(stepsWith(null)).toBe(4900);
+      // "undefined" has 9 characters: 99992 places / 25 (3999.68) and 99992 x 9 / 500 (1799.856)
+      // add up to 5799.536.
+      expect(stepsWith(undefined)).toBe(5900);
+      expect(stepsOf('$form.text.includes()', { text })).toBe(5900);
+      expect(stepsOf('$form.text.indexOf()', { text })).toBe(5900);
+      // "12" has 2 characters: 99999 places / 25 (3999.96) and 99999 x 2 / 500 (399.996) add up
+      // to 4399.956.
+      expect(stepsWith(BigInt(12))).toBe(4500);
       // "5" has 1 character: the call (1), the text (100), and 100000 x 1 / 500 (200).
       expect(stepsWith(5)).toBe(301);
     });
@@ -1399,29 +1558,29 @@ describe('compileWithRunLimits', () => {
     it('counts a list that is the searched text of a text', () => {
       const $form = { text: textOf(100_000), sevens: Array.from({ length: 10 }, () => 7) };
 
-      // The call (1), the text (100), the 10 numbers, 100000 / 25 (4000), and 100000 x 19 / 500
-      // for the text "7,7,7,7,7,7,7,7,7,7" (3800).
-      expect(stepsOf('$form.text.includes($form.sevens)', $form)).toBe(7911);
+      // The call (1), the text (100), the 10 numbers, 99982 places / 25 (3999), and 99982 x 19
+      // / 500 for the text "7,7,7,7,7,7,7,7,7,7" (3799).
+      expect(stepsOf('$form.text.includes($form.sevens)', $form)).toBe(7909);
     });
 
     it('does not count the searched text of a text as a text that is converted to a number', () => {
       const $form = { text: textOf(100_000), searched: 'b'.repeat(5000) };
 
-      // The call (1), the text (100), 100000 / 25 (4000), and 100000 x 5000 / 500 for the product
-      // (1000000). As a number, the 5000 characters would count 50 more.
-      expect(stepsOf('$form.text.includes($form.searched)', $form)).toBe(1_004_101);
-      expect(stepsOf('$form.text.indexOf($form.searched)', $form)).toBe(1_004_101);
-      expect(stepsOf('$form.text.lastIndexOf($form.searched)', $form)).toBe(1_004_101);
+      // The call (1), the text (100), 95001 places / 25 (3800), and 95001 x 5000 / 500 (950010).
+      // As a number, the 5000 characters would count 50 more.
+      expect(stepsOf('$form.text.includes($form.searched)', $form)).toBe(953_911);
+      expect(stepsOf('$form.text.indexOf($form.searched)', $form)).toBe(953_911);
+      expect(stepsOf('$form.text.lastIndexOf($form.searched)', $form)).toBe(953_911);
     });
 
     it('counts no search for a searched text that is longer than the text', () => {
       // The call (1). JavaScript does not search.
       expect(stepsOf("'abc'.includes($form.long)", { long: textOf(5000) })).toBe(1);
-      // The searched text has the length of the text: the call (1), the text (5), 5000 / 25
-      // (200), and 5000 x 5000 / 500 for the product (50000).
+      // The searched text has the length of the text, so it fits at 1 place: the call (1), the
+      // text (5), and 1 x 5000 / 500 (10).
       expect(
         stepsOf('$form.long.includes($form.same)', { long: textOf(5000), same: textOf(5000) }),
-      ).toBe(50_206);
+      ).toBe(16);
     });
 
     it('counts the start index of a search as a value that is converted to a number', () => {
@@ -1470,14 +1629,30 @@ describe('compileWithRunLimits', () => {
       expect(stepsOf('$form.rows.includes(5)', { rows: rows.slice(0, 200) })).toBe(2);
     });
 
-    it('counts the length of the searched text for each item of a list', () => {
+    it('counts 1 step for each 10 items and the length of the text for a text that a list is searched for', () => {
       const ids = Array.from({ length: 5000 }, () => textOf(36));
 
-      // The call (1), the list (25), and 5000 x 36 / 1000 for the text (180).
-      expect(stepsOf('$form.ids.includes($form.id)', { ids, id: 'b'.repeat(36) })).toBe(206);
-      expect(stepsOf('$form.ids.indexOf($form.id)', { ids, id: 'b'.repeat(36) })).toBe(206);
-      // The call (1). 3 x 1 / 1000 rounds down to 0.
+      // The call (1), 5000 items / 10 (500), and 5000 x 36 characters / 500 (360).
+      expect(stepsOf('$form.ids.includes($form.id)', { ids, id: 'b'.repeat(36) })).toBe(861);
+      expect(stepsOf('$form.ids.indexOf($form.id)', { ids, id: 'b'.repeat(36) })).toBe(861);
+      expect(stepsOf('$form.ids.lastIndexOf($form.id)', { ids, id: 'b'.repeat(36) })).toBe(861);
+      // The call (1), and 5000 items / 10 (500). An empty text has no characters.
+      expect(stepsOf("$form.ids.includes('')", { ids })).toBe(501);
+      // The call (1). The 3 items and their 3 characters are less than one step.
       expect(stepsOf("$form.words.includes('b')", { words: ['a', 'b', 'c'] })).toBe(1);
+    });
+
+    it('adds up the items of the small lists that one evaluation searches for a text', () => {
+      const rows = Array.from({ length: 100 }, () => 'abcde');
+      const words = ['fghij', 'klmno', 'pqrst', 'uvwxy', 'zabcd'];
+
+      // The call of `map` (1), 100 calls of the function of 6 units (100), 100 calls of
+      // `includes` (100), 500 items / 10 (50), and 2500 characters / 500 (5).
+      expect(stepsOf('$form.rows.map(row => $form.words.includes(row))', { rows, words })).toBe(
+        256,
+      );
+      // A searched number counts 1 step for each 200 items of one list, so 5 items count 0.
+      expect(stepsOf('$form.rows.map(row => $form.words.includes(5))', { rows, words })).toBe(201);
     });
 
     it('counts no search for an argument of a method of a text that is not a text', () => {
@@ -2192,6 +2367,166 @@ describe('compileWithRunLimits', () => {
         });
       });
 
+      describe('a strict function that is the toString of an item of a warn expression', () => {
+        // The function of the warn expression writes its argument as a text. With a count, it
+        // measures a list before JavaScript converts the list. Inside a strict evaluation, that
+        // measure converts no item.
+        const showText = 'list => `${list}`';
+        const withCount = () => compileWith(showText, 'warn', NO_LIMITS)(scopeOf());
+        // Outside dev mode, a warn expression is compiled without the limits.
+        const withoutCount = () => compile(parse(showText))(scopeOf());
+        const one = () => 1;
+        const stepsWith = (text: string, $fn: Record<string, unknown>, $form = {}) =>
+          lowestLimit(
+            (maxSteps) => stoppedBy(text, { $fn, $form }, { ...NO_LIMITS, maxSteps }) !== undefined,
+          );
+
+        it('counts the function one time in the strict evaluation', () => {
+          const text = '$fn.show([{ toString: () => $fn.one() }])';
+
+          // The call of `show`, the call of the function of 3 units, and the call of `one`.
+          expect(stepsWith(text, { show: withoutCount(), one })).toBe(3);
+          expect(stepsWith(text, { show: withCount(), one })).toBe(3);
+        });
+
+        it('counts what the function builds one time in the strict evaluation', () => {
+          const text = '$fn.show([{ toString: () => `${$fn.one()}!` }])';
+          const builtWith = (show: unknown) =>
+            lowestLimit(
+              (maxBuiltSize) =>
+                stoppedBy(text, { $fn: { show, one } }, { ...NO_LIMITS, maxBuiltSize }) !==
+                undefined,
+            );
+
+          // The list, the object, and the 2 characters of the template.
+          expect(builtWith(withoutCount())).toBe(4);
+          expect(builtWith(withCount())).toBe(4);
+        });
+
+        it('counts a short text that the function converts one time in the strict evaluation', () => {
+          const text =
+            '[$fn.show([{ toString: () => $form.half - 0 }]), $form.half - 0, $form.half - 0]';
+          const $form = { half: '1'.repeat(50) };
+
+          // The call of `show`, the call of the function of 4 units, and 150 converted
+          // characters (1).
+          expect(stepsWith(text, { show: withoutCount() }, $form)).toBe(3);
+          expect(stepsWith(text, { show: withCount() }, $form)).toBe(3);
+        });
+
+        it('goes on with the count of the strict evaluation after the measure', () => {
+          const text = '[$fn.one(), $fn.show([{ toString: () => $fn.one() }]), $fn.one()]';
+
+          expect(stepsWith(text, { show: withoutCount(), one })).toBe(5);
+          expect(stepsWith(text, { show: withCount(), one })).toBe(5);
+        });
+
+        it('calls the function one time, when JavaScript converts the item', () => {
+          let calls = 0;
+          const count = () => {
+            calls += 1;
+            return calls;
+          };
+          const evaluate = compileWith(
+            '$fn.show([{ toString: () => $fn.count() }])',
+            'strict',
+            NO_LIMITS,
+          );
+
+          expect(evaluate({ $fn: { show: withCount(), count } })).toBe('1');
+          expect(calls).toBe(1);
+        });
+
+        it('counts a list that the function converts one time in the strict evaluation', () => {
+          const text = '$fn.show([{ toString: () => $form.words.join() }])';
+          const $form = { words: ['a', 'b', 'c'] };
+
+          // The call of `show`, the call of the function of 4 units, the call of `join` and the 3
+          // words.
+          expect(stepsWith(text, { show: withoutCount() }, $form)).toBe(6);
+          expect(stepsWith(text, { show: withCount() }, $form)).toBe(6);
+        });
+
+        it('counts no characters of an object item in the measure of the warn expression', () => {
+          const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+          const text = "$fn.show([{ toString: () => $fn.one() }, 'abcdef'])";
+          const showWith = (maxBuiltSize: number) =>
+            compileWith(showText, 'warn', { ...NO_LIMITS, maxBuiltSize })(scopeOf());
+
+          // The measure counts the comma and "abcdef" (7), and the template counts the 8
+          // characters of "1,abcdef".
+          expect(stoppedBy(text, { $fn: { show: showWith(15), one } }, NO_LIMITS)).toBeUndefined();
+          expect(warn).not.toHaveBeenCalled();
+          expect(stoppedBy(text, { $fn: { show: showWith(14), one } }, NO_LIMITS)).toBeUndefined();
+          expect(warn).toHaveBeenCalledTimes(1);
+          expect(warn.mock.calls[0][0]).toContain('built more than 14 characters');
+        });
+
+        it('converts an object item in the measure of the warn expression outside a strict evaluation', () => {
+          const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+          const list = [{ toString: () => 1 }, 'abcdef'];
+          const showWith = (maxBuiltSize: number) =>
+            compileWith(showText, 'warn', { ...NO_LIMITS, maxBuiltSize })(scopeOf()) as (
+              list: unknown[],
+            ) => unknown;
+
+          // The measure and the template count the 8 characters of "1,abcdef" each.
+          expect(showWith(16)(list)).toBe('1,abcdef');
+          expect(warn).not.toHaveBeenCalled();
+          expect(showWith(15)(list)).toBe('1,abcdef');
+          expect(warn).toHaveBeenCalledTimes(1);
+          expect(warn.mock.calls[0][0]).toContain('built more than 15 characters');
+        });
+
+        it('counts a list that a stored strict function converts as without the measure', () => {
+          // The call of the function of 4 units, the call of `join` and the 3 words.
+          const limits = { ...NO_LIMITS, maxSteps: 5 };
+          const stored = compileWith(
+            '() => $form.words.join()',
+            'strict',
+            limits,
+          )(scopeOf({ words: ['a', 'b', 'c'] }));
+          const show = withCount() as (list: unknown[]) => unknown;
+
+          // No strict evaluation runs, so the measure calls the function, which has a count of
+          // its own. The list that the warn expression measures is no list in conversion for that
+          // count: outside dev mode the limit code never sees the list.
+          expect(show([{ toString: stored }])).toBe('a,b,c');
+        });
+
+        it('counts the calls before an item whose conversion throws one time', () => {
+          const failing = {
+            toString: () => {
+              throw new RangeError('The conversion failed.');
+            },
+          };
+          const guarded = (callback: () => unknown) => {
+            try {
+              return callback();
+            } catch {
+              return 'no text';
+            }
+          };
+          const text =
+            '[$fn.guarded(() => $fn.show([{ toString: () => $fn.one() }, $fn.failing])), $fn.one()]';
+
+          // JavaScript converts the first item and stops at the second one: the call of
+          // `guarded`, 3 for the call of its function of 21 units, the call of `show`, the call
+          // of the function of 3 units and its call of `one`, and the last call of `one`.
+          expect(stepsWith(text, { show: withoutCount(), one, guarded, failing })).toBe(8);
+          expect(stepsWith(text, { show: withCount(), one, guarded, failing })).toBe(8);
+        });
+
+        it('counts the function two times when the measure is of a strict expression', () => {
+          const show = compileWith(showText, 'strict', NO_LIMITS)(scopeOf());
+
+          // The measure and the conversion of JavaScript call the function, in dev mode and
+          // outside dev mode: the call of `show`, the call of its function of 3 units, the item
+          // of the list, and two times the call of the function and of `one`.
+          expect(stepsWith('$fn.show([{ toString: () => $fn.one() }])', { show, one })).toBe(7);
+        });
+      });
+
       it('goes on with the count of a strict evaluation after a warn evaluation inside it', () => {
         vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const inner = compileWith('[$fn.one(), $fn.one()]', 'warn', NO_LIMITS);
@@ -2648,6 +2983,10 @@ describe('compileWithRunLimits', () => {
       '$form.a ** $form.b',
       '2 * null',
       '2 * undefined',
+      '-null',
+      '+undefined',
+      '`${null}${undefined}`',
+      '$form.record[null]',
       '-$form.a',
       '+$form.digits',
       '~$form.a',
