@@ -1175,8 +1175,10 @@ not a parameter of the function counts 1 unit for each arrow function around it.
 and an object literal are 3 units, each key of an object literal is 2 units more, and an arrow
 function that the call creates is 8 units. A list method whose function is not an arrow
 function written in the call, such as `$form.rows.map($fn.format)`, counts 1 step for each
-item. A text or a list whose content is read counts 1 step for each 1000 characters or items, and
-more for a search or a conversion: a list that is converted to a text counts 1 step for each item.
+item. A text or a list whose content is read counts 1 step for each 1000 characters or items. A
+search, a conversion and the characters that `trim` removes count more: a list that is converted
+to a text counts 1 step for each item, and a search for a text of 2 or more characters in a text
+counts 1 step for each 25 characters of that text.
 Each text, list and object that the expression builds counts as built, also one that it builds
 only to build the next one. A chain of `+`, such as `$form.a + $form.b + $form.c`, counts only the
 text of the whole chain. The limits do not bound the work of a host function (`$fn.<name>`).
