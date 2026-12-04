@@ -1169,9 +1169,12 @@ stops, and the form reports error code 50. With the default policy `'warn'`, the
 warning in dev mode and the expression runs to the end.
 
 A call counts 1 step. Each call of an arrow function counts 1 step, and 1 more for each 8 units
-of the function. A name, an operator and a literal are 1 unit each, and a list, an object or an
-arrow function that the call creates is 3 to 8 units. A list method whose function is not an
-arrow function written in the call, such as `$form.rows.map($fn.format)`, counts 1 step for each
+of the function. A parameter, a name, a literal, an operator, a call, a property read and a
+template are 1 unit each, and a group, a property name and a comma are no unit. A name that is
+not a parameter of the function counts 1 unit for each arrow function around it. A list literal
+and an object literal are 3 units, each key of an object literal is 2 units more, and an arrow
+function that the call creates is 8 units. A list method whose function is not an arrow
+function written in the call, such as `$form.rows.map($fn.format)`, counts 1 step for each
 item. A text or a list whose content is read counts 1 step for each 1000 characters or items, and
 more for a search or a conversion: a list that is converted to a text counts 1 step for each item.
 Each text, list and object that the expression builds counts as built, also one that it builds
