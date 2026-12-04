@@ -836,14 +836,14 @@ describe('compileWithRunLimits', () => {
       expect(stepsOf("$form.bytes == 'x'", { bytes: new Uint8Array(10) })).toBe(10);
     });
 
-    it('measures an item whose conversion throws as an empty text', () => {
+    it('throws the error of an item whose conversion throws, and counts no text for the list', () => {
       const throwing = {
         toString: () => {
           throw new RangeError('This item has no text.');
         },
       };
 
-      // The conversion of the engine throws the error of the item, not the measure.
+      // The measure throws the error of the item, as the conversion of JavaScript does.
       expect(() => compileStrict("$form.items == 'x'")(scopeOf({ items: [throwing] }))).toThrow(
         RangeError,
       );
@@ -864,6 +864,97 @@ describe('compileWithRunLimits', () => {
           (maxBuiltSize) => stoppedBy(text, scope, { ...NO_LIMITS, maxBuiltSize }) !== undefined,
         ),
       ).toBe(8);
+    });
+
+    it('throws the error of the first conversion of an item, as JavaScript does', () => {
+      let conversions = 0;
+      const failsOnce = {
+        toString: () => {
+          conversions += 1;
+          if (conversions === 1) {
+            throw new RangeError('The first conversion fails.');
+          }
+          return 'x';
+        },
+      };
+
+      expect(() => compileStrict("$form.items + ''")(scopeOf({ items: [failsOnce] }))).toThrow(
+        RangeError,
+      );
+      expect(conversions).toBe(1);
+    });
+
+    it('converts no item after an item whose conversion throws the error of another evaluation', () => {
+      const inner = compileStrict('$form.rows.map(row => row)', { ...NO_LIMITS, maxSteps: 2 });
+      let innerEvaluations = 0;
+      const stopped = {
+        toString: () => {
+          innerEvaluations += 1;
+          return inner({ $form: { rows: [1, 2, 3] } });
+        },
+      };
+
+      expect(() =>
+        compileStrict("$form.items + ''")(scopeOf({ items: [stopped, stopped, stopped] })),
+      ).toThrow(ExpressionRejectedError);
+      // JavaScript converts the first item only.
+      expect(innerEvaluations).toBe(1);
+    });
+
+    it('throws the error of the limit when the conversion of an item replaces it with another error', () => {
+      const seen: string[] = [];
+      const $fn = {
+        item: (callback: () => unknown) => ({
+          toString: () => {
+            try {
+              return String(callback());
+            } catch {
+              throw new Error('Another error.');
+            }
+          },
+        }),
+        caught: (callback: () => unknown) => {
+          try {
+            return callback();
+          } catch (error) {
+            seen.push(error instanceof ExpressionRejectedError ? 'limit' : 'other');
+            throw error;
+          }
+        },
+      };
+      const evaluate = compileStrict(
+        "$fn.caught(() => [$fn.item(() => $form.rows.map(row => row))] + '')",
+        { ...NO_LIMITS, maxSteps: 50 },
+      );
+      const rows = Array.from({ length: 100 }, () => 1);
+
+      expect(() => evaluate({ $form: { rows }, $fn })).toThrow(ExpressionRejectedError);
+      // The measure of the item reaches the limit. A host function around it sees that error.
+      expect(seen).toEqual(['limit']);
+    });
+
+    it('measures a list as an empty text in another evaluation inside the conversion of its item', () => {
+      const text = "$form.list + ''";
+      const resultOf = (evaluate: (scope: unknown) => unknown): unknown => {
+        let conversions = 0;
+        const list: unknown[] = [];
+        const scope = scopeOf({ list });
+        list.push({
+          toString: () => {
+            conversions += 1;
+            if (conversions > 20) {
+              throw new RangeError('The conversion repeats.');
+            }
+            return `<${String(evaluate(scope))}>`;
+          },
+        });
+        return evaluate(scope);
+      };
+
+      // JavaScript writes a list as an empty text inside its own conversion, also when another
+      // evaluation converts it.
+      expect(resultOf(compile(parse(text)))).toBe('<>');
+      expect(resultOf(compileStrict(text))).toBe('<>');
     });
 
     it('converts no item after an item whose conversion reaches the limit', () => {
@@ -930,6 +1021,7 @@ describe('compileWithRunLimits', () => {
       expect(stepsOf('({ toString: () => $form.long }) == $form.same', $form)).toBe(7);
       // Two texts of different lengths are not equal, and no character is read.
       expect(stepsOf("({ toString: () => $form.long }) == 'x'", $form)).toBe(2);
+      expect(stepsOf("({ toString: () => 'x' }) == $form.same", $form)).toBe(2);
     });
 
     it('counts the text that the function of the object returns as a property key', () => {
@@ -971,8 +1063,9 @@ describe('compileWithRunLimits', () => {
       // The call (1) and the object (1). `slice` reads 2 arguments, and `trim` reads none.
       expect(stepsOf("'abc'.slice(0, 1, { valueOf: () => $form.digits })", $form)).toBe(2);
       expect(stepsOf("'abc'.trim({ valueOf: () => $form.digits })", $form)).toBe(2);
-      // A search in a list without items does not convert its start index.
-      expect(stepsOf('[].includes(1, { valueOf: () => $form.digits })', $form)).toBe(2);
+      // The call (1). A search in a list without items does not convert its start index, and
+      // the object counts nothing.
+      expect(stepsOf('[].includes(1, { valueOf: () => $form.digits })', $form)).toBe(1);
     });
 
     it('counts a text that a method does not read as a text that is converted to a number', () => {
@@ -980,6 +1073,29 @@ describe('compileWithRunLimits', () => {
       // reads no third argument.
       expect(stepsOf("'abc'.slice(0, 1, $form.digits)", $form)).toBe(51);
       expect(stepsOf("'abc'.includes('b', 0, $form.digits)", $form)).toBe(51);
+      expect(stepsOf('$form.three.includes(1, 0, $form.digits)', $form)).toBe(51);
+    });
+
+    it('counts a text start index of a search in a list only when the list has items', () => {
+      // The call (1) and the 5000 digits (50).
+      expect(stepsOf('$form.three.includes(1, $form.digits)', $form)).toBe(51);
+      // The call (1). JavaScript converts no start index for a list without items.
+      expect(stepsOf('[].includes(1, $form.digits)', $form)).toBe(1);
+    });
+
+    it('reads RegExp.prototype as no regular expression when it has no Symbol.match', () => {
+      const prototype = RegExp.prototype as unknown as Record<symbol, unknown>;
+      const match = Object.getOwnPropertyDescriptor(prototype, Symbol.match);
+      const text = "'a/(?:)/b'.includes($form.pattern)";
+      const scope = scopeOf({ pattern: RegExp.prototype });
+      Reflect.deleteProperty(prototype, Symbol.match);
+      try {
+        // `includes` searches for the text of the object, "/(?:)/".
+        expect(compile(parse(text))(scope)).toBe(true);
+        expect(compileStrict(text)(scope)).toBe(true);
+      } finally {
+        Object.defineProperty(prototype, Symbol.match, match as PropertyDescriptor);
+      }
     });
 
     it('counts a list that is compared with a number as a list that is converted, one time', () => {
@@ -1077,12 +1193,13 @@ describe('compileWithRunLimits', () => {
       expect(compileStrict('$form.ownBytes.map(() => $form.options)')(scope)).toBe(options);
     });
 
-    it('counts the arguments of a method that a host wrote for its own list as before', () => {
+    it('counts each argument of a method that a host wrote for its own list as a value that it can convert', () => {
       const own = Object.assign([1, 2, 3], {
         slice: () => 0,
         join: () => 0,
+        includes: () => false,
       });
-      const values = { own, digits: $form.digits, three: [1, 2, 3] };
+      const values = { own, digits: $form.digits, three: [1, 2, 3], record: { a: 1 } };
 
       // The call (1) and the 5000 digits (50): the text counts as a number.
       expect(stepsOf('$form.own.slice($form.digits)', values)).toBe(51);
@@ -1093,6 +1210,17 @@ describe('compileWithRunLimits', () => {
       // The call (1) and the 3 items of the list. The separator has 1 character.
       expect(stepsOf('$form.own.join(5)', values)).toBe(4);
       expect(builtOf('$form.own.join(5)', values)).toBe(5);
+      // The call (1), the object (1), and the 3 items of the list. The text of the object is not
+      // known without its conversion, so the separator has no characters.
+      expect(stepsOf('$form.own.join($form.record)', values)).toBe(5);
+      expect(builtOf('$form.own.join($form.record)', values)).toBe(3);
+      // The call (1) and the 3 items of the list argument, whose text has 5 characters.
+      expect(stepsOf('$form.own.slice($form.three)', values)).toBe(4);
+      expect(builtOf('$form.own.slice($form.three)', values)).toBe(5);
+      // The call (1). Numbers that stay count nothing.
+      expect(stepsOf('$form.own.slice(5, 6)', values)).toBe(1);
+      // The call (1) and the 5000 digits (50).
+      expect(stepsOf('$form.own.includes(1, $form.digits)', values)).toBe(51);
     });
   });
 
@@ -1179,6 +1307,12 @@ describe('compileWithRunLimits', () => {
       // same count. The call (1), the text (5), and the 5000 removed characters (50).
       expect(stepsOf('$form.text.trimStart()', { text: ' '.repeat(5000) })).toBe(56);
       expect(stepsOf('$form.text.trimEnd()', { text: ' '.repeat(5000) })).toBe(56);
+    });
+
+    it('counts the characters that trimLeft and trimRight remove', () => {
+      // The other names of `trimStart` and `trimEnd` have the same count.
+      expect(stepsOf('$form.text.trimLeft()', { text: ' '.repeat(5000) })).toBe(56);
+      expect(stepsOf('$form.text.trimRight()', { text: ' '.repeat(5000) })).toBe(56);
     });
 
     it('counts no removed character for a text without white space at its ends', () => {
@@ -1381,6 +1515,13 @@ describe('compileWithRunLimits', () => {
       expect(builtOf('$form.words.join(null)', { words })).toBe(2012);
       expect(builtOf('$form.words.join(12)', { words })).toBe(2006);
       expect(builtOf('$form.words.join($form.pair)', { words, pair: ['x', 'y'] })).toBe(2012);
+    });
+
+    it('measures the text of each item when the separator is an object', () => {
+      const items = [{ toString: () => textOf(5000) }];
+
+      // The key of the object literal (1), and the text of the item (5000).
+      expect(builtOf("$form.items.join({ toString: () => '-' })", { items })).toBe(5001);
     });
 
     it('stops before it writes a text over the limit', () => {
@@ -1866,6 +2007,25 @@ describe('compileWithRunLimits', () => {
       expect(evaluate(scopeOf($form))).toEqual(expected);
     });
 
+    it('converts an item of a list one time after the one warning', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      let conversions = 0;
+      const item = {
+        toString: () => {
+          conversions += 1;
+          return 'x';
+        },
+      };
+      const evaluate = compileWarn('`${$form.items}`', { maxSteps: 0, maxBuiltSize: 0 });
+
+      // The count measures the list before the template converts it, and prints the warning.
+      expect(evaluate(scopeOf({ items: [item] }))).toBe('x');
+      expect(conversions).toBe(2);
+      // After the warning there is no count, so no measure.
+      expect(evaluate(scopeOf({ items: [item] }))).toBe('x');
+      expect(conversions).toBe(3);
+    });
+
     it('throws the error of a host function after the one warning', () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const fail = () => {
@@ -1904,15 +2064,17 @@ describe('compileWithRunLimits', () => {
     });
 
     it('counts an arrow function that is called after its evaluation in a run of its own', () => {
-      const evaluate = compileStrict('value => [$fn.one(), $fn.one(), value]', {
-        ...NO_LIMITS,
-        maxSteps: 2,
-      });
-      const arrowFunction = evaluate(scopeOf()) as (value: number) => unknown;
+      const arrowFunctionWith = (maxSteps: number) =>
+        compileStrict('value => [$fn.one(), $fn.one(), value]', { ...NO_LIMITS, maxSteps })(
+          scopeOf(),
+        ) as (value: number) => unknown;
+      const arrowFunction = arrowFunctionWith(4);
 
-      // Each call counts its 2 calls of `one` from zero.
+      // Each call counts from zero: 2 for the call of the function of 11 units, and its 2 calls
+      // of `one`.
       expect(arrowFunction(1)).toEqual([1, 1, 1]);
       expect(arrowFunction(2)).toEqual([1, 1, 2]);
+      expect(() => arrowFunctionWith(3)(1)).toThrow(ExpressionRejectedError);
     });
 
     it('stops an arrow function that is called after its evaluation at the limit', () => {
@@ -2019,8 +2181,9 @@ describe('compileWithRunLimits', () => {
 
         it('does not count the warn function in the strict evaluation', () => {
           const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-          // The function of the warn expression counts 7 steps of its own: the call of `map`, 2
-          // for each of the 3 calls of its inner function of 8 units. Its limit is 6.
+          // The function of the warn expression counts 9 steps of its own: 2 for its call, as a
+          // function of 13 units, the call of `map`, and for each of the 3 rows the call of its
+          // inner function of 5 units and the call of `callback`. Its limit is 6.
           const loop = compileWith(loopText, 'warn', { ...NO_LIMITS, maxSteps: 6 })(loopScope);
 
           expect(stoppedWith(loop, 7)).toBeUndefined();
@@ -2048,9 +2211,14 @@ describe('compileWithRunLimits', () => {
   describe('the engine', () => {
     const parityScope = () => {
       let calls = 0;
+      let matchReads = 0;
       // The labels of the calls of `$fn.note`, and the hints that `exotic` is converted with.
       const notes: string[] = [];
       const symbol = Symbol('a symbol');
+      const list = [1, 2, 3];
+      const detachedBuffer = new ArrayBuffer(2);
+      const detached = new Uint8Array(detachedBuffer);
+      structuredClone(detachedBuffer, { transfer: [detachedBuffer] });
       const scope = {
         $form: {
           a: 6,
@@ -2060,7 +2228,7 @@ describe('compileWithRunLimits', () => {
           digits: '42',
           none: undefined,
           empty: null,
-          list: [1, 2, 3],
+          list,
           words: ['a', 'b', 'c'],
           nested: [[1, 2], [3], null, 'x'],
           record: { a: 1, b: 2, '1,2,3': 'by list', '2': 'by number' },
@@ -2096,13 +2264,35 @@ describe('compileWithRunLimits', () => {
           },
           notMatchable: Object.assign(/b/, { [Symbol.match]: false }),
           patternWithoutMatch: Object.assign(/b/, { [Symbol.match]: undefined }),
+          // A regular expression is one also with another prototype.
+          patternOfObject: Object.setPrototypeOf(/b/, Object.prototype) as object,
+          // `Symbol.match` is true only at its first read.
+          matchOnce: {
+            get [Symbol.match]() {
+              matchReads += 1;
+              return matchReads === 1;
+            },
+            toString: () => 'b',
+          },
           noBytes: new Uint8Array(0),
+          detached,
           own: Object.assign([1, 2, 3], {
             slice: (...values: unknown[]) => values,
             join: (...values: unknown[]) => values,
             includes: (...values: unknown[]) => values,
             at: (...values: unknown[]) => values,
           }),
+          ownWithItem: Object.assign(
+            [
+              {
+                toString: () => {
+                  notes.push('item');
+                  return 'i';
+                },
+              },
+            ],
+            { join: (...values: unknown[]) => values },
+          ),
         },
         $fn: {
           add: (left: number, right: number) => left + right,
@@ -2117,6 +2307,12 @@ describe('compileWithRunLimits', () => {
           },
           note: (label: string, value: unknown) => {
             notes.push(label);
+            return value;
+          },
+          // A host function can add an item to a list of the data.
+          grow: (value: unknown) => {
+            notes.push('grow');
+            list.push(4);
             return value;
           },
         },
@@ -2214,7 +2410,7 @@ describe('compileWithRunLimits', () => {
       '$form.amount == 5',
       '$form.date == $form.date',
       "$form.exotic == 'b'",
-      // + and a template convert as before
+      // + and a template, where JavaScript converts the object
       `${six} + ${two}`,
       `${both} + ''`,
       `\`\${${both}}\``,
@@ -2260,6 +2456,8 @@ describe('compileWithRunLimits', () => {
       '$form.text.indexOf($form.matchable)',
       "'a/b/c'.includes($form.notMatchable)",
       '$form.text.includes($form.patternWithoutMatch)',
+      '$form.text.includes($form.patternOfObject)',
+      '$form.text.includes($form.matchOnce)',
       `$form.text.includes(${textSecond})`,
       `$form.text.includes($form.symbol, ${two})`,
       "'a,b'.includes($form.words)",
@@ -2302,8 +2500,20 @@ describe('compileWithRunLimits', () => {
       `$form.list.indexOf(3, ${two})`,
       `[].includes(3, ${two})`,
       `[].indexOf(3, ${two})`,
+      // Without a start index, `lastIndexOf` searches from the last item
+      '[1, 2, 1].lastIndexOf(1)',
       `$form.list.includes(${six}, ${two})`,
       `$form.list.map(x => x, ${two})`,
+      // A method of a list reads its length before the conversion that adds an item
+      "$form.list.at({ valueOf: () => $fn.grow('-1') })",
+      "$form.list.slice({ valueOf: () => $fn.grow('-1') })",
+      "$form.list.includes(4, { valueOf: () => $fn.grow('-1') })",
+      "$form.list.indexOf(4, { valueOf: () => $fn.grow('-1') })",
+      "$form.list.join({ toString: () => $fn.grow('-') })",
+      // A typed array without a buffer throws before the conversion
+      `$form.detached.at(${two})`,
+      `$form.detached.includes(1, ${two})`,
+      `$form.detached.join(${textB})`,
       // The separator of join
       `$form.list.join(${textB})`,
       `[].join(${textB})`,
@@ -2312,6 +2522,8 @@ describe('compileWithRunLimits', () => {
       `$form.list.join(${symbolOf})`,
       `$form.list.join(${nothing})`,
       `$form.list.join(${textSecond})`,
+      `[${textB}].join($form.symbol)`,
+      `[${textB}].join(${symbolOf})`,
       `$form.bytes.map(b => ${nothing})`,
       `$form.record[${nothing}]`,
       `$form.text.includes(${nothing})`,
@@ -2346,7 +2558,13 @@ describe('compileWithRunLimits', () => {
       `$form.own.join('-', ${two}).length`,
       `$form.own.includes(3, ${two}).length`,
       `$form.own.at(${two}).length`,
-    ])('converts an object one time and in the order of the engine for %s', (text) => {
+      // A value that the method does not convert
+      `$form.own.join(${textB}).length`,
+      `$form.own.join([${textB}]).length`,
+      '$form.ownWithItem.join().length',
+      `$form.text.trim([${textB}])`,
+      `$form.list.slice(0, 1, [${textB}])`,
+    ])('gives the value, the error class and the order of calls of the engine for %s', (text) => {
       const plain = outcomeOf(text, (ast) => compile(ast));
       const limited = outcomeOf(text, (ast) => compileWithRunLimits(ast, text, 'strict'));
 
@@ -2364,6 +2582,11 @@ describe('compileWithRunLimits', () => {
       `$form.text.includes(${symbolOf})`,
       '$form.text.indexOf($form.symbol)',
       '$form.text.includes($form.pattern)',
+      '$form.text.includes($form.patternOfObject)',
+      '$form.text.includes($form.matchOnce)',
+      `$form.detached.at(${two})`,
+      `$form.detached.join(${textB})`,
+      `$form.list.at({ valueOf: () => $form.big })`,
       `+${neither}`,
       '+$form.brokenExotic',
       `$form.record[${neither}]`,

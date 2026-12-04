@@ -108,8 +108,9 @@ const METHODS_THAT_SEARCH = new Set(['includes', 'indexOf', 'lastIndexOf']);
 // exists already: an item of the list, or a value of the callback.
 const METHODS_THAT_BUILD_A_LIST = new Set(['map', 'filter', 'slice']);
 
-// The methods of a text that remove the white space at its ends.
-const METHODS_THAT_TRIM = new Set(['trim', 'trimStart', 'trimEnd']);
+// The methods of a text that remove the white space at its ends. `trimLeft` and `trimRight` are
+// other names of `trimStart` and `trimEnd`.
+const METHODS_THAT_TRIM = new Set(['trim', 'trimStart', 'trimEnd', 'trimLeft', 'trimRight']);
 
 // The count of leading arguments that a method of a text, of a number or of a list converts to a
 // number.
@@ -152,11 +153,6 @@ type ExpressionRun = {
   config: ExpressionRunConfig;
   stepsLeft: number;
   builtSizeLeft: number;
-  /**
-   * The lists that the evaluation converts to a text now, the outer list first. It exists from
-   * the first conversion of a list on.
-   */
-  listsInConversion: List[] | undefined;
   /** The error of the first limit that the evaluation reached with the `strict` policy. */
   failure: ExpressionRejectedError | undefined;
 };
@@ -167,6 +163,11 @@ type ExpressionRun = {
 // result in dev mode.
 const CURRENT_STRICT_RUN: CurrentRun = { run: undefined };
 const CURRENT_WARN_RUN: CurrentRun = { run: undefined };
+
+// The lists that the limit code measures now, the outer list first. V8 keeps one such stack for
+// every conversion of a list, so a measure inside the conversion of an item sees the lists of
+// an outer evaluation too.
+const LISTS_IN_CONVERSION: List[] = [];
 
 // The arrow functions around the node that the engine compiles now.
 let arrowFunctionsAround = 0;
@@ -480,7 +481,7 @@ function compileMethodCall(
       return Reflect.apply(method, receiver, values);
     }
     countSteps(run, 1);
-    // The count converts an argument that is an object, and writes the value into `values`.
+    // The count can replace an argument that is an object in `values`.
     chargeMethodCall(run, receiver, methodName, method, values, callbackIsArrowFunction);
     const result: unknown = Reflect.apply(method, receiver, values);
     countMethodResult(run, receiver, methodName, result);
@@ -520,7 +521,10 @@ function compileArguments(args: unknown): (scope: unknown) => unknown[] {
  *
  * It converts an argument that is an object when the method converts that argument, in the order
  * of the method, and writes the value into `values`. So JavaScript does not convert the object a
- * second time, and the count is the count of the value that the method reads.
+ * second time, and the count is the count of the value that the method reads. A built-in method
+ * of a list reads the length of the list before it converts an argument, and the conversion can
+ * change the list. So such a method gets an object that it converts itself, and the count and
+ * the conversion run in that place.
  */
 function chargeMethodCall(
   run: ExpressionRun,
@@ -533,7 +537,7 @@ function chargeMethodCall(
   if (typeof receiver === 'string') {
     chargeMethodOfText(run, receiver, methodName, values);
   } else if (typeof receiver === 'number') {
-    convertNumberArguments(run, methodName, values);
+    convertNumberArguments(run, methodName, values, countAsNumberArgument);
   } else if (isList(receiver)) {
     chargeMethodOfList(run, receiver, methodName, method, values, callbackIsArrowFunction);
   }
@@ -547,7 +551,7 @@ function chargeMethodOfText(
 ): void {
   chargeRead(run, text.length);
   if (!METHODS_THAT_SEARCH.has(methodName)) {
-    convertNumberArguments(run, methodName, values);
+    convertNumberArguments(run, methodName, values, countAsNumberArgument);
     return;
   }
   const searched = searchedTextOf(run, methodName, values);
@@ -579,6 +583,9 @@ function searchedTextOf(
     return searched;
   }
   if (methodName === 'includes' && isRegularExpression(searched)) {
+    // `includes` reads `Symbol.match` of the value one time, and this check has read it. The
+    // object in its place makes `includes` throw its TypeError with no second read.
+    values[0] = A_REGULAR_EXPRESSION;
     return undefined;
   }
   // A value that is no object has one text, such as "1e-7" for a number.
@@ -587,13 +594,31 @@ function searchedTextOf(
   return text;
 }
 
+// A value that `includes` of a text reads as a regular expression.
+const A_REGULAR_EXPRESSION = Object.freeze({ [Symbol.match]: true });
+
 // The check of `includes` of a text, which accepts no regular expression as the searched value.
 function isRegularExpression(value: unknown): boolean {
   if (!isObject(value)) {
     return false;
   }
   const matcher: unknown = (value as Record<symbol, unknown>)[Symbol.match];
-  return matcher === undefined ? value instanceof RegExp : Boolean(matcher);
+  if (matcher !== undefined) {
+    return Boolean(matcher);
+  }
+  // JavaScript checks what the object is, and not its prototype: a regular expression with
+  // another prototype or from another realm is one too.
+  if (value === RegExp.prototype) {
+    return false;
+  }
+  try {
+    // The getter of `source` throws for an object that JavaScript did not create as a regular
+    // expression, except for `RegExp.prototype`.
+    Reflect.get(RegExp.prototype, 'source', value);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // The steps of a search of a text in a text, counted before the search runs.
@@ -631,12 +656,13 @@ function chargeMethodOfList(
       // The comparison of two texts can read each character of the searched text.
       countSteps(run, Math.floor((list.length * searched.length) / SIZE_PER_STEP));
     }
-    // JavaScript reads the start index only when the list has items.
-    const readsStartIndex = isBuiltIn && list.length > 0 && values.length > 1;
-    if (readsStartIndex) {
-      values[1] = countAsNumberArgument(run, values[1]);
+    if (isBuiltIn && values.length > 1) {
+      // JavaScript converts the start index only when the list has items.
+      values[1] = numberArgumentOfList(run, values[1]);
+      chargeArgumentsThatStay(run, values, 2);
+    } else {
+      chargeArgumentsThatStay(run, values, 1);
     }
-    chargeArgumentsThatStay(run, values, readsStartIndex ? 2 : 1);
     return;
   }
   chargeRead(run, list.length);
@@ -652,14 +678,74 @@ function chargeMethodOfList(
     return;
   }
   if (methodName === 'join') {
-    chargeTextOfList(run, list, lengthOfSeparator(run, values, isBuiltIn));
+    chargeJoin(run, list, values, isBuiltIn);
     return;
   }
   if (isBuiltIn) {
-    convertNumberArguments(run, methodName, values);
+    convertNumberArguments(run, methodName, values, numberArgumentOfList);
   } else {
     chargeArgumentsThatStay(run, values, 0);
   }
+}
+
+/**
+ * Counts `join` of a list. The built-in `join` reads the length of the list, converts the
+ * separator to a text, and then converts the items. The `join` of a host gets the separator as
+ * it is, so the count runs no conversion for it.
+ */
+function chargeJoin(run: ExpressionRun, list: List, values: unknown[], isBuiltIn: boolean): void {
+  const separator = values[0];
+  if (!isBuiltIn) {
+    chargeTextOfList(run, list, lengthOfSeparatorOfHost(run, separator), false);
+    return;
+  }
+  if (typeof separator === 'symbol') {
+    // `join` throws its TypeError when it converts the separator, before it reads an item.
+    return;
+  }
+  if (isObject(separator)) {
+    // The conversion of the separator can change the list, so it runs in the place of
+    // JavaScript, and the measure of the items after it.
+    values[0] = convertedByTheMethod(() => {
+      const converted = convertObject(run, separator, 'string');
+      if (typeof converted !== 'symbol') {
+        chargeTextOfList(run, list, String(converted).length, true);
+      }
+      // `join` writes this value as a text, and throws its TypeError for a symbol.
+      return converted;
+    });
+    return;
+  }
+  // Without a separator, `join` writes a comma. A value that is no object has one text, such as
+  // "1e-7" for a number.
+  chargeTextOfList(run, list, separator === undefined ? 1 : String(separator).length, true);
+}
+
+/**
+ * An argument that the method converts itself. The method calls its `Symbol.toPrimitive`, so the
+ * count and the conversion of the value run in the place of JavaScript.
+ *
+ * @param convert - Counts the value and converts it to a value that is no object.
+ * @returns The object for the method.
+ */
+function convertedByTheMethod(convert: () => unknown): object {
+  return { [Symbol.toPrimitive]: convert };
+}
+
+/**
+ * Counts an argument that a built-in method of a list converts to a number. The method reads the
+ * length of the list first, and the conversion of an object can change the list. A search in a
+ * list without items converts no start index.
+ *
+ * @returns The argument for the method: the value itself, or for an object or a text an object
+ *   that runs the count and the conversion when the method converts it.
+ */
+function numberArgumentOfList(run: ExpressionRun, value: unknown): unknown {
+  if (isObject(value) || typeof value === 'string') {
+    return convertedByTheMethod(() => countAsNumber(run, value));
+  }
+  // The method converts any other value, and throws its TypeError for a symbol or a `BigInt`.
+  return value;
 }
 
 // True for the method that JavaScript gives an array or a typed array.
@@ -682,10 +768,15 @@ function countEachValueOfCallback(run: ExpressionRun, values: unknown[]): void {
 }
 
 // `slice`, `at` and `toFixed` convert their first arguments to numbers, in their order.
-function convertNumberArguments(run: ExpressionRun, methodName: string, values: unknown[]): void {
+function convertNumberArguments(
+  run: ExpressionRun,
+  methodName: string,
+  values: unknown[],
+  convertArgument: (run: ExpressionRun, value: unknown) => unknown,
+): void {
   const converted = Math.min(NUMBER_ARGUMENTS_OF_METHOD.get(methodName) ?? 0, values.length);
   for (let index = 0; index < converted; index += 1) {
-    values[index] = countAsNumberArgument(run, values[index]);
+    values[index] = convertArgument(run, values[index]);
   }
   chargeArgumentsThatStay(run, values, converted);
 }
@@ -707,36 +798,36 @@ function countAsNumberArgument(run: ExpressionRun, value: unknown): unknown {
 }
 
 // The limit code does not know whether the method reads these arguments. Each one counts as a
-// value that is converted to a number, and the method gets it as it is.
+// value that is converted to a number, and the method gets it as it is. JavaScript may never
+// convert such a value, so the count runs no conversion of an object.
 function chargeArgumentsThatStay(run: ExpressionRun, values: unknown[], first: number): void {
   for (let index = first; index < values.length; index += 1) {
     const value = values[index];
     if (typeof value === 'string') {
       chargeTextAsNumber(run, value);
-    } else {
-      chargeConvertedObject(run, value);
+    } else if (isList(value)) {
+      chargeTextOfList(run, value, 1, false);
+    } else if (isObject(value)) {
+      countSteps(run, 1);
     }
   }
 }
 
-// The length of the separator as `join` writes it. Without a separator, it writes a comma.
-function lengthOfSeparator(run: ExpressionRun, values: unknown[], isBuiltIn: boolean): number {
-  const separator = values[0];
+// The length of the separator of the `join` of a host, which gets the separator as it is. Only
+// a conversion gives the text of an object other than a list, so such an object counts 1 step
+// and no characters.
+function lengthOfSeparatorOfHost(run: ExpressionRun, separator: unknown): number {
   if (separator === undefined) {
     return 1;
   }
-  if (typeof separator === 'string') {
-    return separator.length;
+  if (isList(separator)) {
+    return chargeTextOfList(run, separator, 1, false);
   }
-  if (!isBuiltIn) {
-    // The method of a host gets the value as it is.
-    return isList(separator) ? chargeTextOfList(run, separator, 1) : lengthAsText(run, separator);
+  if (isObject(separator)) {
+    countSteps(run, 1);
+    return 0;
   }
-  // `join` converts the separator to a text before it reads the items. It gets the text and not
-  // the value of the conversion: it reads `undefined` as a separator that is not given.
-  const text = convertToText(run, separator);
-  values[0] = text;
-  return text.length;
+  return String(separator).length;
 }
 
 function countMethodResult(
@@ -792,8 +883,18 @@ function limitArrowFunction(engineOperator: Operator, config: ExpressionRunConfi
         if (run === undefined) {
           // No evaluation with the policy of this expression runs: a host, such as a widget,
           // calls the function later, or only an evaluation with the other policy runs. The
-          // call gets a count of its own.
-          return runWithLimits(config, () => arrowFunction(...args), undefined);
+          // call gets a count of its own, and the call counts in it.
+          return runWithLimits(
+            config,
+            () => {
+              const ownRun = current.run;
+              if (ownRun !== undefined) {
+                countSteps(ownRun, stepsOfOneCall);
+              }
+              return arrowFunction(...args);
+            },
+            undefined,
+          );
         }
         countSteps(run, stepsOfOneCall);
         return arrowFunction(...args);
@@ -1256,7 +1357,7 @@ function chargeConvertedObject(run: ExpressionRun, value: unknown): void {
     return;
   }
   if (isList(value)) {
-    chargeTextOfList(run, value, 1);
+    chargeTextOfList(run, value, 1, true);
   } else {
     countSteps(run, 1);
   }
@@ -1337,10 +1438,17 @@ function chargeSpreadInList(run: ExpressionRun, value: unknown): void {
  * Counts the text that JavaScript writes for a list (`String(list)`, `list.join(separator)`)
  * before JavaScript writes it.
  *
+ * @param convertsItems - False for a list that a method gets as it is and may never convert. The
+ *   measure then runs no conversion of an item, and an object item counts no characters.
  * @returns The length of the text.
  */
-function chargeTextOfList(run: ExpressionRun, list: List, separatorLength: number): number {
-  const length = measureTextOfList(run, list, separatorLength);
+function chargeTextOfList(
+  run: ExpressionRun,
+  list: List,
+  separatorLength: number,
+  convertsItems: boolean,
+): number {
+  const length = measureTextOfList(run, list, separatorLength, convertsItems);
   // The built size first: it is the limit that a long text passes.
   countBuiltSize(run, length);
   chargeRead(run, length);
@@ -1353,20 +1461,24 @@ function chargeTextOfList(run: ExpressionRun, list: List, separatorLength: numbe
  *
  * @returns The length of the text.
  */
-function measureTextOfList(run: ExpressionRun, list: List, separatorLength: number): number {
-  const listsAround = (run.listsInConversion ??= []);
-  if (listsAround.length > 0) {
+function measureTextOfList(
+  run: ExpressionRun,
+  list: List,
+  separatorLength: number,
+  convertsItems: boolean,
+): number {
+  if (LISTS_IN_CONVERSION.length > 0) {
     // JavaScript compares the list with each list that it converts now, also when the `toString`
     // of an item starts this conversion. A list inside its own conversion is an empty text.
-    countSteps(run, listsAround.length);
-    if (listsAround.includes(list)) {
+    countSteps(run, LISTS_IN_CONVERSION.length);
+    if (LISTS_IN_CONVERSION.includes(list)) {
       return 0;
     }
   }
   // Before the read of the items: a list with more items than the steps that are left stops.
   countSteps(run, list.length);
   let length = separatorLength * Math.max(list.length - 1, 0);
-  listsAround.push(list);
+  LISTS_IN_CONVERSION.push(list);
   try {
     for (let index = 0; index < list.length; index += 1) {
       const item = list[index];
@@ -1376,8 +1488,8 @@ function measureTextOfList(run: ExpressionRun, list: List, separatorLength: numb
       if (typeof item === 'string') {
         length += item.length;
       } else if (typeof item === 'object' && isList(item)) {
-        length += measureTextOfList(run, item, 1);
-      } else {
+        length += measureTextOfList(run, item, 1, convertsItems);
+      } else if (convertsItems || !isObject(item)) {
         length += lengthAsText(run, item);
       }
       if (length > run.builtSizeLeft) {
@@ -1387,21 +1499,19 @@ function measureTextOfList(run: ExpressionRun, list: List, separatorLength: numb
     }
   } finally {
     // A host function can catch an error of the measure, and the evaluation goes on.
-    listsAround.pop();
+    LISTS_IN_CONVERSION.pop();
   }
   return length;
 }
 
+// The measure converts the items in the order of JavaScript, so the error of a conversion is the
+// error that JavaScript throws for the list, and no later item is converted.
 function lengthAsText(run: ExpressionRun, value: unknown): number {
   try {
     return String(value).length;
-  } catch {
-    if (run.failure !== undefined) {
-      // A function of the expression reached a limit in the conversion.
-      throw run.failure;
-    }
-    // The conversion of the engine throws the same error when it runs.
-    return 0;
+  } catch (error) {
+    // A host function can catch the error of a limit in the conversion and throw another error.
+    throw run.failure ?? error;
   }
 }
 
@@ -1425,7 +1535,6 @@ function runWithLimits<Argument>(
         config,
         stepsLeft: config.limits.maxSteps,
         builtSizeLeft: config.limits.maxBuiltSize,
-        listsInConversion: undefined,
         failure: undefined,
       };
   current.run = run;
