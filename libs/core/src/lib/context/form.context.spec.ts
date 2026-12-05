@@ -833,6 +833,36 @@ describe('FormContext.initialize', () => {
       }
     });
 
+    it('does not throw for a list whose read throws', () => {
+      // A revoked Proxy throws at each read.
+      const { proxy: revokedList, revoke } = Proxy.revocable(['user'], {});
+      revoke();
+      const initializeWithRevokedList = (context: FormContext<unknown>): void => {
+        context.initialize(
+          {},
+          [],
+          acceptEveryValue,
+          'eager',
+          {},
+          undefined,
+          {},
+          {},
+          'warn',
+          revokedList,
+        );
+      };
+
+      expect(() => initializeWithRevokedList(new FormContext<unknown>())).not.toThrow();
+
+      const state = stateWithHeading('Hi {{ $user.name }}', initializeWithRevokedList);
+
+      expect(state.formHealth.status).toBe('errored');
+      if (state.formHealth.status === 'errored') {
+        expect(state.formHealth.code).toBe(24);
+        expect(state.formHealth.message).toContain('metaScopeRoots cannot be read: ');
+      }
+    });
+
     it('gives a form without the last argument no configured name', () => {
       const state = stateWithHeading('Hi {{ $user?.name }}', (context) => {
         context.initialize({}, [], acceptEveryValue, 'eager', {}, undefined, {}, {}, 'warn');

@@ -1,9 +1,12 @@
+import { errorMessage } from '../errors';
 import { SCOPE_ROOTS } from './check-expression';
 
 // The names that an expression can write without quotes, in ASCII only.
 const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 const NOT_A_LIST_OF_NAMES = 'metaScopeRoots must be an array of names, for example ["route"].';
+
+const CANNOT_BE_READ = 'metaScopeRoots cannot be read';
 
 /** What a form reads from its config key `metaScopeRoots`. */
 export type MetaScopeRootsReading = {
@@ -18,6 +21,9 @@ export type MetaScopeRootsReading = {
  * first to the last, and the first problem stops the read. So the names are the names that the
  * check accepted, also when a read of the same item could give another value later.
  *
+ * The function never throws. A read of the list that throws is a problem of the list, with the
+ * text of the error in its message.
+ *
  * @param metaScopeRoots - The value of the key. A host written in JavaScript can pass any value.
  * @returns The names and the issue. `undefined` and `null` give no name and no issue.
  *
@@ -28,6 +34,28 @@ export type MetaScopeRootsReading = {
  * ```
  */
 export function readMetaScopeRoots(metaScopeRoots: unknown): MetaScopeRootsReading {
+  try {
+    return readListOfNames(metaScopeRoots);
+  } catch (error) {
+    // A host can pass a list whose read throws: a getter of an item, or a `Proxy` that is revoked.
+    return { names: [], issue: unreadableListIssue(error) };
+  }
+}
+
+/**
+ * @param error - What a read of the list threw.
+ * @returns The message for a list that cannot be read, with the text of the error.
+ */
+function unreadableListIssue(error: unknown): string {
+  try {
+    return `${CANNOT_BE_READ}: ${errorMessage(error)}`;
+  } catch {
+    // The thrown value has no text, for example an object without `toString`.
+    return `${CANNOT_BE_READ}.`;
+  }
+}
+
+function readListOfNames(metaScopeRoots: unknown): MetaScopeRootsReading {
   if (metaScopeRoots === undefined || metaScopeRoots === null) {
     return { names: [], issue: undefined };
   }
@@ -58,7 +86,8 @@ export function readMetaScopeRoots(metaScopeRoots: unknown): MetaScopeRootsReadi
  * @param metaScopeRoots - The value of the key. A host written in JavaScript can pass any value.
  * @returns The message of the first problem. `undefined` for a valid list, for `undefined` and for
  *   `null`. A valid list is an array of plain names, and no name is a scope value of core such as
- *   `form`. An empty list and a repeated name are valid.
+ *   `form`. An empty list and a repeated name are valid. A list whose read throws gives a message
+ *   with the text of the error.
  *
  * @example
  * ```ts

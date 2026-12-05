@@ -4603,6 +4603,70 @@ describe('reducer end-to-end', () => {
         );
       });
 
+      describe('a list whose read throws', () => {
+        const listWithItemThatThrows = (): string[] => {
+          const list = ['route'];
+          Object.defineProperty(list, 0, {
+            enumerable: true,
+            get: () => {
+              throw new Error('boom');
+            },
+          });
+          return list;
+        };
+
+        const listWithLengthThatThrows = (): string[] =>
+          new Proxy(['route'], {
+            get: (target, key, receiver) => {
+              if (key === 'length') {
+                throw new Error('no length');
+              }
+              return Reflect.get(target, key, receiver);
+            },
+          });
+
+        const revokedList = (): string[] => {
+          const { proxy, revoke } = Proxy.revocable(['route'], {});
+          revoke();
+          return proxy;
+        };
+
+        /** The text that the engine gives the error of a read of a revoked `Proxy`. */
+        const errorTextOfRevokedList = (): string => {
+          try {
+            Array.isArray(revokedList());
+          } catch (error) {
+            return (error as Error).message;
+          }
+          throw new Error('The read of a revoked Proxy did not throw.');
+        };
+
+        it.each([
+          ['a getter of an item throws', listWithItemThatThrows, () => 'boom'],
+          ['the length of a Proxy throws', listWithLengthThatThrows, () => 'no length'],
+          ['the list is a Proxy that is revoked', revokedList, errorTextOfRevokedList],
+        ])('gives form health code 24 when %s', (_label, makeList, errorText) => {
+          expect(() => makeScopeNamesReducer({ metaScopeRoots: makeList() })).not.toThrow();
+
+          expect(initializedWith(makeList()).formHealth).toEqual(
+            configErrorHealth(`metaScopeRoots cannot be read: ${errorText()}`),
+          );
+        });
+
+        it('shows no widget and keeps code 24 after new data', () => {
+          const afterData = driveWithNames({ metaScopeRoots: revokedList() }, [
+            initHi(),
+            setMeta({}),
+            setData({}),
+          ]);
+
+          expect(afterData.formHealth).toEqual(
+            configErrorHealth(`metaScopeRoots cannot be read: ${errorTextOfRevokedList()}`),
+          );
+          expect(instanceOf(afterData, 'title')).toBeUndefined();
+        });
+      });
+
       it('does not read the definition when the list is not valid', () => {
         const withoutDefinition = driveWithNames({ metaScopeRoots: ['fn'] }, [
           init(null as unknown as Record<string, any>),

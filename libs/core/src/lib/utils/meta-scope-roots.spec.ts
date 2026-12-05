@@ -101,3 +101,93 @@ describe('readMetaScopeRoots', () => {
     expect(readMetaScopeRoots(list)).toStrictEqual({ names: ['route'], issue: undefined });
   });
 });
+
+describe('a list whose read throws', () => {
+  const cannotBeReadMessage = (errorText: string): string =>
+    `metaScopeRoots cannot be read: ${errorText}`;
+
+  /** A list of two names. A read of the item at `position` throws `thrown`. */
+  const listWithItemThatThrows = (position: number, thrown: unknown): string[] => {
+    const list = ['route', 'user'];
+    Object.defineProperty(list, position, {
+      enumerable: true,
+      get: () => {
+        throw thrown;
+      },
+    });
+    return list;
+  };
+
+  it('gives the text of the error as the issue, and no name', () => {
+    expect(readMetaScopeRoots(listWithItemThatThrows(0, new Error('boom')))).toStrictEqual({
+      names: [],
+      issue: cannotBeReadMessage('boom'),
+    });
+  });
+
+  it('gives no name when the item after a valid name throws', () => {
+    expect(readMetaScopeRoots(listWithItemThatThrows(1, new Error('boom')))).toStrictEqual({
+      names: [],
+      issue: cannotBeReadMessage('boom'),
+    });
+  });
+
+  it('gives the issue for a Proxy whose length throws', () => {
+    const list = new Proxy(['route'], {
+      get: (target, key, receiver) => {
+        if (key === 'length') {
+          throw new Error('no length');
+        }
+        return Reflect.get(target, key, receiver);
+      },
+    });
+
+    expect(readMetaScopeRoots(list)).toStrictEqual({
+      names: [],
+      issue: cannotBeReadMessage('no length'),
+    });
+  });
+
+  it('gives the issue for a Proxy that is revoked', () => {
+    const { proxy, revoke } = Proxy.revocable(['route'], {});
+    revoke();
+    // The engine writes the text of this error.
+    let errorText = '';
+    try {
+      Array.isArray(proxy);
+    } catch (error) {
+      errorText = (error as Error).message;
+    }
+
+    expect(errorText).not.toBe('');
+    expect(readMetaScopeRoots(proxy)).toStrictEqual({
+      names: [],
+      issue: cannotBeReadMessage(errorText),
+    });
+  });
+
+  it.each([
+    ['a text', 'no list', 'no list'],
+    ['undefined', undefined, 'undefined'],
+  ])('writes a thrown value that is no Error as a text: %s', (_label, thrown, errorText) => {
+    expect(readMetaScopeRoots(listWithItemThatThrows(0, thrown)).issue).toBe(
+      cannotBeReadMessage(errorText),
+    );
+  });
+
+  it('gives the issue without a text of the error when the thrown value has no text', () => {
+    // An object without a prototype has no `toString`.
+    const thrown: unknown = Object.create(null);
+
+    expect(readMetaScopeRoots(listWithItemThatThrows(0, thrown))).toStrictEqual({
+      names: [],
+      issue: 'metaScopeRoots cannot be read.',
+    });
+  });
+
+  it('gives the same message through metaScopeRootsIssue', () => {
+    expect(metaScopeRootsIssue(listWithItemThatThrows(0, new Error('boom')))).toBe(
+      cannotBeReadMessage('boom'),
+    );
+  });
+});
