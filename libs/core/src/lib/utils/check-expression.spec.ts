@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse } from 'subscript/justin';
 import { describe, expect, it } from 'vitest';
 import {
   checkExpression,
@@ -425,6 +426,61 @@ describe('isI18nParamExpression', () => {
       expect(isI18nParamExpression(value, ['app'])).toBe(true);
     },
   );
+
+  it('reads a param that starts with the longer one of two configured names', () => {
+    expect(isI18nParamExpression('$apple.color', ['app', 'apple'])).toBe(true);
+    expect(isI18nParamExpression('$apple.color', ['apple', 'app'])).toBe(true);
+    expect(isI18nParamExpression('$app.color', ['apple', 'app'])).toBe(true);
+    expect(isI18nParamExpression('$apples', ['app', 'apple'])).toBe(false);
+  });
+
+  // The three letters below code 192 that are outside a to z. The parser does not read them as a
+  // part of a name, so the name ends before them, and the rest of the text does not parse.
+  it.each([
+    ['the feminine ordinal indicator', 170],
+    ['the micro sign', 181],
+    ['the masculine ordinal indicator', 186],
+  ])(
+    'reads a param as an expression when %s follows the name, because the parser ends the name there',
+    (_label, code) => {
+      expect(isI18nParamExpression(`$app${String.fromCharCode(code)}`, ['app'])).toBe(true);
+    },
+  );
+
+  // Characters from code 192 on that are no letters. The parser reads each one as a part of a name.
+  it.each([
+    ['the euro sign', 0x20ac],
+    ['the ellipsis character', 0x2026],
+    ['the en dash', 0x2013],
+    ['a curly quote', 0x201c],
+  ])(
+    'leaves a param as a text when %s follows the name, because the parser reads a longer name',
+    (_label, code) => {
+      expect(isI18nParamExpression(`$app${String.fromCharCode(code)}`, ['app'])).toBe(false);
+    },
+  );
+
+  // This spec fails when the parser of a later version reads other characters as a part of a name.
+  it('ends a configured name at the same characters as the expression parser', () => {
+    // The tree of a text that is one name is the text itself.
+    const parserReadsOneName = (text: string): boolean => {
+      try {
+        return parse(text) === text;
+      } catch {
+        return false;
+      }
+    };
+    const codesWithAnotherResult: number[] = [];
+    for (let code = 0; code <= 0xffff; code += 1) {
+      const text = `$app${String.fromCharCode(code)}`;
+      const isText = !isI18nParamExpression(text, ['app']);
+      if (isText !== parserReadsOneName(text)) {
+        codesWithAnotherResult.push(code);
+      }
+    }
+
+    expect(codesWithAnotherResult).toEqual([]);
+  });
 
   it.each(['app', 'xapp', '#app'])(
     'leaves %s as a text when the list has app, because the text does not start with $',
