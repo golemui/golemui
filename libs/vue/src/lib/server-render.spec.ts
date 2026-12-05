@@ -1,5 +1,5 @@
-import { preloadFormWidgets } from '@golemui/core';
-import { createSSRApp, h } from 'vue';
+import { type FormInitConfig, preloadFormWidgets, type WithWidget } from '@golemui/core';
+import { type Component, createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import FormComponent from './FormComponent.vue';
@@ -36,6 +36,30 @@ describe('server rendering a form in a plain node environment', () => {
 
     expect(html).toContain('value="Ada"');
     expect(html).toContain('value="Lovelace"');
+  });
+
+  it('reads a key of meta under the name that metaScopeRoots gives it', async () => {
+    const config: FormInitConfig<Component<WithWidget>> = {
+      ...buildConfig(),
+      formDef: {
+        form: {
+          uid: 'root',
+          kind: 'layout',
+          type: 'flex',
+          children: [
+            { kind: 'input', type: 'textinput', path: 'firstName', label: 'Hi {{ $user.name }}' },
+          ],
+        },
+      },
+      meta: { user: { name: 'Ada' } },
+      metaScopeRoots: ['user'],
+    };
+
+    const html = await renderToString(
+      createSSRApp({ render: () => h(FormComponent, { config, validators: noopValidators }) }),
+    );
+
+    expect(html).toContain('Hi Ada');
   });
 
   it('renders no loading placeholder, because the widgets were preloaded', async () => {
