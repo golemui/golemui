@@ -1221,9 +1221,30 @@ text of the whole chain. The limits do not bound the work of a host function (`$
   `{{ $form.rows.map(row => row.name).join('') }}` gives the same text and builds 42000.
 - Status: follows.
 
+### 41. A config key gives a key of `meta` a scope name of its own
+
+`metaScopeRoots` is a list of names. Each name makes a scope value: with
+`metaScopeRoots: ['user']`, an expression reads `meta.user` as `$user`, in each place in which
+it can read `$meta`. `$user` is `undefined` when `meta` has no own key `user`. A form without
+`metaScopeRoots` has no new scope value.
+
+- Scenario: an app keeps the signed-in user in `meta`, and the texts of its forms name the user.
+- Example: the config `{ formDef, meta: { user: { name: 'Ada' } }, metaScopeRoots: ['user'] }`
+  and the text `"Hello {{ $user.name }}"` -> `Hello Ada`. `"Hello {{ $meta.user.name }}"` gives
+  the same text.
+- Example: a param of a translation config,
+  `{ "key": "greeting", "params": { "name": "$user.name" } }` -> the translator gets
+  `{ name: 'Ada' }`. Without `metaScopeRoots: ['user']` the param is a plain text, and the
+  translator gets `{ name: '$user.name' }`.
+- Example: a name that cannot be a scope value. `metaScopeRoots: ['$user']` (a name is written
+  without the `$`), `['my-user']`, or `['form']` (`$form` is a scope value of the form already)
+  -> the form does not throw. It reports form health code 24 when it starts, and it shows no
+  widget.
+- Status: follows.
+
 ## Rules for form authors
 
-### 41. Menu item values are unique
+### 42. Menu item values are unique
 
 Two items with the same `value` in one menu are not supported. The form does not check it, and
 the items can render or select wrong.
