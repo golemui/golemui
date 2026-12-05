@@ -98,6 +98,7 @@ export class FormCoreComponent implements OnInit, OnDestroy {
         c.dependencies ?? {},
         c.functions ?? {},
         c.expressionPolicy ?? 'warn',
+        c.metaScopeRoots,
       );
       this.storeGeneration.update((generation) => generation + 1);
       this.context.store.dispatch({

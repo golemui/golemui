@@ -238,6 +238,35 @@ export class SsrHostComponent {
   validators = noopValidators;
 }
 
+/**
+ * A form whose label reads `$user`, the key `user` of `meta` under the name that
+ * `metaScopeRoots` gives it.
+ */
+@Component({
+  standalone: true,
+  selector: 'gui-ssr-host',
+  imports: [FormCoreComponent],
+  template: `<gui-core-form [config]="config" [validators]="validators" />`,
+})
+export class SsrScopeNamesHostComponent {
+  config: FormInitConfig<Type<WithWidget>> = {
+    ...buildConfig(),
+    formDef: {
+      form: {
+        uid: 'root',
+        kind: 'layout',
+        type: 'flex',
+        children: [
+          { kind: 'input', type: 'textinput', path: 'firstName', label: 'Hi {{ $user.name }}' },
+        ],
+      },
+    },
+    meta: { user: { name: 'Ada' } },
+    metaScopeRoots: ['user'],
+  };
+  validators = noopValidators;
+}
+
 /** Events the recording host received. Specs reset it with `recordedFormEvents.length = 0`. */
 export const recordedFormEvents: FormEvent[] = [];
 
