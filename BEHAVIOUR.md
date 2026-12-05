@@ -1179,7 +1179,8 @@ item. A text or a list whose content is read counts 1 step for each 1000 charact
 search, a comparison of two texts, a conversion and the characters that `trim` removes count
 more. A list that is converted to a text counts 1 step for each item. A text that is converted
 to a number counts 1 step for each 100 characters, and two texts that an operator compares count
-1 step for each 500 characters. A search for a text in a list counts 1 step for each 10 items,
+1 step for each 500 characters of the shorter text. `===`, `!==`, `==` and `!=` count only two
+texts of the same length. A search for a text in a list counts 1 step for each 10 items,
 and the length of the text for each item, divided by 500. A search of a text in a text counts
 the places where the searched text fits in the text, times the length of the searched text,
 divided by 500. When the searched text has 2 or more characters, the search also counts 1 step
