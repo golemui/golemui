@@ -1236,10 +1236,16 @@ it can read `$meta`. `$user` is `undefined` when `meta` has no own key `user`. A
   `{ "key": "greeting", "params": { "name": "$user.name" } }` -> the translator gets
   `{ name: 'Ada' }`. Without `metaScopeRoots: ['user']` the param is a plain text, and the
   translator gets `{ name: '$user.name' }`.
+- Example: a param that starts with a longer name. With `metaScopeRoots: ['user']`, the param
+  `$username` is a plain text, because `username` is another name. A letter with an accent
+  continues a name too: `$useré` is a plain text.
 - Example: a name that cannot be a scope value. `metaScopeRoots: ['$user']` (a name is written
   without the `$`), `['my-user']`, or `['form']` (`$form` is a scope value of the form already)
   -> the form does not throw. It reports form health code 24 when it starts, and it shows no
   widget.
+- Example: a read of the list throws, for example a getter of an item, or a list that is a
+  revoked `Proxy` -> the form does not throw. It reports form health code 24 with the message
+  `metaScopeRoots cannot be read:` and the text of the error.
 - Status: follows.
 
 ## Rules for form authors
