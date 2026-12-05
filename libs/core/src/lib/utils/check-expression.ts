@@ -294,6 +294,106 @@ export function checkParsedExpression(expression: string, ast: unknown): Express
 }
 
 /**
+ * A node of the syntax tree of an expression, in the form that the parser (`subscript/justin`)
+ * gives it:
+ *
+ * - A name is a string: `'$form'`.
+ * - A constant is `[undefined, value]`. The constant `undefined` is `[]`.
+ * - An operation is `[operator, ...operands]`: `a.b` is `['.', 'a', 'b']`, and `a ? b : c` is
+ *   `['?', a, b, c]`. A group `(a)` is `['()', a]`. A call `f(a)` is `['()', 'f', a]`, and its
+ *   third element is `null` when the call has no argument.
+ *
+ * The parser also gives some nodes a `loc` property, a position in the text that it parsed.
+ * Core bundles subscript, so this type is written here and imports no type of subscript.
+ */
+export type ExpressionNode =
+  | string
+  | [undefined, unknown]
+  | []
+  | [string, ...(ExpressionNode | null | undefined)[]];
+
+/** The result of {@link parseAndCheckExpression}. */
+export type CheckedExpression = {
+  /**
+   * Every issue found. It is the list of {@link checkExpression}, with one exception: when the
+   * `strict` policy rejects the length of the text before the parse, it holds only that issue.
+   */
+  issues: ExpressionIssue[];
+  /**
+   * The issue that makes the expression fail with the policy. `compileExpression` throws an
+   * `ExpressionRejectedError` with the same issue. Undefined when the expression runs with the
+   * policy.
+   */
+  failure: ExpressionIssue | undefined;
+  /**
+   * The syntax tree that the check read, with its groups. Undefined when the text does not
+   * parse, and when the `strict` policy rejects the length of the text before the parse.
+   */
+  tree: ExpressionNode | undefined;
+};
+
+/**
+ * Parses an expression, checks it, and returns the issues with the syntax tree that the check
+ * read. So code outside core reads the tree of core, and needs no parser of its own.
+ *
+ * The parse is the parse of `compileExpression`: a dot index such as `$form.items.0` is a bracket
+ * index in the tree. With the `strict` policy, a text with more characters than
+ * `EXPRESSION_LIMITS.maxLength` is not parsed.
+ *
+ * @param expression - The expression as written, without `{{ }}`.
+ * @param policy - Which issues make the expression fail. A value that is not `warn` gets the
+ *   rules of `strict`.
+ * @returns The issues, the issue that fails with the policy, and the tree.
+ *
+ * @example
+ * ```ts
+ * const checked = parseAndCheckExpression('$form.age >= 18', 'strict');
+ * // checked.issues is [], and checked.failure is undefined
+ * // checked.tree is ['>=', ['.', '$form', 'age'], [undefined, 18]]
+ * const rejected = parseAndCheckExpression('$form.tags.pop()');
+ * // rejected.failure?.code is 'EXPRESSION_REJECTED', and rejected.tree is the tree of the call
+ * ```
+ */
+export function parseAndCheckExpression(
+  expression: string,
+  policy: ExpressionPolicy = 'warn',
+): CheckedExpression {
+  // A host written in JavaScript can pass any value. A mistyped policy never gives the weaker one.
+  const everyIssueFails = policy !== 'warn';
+  if (everyIssueFails) {
+    // Before the parse, so that a very long text is never parsed.
+    const lengthIssue = expressionLengthIssue(expression);
+    if (lengthIssue !== undefined) {
+      return { issues: [lengthIssue], failure: lengthIssue, tree: undefined };
+    }
+  }
+  let ast: AST;
+  try {
+    ast = parse(normalizeArrayIndexes(expression));
+  } catch (error) {
+    const issue = parseErrorIssue(expression, error);
+    return { issues: [issue], failure: issue, tree: undefined };
+  }
+  const { issues } = inspect(expression, ast);
+  // As in `compileExpression`: an issue of every policy is the more serious one to name.
+  const failure =
+    issues.find((issue) => issue.failsIn === 'every-policy') ??
+    (everyIssueFails ? issues[0] : undefined);
+  return { issues, failure, tree: ast as ExpressionNode };
+}
+
+// The issue that `checkExpression` returns for the same error. A spec compares the two.
+function parseErrorIssue(expression: string, error: unknown): ExpressionIssue {
+  const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
+  return {
+    code: 'EXPRESSION_PARSE_ERROR',
+    expression,
+    message: `The expression does not parse: ${reason}`,
+    failsIn: 'every-policy',
+  };
+}
+
+/**
  * Measures an expression the same way the size limits count it.
  *
  * @param expression - The expression as written in the form definition.

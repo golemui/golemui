@@ -48,4 +48,22 @@ describe('@golemui/core entry points', () => {
       'writtenUidIssue',
     ]);
   });
+
+  it('exports these runtime values from the expression-internals entry', async () => {
+    const expressionInternalsEntry = await import('./expression-internals');
+
+    expect(Object.keys(expressionInternalsEntry).sort()).toEqual([
+      'ExpressionRejectedError',
+      'compileExpression',
+      'parseAndCheckExpression',
+    ]);
+  });
+
+  it('exports the error class that compileExpression of the expression-internals entry throws', async () => {
+    const { compileExpression, ExpressionRejectedError } = await import('./expression-internals');
+
+    expect(() => compileExpression('$form.tags.push(9)', 'strict')).toThrow(
+      ExpressionRejectedError,
+    );
+  });
 });

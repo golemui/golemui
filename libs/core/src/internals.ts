@@ -17,6 +17,9 @@ export type {
   ExpressionSize,
 } from './lib/utils/check-expression';
 
+// The syntax tree and the evaluator of an expression are in expression-internals.ts, so that a
+// bundle that imports this entry loads no evaluator.
+
 // The uid rules of the form, so that tools such as @golemui/gui-mcp compute the same uids and
 // reject the same written uids.
 export { collectWidgetUids, writtenUidIssue } from './lib/utils/widget-uid';

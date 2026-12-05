@@ -37,6 +37,11 @@
       "types": "./internals.d.ts",
       "import": "./internals.js",
       "require": "./internals.umd.cjs"
+    },
+    "./expression-internals": {
+      "types": "./expression-internals.d.ts",
+      "import": "./expression-internals.js",
+      "require": "./expression-internals.umd.cjs"
     }
   },
   "files": [
@@ -47,6 +52,9 @@
     "internals.d.ts",
     "internals.js",
     "internals.umd.cjs",
+    "expression-internals.d.ts",
+    "expression-internals.js",
+    "expression-internals.umd.cjs",
     "*.js",
     "*.cjs",
     "*.md"
