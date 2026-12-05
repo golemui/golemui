@@ -376,6 +376,70 @@ describe('isI18nParamExpression', () => {
   it('keeps a text that starts with $log and is not a call as a literal', () => {
     expect(isI18nParamExpression('$logo')).toBe(false);
   });
+
+  it('reads a configured name only when the list has it', () => {
+    expect(isI18nParamExpression('$sources.customer.data.name')).toBe(false);
+    expect(isI18nParamExpression('$sources.customer.data.name', ['sources'])).toBe(true);
+  });
+
+  it.each(['$app', '$app.lastSaved', '$app?.lastSaved', "$app['lastSaved']", '$app ?? 0'])(
+    'reads %s as an expression when the list has app',
+    (value) => {
+      expect(isI18nParamExpression(value, ['app'])).toBe(true);
+    },
+  );
+
+  it.each(['$apple', '$app_name', '$app2', '$app$', '$5.00'])(
+    'leaves %s as a text when the list has only app',
+    (value) => {
+      expect(isI18nParamExpression(value, ['app'])).toBe(false);
+    },
+  );
+
+  it.each(['$appé', '$appÑame'])(
+    'leaves %s as a text when the list has only app, because the parser reads a longer name',
+    (value) => {
+      expect(isI18nParamExpression(value, ['app'])).toBe(false);
+    },
+  );
+
+  it.each(['$app×2', '$app÷2'])(
+    'reads %s as an expression when the list has app, because the parser ends a name at a multiplication sign or a division sign',
+    (value) => {
+      expect(isI18nParamExpression(value, ['app'])).toBe(true);
+    },
+  );
+
+  // The first and the last character of each range of name characters.
+  it.each(['$app0', '$app9', '$appA', '$appZ', '$appa', '$appz', '$appÀ'])(
+    'leaves %s as a text when the list has only app, because the next character continues the name',
+    (value) => {
+      expect(isI18nParamExpression(value, ['app'])).toBe(false);
+    },
+  );
+
+  // The characters next to the ranges of name characters.
+  it.each(['$app/2', '$app@x', '$app[0]', '$app`x`', '$app{', '$app¿'])(
+    'reads %s as an expression when the list has app, because the next character ends the name',
+    (value) => {
+      expect(isI18nParamExpression(value, ['app'])).toBe(true);
+    },
+  );
+
+  it.each(['app', 'xapp', '#app'])(
+    'leaves %s as a text when the list has app, because the text does not start with $',
+    (value) => {
+      expect(isI18nParamExpression(value, ['app'])).toBe(false);
+    },
+  );
+
+  it('keeps the test of the scope values of core', () => {
+    // The test of a scope value of core reads only the start of the text.
+    expect(isI18nParamExpression('$formatted', ['app'])).toBe(true);
+    expect(isI18nParamExpression('$metadata', ['app'])).toBe(true);
+    expect(isI18nParamExpression('$log(1)', ['app'])).toBe(true);
+    expect(isI18nParamExpression('$logo', ['app'])).toBe(false);
+  });
 });
 
 describe('repository mock expressions', () => {

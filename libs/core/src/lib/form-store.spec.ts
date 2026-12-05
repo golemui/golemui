@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type ValidatorFn } from './form-validator';
 import { createFormStore } from './form-store';
 import { identityTranslator } from './i18n';
+import { instancesByUid } from './instances/instances-by-uid';
 import { type Action } from './store/actions';
 import { type Middleware, type State } from './store/model';
 
@@ -79,6 +80,68 @@ const makeReadyStore = (middlewares: Middleware<State, Action>[] = []) => {
 // -----------------------------------------------------------------------------
 
 describe('createFormStore', () => {
+  describe('metaScopeRoots', () => {
+    const makeStoreWithNames = (metaScopeRoots: readonly string[]) =>
+      createFormStore(
+        [],
+        requiredValidators,
+        'eager',
+        identityTranslator('en-US'),
+        {},
+        'warn',
+        metaScopeRoots,
+      );
+
+    const initializeHeading = (store: ReturnType<typeof makeStoreWithNames>) => {
+      store.dispatch({
+        type: 'INITIALIZE',
+        payload: {
+          formName: 'test',
+          formDef: {
+            form: [
+              {
+                uid: 'title',
+                kind: 'display',
+                type: 'heading',
+                props: { text: 'Hi {{ $user.name }}' },
+              },
+            ],
+          },
+        },
+      });
+    };
+
+    it('reads the names of metaScopeRoots', () => {
+      const store = makeStoreWithNames(['user']);
+      initializeHeading(store);
+      store.dispatch({ type: 'SET_META', payload: { meta: { user: { name: 'Ada' } } } });
+      store.dispatch({ type: 'SET_DATA', payload: { data: {} } });
+
+      const title = instancesByUid(store.getState().instances).get('title');
+
+      expect(store.getState().formHealth).toEqual({ status: 'ok' });
+      expect(title?.calculated?.current.props?.['text']).toBe('Hi Ada');
+    });
+
+    it('does not throw for a list that is not valid', () => {
+      let store: ReturnType<typeof makeStoreWithNames> | undefined;
+
+      expect(() => {
+        store = makeStoreWithNames(['fn']);
+      }).not.toThrow();
+
+      if (store !== undefined) {
+        initializeHeading(store);
+      }
+      const formHealth = store?.getState().formHealth;
+
+      expect(formHealth?.status).toBe('errored');
+      if (formHealth?.status === 'errored') {
+        expect(formHealth.code).toBe(24);
+      }
+    });
+  });
+
   it('starts with the language of the translator', () => {
     expect(makeStore([], 'eager', 'fr-FR').getState().lang).toBe('fr-FR');
   });

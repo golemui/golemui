@@ -19,6 +19,7 @@ import {
 } from '../utils/form';
 import { isDevMode } from '../utils/dev-mode';
 import { ExpressionRejectedError } from '../utils/justin';
+import { readMetaScopeRoots } from '../utils/meta-scope-roots';
 import { isInputWidget } from '../form-widget';
 import {
   type Action,
@@ -26,7 +27,7 @@ import {
   type OVERRIDE_WIDGET_PROP,
   type REPLACE_DEFINITION,
 } from './actions';
-import { type State } from './model';
+import { type FormHealth, type State } from './model';
 import {
   applyDefaultValues,
   calculateCurrentState,
@@ -35,6 +36,7 @@ import {
   dropRemovedWidgetEntries,
   hasValidationError,
   initialize,
+  initializeWithConfigError,
   injectValidationIssues,
   overrideWidgetProp,
   recalculateWidgetProps,
@@ -55,23 +57,40 @@ export const reducer = ({
   localization,
   functions,
   expressionPolicy = 'warn',
+  metaScopeRoots,
 }: {
   validators: ValidatorFn<any>;
   validateOn: ValidateOn;
   localization: I18nTranslator;
   functions: ExpressionFunctions;
   expressionPolicy?: ExpressionPolicy;
+  /**
+   * The names of the keys of `meta` that the expressions read as scope values of their own. A
+   * list that is not valid gives each `INITIALIZE` an errored form health, and no exception.
+   */
+  metaScopeRoots?: readonly string[];
 }) => {
-  const derive = makeDerive(localization, functions, expressionPolicy);
+  // The list is read one time. Every compile of the form uses these names, also after the host
+  // changed its array, because a kept compiled widget was compiled with them. A list that is not
+  // valid gives no name.
+  const { names: scopeNames, issue: scopeNamesIssue } = readMetaScopeRoots(metaScopeRoots);
+  const metaScopeRootsError =
+    scopeNamesIssue === undefined ? undefined : configErrorHealth(scopeNamesIssue);
+  const derive = makeDerive(localization, functions, expressionPolicy, scopeNames);
   const validate = validateAll(validators, localization);
-  const applyWidgetPropsAgain = recalculateWidgetProps(localization, functions, expressionPolicy);
+  const applyWidgetPropsAgain = recalculateWidgetProps(
+    localization,
+    functions,
+    expressionPolicy,
+    scopeNames,
+  );
   // Every action that changes the inputs goes through this wrapper. SET_LANGUAGE does not use it.
   const deriveAndValidateAppearingInputs = (state: State): State =>
     validateInputsAppearingAfterSubmit(state, derive, validate);
 
   const replaceDefinitionAndDerive = (state: State, action: REPLACE_DEFINITION): State => {
     const keepsHealth = hasHealthThatNewDefinitionKeeps(state);
-    const replacement = replaceDefinition(state, action, expressionPolicy);
+    const replacement = replaceDefinition(state, action, expressionPolicy, scopeNames);
     if (replacement.status === 'rejected') {
       const rejectedHealth = replacement.formHealth;
       if (!keepsHealth) {
@@ -102,8 +121,13 @@ export const reducer = ({
   return (state: State, action: Action): State => {
     switch (action.type) {
       case 'INITIALIZE':
+        if (metaScopeRootsError !== undefined) {
+          // Code 24 is not a code of the derive or of a definition. So no derive runs, and a new
+          // definition does not clear it.
+          return initializeWithConfigError(state, action, metaScopeRootsError);
+        }
         // Decode and compile only. The SET_DATA every binding dispatches next runs the first derive.
-        return initialize(state, action, expressionPolicy);
+        return initialize(state, action, expressionPolicy, scopeNames);
 
       case 'REPLACE_DEFINITION':
         return replaceDefinitionAndDerive(state, action);
@@ -224,14 +248,29 @@ const hasHealthThatNewDefinitionKeeps = (state: State): boolean =>
   !deriveOwnedErrorCodes.has(state.formHealth.code) &&
   !definitionErrorCodes.has(state.formHealth.code);
 
+/**
+ * @param issue - The message of a `metaScopeRoots` list that is not valid.
+ * @returns The errored form health with code 24.
+ */
+function configErrorHealth(issue: string): FormHealth {
+  const code = errorCodes.initializeConfigError;
+  return { status: 'errored', code, message: `[${code}] ${issue}` };
+}
+
 function makeDerive(
   localization: I18nTranslator,
   functions: ExpressionFunctions,
   expressionPolicy: ExpressionPolicy,
+  metaScopeRoots: readonly string[],
 ) {
-  const applyCurrentState = calculateCurrentState(functions);
-  const applyWidgetFlags = calculateWidgetFlags(functions);
-  const applyWidgetProps = calculateWidgetProps(localization, functions, expressionPolicy);
+  const applyCurrentState = calculateCurrentState(functions, metaScopeRoots);
+  const applyWidgetFlags = calculateWidgetFlags(functions, metaScopeRoots);
+  const applyWidgetProps = calculateWidgetProps(
+    localization,
+    functions,
+    expressionPolicy,
+    metaScopeRoots,
+  );
 
   return function derive(state: State): State {
     if (erroredOutsideDerive(state)) {

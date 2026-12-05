@@ -16,12 +16,14 @@ import { formExpressionScope } from './form-scope';
  * the `strict` policy.
  *
  * @param functions - The functions of the host, which an expression calls as `$fn.<name>(...)`.
+ * @param metaScopeRoots - The names of the keys of `meta` that the expressions read as scope
+ *   values of their own.
  * @returns A function from a state and the validation variables of this pass to the state with
  *   the active states. A form without states has no active state, and it gets the same state
  *   object back when it has none already.
  */
 export const calculateCurrentState =
-  (functions: ExpressionFunctions) =>
+  (functions: ExpressionFunctions, metaScopeRoots: readonly string[] = []) =>
   (state: State, validationVariables: ValidationVariables): State => {
     const compiledStates = state.compiled.states;
     if (compiledStates.length === 0) {
@@ -30,7 +32,7 @@ export const calculateCurrentState =
       return state.currentStates.length === 0 ? state : { ...state, currentStates: [] };
     }
 
-    const scope = formExpressionScope(state, validationVariables, functions);
+    const scope = formExpressionScope(state, validationVariables, functions, metaScopeRoots);
     try {
       const currentStates = compiledStates
         .filter((compiledState) => isTrue(compiledState.condition, scope))

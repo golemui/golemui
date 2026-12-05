@@ -99,6 +99,32 @@ export interface FormInitConfig<ComponentType = unknown> {
    * host function of `functions`.
    */
   expressionPolicy?: ExpressionPolicy;
+  /**
+   * Names of keys of `meta` that expressions read as scope values of their own. With
+   * `metaScopeRoots: ['user']`, the expression `$user.name` reads `meta.user.name`, in each
+   * place in which an expression can read `$meta`. Defaults to no name.
+   *
+   * `$<name>` is `undefined` when `meta` has no own key with that name. A name has only the
+   * letters a to z and A to Z, digits and `_`, and it does not start with a digit. It cannot be
+   * a scope value that the form has already: `form`, `meta`, `errors`, `formIsInvalid`, `fn`,
+   * `item`, `index` or `log`. A list with a name that is not allowed gives an errored
+   * `formHealth` with code 24 when the form starts, and the form shows no widget.
+   *
+   * The form reads the list one time, when it is created.
+   *
+   * @example
+   * ```ts
+   * const config = {
+   *   formDef: {
+   *     form: [{ kind: 'display', type: 'heading', props: { text: 'Hello {{ $user.name }}' } }],
+   *   },
+   *   meta: { user: { name: 'Ada' } },
+   *   metaScopeRoots: ['user'],
+   * };
+   * // The heading shows "Hello Ada".
+   * ```
+   */
+  metaScopeRoots?: readonly string[];
   middlewares?: Middleware<State, Action>[];
   validateOn?: ValidateOn;
   data?: Record<string, any>;

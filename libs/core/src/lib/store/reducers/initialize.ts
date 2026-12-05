@@ -26,12 +26,15 @@ import { createInitialState, type FormHealth, type State } from '../model';
  * @param state - The state before. Only its language is read.
  * @param action - The action with the form definition and the form name.
  * @param expressionPolicy - Which issues of the expression check make an expression fail.
+ * @param metaScopeRoots - The names of the form config key `metaScopeRoots`, for the params of
+ *   the translation configs.
  * @returns The new state. No widget is computed yet.
  */
 export const initialize = (
   { lang }: State,
   action: INITIALIZE,
   expressionPolicy: ExpressionPolicy = 'warn',
+  metaScopeRoots: readonly string[] = [],
 ): State => {
   const initialState = {
     ...createInitialState(lang),
@@ -47,7 +50,7 @@ export const initialize = (
 
   let compiled: CompiledForm;
   try {
-    compiled = compileForm(decodedFormDef, expressionPolicy);
+    compiled = compileForm(decodedFormDef, expressionPolicy, undefined, metaScopeRoots);
   } catch (error) {
     // A read of the definition object threw after the decode, for example the keys of a prop
     // object that can be listed only one time.
@@ -70,6 +73,35 @@ export const initialize = (
     formHealth,
   };
 };
+
+/**
+ * The state of a form whose config cannot be used. The definition is not read, so the form has
+ * no definition and no widget, as after a definition that does not decode.
+ *
+ * @param state - The state before. Only its language is read.
+ * @param action - The action with the form definition and the form name.
+ * @param formHealth - The errored form health of the config.
+ * @returns The initial state with the form name and the form health.
+ *
+ * @example
+ * ```ts
+ * const state = initializeWithConfigError(previous, action, {
+ *   status: 'errored',
+ *   code: 24,
+ *   message: '[24] metaScopeRoots must be an array of names, for example ["route"].',
+ * });
+ * // state.instances.root is undefined
+ * ```
+ */
+export const initializeWithConfigError = (
+  { lang }: State,
+  action: INITIALIZE,
+  formHealth: FormHealth,
+): State => ({
+  ...createInitialState(lang),
+  formName: action.payload.formName,
+  formHealth,
+});
 
 /** A form definition that the decoder accepts, or the form health of the step that failed. */
 export type DecodedDefinition = { formDef: Form<string> } | { formHealth: FormHealth };
