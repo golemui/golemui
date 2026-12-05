@@ -3,6 +3,7 @@ import '../styles.scss';
 import ExpressionLimitsPage from './pages/expression-limits/expression-limits.page';
 import FormPage from './pages/form/form.page';
 import ReplaceDefinitionPage from './pages/replace-definition/replace-definition.page';
+import ScopeNamesPage from './pages/scope-names/scope-names.page';
 import SignupPage from './pages/signup/signup.page';
 
 const landingStyles = `
@@ -19,6 +20,7 @@ const landingStyles = `
   --kx-accent-signup: #8b5cf6;
   --kx-accent-replace: #0d9488;
   --kx-accent-limits: #b45309;
+  --kx-accent-scope-names: #0369a1;
   --kx-code-bg: rgba(15, 23, 42, 0.06);
   background: var(--kx-bg);
   color: var(--kx-fg);
@@ -39,6 +41,7 @@ const landingStyles = `
     --kx-accent-signup: #a78bfa;
     --kx-accent-replace: #2dd4bf;
     --kx-accent-limits: #fbbf24;
+    --kx-accent-scope-names: #38bdf8;
     --kx-code-bg: rgba(255, 255, 255, 0.08);
   }
 }
@@ -96,6 +99,7 @@ const landingStyles = `
 .kx-card--signup { --kx-card-accent: var(--kx-accent-signup); }
 .kx-card--replace { --kx-card-accent: var(--kx-accent-replace); }
 .kx-card--limits { --kx-card-accent: var(--kx-accent-limits); }
+.kx-card--scope-names { --kx-card-accent: var(--kx-accent-scope-names); }
 .kx-card__head { display: flex; align-items: center; gap: 0.75rem; }
 .kx-card__badge {
   font-size: 0.7rem;
@@ -232,6 +236,26 @@ function LandingPage() {
                 <span className="kx-card__cta__arrow">&rarr;</span>
               </span>
             </Link>
+
+            <Link to="/json/scope-names" className="kx-card kx-card--scope-names">
+              <div className="kx-card__head">
+                <span className="kx-card__badge">Expressions</span>
+              </div>
+              <h2 className="kx-card__title">Scope names for keys of meta</h2>
+              <p className="kx-card__desc">
+                One text that reads <code>$user</code>, a key of <code>meta</code>, with a choice of
+                the <code>metaScopeRoots</code> of the config.
+              </p>
+              <ul className="kx-card__list">
+                <li>A key of meta under a name of its own</li>
+                <li>A config without the key</li>
+                <li>A name that cannot be a scope value</li>
+              </ul>
+              <span className="kx-card__cta">
+                Open the scope names page
+                <span className="kx-card__cta__arrow">&rarr;</span>
+              </span>
+            </Link>
           </div>
         </div>
       </div>
@@ -249,6 +273,7 @@ export function App() {
           <Route path="/json/signup" element={<SignupPage />} />
           <Route path="/json/replace-definition" element={<ReplaceDefinitionPage />} />
           <Route path="/json/expression-limits" element={<ExpressionLimitsPage />} />
+          <Route path="/json/scope-names" element={<ScopeNamesPage />} />
         </Routes>
       </main>
     </>
