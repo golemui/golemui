@@ -17,13 +17,8 @@ export type {
   ExpressionSize,
 } from './lib/utils/check-expression';
 
-// The syntax tree and the evaluator of an expression, so that a runtime that evaluates its own
-// expressions, such as the app runtime, parses, checks and runs them with the code of core.
-// `compileExpression` and a `strict` evaluation throw the error class, so a caller needs it.
-export { ExpressionRejectedError, parseAndCheckExpression } from './lib/utils/check-expression';
-export type { CheckedExpression, ExpressionNode } from './lib/utils/check-expression';
-export { compileExpression } from './lib/utils/justin';
-export type { ExpressionEvaluator } from './lib/utils/justin';
+// The syntax tree and the evaluator of an expression are in expression-internals.ts, so that a
+// bundle that imports this entry loads no evaluator.
 
 // The uid rules of the form, so that tools such as @golemui/gui-mcp compute the same uids and
 // reject the same written uids.

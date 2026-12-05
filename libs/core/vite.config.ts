@@ -25,6 +25,7 @@ export default defineConfig(() => ({
       entry: {
         index: 'src/index.ts',
         internals: 'src/internals.ts',
+        'expression-internals': 'src/expression-internals.ts',
       },
       formats: ['es', 'cjs'],
       fileName: (format, entryName) =>

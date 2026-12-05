@@ -25,6 +25,7 @@
       "@golemui/forms-from-prompt-core": ["apps/apps-shared/src/forms-from-prompt/index.tsx"],
       "@golemui/core": ["libs/core/src/index.ts"],
       "@golemui/core/internals": ["libs/core/src/internals.ts"],
+      "@golemui/core/expression-internals": ["libs/core/src/expression-internals.ts"],
       "@golemui/schemas": ["libs/schemas/src/index.ts"],
       "@golemui/schemas/generator": [
         "libs/schemas/src/lib/generator/generate-implementation-schemas.ts"

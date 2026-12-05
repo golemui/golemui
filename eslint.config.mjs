@@ -64,7 +64,10 @@ export default [
           // The rule checks per project. The server-only ssr entry does not load the element entries that pages import lazily.
           checkDynamicDependenciesExceptions: ['^@golemui/gui-components/ssr$'],
           depConstraints: [
-            { sourceTag: 'type:app', bannedExternalImports: ['@golemui/*/internals'] },
+            {
+              sourceTag: 'type:app',
+              bannedExternalImports: ['@golemui/*/internals', '@golemui/core/expression-internals'],
+            },
             { sourceTag: 'scope:core', onlyDependOnLibsWithTags: ['scope:core'] },
             { sourceTag: 'scope:components', onlyDependOnLibsWithTags: ['scope:components'] },
             {

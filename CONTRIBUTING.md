@@ -211,6 +211,10 @@ Most editors can be set up to format on save — this is the smoothest experienc
 
 When in doubt: start in `src/internals.ts` — promoting to public is non-breaking, demoting is not.
 
+`@golemui/core` has a second cross-package entry, `src/expression-internals.ts`, with the syntax
+tree and the evaluator of an expression. A bundle that imports `@golemui/core/internals` then
+loads no evaluator.
+
 ### Commit Messages
 
 We follow [Conventional Commits](https://www.conventionalcommits.org/). The format is:

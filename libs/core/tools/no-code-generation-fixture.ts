@@ -1,14 +1,15 @@
 /**
  * Parses, checks, compiles and evaluates expressions with the exports of
- * `@golemui/core/internals`, and prints the results as JSON. `no-code-generation.spec.ts` runs it
- * in a child process with `--disallow-code-generation-from-strings`. With that V8 setting, `eval`
- * and `new Function` throw an EvalError, as in a runtime that forbids them.
+ * `@golemui/core/expression-internals`, and prints the results as JSON.
+ * `no-code-generation.spec.ts` runs it in a child process with
+ * `--disallow-code-generation-from-strings`. With that V8 setting, `eval` and `new Function` throw
+ * an EvalError, as in a runtime that forbids them.
  */
 import {
   compileExpression,
   type ExpressionPolicy,
   parseAndCheckExpression,
-} from '../src/internals';
+} from '../src/expression-internals';
 
 type FixtureCase = { expression: string; expected: unknown };
 
