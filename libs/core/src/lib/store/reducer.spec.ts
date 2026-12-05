@@ -3980,7 +3980,7 @@ describe('reducer end-to-end', () => {
     });
 
     describe('run limits', () => {
-      // Each row compares two texts of 1000000 characters, which counts 1000 steps.
+      // Each row compares two texts of 1000000 characters, which counts 2000 steps.
       const tooManySteps = '$form.rows.filter(row => $form.left === $form.right).length > 0';
       // The text that `+` gives has 12000000 characters.
       const buildsTooMuch = '($form.half + $form.half).length > 0';
