@@ -35,17 +35,20 @@ export const EXPRESSION_RUN_LIMITS = {
    * - Two texts that an operator compares count 1 for each 500 characters: the characters of the
    *   shorter text for `<`, `>`, `<=` and `>=`, and only two texts of the same length for `===`,
    *   `!==`, `==` and `!=`.
-   * - A text that is converted to a number counts 1 for each 100 characters.
+   * - A text that is converted to a number counts 1 for each 100 characters, and 1 more for a
+   *   text of 20 or more characters.
+   * - A number that is not a safe integer counts 1 for each 2 characters of its text, each time
+   *   JavaScript writes it as a text, and 1 for each character as an item of a list that is
+   *   converted to a text.
    * - `trim` counts 1 for each 100 characters that it removes.
    * - A search in a list (`includes`, `indexOf`) counts 1 for each 200 items. A search for a text
-   *   counts 1 for each 10 items, not 1 for each 200, and the length of the text for each item,
-   *   divided by 500.
+   *   in an array counts 1 for each 10 items, not 1 for each 200, and the length of the text for
+   *   each item, divided by 500.
    * - A search of a text in a text (`includes`, `indexOf`) counts the places where the searched
    *   text fits in the text: the length of the text minus the length of the searched text, plus
-   *   1. A searched text of 2 or more characters counts 1 for each 25 places. Every searched text
-   *   counts the places times its length, divided by 500. A searched text that is longer than
-   *   the text counts nothing. A searched value that is no text counts with the length of its
-   *   text.
+   *   1. A searched text that is not empty counts 1 for each 25 places. Every searched text counts
+   *   the places times its length, divided by 500. A searched text that is longer than the text
+   *   counts nothing. A searched value that is no text counts with the length of its text.
    * - A list that is converted to a text (by `join`, by an operator, as a property key) counts 1
    *   for each item, and 1 more for an item that is a list for each list around it. Any other
    *   object that is converted counts 1, and the value that its conversion gives counts as a
@@ -53,10 +56,10 @@ export const EXPRESSION_RUN_LIMITS = {
    * - A spread in an object literal counts 1 for each key, item or character that it copies. A
    *   spread in a list literal counts 1 for each 1000 items that it copies.
    *
-   * Four counts add up over the evaluation, also when one operation counts less than 1: two
-   * texts that an operator compares, a text that is converted to a number, a search for a text
-   * in a list, and a search of a text in a text. So 50 conversions of a text of 2 characters
-   * count 1.
+   * Five counts add up over the evaluation, also when one operation counts less than 1: two
+   * texts that an operator compares, a text that is converted to a number, a number that is
+   * written as a text, a search for a text in a list, and a search of a text in a text. So 50
+   * conversions of a text of 2 characters count 1.
    */
   maxSteps: 1_000_000,
   /**
@@ -84,16 +87,26 @@ const COMPARED_CHARACTERS_PER_STEP = 500;
 // JavaScript needs about 10 times longer for a character when it converts a text to a number.
 const CHARACTERS_PER_STEP_OF_A_NUMBER = 100;
 
+// V8 converts a text of 19 significant digits or fewer with a fast method. A text with more digits
+// can need a comparison of big numbers, about 0.2 microseconds also for a short text.
+const SHORTEST_TEXT_OF_A_SLOW_NUMBER = 20;
+
+// V8 writes some numbers as a text with a comparison of big numbers, which takes up to 80
+// nanoseconds for a character of the text. A safe integer is never written that way.
+const CHARACTERS_PER_STEP_OF_THE_TEXT_OF_A_NUMBER = 2;
+
 // A search compares the value with each item, which takes about 5 times longer than a read.
 const ITEMS_PER_STEP_OF_A_SEARCH = 200;
 
-// A search for a text compares it with each item that is a text of the same length. For a text
-// that V8 stores as a part of another text, that takes about 20 nanoseconds for an item, next to
-// the time for the characters.
+// A search for a text in an array compares it with each item that is a text of the same length.
+// For a text that V8 stores as a part of another text, that takes about 20 nanoseconds for an
+// item, next to the time for the characters.
 const ITEMS_PER_STEP_OF_A_SEARCH_FOR_A_TEXT = 10;
 
-// A search for a text of 2 or more characters can compare at each place where the searched text
-// fits in the text, which takes up to 9 nanoseconds for a place.
+// A search can stop at each place where the searched text fits in the text, which takes up to 9.6
+// nanoseconds for a place. V8 looks for one byte of the first character, and in a text with two
+// bytes for each character that byte can be in each character, also for a searched text of 1
+// character.
 const PLACES_PER_STEP_OF_A_TEXT_SEARCH = 25;
 
 // A search can compare each character of the searched text at each place. A pair of characters
@@ -193,18 +206,23 @@ type ExpressionRun = {
   failure: ExpressionRejectedError | undefined;
 };
 
-// One current evaluation for each policy. An evaluation of one policy can call an arrow function
-// of an expression with the other policy, and each expression counts only in an evaluation of
-// its own policy. Outside dev mode a `warn` expression has no limit code, so a `strict`
-// evaluation must count the same with that code and without it. For that, the limit code of a
-// `warn` expression changes no state of the `strict` policy (each policy has its own lists in
-// conversion), and inside a `strict` evaluation it calls no function that JavaScript does not
-// call: see `measureConvertsObjectItems`.
+// One current evaluation for each policy. A `warn` expression has limit code only in dev mode, so
+// while a `strict` evaluation runs it has no count.
 const CURRENT_STRICT_RUN: CurrentRun = { run: undefined, listsInConversion: [] };
 const CURRENT_WARN_RUN: CurrentRun = { run: undefined, listsInConversion: [] };
 
 // The arrow functions around the node that the engine compiles now.
 let arrowFunctionsAround = 0;
+
+// True while a `+` compiles an operand that is itself a `+` of two operands.
+let compilesOperandOfPlus = false;
+
+// V8 writes a text of fewer characters in one part.
+const SHORTEST_TEXT_IN_PARTS = 13;
+
+// The first character of the last text that the outermost `+` of a chain joined. V8 drops a read
+// whose result no code uses, and then the parts stay.
+const JOINED_TEXT = { firstCharacter: 0 };
 
 /** A text, an array or a typed array: a value with a length and items. */
 type List = ArrayLike<unknown>;
@@ -672,9 +690,8 @@ function chargeSearchInText(run: ExpressionRun, textLength: number, searchedLeng
   }
   // The searched text fits only at these places, and the search compares at no other place.
   const places = textLength - searchedLength + 1;
-  if (searchedLength >= 2) {
-    // One character is found with one read of the text. A longer searched text is compared at
-    // each place where its first character is.
+  if (searchedLength >= 1) {
+    // An empty searched text is found at once.
     countSizeThatAddsUp(run, places, PLACES_PER_STEP_OF_A_TEXT_SEARCH);
   }
   countSizeThatAddsUp(run, places * searchedLength, CHARACTER_PAIRS_PER_STEP_OF_A_TEXT_SEARCH);
@@ -693,9 +710,9 @@ function chargeMethodOfList(
   if (METHODS_THAT_SEARCH.has(methodName)) {
     // JavaScript compares the searched value with each item, and converts neither.
     const searched = values[0];
-    if (typeof searched === 'string') {
+    if (typeof searched === 'string' && Array.isArray(list)) {
       // The comparison with an item that is a text of the same length can be slow, and it can
-      // read each character of the searched text.
+      // read each character of the searched text. A typed array holds no text.
       countSizeThatAddsUp(run, list.length, ITEMS_PER_STEP_OF_A_SEARCH_FOR_A_TEXT);
       countSizeThatAddsUp(run, list.length * searched.length, COMPARED_CHARACTERS_PER_STEP);
     } else {
@@ -761,9 +778,17 @@ function chargeJoin(run: ExpressionRun, list: List, values: unknown[], isBuiltIn
     });
     return;
   }
-  // Without a separator, `join` writes a comma. A value that is no object has one text, such as
-  // "1e-7" for a number.
-  chargeTextOfList(run, list, separator === undefined ? 1 : String(separator).length, true);
+  if (separator === undefined) {
+    // Without a separator, `join` writes a comma.
+    chargeTextOfList(run, list, 1, true);
+    return;
+  }
+  // A value that is no object has one text, such as "1e-7" for a number. `join` gets that text, so
+  // V8 writes it one time.
+  const separatorText = String(separator);
+  chargeNumberAsText(run, separator, separatorText);
+  values[0] = separatorText;
+  chargeTextOfList(run, list, separatorText.length, true);
 }
 
 /**
@@ -872,7 +897,9 @@ function lengthOfSeparatorOfHost(run: ExpressionRun, separator: unknown): number
     countSteps(run, 1);
     return 0;
   }
-  return String(separator).length;
+  const separatorText = String(separator);
+  chargeNumberAsText(run, separator, separatorText);
+  return separatorText.length;
 }
 
 function countMethodResult(
@@ -884,6 +911,10 @@ function countMethodResult(
   if (typeof receiver === 'string' || typeof receiver === 'number') {
     if (typeof result === 'string' || isList(result)) {
       countBuiltSize(run, result.length);
+    }
+    if (typeof receiver === 'number' && typeof result === 'string') {
+      // `toFixed` writes the number as a text.
+      chargeNumberAsText(run, receiver, result);
     }
     if (
       typeof receiver === 'string' &&
@@ -1106,6 +1137,9 @@ function limitTemplate(_engineOperator: Operator, config: ExpressionRunConfig): 
       // The built size first: it is the limit that a long text passes.
       countBuiltSize(run, length);
       chargeRead(run, length);
+      for (let index = 0; index < values.length; index += 1) {
+        chargeNumberAsText(run, values[index], texts[index]);
+      }
       return texts.join('');
     };
   };
@@ -1125,8 +1159,10 @@ function limitPlus(engineOperator: Operator, config: ExpressionRunConfig): Opera
       // `+a` converts its operand to a number.
       return engineOperator(numberOperand(leftNode), rightNode);
     }
-    const leftOf = compile(leftNode as AST);
-    const rightOf = compile(rightNode as AST);
+    // Only the text of the outermost `+` of a chain leaves the chain.
+    const isOutermost = !compilesOperandOfPlus;
+    const leftOf = compileOperandOfPlus(leftNode);
+    const rightOf = compileOperandOfPlus(rightNode);
     const leftIsCounted = buildsText(leftNode);
     const rightIsCounted = buildsText(rightNode);
     return (scope) => {
@@ -1151,16 +1187,40 @@ function limitPlus(engineOperator: Operator, config: ExpressionRunConfig): Opera
           builtSize -= right.length;
         }
         countBuiltSize(run, builtSize);
+        // V8 keeps the text of a number that it wrote, so this second conversion is a read.
+        chargeNumberAsText(run, left);
+        chargeNumberAsText(run, right);
+        if (isOutermost && sum.length >= SHORTEST_TEXT_IN_PARTS) {
+          // V8 keeps the text of a `+` as a pair of its two parts. A comparison that ends at the
+          // first character reads all the pairs each time, and this read joins them.
+          JOINED_TEXT.firstCharacter = sum.charCodeAt(0);
+        }
       }
       return sum;
     };
   };
 }
 
+function compileOperandOfPlus(node: unknown): Evaluator {
+  const outer = compilesOperandOfPlus;
+  compilesOperandOfPlus = isPlusOfTwoOperands(node);
+  try {
+    return compile(node as AST);
+  } finally {
+    compilesOperandOfPlus = outer;
+  }
+}
+
 // A `+` of two operands or a template, also in a group.
 function buildsText(node: unknown): boolean {
   const inner = withoutGroups(node as AST);
-  return Array.isArray(inner) && ((inner[0] === '+' && inner.length === 3) || inner[0] === '`');
+  return isPlusOfTwoOperands(inner) || (Array.isArray(inner) && inner[0] === '`');
+}
+
+// `a + b`, also in a group, and not `+a`.
+function isPlusOfTwoOperands(node: unknown): boolean {
+  const inner = withoutGroups(node as AST);
+  return Array.isArray(inner) && inner[0] === '+' && inner.length === 3;
 }
 
 // -----------------------------------------------------------------------------
@@ -1377,6 +1437,12 @@ function countAsPropertyKey(run: ExpressionRun, value: unknown): unknown {
     return value;
   }
   const converted = convertObject(run, value, 'string');
+  if (typeof converted === 'number' && !Number.isSafeInteger(converted)) {
+    // JavaScript writes such a key as a text. With the text as the key, V8 writes it one time.
+    const text = String(converted);
+    chargeNumberAsText(run, converted, text);
+    return text;
+  }
   // The text of a list is counted when the list is measured.
   if (typeof converted === 'string' && !isList(value)) {
     chargeRead(run, converted.length);
@@ -1395,11 +1461,35 @@ function convertToText(run: ExpressionRun, value: unknown): string {
     // The method throws here, before it converts the next argument.
     throw new TypeError('Cannot convert a Symbol value to a string');
   }
-  return String(converted);
+  const text = String(converted);
+  chargeNumberAsText(run, converted, text);
+  return text;
 }
 
 function chargeTextAsNumber(run: ExpressionRun, text: string): void {
   countSizeThatAddsUp(run, text.length, CHARACTERS_PER_STEP_OF_A_NUMBER);
+  if (text.length >= SHORTEST_TEXT_OF_A_SLOW_NUMBER) {
+    countSteps(run, 1);
+  }
+}
+
+/**
+ * Counts the text that JavaScript writes for a value that is a number and no safe integer.
+ *
+ * @param text - That text, when the caller has it already.
+ * @param conversions - How many times the text is written.
+ */
+function chargeNumberAsText(
+  run: ExpressionRun,
+  value: unknown,
+  text?: string,
+  conversions = 1,
+): void {
+  if (typeof value !== 'number' || Number.isSafeInteger(value)) {
+    return;
+  }
+  const length = (text ?? String(value)).length;
+  countSizeThatAddsUp(run, length * conversions, CHARACTERS_PER_STEP_OF_THE_TEXT_OF_A_NUMBER);
 }
 
 // An object that JavaScript converts later, in a place where the text that it builds is counted
@@ -1493,7 +1583,7 @@ function chargeSpreadInList(run: ExpressionRun, value: unknown): void {
  *
  * @param convertsItems - False for a list that a method gets as it is and may never convert. The
  *   measure then runs no conversion of an item, and an object item counts no characters.
- * @returns The length of the text.
+ * @returns The length of the text, or 0 when the measure of a `warn` expression ends at an error.
  */
 function chargeTextOfList(
   run: ExpressionRun,
@@ -1501,30 +1591,21 @@ function chargeTextOfList(
   separatorLength: number,
   convertsItems: boolean,
 ): number {
-  const length = measureTextOfList(
-    run,
-    list,
-    separatorLength,
-    convertsItems && measureConvertsObjectItems(run),
-  );
+  let length: number;
+  try {
+    length = measureTextOfList(run, list, separatorLength, convertsItems);
+  } catch (error) {
+    if (run.config.policy === 'strict') {
+      throw error;
+    }
+    // Outside dev mode a `warn` expression has no measure. JavaScript converts the list next, as
+    // there, and throws its own error.
+    return 0;
+  }
   // The built size first: it is the limit that a long text passes.
   countBuiltSize(run, length);
   chargeRead(run, length);
   return length;
-}
-
-/**
- * Whether the measure of a list for this evaluation converts the items that are objects.
- *
- * The measure converts such an item, and JavaScript converts it again when it writes the text. A
- * `warn` expression has a count, and with it this measure, only in dev mode. The `toString` of an
- * item can be an arrow function of a `strict` expression, whose call counts in the `strict`
- * evaluation that runs. With a measure that converts the item, that evaluation would count the
- * call one time more in dev mode, and it could stop only there. So inside a `strict` evaluation
- * the measure of a `warn` expression converts no item, and an object item counts no characters.
- */
-function measureConvertsObjectItems(run: ExpressionRun): boolean {
-  return run.config.policy === 'strict' || CURRENT_STRICT_RUN.run === undefined;
 }
 
 /**
@@ -1582,12 +1663,16 @@ function measureTextOfList(
 // The measure converts the items in the order of JavaScript, so the error of a conversion is the
 // error that JavaScript throws for the list, and no later item is converted.
 function lengthAsText(run: ExpressionRun, value: unknown): number {
+  let text: string;
   try {
-    return String(value).length;
+    text = String(value);
   } catch (error) {
     // A host function can catch the error of a limit in the conversion and throw another error.
     throw run.failure ?? error;
   }
+  // The measure writes the text of a number, and JavaScript writes it again.
+  chargeNumberAsText(run, value, text, 2);
+  return text.length;
 }
 
 // -----------------------------------------------------------------------------
@@ -1603,16 +1688,24 @@ function runWithLimits<Argument>(
 ): unknown {
   const { current } = config;
   const outerRun = current.run;
-  // A `warn` expression prints one warning. After it, a count has no use.
-  const run: ExpressionRun | undefined = config.warned
-    ? undefined
-    : {
+  const isStrict = config.policy === 'strict';
+  // A `warn` expression prints one warning. After it, a count has no use. Outside dev mode it has
+  // no count, so it has none while a `strict` evaluation runs.
+  const hasCount = !config.warned && (isStrict || CURRENT_STRICT_RUN.run === undefined);
+  const run: ExpressionRun | undefined = hasCount
+    ? {
         config,
         stepsLeft: config.limits.maxSteps,
         builtSizeLeft: config.limits.maxBuiltSize,
         thousandthsOfAStep: 0,
         failure: undefined,
-      };
+      }
+    : undefined;
+  // A `strict` evaluation hides the `warn` evaluation that runs, until it ends.
+  const outerWarnRun = CURRENT_WARN_RUN.run;
+  if (isStrict) {
+    CURRENT_WARN_RUN.run = undefined;
+  }
   current.run = run;
   let result: unknown;
   try {
@@ -1622,6 +1715,9 @@ function runWithLimits<Argument>(
     throw run?.failure ?? error;
   } finally {
     current.run = outerRun;
+    if (isStrict) {
+      CURRENT_WARN_RUN.run = outerWarnRun;
+    }
   }
   if (run?.failure !== undefined) {
     // A host function caught the error of a limit and returned a value.
@@ -1645,21 +1741,28 @@ function chargeRead(run: ExpressionRun, size: number): void {
  */
 function countSizeThatAddsUp(run: ExpressionRun, size: number, sizePerStep: number): void {
   const thousandths = run.thousandthsOfAStep + size * (THOUSANDTHS_OF_ONE_STEP / sizePerStep);
+  if (!Number.isFinite(thousandths)) {
+    // The length of a host list can be Infinity or no number. No count can bound that work.
+    run.thousandthsOfAStep = 0;
+    countSteps(run, Infinity);
+    return;
+  }
   const lessThanOneStep = thousandths % THOUSANDTHS_OF_ONE_STEP;
   run.thousandthsOfAStep = lessThanOneStep;
   countSteps(run, (thousandths - lessThanOneStep) / THOUSANDTHS_OF_ONE_STEP);
 }
 
+// A count of a length of the host that is no number makes `NaN`, which stops the evaluation too.
 function countSteps(run: ExpressionRun, steps: number): void {
   run.stepsLeft -= steps;
-  if (run.stepsLeft < 0) {
+  if (!(run.stepsLeft >= 0)) {
     reachLimit(run, 'EXPRESSION_TOO_MANY_STEPS');
   }
 }
 
 function countBuiltSize(run: ExpressionRun, size: number): void {
   run.builtSizeLeft -= size;
-  if (run.builtSizeLeft < 0) {
+  if (!(run.builtSizeLeft >= 0)) {
     reachLimit(run, 'EXPRESSION_BUILDS_TOO_MUCH');
   }
 }
@@ -1678,7 +1781,7 @@ function reachLimit(
   const { maxSteps, maxBuiltSize } = config.limits;
   const message =
     code === 'EXPRESSION_TOO_MANY_STEPS'
-      ? `The evaluation used more than ${maxSteps} steps. A call counts 1 step. Each call of an arrow function counts 1 step, and about 1 more for each ${UNITS_PER_STEP_OF_A_CALL} names, operators and literals of the function. A text or a list whose content is read counts 1 step or more for each ${SIZE_PER_STEP} characters or items, and a list that is converted to a text counts 1 step for each item. Do less work in one expression, or move the work into a host function called with $fn.<name>(...).`
+      ? `The evaluation used more than ${maxSteps} steps. A call counts 1 step. Each call of an arrow function counts 1 step, and about 1 more for each ${UNITS_PER_STEP_OF_A_CALL} names, operators and literals of the function. A text or a list whose content is read counts 1 step or more for each ${SIZE_PER_STEP} characters or items, and a list that is converted to a text counts 1 step for each item. A number that is not a safe integer, such as 19.99, counts up to 1 step for each character of its text where it is written as a text. Do less work in one expression, or move the work into a host function called with $fn.<name>(...).`
       : `The evaluation built more than ${maxBuiltSize} characters, list items and object keys. Each text, list and object that the expression builds counts, also one that it builds only to build the next one. A chain of + counts only the text of the whole chain. Build less in one expression, or move the work into a host function called with $fn.<name>(...).`;
   const issue = { code, expression: config.expression, message, failsIn: 'strict-policy' } as const;
   if (config.policy !== 'strict') {
