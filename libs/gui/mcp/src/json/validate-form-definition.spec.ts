@@ -962,6 +962,39 @@ describe('json_validate_form_definition', () => {
       const warning = result.expressionWarnings.find((w) => w.message.includes('"startsWith"'));
       expect(warning?.failsAtRuntime).toBe(false);
     });
+
+    it('names the allowed methods only in the suggestion of a method outside the list', () => {
+      const result = validateFormDefinition({
+        formDefinition: {
+          form: [
+            heading({ include: { when: "$form.name?.startsWith('A') === true" } }),
+            heading({ include: { when: '$form.items.map(({ id }) => id).length > 0' } }),
+            heading({ include: { when: '$fn.total(...$form.items) > 0' } }),
+            heading({ include: { when: '$form.items.map(item => { id: item.id }).length > 0' } }),
+          ],
+        },
+      });
+
+      expect(result.valid).toBe(true);
+      const suggestionOf = (messagePart: string) =>
+        result.expressionWarnings.find((warning) => warning.message.includes(messagePart))
+          ?.suggestion;
+      const policies =
+        'The default `expressionPolicy: "warn"` runs this expression and prints a dev warning, `expressionPolicy: "strict"` rejects it.';
+      expect(suggestionOf('"startsWith"')).toContain('Use one of the allowed methods (map, ');
+      expect(suggestionOf('"startsWith"')).toContain(
+        `called with \`$fn.<name>(...)\`. ${policies}`,
+      );
+      for (const messagePart of [
+        'A destructured parameter',
+        'A spread in call arguments',
+        'An arrow function body in braces',
+      ]) {
+        expect(suggestionOf(messagePart)).toBe(
+          `Change the expression as the message says. ${policies}`,
+        );
+      }
+    });
   });
 
   describe('repeated uids', () => {

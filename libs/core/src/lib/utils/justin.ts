@@ -1,12 +1,16 @@
-import { compile, type Evaluator, parse } from 'subscript/justin';
-import { errorCodes } from '../errors';
+import { type Evaluator, parse } from 'subscript/justin';
 import {
   checkParsedExpression,
-  type ExpressionIssue,
+  expressionLengthIssue,
   type ExpressionPolicy,
+  ExpressionRejectedError,
+  expressionWarning,
 } from './check-expression';
 import { isDevMode } from './dev-mode';
+import { compileAcceptedExpression } from './expression-run-limits';
 import { normalizeArrayIndexes } from './normalize-array-indexes';
+
+export { ExpressionRejectedError, expressionWarning };
 
 export const COMPILED_EXPRESSION_CACHE_LIMIT = 2000;
 // One cache per policy, because the same expression can fail with `strict` and run with `warn`.
@@ -14,21 +18,6 @@ const compiledExpressionCaches: Record<ExpressionPolicy, Map<string, Evaluator>>
   warn: new Map(),
   strict: new Map(),
 };
-
-/**
- * Thrown by {@link compileExpression} when the expression check rejects an expression under the
- * form's policy. The derive turns it into an errored `formHealth` with this error's `code`.
- */
-export class ExpressionRejectedError extends Error {
-  readonly code = errorCodes.expressionRejectedError;
-  override name = 'ExpressionRejectedError';
-  readonly issue: ExpressionIssue;
-
-  constructor(issue: ExpressionIssue) {
-    super(`Rejected expression "${issue.expression}": [${issue.code}] ${issue.message}`);
-    this.issue = issue;
-  }
-}
 
 /**
  * Returns the compiled evaluator for an expression, checking and compiling it on the first call.
@@ -39,6 +28,8 @@ export class ExpressionRejectedError extends Error {
  * expression is not cached either.
  *
  * @param policy - Which issues of the expression check make the expression fail.
+ * @returns The evaluator. With the `strict` policy it throws {@link ExpressionRejectedError}
+ *   when an evaluation passes a run limit (`EXPRESSION_RUN_LIMITS`).
  * @throws {@link ExpressionRejectedError} when the check rejects the expression under the policy.
  */
 export function compileExpression(
@@ -50,9 +41,19 @@ export function compileExpression(
   if (cached !== undefined) {
     return cached;
   }
+  if (policy === 'strict') {
+    // Before the parse, so that a very long text is never parsed.
+    const lengthIssue = expressionLengthIssue(expression);
+    if (lengthIssue !== undefined) {
+      throw new ExpressionRejectedError(lengthIssue);
+    }
+  }
   const ast = parse(normalizeArrayIndexes(expression));
   const issues = checkParsedExpression(expression, ast);
-  const failure = issues.find((issue) => policy === 'strict' || issue.failsIn === 'every-policy');
+  // An issue of every policy, such as a forbidden name, is the more serious one to name.
+  const failure =
+    issues.find((issue) => issue.failsIn === 'every-policy') ??
+    (policy === 'strict' ? issues[0] : undefined);
   if (failure !== undefined) {
     throw new ExpressionRejectedError(failure);
   }
@@ -60,22 +61,10 @@ export function compileExpression(
     // The cache keeps the evaluator, so this prints once per expression until the cache is cleared.
     console.warn(expressionWarning(expression, issues));
   }
-  const evaluate = compile(ast);
+  const evaluate = compileAcceptedExpression(ast, expression, policy);
   if (cache.size >= COMPILED_EXPRESSION_CACHE_LIMIT) {
     cache.clear();
   }
   cache.set(expression, evaluate);
   return evaluate;
-}
-
-/**
- * The developer warning for an expression that runs with the `warn` policy and has issues.
- *
- * @param expression - The expression as written.
- * @param issues - The issues of the expression check. None of them fails with the `warn` policy.
- * @returns The text for the console.
- */
-export function expressionWarning(expression: string, issues: ExpressionIssue[]): string {
-  const messages = issues.map((issue) => issue.message).join(' ');
-  return `[GolemUI] Expression "${expression}" fails with expressionPolicy 'strict': ${messages}`;
 }

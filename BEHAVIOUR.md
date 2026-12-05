@@ -1161,9 +1161,69 @@ row. The submit event has no `widget`.
 
 - Status: follows.
 
+### 40. An evaluation that needs too much work stops with the `strict` policy
+
+One evaluation of an expression has two limits: 1000000 steps, and 10000000 built characters,
+list items and object keys. With `expressionPolicy: 'strict'`, an evaluation that passes a limit
+stops, and the form reports error code 50. With the default policy `'warn'`, the form prints one
+warning in dev mode and the expression runs to the end. An expression with `'warn'` that runs
+inside an evaluation of an expression with `'strict'` has no count.
+
+A call counts 1 step. Each call of an arrow function counts 1 step, and 1 more for each 8 units
+of the function. A parameter, a name, a literal, an operator, a call, a property read and a
+template are 1 unit each, and a group, a property name and a comma are no unit. A name that is
+not a parameter of the function counts 1 unit for each arrow function around it. A list literal
+and an object literal are 3 units, each key of an object literal is 2 units more, and an arrow
+function that the call creates is 8 units. A list method whose function is not an arrow
+function written in the call, such as `$form.rows.map($fn.format)`, counts 1 step for each
+item. A text or a list whose content is read counts 1 step for each 1000 characters or items. A
+search, a comparison of two texts, a conversion and the characters that `trim` removes count
+more. A list that is converted to a text counts 1 step for each item. A number that is not a
+safe integer, such as 19.99, counts 1 step for each 2 characters of its text each time it is
+written as a text, and 1 step for each character as an item of a list that is converted to a
+text. A text that is converted to a number counts 1 step for each 100 characters, and 1 step more
+for a text of 20 or more characters. Two texts that an operator compares count 1 step for each
+500 characters of the shorter text. `===`, `!==`, `==` and `!=` count only two texts of the same
+length. A search for a text in an array counts 1 step for each 10 items, and the length of the
+text for each item, divided by 500. A search of a text in a text counts the places where the
+searched text fits in the text, times the length of the searched text, divided by 500. When the
+searched text is not empty, the search also counts 1 step for each 25 of these places. These five
+counts add up over the evaluation, also when one operation counts less than 1 step: 50
+conversions of a text of 2 characters count 1 step.
+`trim` counts 1 step for each 100 characters that it removes.
+Each text, list and object that the expression builds counts as built, also one that it builds
+only to build the next one. A chain of `+`, such as `$form.a + $form.b + $form.c`, counts only the
+text of the whole chain. The limits do not bound the work of a host function (`$fn.<name>`).
+
+- Scenario: a model writes the expressions of a form. One expression runs three loops, one inside
+  the other, over a table of 200 rows. The innermost function runs 8000000 times, and the page
+  does not answer while it runs.
+- Example:
+
+  ```json
+  {
+    "kind": "display",
+    "type": "heading",
+    "props": {
+      "text": "{{ $form.rows.map(a => $form.rows.map(b => $form.rows.map(c => a.id + b.id + c.id))).length }}"
+    }
+  }
+  ```
+
+  -> with `expressionPolicy: 'strict'` and 200 rows, the form health is errored with code 50, and
+  its message names `EXPRESSION_TOO_MANY_STEPS`. With 20 rows the innermost function runs 8000
+  times, and the heading shows `20`.
+
+- Scenario: an expression adds the name of each row to one text.
+- Example: `{{ $form.rows.reduce((text, row) => text + row.name, '') }}` with 2000 rows and names
+  of 20 characters -> each call builds a longer text, 40020000 characters in total, so the
+  evaluation stops with `EXPRESSION_BUILDS_TOO_MUCH`.
+  `{{ $form.rows.map(row => row.name).join('') }}` gives the same text and builds 42000.
+- Status: follows.
+
 ## Rules for form authors
 
-### 40. Menu item values are unique
+### 41. Menu item values are unique
 
 Two items with the same `value` in one menu are not supported. The form does not check it, and
 the items can render or select wrong.

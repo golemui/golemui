@@ -12,7 +12,8 @@ import { formExpressionScope } from './form-scope';
  *
  * A state is active only when its expression gives exactly `true`. An expression that throws
  * gives an inactive state. An expression that the expression check rejects gives an errored
- * form health, with the code of the rejection.
+ * form health, with the code of the rejection. So does an evaluation that passes a run limit with
+ * the `strict` policy.
  *
  * @param functions - The functions of the host, which an expression calls as `$fn.<name>(...)`.
  * @returns A function from a state and the validation variables of this pass to the state with

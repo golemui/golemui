@@ -1,12 +1,16 @@
 import { type AST, parse } from 'subscript/justin';
+import { errorCodes } from '../errors';
+import { isLiteral, listItems, withoutGroups } from './expression-ast';
 import { normalizeArrayIndexes } from './normalize-array-indexes';
 
 /**
- * How the runtime treats the issues {@link checkExpression} finds.
+ * How the runtime treats the issues {@link checkExpression} finds, and an evaluation that passes
+ * a run limit (`EXPRESSION_RUN_LIMITS`).
  *
  * - `warn` (the default): an issue that can run code or write data makes the expression fail.
- *   Any other issue prints one warning in dev mode, and the expression runs.
- * - `strict`: every issue makes the expression fail.
+ *   Any other issue, and an evaluation that passes a run limit, prints one warning in dev mode,
+ *   and the expression runs.
+ * - `strict`: every issue makes the expression fail, and an evaluation stops at a run limit.
  */
 export type ExpressionPolicy = 'strict' | 'warn';
 
@@ -16,11 +20,18 @@ export type ExpressionPolicy = 'strict' | 'warn';
  * - `EXPRESSION_REJECTED`: the expression uses syntax that the check does not allow.
  * - `EXPRESSION_PARSE_ERROR`: the expression does not parse.
  * - `EXPRESSION_TOO_LARGE`: the expression is over one of the {@link EXPRESSION_LIMITS}.
+ * - `EXPRESSION_TOO_MANY_STEPS`: one evaluation used more steps than
+ *   `EXPRESSION_RUN_LIMITS.maxSteps`. Only an evaluation reports it, never the check.
+ * - `EXPRESSION_BUILDS_TOO_MUCH`: one evaluation built more characters, list items and object
+ *   keys than `EXPRESSION_RUN_LIMITS.maxBuiltSize`. Only an evaluation reports it, never the
+ *   check.
  */
 export type ExpressionIssueCode =
   | 'EXPRESSION_REJECTED'
   | 'EXPRESSION_PARSE_ERROR'
-  | 'EXPRESSION_TOO_LARGE';
+  | 'EXPRESSION_TOO_LARGE'
+  | 'EXPRESSION_TOO_MANY_STEPS'
+  | 'EXPRESSION_BUILDS_TOO_MUCH';
 
 /** One problem that {@link checkExpression} found in an expression. */
 export type ExpressionIssue = {
@@ -36,6 +47,34 @@ export type ExpressionIssue = {
    */
   failsIn: 'every-policy' | 'strict-policy';
 };
+
+/**
+ * Thrown when an expression fails with the policy of the form: at the compile when the
+ * expression check rejects it, and by an evaluation that passes a run limit with the `strict`
+ * policy. The derive turns it into an errored `formHealth` with the `code` of this error.
+ */
+export class ExpressionRejectedError extends Error {
+  readonly code = errorCodes.expressionRejectedError;
+  override name = 'ExpressionRejectedError';
+  readonly issue: ExpressionIssue;
+
+  constructor(issue: ExpressionIssue) {
+    super(`Rejected expression "${issue.expression}": [${issue.code}] ${issue.message}`);
+    this.issue = issue;
+  }
+}
+
+/**
+ * The developer warning for an expression that runs with the `warn` policy and has issues.
+ *
+ * @param expression - The expression as written.
+ * @param issues - The issues of the expression. None of them fails with the `warn` policy.
+ * @returns The text for the console.
+ */
+export function expressionWarning(expression: string, issues: ExpressionIssue[]): string {
+  const messages = issues.map((issue) => issue.message).join(' ');
+  return `[GolemUI] Expression "${expression}" fails with expressionPolicy 'strict': ${messages}`;
+}
 
 /**
  * Size limits for one expression. Each limit is twice the largest value measured in the
@@ -145,7 +184,8 @@ const SCOPE_ROOTS = new Set([
   '$log',
 ]);
 
-const READ_BINARY_OPERATORS = new Set([
+/** The operators with two operands that the check accepts. Each one only reads its operands. */
+export const READ_BINARY_OPERATORS: ReadonlySet<string> = new Set([
   '+',
   '-',
   '*',
@@ -172,7 +212,15 @@ const READ_BINARY_OPERATORS = new Set([
   'in',
 ]);
 
-const READ_UNARY_OPERATORS = new Set(['!', '-', '+', '~', 'typeof', 'void']);
+/** The operators with one operand that the check accepts. */
+export const READ_UNARY_OPERATORS: ReadonlySet<string> = new Set([
+  '!',
+  '-',
+  '+',
+  '~',
+  'typeof',
+  'void',
+]);
 
 const ASSIGNMENT_OPERATORS = new Set([
   '=',
@@ -281,15 +329,36 @@ export function isI18nParamExpression(value: string): boolean {
   );
 }
 
+/**
+ * Returns the issue of an expression that has more characters than
+ * `EXPRESSION_LIMITS.maxLength`, without a parse. With the `strict` policy that issue makes the
+ * expression fail, so a caller asks for it before the parse and never parses a very long text.
+ *
+ * @param expression - The expression as written.
+ * @returns The issue, or undefined when the length is within the limit.
+ * @example
+ * expressionLengthIssue('$form.a'); // undefined
+ * expressionLengthIssue(`$form.a === '${'x'.repeat(400)}'`)?.code; // 'EXPRESSION_TOO_LARGE'
+ */
+export function expressionLengthIssue(expression: string): ExpressionIssue | undefined {
+  if (expression.length <= EXPRESSION_LIMITS.maxLength) {
+    return undefined;
+  }
+  return {
+    code: 'EXPRESSION_TOO_LARGE',
+    expression,
+    message: `The expression has ${expression.length} characters. The limit is ${EXPRESSION_LIMITS.maxLength}.`,
+    failsIn: 'strict-policy',
+  };
+}
+
 function inspect(expression: string, ast: AST): CheckContext {
   const context: CheckContext = { expression, issues: [], nodes: 0, depth: 0 };
   visit(ast, 1, context);
   // A large expression is not unsafe, so the limits come last and the walk always completes.
-  if (expression.length > EXPRESSION_LIMITS.maxLength) {
-    reportTooLarge(
-      context,
-      `The expression has ${expression.length} characters. The limit is ${EXPRESSION_LIMITS.maxLength}.`,
-    );
+  const lengthIssue = expressionLengthIssue(expression);
+  if (lengthIssue !== undefined) {
+    context.issues.push(lengthIssue);
   }
   if (context.nodes > EXPRESSION_LIMITS.maxNodes) {
     reportTooLarge(
@@ -353,6 +422,7 @@ function visit(node: AST | null | undefined, depth: number, context: CheckContex
       return;
     case '=>':
       visitArrowParameters(operands[0], childDepth, context);
+      checkArrowBody(operands[1], context);
       visit(operands[1], childDepth, context);
       return;
     case '?':
@@ -419,6 +489,13 @@ function visitCall(operands: AST[], depth: number, context: CheckContext): void 
   const [callee, args] = operands;
   checkCallee(callee, context);
   visit(callee, depth, context);
+  if (listItems(args).some((item) => Array.isArray(item) && item[0] === '...')) {
+    reject(
+      context,
+      'A spread in call arguments passes one array of [key, value] pairs, not the values. Pass the values one by one, or pass the array.',
+      'strict-policy',
+    );
+  }
   visitList(args, depth, context);
 }
 
@@ -465,13 +542,41 @@ function visitObjectKey(key: AST, depth: number, context: CheckContext): void {
 
 // `x => ...` has an identifier, `(a, b = 1, ...rest) => ...` has a group of parameters.
 function visitArrowParameters(parameters: AST, depth: number, context: CheckContext): void {
-  if (Array.isArray(parameters) && parameters[0] === '()' && parameters.length === 2) {
-    for (const parameter of listItems(parameters[1])) {
-      visitBinding(parameter, depth, context);
+  const isGroup = Array.isArray(parameters) && parameters[0] === '()' && parameters.length === 2;
+  const list = isGroup ? listItems(parameters[1]) : [parameters];
+  list.forEach((parameter, position) => {
+    if (!isBoundParameter(parameter, position === list.length - 1)) {
+      reject(
+        context,
+        'A destructured parameter, a parameter with a default value, a rest parameter that is not a plain name and a rest parameter that is not the last parameter are not bound when the expression runs: they read undefined. Use plain names, such as (row, index) => row.id.',
+        'strict-policy',
+      );
     }
-    return;
+    visitBinding(parameter, depth, context);
+  });
+}
+
+// The expression engine binds a plain name, and `...name` as the last parameter. It stores any
+// other parameter under the text of its node, so the body reads undefined for its names.
+function isBoundParameter(parameter: AST | null, isLast: boolean): boolean {
+  if (parameter === null || typeof parameter === 'string') {
+    return true;
   }
-  visitBinding(parameters, depth, context);
+  return (
+    isLast && Array.isArray(parameter) && parameter[0] === '...' && typeof parameter[1] === 'string'
+  );
+}
+
+// The expression engine reads `x => { a: x }` as a function with a block, which returns
+// undefined. Only the parentheses of `x => ({ a: x })` make the body an object literal.
+function checkArrowBody(body: AST, context: CheckContext): void {
+  if (Array.isArray(body) && body[0] === '{}') {
+    reject(
+      context,
+      'An arrow function body in braces is a block, so the function returns undefined. To return an object, wrap it in parentheses, such as x => ({ a: x }).',
+      'strict-policy',
+    );
+  }
 }
 
 // A name an arrow function binds: an identifier, a default, a rest element or a destructuring pattern.
@@ -631,28 +736,4 @@ function reportTooLarge(context: CheckContext, message: string): void {
     message,
     failsIn: 'strict-policy',
   });
-}
-
-// `(a)` parses to ['()', a]. A call has a third element, its argument list.
-function withoutGroups(node: AST | null | undefined): AST | null | undefined {
-  let current = node;
-  while (Array.isArray(current) && current[0] === '()' && current.length === 2) {
-    current = current[1];
-  }
-  return current;
-}
-
-// A literal is [undefined, value]. The literal `undefined` is [].
-function isLiteral(node: unknown[]): boolean {
-  return node.length === 0 || (node.length === 2 && node[0] === undefined);
-}
-
-function listItems(list: AST | null | undefined): (AST | null)[] {
-  if (list === null || list === undefined) {
-    return [];
-  }
-  if (Array.isArray(list) && list[0] === ',') {
-    return list.slice(1) as (AST | null)[];
-  }
-  return [list];
 }

@@ -1,11 +1,13 @@
-import { compile, parse } from 'subscript/justin';
+import { parse } from 'subscript/justin';
 import { type DotPath } from '../shared';
 import {
   checkParsedExpression,
   type ExpressionIssue,
+  expressionLengthIssue,
   type ExpressionPolicy,
 } from '../utils/check-expression';
 import { isDevMode } from '../utils/dev-mode';
+import { compileAcceptedExpression } from '../utils/expression-run-limits';
 import {
   COMPILED_EXPRESSION_CACHE_LIMIT,
   compileExpression,
@@ -41,6 +43,9 @@ export type RowLevel = {
  * `evaluate` throws that failure, so the form reports the error only when a widget evaluates
  * the expression.
  *
+ * With the `strict` policy, `evaluate` also throws when one evaluation passes a run limit
+ * (`EXPRESSION_RUN_LIMITS`). With the `warn` policy in dev mode, it prints one warning.
+ *
  * @param source - The expression as written, without `{{ }}`.
  * @param policy - Which issues of the expression check make the expression fail.
  * @returns The compiled expression.
@@ -56,9 +61,9 @@ export function compileFormExpression(
   source: string,
   policy: ExpressionPolicy,
 ): CompiledExpression {
-  const unknownPolicy = failureOfUnknownPolicy(source, policy);
-  if (unknownPolicy !== undefined) {
-    return unknownPolicy;
+  const notParsed = failureOfUnknownPolicy(source, policy) ?? failureOfLength(source, policy);
+  if (notParsed !== undefined) {
+    return notParsed;
   }
   try {
     const ast: unknown = parse(normalizeArrayIndexes(source));
@@ -80,12 +85,14 @@ const compiledExpressionsByPolicy: Record<'warn' | 'strict', Map<string, Compile
  * form runs, such as a param of a translation config that a translator returns, so that a derive
  * does not parse the same text again.
  *
- * Every form of the process shares the kept results: such a result depends only on the text and
- * the policy, and no code changes it. A result with a `failure` is not kept: the failure can come
- * from the call and not from the text, for example a stack overflow, and its error keeps the
- * objects of the call in memory until its stack is read. A policy that is not `warn` or `strict`
- * keeps nothing. At {@link COMPILED_EXPRESSION_CACHE_LIMIT} texts of one policy, the next new text
- * clears the texts of that policy first.
+ * Every form of the process shares the kept results: such a result depends only on the text, the
+ * policy and dev mode at its compile. A `warn` result compiled in dev mode counts the run limits,
+ * and only its first evaluation that passes a limit prints a warning, in any form. A result with
+ * a `failure` is not kept: the failure can come from the call and not from the text, for example
+ * a stack overflow, and its error keeps the objects of the call in memory until its stack is
+ * read. A policy that is not `warn` or `strict` keeps nothing. At
+ * {@link COMPILED_EXPRESSION_CACHE_LIMIT} texts of one policy, the next new text clears the texts
+ * of that policy first.
  *
  * In dev mode, the `warning` of a result is printed when the result is kept. So it is printed one
  * time for each text while the text is kept.
@@ -165,9 +172,9 @@ export function compileRowCondition(
   if (!source.includes(ITEMS_TOKEN)) {
     return compileFormExpression(source, policy);
   }
-  const unknownPolicy = failureOfUnknownPolicy(source, policy);
-  if (unknownPolicy !== undefined) {
-    return unknownPolicy;
+  const notParsed = failureOfUnknownPolicy(source, policy) ?? failureOfLength(source, policy);
+  if (notParsed !== undefined) {
+    return notParsed;
   }
 
   const textOfRow = (rowIndexes: number[]): string =>
@@ -214,20 +221,34 @@ function failureOfUnknownPolicy(
   );
 }
 
+/**
+ * With the `strict` policy, an expression over the length limit fails. The check for it comes
+ * before the parse, so that a very long text is never parsed.
+ */
+function failureOfLength(source: string, policy: ExpressionPolicy): CompiledExpression | undefined {
+  const lengthIssue = policy === 'strict' ? expressionLengthIssue(source) : undefined;
+  return lengthIssue === undefined
+    ? undefined
+    : failedExpression(source, new ExpressionRejectedError(lengthIssue));
+}
+
 function compileParsedExpression(
   source: string,
   issues: ExpressionIssue[],
   ast: unknown,
   policy: ExpressionPolicy,
 ): CompiledExpression {
-  const rejection = issues.find((issue) => policy === 'strict' || issue.failsIn === 'every-policy');
+  // An issue of every policy, such as a forbidden name, is the more serious one to name.
+  const rejection =
+    issues.find((issue) => issue.failsIn === 'every-policy') ??
+    (policy === 'strict' ? issues[0] : undefined);
   if (rejection !== undefined) {
     return failedExpression(source, new ExpressionRejectedError(rejection));
   }
 
   let compiled: CompiledExpression;
   try {
-    compiled = { source, evaluate: compile(ast as Parameters<typeof compile>[0]) };
+    compiled = { source, evaluate: compileAcceptedExpression(ast, source, policy) };
   } catch (error) {
     // The compiler rejects a few texts that parse, such as `()`.
     compiled = failedExpression(source, error);

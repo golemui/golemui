@@ -5,6 +5,9 @@ import {
   checkExpression,
   EXPRESSION_LIMITS,
   type ExpressionIssue,
+  expressionLengthIssue,
+  ExpressionRejectedError,
+  expressionWarning,
   isI18nParamExpression,
   measureExpression,
 } from './check-expression';
@@ -139,6 +142,10 @@ describe('checkExpression', () => {
         expect(issues[0].message).toContain(`"${name}"`);
       },
     );
+
+    it('rejects a call in the place of the parameters with every policy', () => {
+      expect(rejectedEveryPolicy(checkExpression('$form.items.map(a(b) => 1)'))).toBe(true);
+    });
   });
 
   describe('issues that fail only with the strict policy', () => {
@@ -186,6 +193,59 @@ describe('checkExpression', () => {
 
       expect(rejectedEveryPolicy(checkExpression(expression))).toBe(true);
     });
+
+    it.each([
+      ['a destructured object parameter', '$form.items.map(({ price }) => price)'],
+      ['a destructured list parameter', '$form.pairs.map(([first]) => first)'],
+      ['a destructured list parameter without parentheses', '$form.pairs.map([first] => first)'],
+      ['a parameter with a default value', '$form.items.map((item = 1) => item)'],
+      ['a rest parameter that is not a plain name', '$form.items.map((...[first]) => first)'],
+      ['a rest parameter that is not the last parameter', '$form.items.map((...all, last) => all)'],
+      ['a destructured second parameter', '$form.items.reduce((sum, { price }) => sum + price, 0)'],
+    ])('reports %s, which is not bound when the expression runs', (_kind, expression) => {
+      const issues = checkExpression(expression);
+
+      expect(issues).toHaveLength(1);
+      expect(issues[0]).toMatchObject({ code: 'EXPRESSION_REJECTED', failsIn: 'strict-policy' });
+      expect(issues[0].message).toContain('are not bound when the expression runs');
+    });
+
+    it.each([
+      '$form.items.map(item => item)',
+      '$form.items.map((item) => item)',
+      '$form.items.map((item, index) => index)',
+      '$form.items.map((item, ...rest) => rest)',
+      '$form.items.map((...all) => all)',
+      '$form.items.map(() => 1)',
+    ])('accepts the parameters of %s', (expression) => {
+      expect(checkExpression(expression)).toEqual([]);
+    });
+
+    it('reports a destructured parameter with an unknown $ name only as a parameter that is not bound', () => {
+      const issues = checkExpression('$form.items.map(({ $route }) => $route)');
+
+      expect(issues).toHaveLength(1);
+      expect(issues[0].failsIn).toBe('strict-policy');
+    });
+
+    it('reports a spread in call arguments', () => {
+      const issues = checkExpression('$fn.total(1, ...$form.values)');
+
+      expect(issues).toHaveLength(1);
+      expect(issues[0]).toMatchObject({ code: 'EXPRESSION_REJECTED', failsIn: 'strict-policy' });
+      expect(issues[0].message).toContain('A spread in call arguments passes one array');
+      // A spread in a list literal copies the items, also when the list is an argument.
+      expect(checkExpression('$fn.total([...$form.values])')).toEqual([]);
+    });
+
+    it('reports an arrow function body in braces', () => {
+      const issues = checkExpression('$form.items.map(item => { id: item.id })');
+
+      expect(issues).toHaveLength(1);
+      expect(issues[0]).toMatchObject({ code: 'EXPRESSION_REJECTED', failsIn: 'strict-policy' });
+      expect(issues[0].message).toContain('is a block, so the function returns undefined');
+      expect(checkExpression('$form.items.map(item => ({ id: item.id }))')).toEqual([]);
+    });
   });
 
   it('reports a parse error', () => {
@@ -204,10 +264,9 @@ describe('checkExpression', () => {
       '$fn.double(2)',
       '$fn?.double(2)',
       '$fn.double?.(2)',
-      '$fn.total(...$form.values)',
       '$log($form.a)',
       '$form.items.map(x => x.price)',
-      '$form.items.reduce((sum, { price = 0 }) => sum + price, 0)',
+      '$form.items.reduce((sum, item) => sum + item.price, 0)',
       '$form.items.filter(i => i.on).find(i => i.id === 2)?.name',
       '$form.tags.some(t => t === 1) && $form.tags.every(t => t > 0)',
       "$form.tags.includes('a') || $form.tags.indexOf('b') !== -1",
@@ -221,6 +280,9 @@ describe('checkExpression', () => {
       '$form.a ?? 0',
       '$form.a >= 18 && $form.a < 65',
       '$form.a * 1.15 - 2 / 3 % 4 + 2 ** 3',
+      '+$form.a',
+      '~$form.a',
+      'void $form.a',
       '$form.teams.1.developers?.0?.firstName',
       '$item.price * $index',
       "$errors['user.name']?.length > 0",
@@ -235,20 +297,73 @@ describe('checkExpression', () => {
       expect(checkExpression(expression)).toEqual([]);
     });
 
-    it.each([
-      '$route.id',
-      '$route.id === 1',
-      '$route',
-      '$form.items.map($route => $route.id)',
-      '$form.items.map(({ $route }) => $route)',
-    ])('accepts %s, because the check does not know the name $route', (expression) => {
-      expect(checkExpression(expression)).toEqual([]);
-    });
+    it.each(['$route.id', '$route.id === 1', '$route', '$form.items.map($route => $route.id)'])(
+      'accepts %s, because the check does not know the name $route',
+      (expression) => {
+        expect(checkExpression(expression)).toEqual([]);
+      },
+    );
 
     it('rejects a call of the name $route with every policy', () => {
       // Only $log is called by name, so an unknown root is allowed as a value but not as a callee.
       expect(rejectedEveryPolicy(checkExpression('$route(1)'))).toBe(true);
       expect(checkExpression('$route.id')).toEqual([]);
+    });
+  });
+});
+
+describe('ExpressionRejectedError', () => {
+  it('has the name of its class, the code 50, the issue and a message with the expression', () => {
+    const issue: ExpressionIssue = {
+      code: 'EXPRESSION_REJECTED',
+      expression: '$form.a',
+      message: 'Rejected.',
+      failsIn: 'every-policy',
+    };
+
+    const error = new ExpressionRejectedError(issue);
+
+    expect(error.name).toBe('ExpressionRejectedError');
+    expect(error.code).toBe(50);
+    expect(error.issue).toBe(issue);
+    expect(error.message).toBe('Rejected expression "$form.a": [EXPRESSION_REJECTED] Rejected.');
+  });
+});
+
+describe('expressionWarning', () => {
+  it('writes the messages of the issues with one space between them', () => {
+    const first: ExpressionIssue = {
+      code: 'EXPRESSION_TOO_LARGE',
+      expression: '$form.a',
+      message: 'First.',
+      failsIn: 'strict-policy',
+    };
+    const second: ExpressionIssue = { ...first, message: 'Second.' };
+
+    expect(expressionWarning('$form.a', [first, second])).toBe(
+      `[GolemUI] Expression "$form.a" fails with expressionPolicy 'strict': First. Second.`,
+    );
+  });
+});
+
+describe('expressionLengthIssue', () => {
+  it('returns no issue for a text of the maximum length', () => {
+    expect(expressionLengthIssue(' '.repeat(EXPRESSION_LIMITS.maxLength))).toBeUndefined();
+  });
+
+  it('returns the issue of the check for a longer text', () => {
+    const expression = `$form.a === '${'x'.repeat(EXPRESSION_LIMITS.maxLength)}'`;
+
+    expect(expressionLengthIssue(expression)).toEqual(checkExpression(expression)[0]);
+  });
+
+  it('returns the issue for a longer text that does not parse', () => {
+    const expression = `$form.a +${' '.repeat(EXPRESSION_LIMITS.maxLength)}`;
+
+    expect(expressionLengthIssue(expression)).toMatchObject({
+      code: 'EXPRESSION_TOO_LARGE',
+      expression,
+      failsIn: 'strict-policy',
     });
   });
 });

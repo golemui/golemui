@@ -50,7 +50,12 @@ function runtimeSuggestion(issue: ExpressionIssue): string {
   }
   const callableMethods = ALLOWED_EXPRESSION_METHODS.join(', ');
   if (issue.failsIn === 'strict-policy') {
-    return `Use one of the allowed methods (${callableMethods}) or a host function called with \`$fn.<name>(...)\`. The default \`expressionPolicy: "warn"\` runs this expression and prints a dev warning, \`expressionPolicy: "strict"\` rejects it.`;
+    const policies =
+      'The default `expressionPolicy: "warn"` runs this expression and prints a dev warning, `expressionPolicy: "strict"` rejects it.';
+    // Only the issue of a method outside the list is solved by another method.
+    return issue.message.startsWith('The method "')
+      ? `Use one of the allowed methods (${callableMethods}) or a host function called with \`$fn.<name>(...)\`. ${policies}`
+      : `Change the expression as the message says. ${policies}`;
   }
   return `The form rejects this expression and reports an errored \`formHealth\`. Expressions only read data. They can call \`$fn.<name>(...)\`, \`$log(...)\` and these methods: ${callableMethods}.`;
 }

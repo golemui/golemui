@@ -1,5 +1,6 @@
 import { Link, Route, Routes } from 'react-router';
 import '../styles.scss';
+import ExpressionLimitsPage from './pages/expression-limits/expression-limits.page';
 import FormPage from './pages/form/form.page';
 import ReplaceDefinitionPage from './pages/replace-definition/replace-definition.page';
 import SignupPage from './pages/signup/signup.page';
@@ -17,6 +18,7 @@ const landingStyles = `
   --kx-accent-json: #6366f1;
   --kx-accent-signup: #8b5cf6;
   --kx-accent-replace: #0d9488;
+  --kx-accent-limits: #b45309;
   --kx-code-bg: rgba(15, 23, 42, 0.06);
   background: var(--kx-bg);
   color: var(--kx-fg);
@@ -36,6 +38,7 @@ const landingStyles = `
     --kx-accent-json: #818cf8;
     --kx-accent-signup: #a78bfa;
     --kx-accent-replace: #2dd4bf;
+    --kx-accent-limits: #fbbf24;
     --kx-code-bg: rgba(255, 255, 255, 0.08);
   }
 }
@@ -92,6 +95,7 @@ const landingStyles = `
 .kx-card--json { --kx-card-accent: var(--kx-accent-json); }
 .kx-card--signup { --kx-card-accent: var(--kx-accent-signup); }
 .kx-card--replace { --kx-card-accent: var(--kx-accent-replace); }
+.kx-card--limits { --kx-card-accent: var(--kx-accent-limits); }
 .kx-card__head { display: flex; align-items: center; gap: 0.75rem; }
 .kx-card__badge {
   font-size: 0.7rem;
@@ -208,6 +212,26 @@ function LandingPage() {
                 <span className="kx-card__cta__arrow">&rarr;</span>
               </span>
             </Link>
+
+            <Link to="/json/expression-limits" className="kx-card kx-card--limits">
+              <div className="kx-card__head">
+                <span className="kx-card__badge">Expressions</span>
+              </div>
+              <h2 className="kx-card__title">The run limits of an expression</h2>
+              <p className="kx-card__desc">
+                One text that shows the result of an expression, with a choice of the expression, of
+                the count of rows in the data and of the <code>expressionPolicy</code>.
+              </p>
+              <ul className="kx-card__list">
+                <li>An evaluation that needs too many steps</li>
+                <li>An evaluation that builds too much</li>
+                <li>A parameter that the expression engine does not bind</li>
+              </ul>
+              <span className="kx-card__cta">
+                Open the expression page
+                <span className="kx-card__cta__arrow">&rarr;</span>
+              </span>
+            </Link>
           </div>
         </div>
       </div>
@@ -224,6 +248,7 @@ export function App() {
           <Route path="/json/kitchen-sink" element={<FormPage />} />
           <Route path="/json/signup" element={<SignupPage />} />
           <Route path="/json/replace-definition" element={<ReplaceDefinitionPage />} />
+          <Route path="/json/expression-limits" element={<ExpressionLimitsPage />} />
         </Routes>
       </main>
     </>

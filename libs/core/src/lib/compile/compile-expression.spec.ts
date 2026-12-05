@@ -211,6 +211,50 @@ describe('compileFormExpression', () => {
     expect(() => compiled.evaluate({ $form: { code: 'ab' } })).toThrow(compiled.failure);
   });
 
+  it('names the issue of every policy before an issue of the strict policy', () => {
+    // A destructured parameter fails only with strict. The name fails with every policy.
+    const compiled = compileFormExpression(
+      '$form.items.map(({ constructor }) => 1).length > 0',
+      'strict',
+    );
+
+    expect(compiled.failure?.message).toContain(
+      'The name "constructor" is not allowed as an arrow parameter.',
+    );
+  });
+
+  it('stops an evaluation that passes a run limit with the strict policy', () => {
+    const compiled = compileFormExpression('$form.half + $form.half', 'strict');
+
+    expect(compiled.failure).toBeUndefined();
+    expect(compiled.evaluate({ $form: { half: 'ab' } })).toBe('abab');
+    expect(() => compiled.evaluate({ $form: { half: 'a'.repeat(6_000_000) } })).toThrow(
+      'Rejected expression "$form.half + $form.half": [EXPRESSION_BUILDS_TOO_MUCH]',
+    );
+    // The next evaluation has a count of its own.
+    expect(compiled.evaluate({ $form: { half: 'ab' } })).toBe('abab');
+  });
+
+  it('runs an evaluation that passes a run limit to the end with the warn policy outside dev mode', () => {
+    const compiled = compileFormExpression('$form.half + $form.half', 'warn');
+
+    expect(compiled.evaluate({ $form: { half: 'a'.repeat(6_000_000) } })).toHaveLength(12_000_000);
+  });
+
+  it('fails a long text that does not parse with the length limit of the strict policy', () => {
+    const text = `$form..x${' '.repeat(400)}`;
+
+    const strict = compileFormExpression(text, 'strict');
+    const warn = compileFormExpression(text, 'warn');
+
+    // With `strict` the length is checked first, so the text is not parsed.
+    expect(strict.failure).toBeInstanceOf(ExpressionRejectedError);
+    expect(strict.failure?.message).toContain(
+      '[EXPRESSION_TOO_LARGE] The expression has 408 characters. The limit is 400.',
+    );
+    expect(warn.failure).toBeInstanceOf(SyntaxError);
+  });
+
   it('keeps the warning of an expression that parses and does not compile', () => {
     const compiled = compileFormExpression("$form.code.padEnd(4,,'-')", 'warn');
 
@@ -371,6 +415,48 @@ describe('compileRowCondition', () => {
       expect(compiled.failure?.message).toBe(
         `Rejected expression "${condition}": [EXPRESSION_TOO_LARGE] The expression has 401 characters. The limit is 400.`,
       );
+    });
+  });
+
+  describe('the run limits of the strict policy', () => {
+    const scopeWithLongText = (rowIndexes: number[]): ExpressionScope => ({
+      ...rowScope(usersLevels, rowIndexes),
+      $form: { ...formData, long: 'a'.repeat(6_000_000) },
+    });
+
+    it('stops an evaluation of a condition that names its row in code', () => {
+      const condition = '$form.users.items.name + $form.long + $form.long';
+      const compiled = compileRowCondition(condition, usersLevels, 'strict');
+
+      expect(compiled.failure).toBeUndefined();
+      expect(() => compiled.evaluate(scopeWithLongText([1]))).toThrow(
+        `Rejected expression "${condition}": [EXPRESSION_BUILDS_TOO_MUCH]`,
+      );
+    });
+
+    it('stops an evaluation of a condition that names its row outside code', () => {
+      const compiled = compileRowCondition(
+        "'users.items' + $form.long + $form.long",
+        usersLevels,
+        'strict',
+      );
+
+      expect(compiled.failure).toBeUndefined();
+      // The message quotes the text of the row, because each row compiles its own text.
+      expect(() => compiled.evaluate(scopeWithLongText([1]))).toThrow(
+        'Rejected expression "\'users.1\' + $form.long + $form.long": [EXPRESSION_BUILDS_TOO_MUCH]',
+      );
+    });
+
+    it('fails a long condition that does not parse with the length limit', () => {
+      const condition = `$form.users.items..x${' '.repeat(400)}`;
+
+      const compiled = compileRowCondition(condition, usersLevels, 'strict');
+
+      expect(compiled.failure?.message).toContain(
+        '[EXPRESSION_TOO_LARGE] The expression has 420 characters. The limit is 400.',
+      );
+      expect(compileRowCondition(condition, usersLevels, 'warn').failure).toBeUndefined();
     });
   });
 
@@ -575,6 +661,20 @@ describe('compileFormExpressionWithCache', () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(results[0].warning);
     expect(results[0].warning).toContain('$form.devModeOn.padEnd');
+  });
+
+  it('runs an evaluation that passes a run limit to the end with the warn policy in dev mode', async () => {
+    const { compile, enableDevMode } = await loadAgain();
+    enableDevMode();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const compiled = compile('$form.half + $form.half', 'warn');
+    const scope = { $form: { half: 'a'.repeat(6_000_000) } };
+
+    expect(compiled.failure).toBeUndefined();
+    expect(compiled.evaluate(scope)).toHaveLength(12_000_000);
+    expect(compiled.evaluate(scope)).toHaveLength(12_000_000);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('more than 10000000 characters');
   });
 
   it('keeps the result when the print of its warning throws', async () => {

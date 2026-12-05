@@ -3978,6 +3978,130 @@ describe('reducer end-to-end', () => {
         expect(flagsOf(state, 'title')).toEqual({ hidden: false });
       });
     });
+
+    describe('run limits', () => {
+      // Each row compares two texts of 1000000 characters, which counts 2000 steps.
+      const tooManySteps = '$form.rows.filter(row => $form.left === $form.right).length > 0';
+      // The text that `+` gives has 12000000 characters.
+      const buildsTooMuch = '($form.half + $form.half).length > 0';
+      const data = {
+        rows: Array.from({ length: 1100 }, (_unused, id) => ({ id })),
+        left: 'a'.repeat(1_000_000),
+        right: 'a'.repeat(1_000_000),
+        half: 'a'.repeat(6_000_000),
+      };
+      /** The places of an expression in a form, each with the text that its error quotes. */
+      const sites = (expression: string): [string, Record<string, unknown>, string][] => [
+        [
+          'an include.when rule',
+          { form: [heading({ include: { when: expression } })] },
+          expression,
+        ],
+        [
+          'a {{ }} interpolation',
+          { form: [heading({ props: { text: `{{ ${expression} }}` } })] },
+          expression,
+        ],
+        // The form puts a states expression in parentheses.
+        [
+          'a states expression',
+          { states: { busy: expression }, form: [heading({})] },
+          `(${expression})`,
+        ],
+      ];
+
+      it.each(sites(tooManySteps))(
+        'fails %s that needs too many steps with the strict policy',
+        (_site, formDef, quoted) => {
+          const state = driveWithPolicy('strict', [init(formDef), setData(data)]);
+
+          expect(state.formHealth.status).toBe('errored');
+          if (state.formHealth.status === 'errored') {
+            expect(state.formHealth.code).toBe(50);
+            expect(state.formHealth.message).toContain(
+              `Rejected expression "${quoted}": [EXPRESSION_TOO_MANY_STEPS] The evaluation used more than 1000000 steps.`,
+            );
+          }
+        },
+      );
+
+      it.each(sites(buildsTooMuch))(
+        'fails %s that builds too much with the strict policy',
+        (_site, formDef, quoted) => {
+          const state = driveWithPolicy('strict', [init(formDef), setData(data)]);
+
+          expect(state.formHealth.status).toBe('errored');
+          if (state.formHealth.status === 'errored') {
+            expect(state.formHealth.code).toBe(50);
+            expect(state.formHealth.message).toContain(
+              `Rejected expression "${quoted}": [EXPRESSION_BUILDS_TOO_MUCH] The evaluation built more than 10000000 characters`,
+            );
+          }
+        },
+      );
+
+      it.each([tooManySteps, buildsTooMuch])(
+        'runs %s to the end with the warn policy outside dev mode',
+        (expression) => {
+          const formDef = { form: [heading({ include: { when: expression } })] };
+          const state = driveWithPolicy('warn', [init(formDef), setData(data)]);
+
+          expect(state.formHealth).toEqual({ status: 'ok' });
+          expect(flagsOf(state, 'title')).toEqual({ hidden: false });
+        },
+      );
+
+      it.each([tooManySteps, buildsTooMuch])(
+        'runs %s to the end with the warn policy in dev mode, and prints one warning',
+        async (expression) => {
+          // New instances of the modules, so that dev mode stays off in the other tests.
+          vi.resetModules();
+          const devMode = await import('../utils/dev-mode');
+          const store = await import('./reducer');
+          const model = await import('./model');
+          devMode.enableDevMode();
+          const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+          const reduce = store.reducer({
+            validators: validators as ValidatorFn<any>,
+            validateOn: 'eager',
+            localization: identityTranslator('en-US'),
+            functions,
+            expressionPolicy: 'warn',
+          });
+          const formDef = { form: [heading({ include: { when: expression } })] };
+
+          // The second SET_DATA evaluates the expression again.
+          const state = [init(formDef), setData(data), setData({ ...data })].reduce(
+            (current, action) => reduce(current, action),
+            model.createInitialState('en-US'),
+          );
+
+          expect(state.formHealth).toEqual({ status: 'ok' });
+          expect(flagsOf(state, 'title')).toEqual({ hidden: false });
+          const warningsOfTheExpression = warn.mock.calls.filter(([message]) =>
+            String(message).includes(`Expression "${expression}"`),
+          );
+          expect(warningsOfTheExpression).toHaveLength(1);
+          expect(String(warningsOfTheExpression[0][0])).toContain('The evaluation');
+          warn.mockRestore();
+        },
+      );
+
+      it('recovers when the data changes and the evaluation is within the limits again', () => {
+        const formDef = { form: [heading({ include: { when: tooManySteps } })] };
+        const errored = driveWithPolicy('strict', [init(formDef), setData(data)]);
+        expect(errored.formHealth.status).toBe('errored');
+
+        const recovered = driveWithPolicy('strict', [
+          init(formDef),
+          setData(data),
+          setData({ ...data, rows: data.rows.slice(0, 10) }),
+        ]);
+
+        expect(recovered.formHealth).toEqual({ status: 'ok' });
+        expect(flagsOf(recovered, 'title')).toEqual({ hidden: false });
+      });
+    });
   });
 
   describe('scope roots that core does not know', () => {

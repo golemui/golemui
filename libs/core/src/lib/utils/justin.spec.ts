@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ExpressionRejectedError as ExpressionRejectedErrorOfTheCheck } from './check-expression';
 import { Debug } from './debug';
 import { enableDevMode } from './dev-mode';
 import {
@@ -356,6 +357,41 @@ describe('justin', () => {
       // The strict rejection is not cached, and the warn cache is separate.
       expect(compileExpression(expression, 'warn')({ $form: { name: 'Ada' } })).toBe(true);
       expect(() => compileExpression(expression, 'strict')).toThrow(ExpressionRejectedError);
+    });
+
+    it('names the issue of every policy before an issue of the strict policy', () => {
+      // A destructured parameter fails only with strict. The name fails with every policy.
+      const expression = '$form.items.map(({ constructor }) => 1).length > 0';
+
+      expect(() => compileExpression(expression, 'strict')).toThrow(
+        'The name "constructor" is not allowed as an arrow parameter.',
+      );
+    });
+
+    it('rejects a text over the length limit before the parse with the strict policy', () => {
+      const expression = `$form.a +${' '.repeat(400)}`;
+
+      // The text does not parse. With `strict` the length is checked first.
+      expect(() => compileExpression(expression, 'strict')).toThrow(
+        '[EXPRESSION_TOO_LARGE] The expression has 409 characters.',
+      );
+      expect(() => compileExpression(expression, 'warn')).toThrow(SyntaxError);
+    });
+
+    it('stops an evaluation that passes a run limit with the strict policy', () => {
+      const expression = '$form.runLimitHalf + $form.runLimitHalf';
+      const evaluate = compileExpression(expression, 'strict');
+
+      expect(evaluate({ $form: { runLimitHalf: 'ab' } })).toBe('abab');
+      expect(() => evaluate({ $form: { runLimitHalf: 'a'.repeat(6_000_000) } })).toThrow(
+        `Rejected expression "${expression}": [EXPRESSION_BUILDS_TOO_MUCH]`,
+      );
+      // The cache keeps the evaluator with its limits.
+      expect(compileExpression(expression, 'strict')).toBe(evaluate);
+    });
+
+    it('throws the error class of the expression check', () => {
+      expect(ExpressionRejectedError).toBe(ExpressionRejectedErrorOfTheCheck);
     });
 
     it('prints one dev mode warning per expression with the warn policy', () => {
