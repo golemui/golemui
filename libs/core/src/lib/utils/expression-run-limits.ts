@@ -38,7 +38,8 @@ export const EXPRESSION_RUN_LIMITS = {
    * - A text that is converted to a number counts 1 for each 100 characters.
    * - `trim` counts 1 for each 100 characters that it removes.
    * - A search in a list (`includes`, `indexOf`) counts 1 for each 200 items. A search for a text
-   *   counts 1 for each 10 items, and the length of the text for each item, divided by 500.
+   *   counts 1 for each 10 items, not 1 for each 200, and the length of the text for each item,
+   *   divided by 500.
    * - A search of a text in a text (`includes`, `indexOf`) counts the places where the searched
    *   text fits in the text: the length of the text minus the length of the searched text, plus
    *   1. A searched text of 2 or more characters counts 1 for each 25 places. Every searched text
@@ -95,8 +96,8 @@ const ITEMS_PER_STEP_OF_A_SEARCH_FOR_A_TEXT = 10;
 // fits in the text, which takes up to 9 nanoseconds for a place.
 const PLACES_PER_STEP_OF_A_TEXT_SEARCH = 25;
 
-// A search can compare each character of the searched text at each place, which takes up to 0.5
-// nanoseconds for a pair of characters.
+// A search can compare each character of the searched text at each place. A pair of characters
+// takes up to 0.5 nanoseconds in a long search, and up to 0.7 in a short one.
 const CHARACTER_PAIRS_PER_STEP_OF_A_TEXT_SEARCH = 500;
 
 // The count keeps the part of a step that an operation on a short text counts, in thousandths.
@@ -1319,7 +1320,13 @@ function limitIn(_engineOperator: Operator, config: ExpressionRunConfig): Operat
 // -----------------------------------------------------------------------------
 
 function isList(value: unknown): value is List {
-  return Array.isArray(value) || (ArrayBuffer.isView(value) && !(value instanceof DataView));
+  try {
+    return Array.isArray(value) || (ArrayBuffer.isView(value) && !(value instanceof DataView));
+  } catch {
+    // `Array.isArray` throws for a revoked `Proxy`. The engine throws its own error only where
+    // it reads the value, and a method can ignore an argument.
+    return false;
+  }
 }
 
 function isObject(value: unknown): value is object {
@@ -1541,12 +1548,14 @@ function measureTextOfList(
       return 0;
     }
   }
+  // JavaScript reads the length one time, so it reads no item that the read of an item adds.
+  const itemCount = list.length;
   // Before the read of the items: a list with more items than the steps that are left stops.
-  countSteps(run, list.length);
-  let length = separatorLength * Math.max(list.length - 1, 0);
+  countSteps(run, itemCount);
+  let length = separatorLength * Math.max(itemCount - 1, 0);
   listsInConversion.push(list);
   try {
-    for (let index = 0; index < list.length; index += 1) {
+    for (let index = 0; index < itemCount; index += 1) {
       const item = list[index];
       if (item === null || item === undefined) {
         continue;

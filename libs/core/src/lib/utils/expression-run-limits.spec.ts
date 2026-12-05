@@ -962,6 +962,35 @@ describe('compileWithRunLimits', () => {
       expect(lowestLimit(isStoppedAt)).toBe(1002);
     });
 
+    it('measures only the items that a list holds when the measure reads its length', () => {
+      // Each item is a getter that adds one more such item when it is read, up to 50 items.
+      const growing = (): unknown[] => {
+        const list: unknown[] = [];
+        const add = (): void => {
+          Object.defineProperty(list, list.length, {
+            get: () => {
+              if (list.length < 50) {
+                add();
+              }
+              return 'x';
+            },
+            configurable: true,
+            enumerable: true,
+          });
+        };
+        add();
+        return list;
+      };
+      const isStoppedAt = (maxBuiltSize: number): boolean =>
+        stoppedBy("$form.list.join('-')", scopeOf({ list: growing() }), {
+          ...NO_LIMITS,
+          maxBuiltSize,
+        }) !== undefined;
+
+      // JavaScript reads the length one time. The text of the one item that the list holds then.
+      expect(lowestLimit(isStoppedAt)).toBe(1);
+    });
+
     it('counts the numbers of a typed array', () => {
       expect(stepsOf("$form.bytes == 'x'", { bytes: new Uint8Array(10) })).toBe(10);
     });
@@ -2554,6 +2583,9 @@ describe('compileWithRunLimits', () => {
       const detachedBuffer = new ArrayBuffer(2);
       const detached = new Uint8Array(detachedBuffer);
       structuredClone(detachedBuffer, { transfer: [detachedBuffer] });
+      // A revoked `Proxy` throws a TypeError at each operation on it.
+      const revocable = Proxy.revocable([1, 2, 3], {});
+      revocable.revoke();
       const scope = {
         $form: {
           a: 6,
@@ -2611,6 +2643,7 @@ describe('compileWithRunLimits', () => {
           },
           noBytes: new Uint8Array(0),
           detached,
+          revoked: revocable.proxy,
           own: Object.assign([1, 2, 3], {
             slice: (...values: unknown[]) => values,
             join: (...values: unknown[]) => values,
@@ -2899,6 +2932,11 @@ describe('compileWithRunLimits', () => {
       '$form.ownWithItem.join().length',
       `$form.text.trim([${textB}])`,
       `$form.list.slice(0, 1, [${textB}])`,
+      '$form.text.trim($form.revoked)',
+      '$form.list.slice(0, 1, $form.revoked)',
+      "$form.text.includes('b', 0, $form.revoked)",
+      '$form.list.indexOf(2, 0, $form.revoked)',
+      '$form.a.toFixed(1, $form.revoked)',
     ])('gives the value, the error class and the order of calls of the engine for %s', (text) => {
       const plain = outcomeOf(text, (ast) => compile(ast));
       const limited = outcomeOf(text, (ast) => compileWithRunLimits(ast, text, 'strict'));
@@ -2926,6 +2964,12 @@ describe('compileWithRunLimits', () => {
       '+$form.brokenExotic',
       `$form.record[${neither}]`,
       `$form.bytes.map(b => ${symbolOf})`,
+      '$form.revoked - 1',
+      "$form.revoked + ''",
+      '[$form.revoked].join()',
+      '$form.record[$form.revoked]',
+      '({ ...$form.revoked })',
+      '$form.text.slice($form.revoked)',
     ])('throws the TypeError of JavaScript, with its message, for %s', (text) => {
       const failureOf = (
         compileText: (ast: ReturnType<typeof parse>) => (scope: unknown) => unknown,
