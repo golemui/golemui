@@ -193,6 +193,7 @@ export class FormElement extends LitElement {
       c.dependencies ?? {},
       c.functions ?? {},
       c.expressionPolicy ?? 'warn',
+      c.metaScopeRoots,
     );
 
     this.direction = getDirectionFromLanguage(this.context.localization.lang);

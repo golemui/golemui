@@ -63,6 +63,28 @@ describe('server rendering a form in plain node', () => {
     expect(markup).toMatch(/data-label="First name"/);
   });
 
+  it('reads a key of meta under the name that metaScopeRoots gives it', async () => {
+    const config: ReturnType<typeof buildConfig> = {
+      ...buildConfig(),
+      formDef: {
+        form: {
+          uid: 'root',
+          kind: 'layout',
+          type: 'flex',
+          children: [
+            { kind: 'input', type: 'textinput', path: 'firstName', label: 'Hi {{ $user.name }}' },
+          ],
+        },
+      },
+      meta: { user: { name: 'Ada' } },
+      metaScopeRoots: ['user'],
+    };
+
+    const html = await renderForm({ config, validators: noopValidators });
+
+    expect(html).toContain('Hi Ada');
+  });
+
   it('holds every element inert through defer-hydration', () => {
     expect(markup).toMatch(/<gui-core-form[^>]*defer-hydration/);
     expect(markup).toMatch(/<gui-widget[^>]*defer-hydration/);
