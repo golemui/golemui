@@ -3956,14 +3956,35 @@ describe('compileAsTextWithRunLimits', () => {
     it.each([
       ['a list', [1, 2, 3], '1,2,3'],
       ['an object', { a: 1 }, '[object Object]'],
-    ])('writes the text of %s with no count after the one warning', (_case, value, expected) => {
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      const evaluate = compileAsText('$form.value', 'warn', { maxSteps: 0, maxBuiltSize: 0 });
+    ])(
+      'writes the text of %s after the one warning, with no second warning',
+      (_case, value, expected) => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const evaluate = compileAsText('$form.value', 'warn', { maxSteps: 0, maxBuiltSize: 0 });
 
-      expect(evaluate(scopeOf({ value }))).toBe(expected);
-      // The first evaluation printed the warning, so the second one has no count.
-      expect(evaluate(scopeOf({ value }))).toBe(expected);
-      expect(warn).toHaveBeenCalledTimes(1);
+        expect(evaluate(scopeOf({ value }))).toBe(expected);
+        expect(evaluate(scopeOf({ value }))).toBe(expected);
+        expect(warn).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('converts an item of a list result one time after the one warning', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      let conversions = 0;
+      const item = {
+        toString: () => {
+          conversions += 1;
+          return 'x';
+        },
+      };
+      const evaluate = compileAsText('$form.items', 'warn', { maxSteps: 0, maxBuiltSize: 0 });
+
+      // The count measures the list before the conversion of the result, and prints the warning.
+      expect(evaluate(scopeOf({ items: [item] }))).toBe('x');
+      expect(conversions).toBe(2);
+      // After the warning there is no count, so no measure.
+      expect(evaluate(scopeOf({ items: [item] }))).toBe('x');
+      expect(conversions).toBe(3);
     });
   });
 });
