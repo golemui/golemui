@@ -1194,9 +1194,9 @@ conversions of a text of 2 characters count 1 step.
 Each text, list and object that the expression builds counts as built, also one that it builds
 only to build the next one. A chain of `+`, such as `$form.a + $form.b + $form.c`, counts only the
 text of the whole chain. The limits do not bound the work of a host function (`$fn.<name>`).
-The result of an expression in a text with `{{ }}` and other text around it, or in a `label`, is
-converted to a text. That conversion counts in the evaluation, before the text is written: a list
-counts 1 step for each item, and its text counts as built.
+The result of an expression in a text with `{{ }}` and other text around it, or in the `label` of
+an input or of an action, is converted to a text. That conversion counts in the evaluation, before
+the text is written: a list counts 1 step for each item, and its text counts as built.
 A value that keeps the type of its result (rule 42) is not converted, so no conversion counts. The
 limits do not bound the work of a widget on such a result. A result can hold one list at many
 places, and a widget that reads each place reads the list each time.
@@ -1274,9 +1274,16 @@ An expression starts at `{{` and ends at the first `}}` after it. So an expressi
 an object inside an object. A closing brace at the end of the expression needs a space before the
 `}}`: `"{{ {a: 1}}}"` ends its expression at the first `}}`, and the form reports code 40.
 
-A `label` is always a text. A `defaultValue`, an event name of `on`, a `path`, a param of a
-translation config and a text inside a list or an object of a prop are not searched for `{{ }}`.
-A result that keeps its type is data: the form does not search it for translation configs.
+The `label` of an input and of an action is always a text. A prop named `label`, such as the
+label of a progress, is a prop, and it keeps the type. A `defaultValue`, an event name of `on`, a
+`path`, a param of a translation config and a text inside a list or an object of a prop are not
+searched for `{{ }}`. A result that keeps its type is data: the form does not search it for
+translation configs.
+
+The validators of the host get the object of a `validator` that is one `{{ }}` as it is. An
+object that they reject gives code 60, as a validator of the definition does (rule 8). The form
+then stops updating until the app calls `setHealth` or sends a new config, also when the data
+that gave the object changes.
 
 - Scenario: the cities of a dropdown depend on the country that the user chose. A function of
   the host gives the cities of a country.
@@ -1301,7 +1308,14 @@ A result that keeps its type is data: the form does not search it for translatio
 - Example: `"{{ { a: { b: 1 } } }}"` -> the object `{ a: { b: 1 } }`. The text
   `"{{ {a: {b: 1}} }}"` ends its expression at the first `}}`, so the expression is `{a: {b: 1`,
   and the form reports code 40.
-- Example: `"label": "{{ $form.count }}"` with a count of 0 -> the label is the text `0`.
+- Example: an input with `"label": "{{ $form.count }}"` and a count of 0 -> the label is the text
+  `0`. A progress has its label in the props: `"props": { "label": "{{ $form.count }}" }` -> the
+  prop is the number `0`.
+- Example: `"validator": "{{ { type: 'string', pattern: $form.regex } }}"`, and the user types
+  `[` into the input `regex`. `[` is no pattern, so the validators throw -> code 60 with the path
+  of the input. The user types `[x]`, which is a pattern, and the form stays stopped.
+  `setHealth({ status: 'ok' })` computes the form again, and the next validation uses the new
+  pattern.
 - Status: follows.
 
 ## Rules for form authors
