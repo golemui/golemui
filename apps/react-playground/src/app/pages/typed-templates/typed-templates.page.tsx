@@ -23,7 +23,12 @@ const listThatDoubles = (levels: number): string => {
   return `[${zeros}].reduce((list, zero) => [list, list], [])`;
 };
 
-type LastText = { label: string; text: string };
+type LastText = {
+  label: string;
+  text: string;
+  /** With `warn` the form writes the whole text, and the tab does not answer for minutes. */
+  onlyWithStrict?: boolean;
+};
 
 const LAST_TEXTS: LastText[] = [
   {
@@ -41,6 +46,7 @@ const LAST_TEXTS: LastText[] = [
   {
     label: 'A text with a list of 28 levels, which has 268435455 commas',
     text: `Commas: {{ ${listThatDoubles(28)} }}`,
+    onlyWithStrict: true,
   },
 ];
 
@@ -132,11 +138,13 @@ export function TypedTemplatesPage() {
                   type="radio"
                   name="lastText"
                   checked={lastText === candidate}
+                  disabled={candidate.onlyWithStrict === true && policy !== 'strict'}
                   onChange={() => setLastText(candidate)}
                 />{' '}
                 {candidate.label}
               </label>
             ))}
+            <p>The text with 28 levels needs the policy strict.</p>
           </section>
 
           <section>
@@ -147,6 +155,7 @@ export function TypedTemplatesPage() {
                   type="radio"
                   name="policy"
                   checked={policy === name}
+                  disabled={name !== 'strict' && lastText.onlyWithStrict === true}
                   onChange={() => setPolicy(name)}
                 />{' '}
                 {name}
