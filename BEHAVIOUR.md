@@ -1194,6 +1194,12 @@ conversions of a text of 2 characters count 1 step.
 Each text, list and object that the expression builds counts as built, also one that it builds
 only to build the next one. A chain of `+`, such as `$form.a + $form.b + $form.c`, counts only the
 text of the whole chain. The limits do not bound the work of a host function (`$fn.<name>`).
+The result of an expression in a text with `{{ }}` and other text around it is converted to a
+text. That conversion counts in the evaluation, before the text is written: a list counts 1 step
+for each item, and its text counts as built.
+A value that is exactly one `{{ }}` keeps its result (rule 42), so no conversion counts. The
+limits do not bound the work of a widget on such a result. A result can hold one list at many
+places, and a widget that reads each place reads the list each time.
 
 - Scenario: a model writes the expressions of a form. One expression runs three loops, one inside
   the other, over a table of 200 rows. The innermost function runs 8000000 times, and the page
@@ -1219,6 +1225,13 @@ text of the whole chain. The limits do not bound the work of a host function (`$
   of 20 characters -> each call builds a longer text, 40020000 characters in total, so the
   evaluation stops with `EXPRESSION_BUILDS_TOO_MUCH`.
   `{{ $form.rows.map(row => row.name).join('') }}` gives the same text and builds 42000.
+- Scenario: an expression builds a list in steps. The list of each step holds the list of the
+  step before two times. A text shows the result.
+- Example: `"Rows: {{ [0, 0, 0].reduce((list, zero) => [list, list], []) }}"` with 28 zeros in
+  the first list -> the text of the result would have 268435455 commas. With
+  `expressionPolicy: 'strict'` the evaluation stops with `EXPRESSION_TOO_MANY_STEPS` before the
+  text is written. The same expression as the whole value, `"{{ [0, 0, 0].reduce(...) }}"`, counts
+  29 steps and passes no limit. The widget gets a list with 536870910 places for an item.
 - Status: follows.
 
 ### 41. A config key gives a key of `meta` a scope name of its own
@@ -1248,9 +1261,50 @@ it can read `$meta`. `$user` is `undefined` when `meta` has no own key `user`. A
   `metaScopeRoots cannot be read:` and the text of the error.
 - Status: follows.
 
+### 42. A value that is exactly one `{{ }}` keeps the type of its result
+
+A text of a form definition can hold expressions between `{{` and `}}`. When the whole value of
+a prop or of `validator` is one `{{ }}`, the widget gets the result of the expression as it is:
+a list, an object, a number, a boolean, `null` or `undefined`. Any other text with `{{ }}` gives
+a text: `null` and `undefined` give no characters, and any other result is written as `String`
+writes it. A space or a line break outside the `{{ }}` is other text.
+
+An expression starts at `{{` and ends at the first `}}` after it. So an expression can hold one
+`}`, and an object inside an object needs a space between its two closing braces.
+
+A `label` is always a text. A `defaultValue`, an event name of `on`, a `path`, a param of a
+translation config and a text inside a list or an object of a prop are not searched for `{{ }}`.
+A result that keeps its type is data: the form does not search it for translation configs.
+
+- Scenario: the cities of a dropdown depend on the country that the user chose. A function of
+  the host gives the cities of a country.
+- Example:
+
+  ```json
+  {
+    "kind": "input",
+    "type": "dropdown",
+    "path": "city",
+    "props": { "items": "{{ $fn.citiesOf($form.country) }}" }
+  }
+  ```
+
+  -> the dropdown gets the list that the function returns.
+
+- Example: a table has 3 rows. `"text": "Rows: {{ $form.rows.length }}"` -> the text `Rows: 3`.
+  `"count": "{{ $form.rows.length }}"` -> the number `3`. `"count": " {{ $form.rows.length }}"`,
+  with a space before the `{{`, -> the text ` 3`.
+- Example: `"validator": "{{ $form.isCompany ? { type: 'string', required: true } : null }}"`
+  -> the input is required only for a company.
+- Example: `"{{ { a: { b: 1 } } }}"` -> the object `{ a: { b: 1 } }`. The text
+  `"{{ {a: {b: 1}} }}"` ends its expression at the first `}}`, so the expression is `{a: {b: 1`,
+  and the form reports code 40.
+- Example: `"label": "{{ $form.count }}"` with a count of 0 -> the label is the text `0`.
+- Status: follows.
+
 ## Rules for form authors
 
-### 42. Menu item values are unique
+### 43. Menu item values are unique
 
 Two items with the same `value` in one menu are not supported. The form does not check it, and
 the items can render or select wrong.
