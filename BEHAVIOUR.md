@@ -1194,10 +1194,10 @@ conversions of a text of 2 characters count 1 step.
 Each text, list and object that the expression builds counts as built, also one that it builds
 only to build the next one. A chain of `+`, such as `$form.a + $form.b + $form.c`, counts only the
 text of the whole chain. The limits do not bound the work of a host function (`$fn.<name>`).
-The result of an expression in a text with `{{ }}` and other text around it is converted to a
-text. That conversion counts in the evaluation, before the text is written: a list counts 1 step
-for each item, and its text counts as built.
-A value that is exactly one `{{ }}` keeps its result (rule 42), so no conversion counts. The
+The result of an expression in a text with `{{ }}` and other text around it, or in a `label`, is
+converted to a text. That conversion counts in the evaluation, before the text is written: a list
+counts 1 step for each item, and its text counts as built.
+A value that keeps the type of its result (rule 42) is not converted, so no conversion counts. The
 limits do not bound the work of a widget on such a result. A result can hold one list at many
 places, and a widget that reads each place reads the list each time.
 
@@ -1269,8 +1269,10 @@ a list, an object, a number, a boolean, `null` or `undefined`. Any other text wi
 a text: `null` and `undefined` give no characters, and any other result is written as `String`
 writes it. A space or a line break outside the `{{ }}` is other text.
 
-An expression starts at `{{` and ends at the first `}}` after it. So an expression can hold one
-`}`, and an object inside an object needs a space between its two closing braces.
+An expression starts at `{{` and ends at the first `}}` after it. So an expression cannot hold
+`}}`. Two closing braces of the expression need a space between them, for example the braces of
+an object inside an object. A closing brace at the end of the expression needs a space before the
+`}}`: `"{{ {a: 1}}}"` ends its expression at the first `}}`, and the form reports code 40.
 
 A `label` is always a text. A `defaultValue`, an event name of `on`, a `path`, a param of a
 translation config and a text inside a list or an object of a prop are not searched for `{{ }}`.
