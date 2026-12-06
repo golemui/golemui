@@ -15,9 +15,6 @@ import {
 
 const MOCKS_DIRECTORY = join(__dirname, '../../../../../apps/apps-shared/src/lib/mocks');
 
-// The same pattern `calculate-widget-props.ts` uses to find `{{ }}` slots.
-const STRING_INTERPOLATION_REGEX = /\{\{([^}]+)\}\}/g;
-
 type MockExpression = { source: string; expression: string };
 
 const rejectedEveryPolicy = (issues: ExpressionIssue[]): boolean =>
@@ -503,6 +500,12 @@ describe('repository mock expressions', () => {
     collectJsonExpressions(JSON.parse(text), file),
   );
 
+  it('finds the expression of each {{ }} of a text up to the first }} after it', () => {
+    expect(slotsOf('a {{ ({ n: 1 }).n }} b {{ $form.x }}')).toEqual(['({ n: 1 }).n', '$form.x']);
+    expect(slotsOf('{{ {a: {b: 1}} }}')).toEqual(['{a: {b: 1']);
+    expect(slotsOf('a {{ b')).toEqual([]);
+  });
+
   it('accepts every expression in the JSON mocks', () => {
     expect(jsonExpressions.length).toBeGreaterThan(0);
     // The invoice total is the most complex reduce in the mocks.
@@ -543,8 +546,19 @@ function roundUp(value: number): number {
   return Math.ceil(value / magnitude) * magnitude;
 }
 
+// A `{{ }}` ends at the first `}}` after it, as in the compile step of a text.
 function slotsOf(text: string): string[] {
-  return [...text.matchAll(STRING_INTERPOLATION_REGEX)].map((match) => match[1].trim());
+  const slots: string[] = [];
+  let start = text.indexOf('{{');
+  while (start !== -1) {
+    const end = text.indexOf('}}', start);
+    if (end === -1) {
+      break;
+    }
+    slots.push(text.slice(start + 2, end).trim());
+    start = text.indexOf('{{', end + 2);
+  }
+  return slots;
 }
 
 /** Every expression the runtime evaluates in a JSON form definition. */
