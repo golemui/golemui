@@ -2,7 +2,8 @@ import { type FormWidget, type LayoutWidget, widgetViewModel$ } from '@golemui/c
 import { toDomId } from '@golemui/core/internals';
 import { onScopeDispose, ref, type Ref } from 'vue';
 import { useVueFormContext } from '../provideFormContext';
-import { mergeViewModelIntoTemplateData, type WithFlattenedProps } from './template-data';
+import { useLatestWidget } from './latest-widget';
+import { applyViewModelToTemplateData, type WithFlattenedProps } from './template-data';
 
 export interface UseLayoutWidgetReturn<ExtraProps extends Record<string, any>> {
   uid: Ref<string>;
@@ -26,6 +27,8 @@ export function useLayoutWidget<ExtraProps extends Record<string, any> = Record<
   widget: LayoutWidget<string>,
 ): UseLayoutWidgetReturn<ExtraProps> {
   const formContext = useVueFormContext();
+  // A new definition can give this widget a new object: events use the latest.
+  const latestWidget = useLatestWidget(widget);
   const uid = ref(widget.uid);
   const children = ref<FormWidget<string>[]>([]) as Ref<FormWidget<string>[]>;
   const templateData = ref({}) as Ref<WithFlattenedProps<LayoutWidget<string>, ExtraProps>>;
@@ -37,7 +40,7 @@ export function useLayoutWidget<ExtraProps extends Record<string, any> = Record<
       if (viewModel.widget !== undefined) {
         children.value = viewModel.children;
       }
-      mergeViewModelIntoTemplateData(templateData, viewModel, formContext.dependencies);
+      applyViewModelToTemplateData(templateData, viewModel, formContext.dependencies);
     });
 
   // Same teardown race as `useInputWidget`.
@@ -50,7 +53,7 @@ export function useLayoutWidget<ExtraProps extends Record<string, any> = Record<
 
   const onChange = (detail: any) => {
     if (disposed) return;
-    formContext.emitEvent('change', widget, detail);
+    formContext.emitEvent('change', latestWidget(), detail);
   };
 
   return {

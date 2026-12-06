@@ -213,6 +213,8 @@ defineExpose<FormComponentHandle>({
   setMeta: (meta) => formContext.store.dispatch({ type: 'SET_META', payload: { meta } }),
   setHealth: (health) =>
     formContext.store.dispatch({ type: 'SET_FORM_HEALTH', payload: { formHealth: health } }),
+  replaceDefinition: (formDef) =>
+    formContext.store.dispatch({ type: 'REPLACE_DEFINITION', payload: { formDef } }),
 });
 
 const onFormSubmit = (event: SubmitEvent) => {

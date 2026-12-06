@@ -2,7 +2,8 @@ import { type FormWidget, type InputWidget, widgetViewModel$ } from '@golemui/co
 import { toDomId } from '@golemui/core/internals';
 import { onMounted, onScopeDispose, ref, type Ref } from 'vue';
 import { useVueFormContext } from '../provideFormContext';
-import { mergeViewModelIntoTemplateData, type WithFlattenedProps } from './template-data';
+import { useLatestWidget } from './latest-widget';
+import { applyViewModelToTemplateData, type WithFlattenedProps } from './template-data';
 
 export interface UseInputWidgetReturn<T, ExtraProps extends Record<string, any>> {
   uid: Ref<string>;
@@ -44,6 +45,8 @@ export function useInputWidget<T, ExtraProps extends Record<string, any> = Recor
   widget: InputWidget<T, string>,
 ): UseInputWidgetReturn<T, ExtraProps> {
   const formContext = useVueFormContext();
+  // A new definition can give this widget a new object: events and store paths use the latest.
+  const latestWidget = useLatestWidget(widget);
   const uid = ref(widget.uid);
   const value = ref<T | undefined>(undefined) as Ref<T | undefined>;
   const errors = ref<string[]>([]);
@@ -57,13 +60,13 @@ export function useInputWidget<T, ExtraProps extends Record<string, any> = Recor
       // `errors` is shared between widgets while the form is untouched, so never write into it.
       errors.value = viewModel.errors;
       isTouched.value = viewModel.touched;
-      mergeViewModelIntoTemplateData(templateData, viewModel, formContext.dependencies, (vm) =>
+      applyViewModelToTemplateData(templateData, viewModel, formContext.dependencies, (vm) =>
         // Keep the last rows while hidden, the view model empties them.
         vm.widget !== undefined ? { rows: vm.rows } : {},
       );
     });
 
-  onMounted(() => formContext.emitEvent('load', widget));
+  onMounted(() => formContext.emitEvent('load', latestWidget()));
 
   // Vue keeps DOM listeners bound until the node is removed, so a blur during unmount can fire
   // after this scope was disposed. A late SET_WIDGET_DATA would re-create a removed row's data
@@ -80,9 +83,9 @@ export function useInputWidget<T, ExtraProps extends Record<string, any> = Recor
     if (disposed) return;
     formContext.store.dispatch({
       type: 'SET_WIDGET_DATA',
-      payload: { path: widget.path, data: newValue },
+      payload: { path: latestWidget().path, data: newValue },
     });
-    formContext.emitEvent('change', widget);
+    formContext.emitEvent('change', latestWidget());
   };
 
   const onRowRemoved = (newRows: T, index: number) => {
@@ -91,21 +94,21 @@ export function useInputWidget<T, ExtraProps extends Record<string, any> = Recor
     }
     formContext.store.dispatch({
       type: 'SET_WIDGET_DATA',
-      payload: { path: widget.path, data: newRows, rowChange: { type: 'removed', index } },
+      payload: { path: latestWidget().path, data: newRows, rowChange: { type: 'removed', index } },
     });
-    formContext.emitEvent('change', widget);
+    formContext.emitEvent('change', latestWidget());
   };
 
   const onFilter = (newValue: T) => {
     if (disposed) return;
-    formContext.emitEvent('filter', widget, newValue);
+    formContext.emitEvent('filter', latestWidget(), newValue);
   };
 
   const injectValidationIssues = (issues: string[] | null) => {
     if (disposed) return;
     formContext.store.dispatch({
       type: 'INJECT_VALIDATION_ISSUES',
-      payload: { path: widget.path, issues, reportedByWidget: true },
+      payload: { path: latestWidget().path, issues, reportedByWidget: true },
     });
   };
 
@@ -113,9 +116,9 @@ export function useInputWidget<T, ExtraProps extends Record<string, any> = Recor
     if (disposed) return;
     formContext.store.dispatch({
       type: 'ATTEMPT_VALIDATION',
-      payload: { reason: 'blur', path: widget.path, uid: widget.uid },
+      payload: { reason: 'blur', path: latestWidget().path, uid: widget.uid },
     });
-    formContext.emitEvent('blur', widget);
+    formContext.emitEvent('blur', latestWidget());
   };
 
   return {
