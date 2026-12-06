@@ -116,12 +116,12 @@ export interface FormInitConfig<ComponentType = unknown> {
    * ```ts
    * const config = {
    *   formDef: {
-   *     form: [{ kind: 'display', type: 'heading', props: { text: 'Hello {{ $user.name }}' } }],
+   *     form: [{ kind: 'display', type: 'typography', props: { text: 'Hello {{ $user.name }}' } }],
    *   },
    *   meta: { user: { name: 'Ada' } },
    *   metaScopeRoots: ['user'],
    * };
-   * // The heading shows "Hello Ada".
+   * // The text shows "Hello Ada".
    * ```
    */
   metaScopeRoots?: readonly string[];
