@@ -5,6 +5,7 @@ import FormPage from './pages/form/form.page';
 import ReplaceDefinitionPage from './pages/replace-definition/replace-definition.page';
 import ScopeNamesPage from './pages/scope-names/scope-names.page';
 import SignupPage from './pages/signup/signup.page';
+import TypedTemplatesPage from './pages/typed-templates/typed-templates.page';
 
 const landingStyles = `
 .kx-landing {
@@ -21,6 +22,7 @@ const landingStyles = `
   --kx-accent-replace: #0d9488;
   --kx-accent-limits: #b45309;
   --kx-accent-scope-names: #0369a1;
+  --kx-accent-typed-templates: #be185d;
   --kx-code-bg: rgba(15, 23, 42, 0.06);
   background: var(--kx-bg);
   color: var(--kx-fg);
@@ -42,6 +44,7 @@ const landingStyles = `
     --kx-accent-replace: #2dd4bf;
     --kx-accent-limits: #fbbf24;
     --kx-accent-scope-names: #38bdf8;
+    --kx-accent-typed-templates: #f472b6;
     --kx-code-bg: rgba(255, 255, 255, 0.08);
   }
 }
@@ -100,6 +103,7 @@ const landingStyles = `
 .kx-card--replace { --kx-card-accent: var(--kx-accent-replace); }
 .kx-card--limits { --kx-card-accent: var(--kx-accent-limits); }
 .kx-card--scope-names { --kx-card-accent: var(--kx-accent-scope-names); }
+.kx-card--typed-templates { --kx-card-accent: var(--kx-accent-typed-templates); }
 .kx-card__head { display: flex; align-items: center; gap: 0.75rem; }
 .kx-card__badge {
   font-size: 0.7rem;
@@ -258,6 +262,27 @@ function LandingPage() {
                 <span className="kx-card__cta__arrow">&rarr;</span>
               </span>
             </Link>
+
+            <Link to="/json/typed-templates" className="kx-card kx-card--typed-templates">
+              <div className="kx-card__head">
+                <span className="kx-card__badge">Expressions</span>
+              </div>
+              <h2 className="kx-card__title">Values that keep the type of a result</h2>
+              <p className="kx-card__desc">
+                A dropdown whose items are the result of one <code>{'{{ }}'}</code>, a validator
+                that reads the form data, and texts with other text around the{' '}
+                <code>{'{{ }}'}</code>.
+              </p>
+              <ul className="kx-card__list">
+                <li>A list as the items of a dropdown</li>
+                <li>A validator with a limit of the form data</li>
+                <li>A text whose list result is too long to write</li>
+              </ul>
+              <span className="kx-card__cta">
+                Open the typed values page
+                <span className="kx-card__cta__arrow">&rarr;</span>
+              </span>
+            </Link>
           </div>
         </div>
       </div>
@@ -276,6 +301,7 @@ export function App() {
           <Route path="/json/replace-definition" element={<ReplaceDefinitionPage />} />
           <Route path="/json/expression-limits" element={<ExpressionLimitsPage />} />
           <Route path="/json/scope-names" element={<ScopeNamesPage />} />
+          <Route path="/json/typed-templates" element={<TypedTemplatesPage />} />
         </Routes>
       </main>
     </>
