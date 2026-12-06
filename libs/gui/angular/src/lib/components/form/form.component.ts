@@ -27,13 +27,14 @@ export class FormComponent implements AfterViewInit {
   formHealthBoundary = input<Type<unknown> | undefined>(undefined);
 
   private innerForm = viewChild(WidgetSetFormComponent);
-  // The inner form does not exist before the view, so these calls wait for it.
-  // The view child exists before the first change detection binds its inputs, so its config
-  // cannot be read before the view is ready. setData and getData wait for that.
+  // The inner form does not exist before the view, so the calls wait for it. The view child exists
+  // before the first change detection binds its inputs, so every call waits for the view to be
+  // ready, and they keep their order.
   private viewReady = false;
+  // The calls before the view is ready, in call order.
+  private callsBeforeView: Array<(form: WidgetSetFormComponent) => void> = [];
+  // The data of the last kept setData call. getData returns it before the view is ready.
   private dataBeforeView: Record<string, any> | undefined;
-  private metaBeforeView: Record<string, any> | undefined;
-  private healthBeforeView: FormHealth | undefined;
 
   formHealth = output<FormHealth>();
   formEvent = output<FormEvent>();
@@ -41,17 +42,14 @@ export class FormComponent implements AfterViewInit {
 
   ngAfterViewInit(): void {
     this.viewReady = true;
-    if (this.dataBeforeView) {
-      this.innerForm()?.setData(this.dataBeforeView);
-      this.dataBeforeView = undefined;
-    }
-    if (this.metaBeforeView) {
-      this.innerForm()?.setMeta(this.metaBeforeView);
-      this.metaBeforeView = undefined;
-    }
-    if (this.healthBeforeView) {
-      this.innerForm()?.setHealth(this.healthBeforeView);
-      this.healthBeforeView = undefined;
+    const calls = this.callsBeforeView;
+    this.callsBeforeView = [];
+    this.dataBeforeView = undefined;
+    const form = this.innerForm();
+    if (form) {
+      for (const call of calls) {
+        call(form);
+      }
     }
   }
 
@@ -68,30 +66,34 @@ export class FormComponent implements AfterViewInit {
   }
 
   setData(data: Record<string, any>): void {
-    const innerForm = this.innerForm();
-    if (innerForm && this.viewReady) {
-      innerForm.setData(data);
-    } else {
+    if (!this.passOrKeep((form) => form.setData(data))) {
       this.dataBeforeView = data;
     }
   }
 
   setMeta(meta: Record<string, any>): void {
-    const innerForm = this.innerForm();
-    if (innerForm) {
-      innerForm.setMeta(meta);
-    } else {
-      this.metaBeforeView = meta;
-    }
+    this.passOrKeep((form) => form.setMeta(meta));
   }
 
   /** Sets the form health. An errored health shows the boundary and freezes the form until `{ status: 'ok' }`. */
   setHealth(health: FormHealth): void {
+    this.passOrKeep((form) => form.setHealth(health));
+  }
+
+  /** Gives the form a new definition and keeps its data and what the user did. A widget with the same uid, type and path keeps its component. */
+  replaceDefinition(formDef: GuiFormInitConfig['formDef']): void {
+    this.passOrKeep((form) => form.replaceDefinition(formDef));
+  }
+
+  // Passes a call to the inner form once the view is ready, else keeps it for ngAfterViewInit.
+  // Returns true when the call was passed.
+  private passOrKeep(call: (form: WidgetSetFormComponent) => void): boolean {
     const form = this.innerForm();
-    if (form) {
-      form.setHealth(health);
-    } else {
-      this.healthBeforeView = health;
+    if (form && this.viewReady) {
+      call(form);
+      return true;
     }
+    this.callsBeforeView.push(call);
+    return false;
   }
 }

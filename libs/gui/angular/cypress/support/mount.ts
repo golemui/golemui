@@ -134,6 +134,7 @@ export const mountFramework = (options: MountOptions) => {
       setData: (data) => fixture.componentRef.instance.setData(data),
       setMeta: (meta) => fixture.componentRef.instance.setMeta(meta),
       setHealth: (health) => fixture.componentRef.instance.setHealth(health),
+      replaceDefinition: (formDef) => fixture.componentRef.instance.replaceDefinition(formDef),
       setConfig: (next) => {
         currentConfig = {
           ...currentConfig,
