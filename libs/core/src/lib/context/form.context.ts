@@ -50,6 +50,7 @@ export class FormContext<ComponentType> {
     dependencies: Record<string, unknown>,
     functions: ExpressionFunctions = {},
     expressionPolicy: ExpressionPolicy = 'warn',
+    metaScopeRoots?: readonly string[],
   ) {
     this.localization = localization;
     this.dependencies = dependencies;
@@ -62,6 +63,7 @@ export class FormContext<ComponentType> {
       localization,
       functions,
       expressionPolicy,
+      metaScopeRoots,
     );
   }
 

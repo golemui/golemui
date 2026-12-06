@@ -14,10 +14,18 @@ export function createFormStore(
   localization: I18nTranslator,
   functions: ExpressionFunctions = {},
   expressionPolicy: ExpressionPolicy = 'warn',
+  metaScopeRoots?: readonly string[],
 ): FormStore {
   const subject = new BehaviorSubject<State>(createInitialState(localization.lang));
   const state$ = subject.asObservable().pipe(distinctUntilChanged());
-  const reducerFn = reducer({ validators, validateOn, localization, functions, expressionPolicy });
+  const reducerFn = reducer({
+    validators,
+    validateOn,
+    localization,
+    functions,
+    expressionPolicy,
+    metaScopeRoots,
+  });
 
   function baseDispatch(action: Action) {
     const current = subject.getValue();

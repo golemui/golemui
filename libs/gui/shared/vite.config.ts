@@ -57,7 +57,11 @@ export default defineConfig(() => ({
     // points they import.
     typecheck: {
       enabled: true,
-      include: ['src/dependency-types.spec.ts', 'src/lib/golem-form.spec.ts'],
+      include: [
+        'src/dependency-types.spec.ts',
+        'src/lib/golem-form.spec.ts',
+        'src/lib/form-init-config.spec.ts',
+      ],
       tsconfig: 'tsconfig.dependency-types.json',
     },
     reporters: ['default'],

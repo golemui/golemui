@@ -68,6 +68,7 @@ const reinit = () => {
     props.config.dependencies ?? {},
     props.config.functions ?? {},
     props.config.expressionPolicy ?? 'warn',
+    props.config.metaScopeRoots,
   );
   storeVersion.value += 1;
 };

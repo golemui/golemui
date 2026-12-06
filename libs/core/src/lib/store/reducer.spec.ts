@@ -10,7 +10,7 @@ import {
   isLayoutWidget,
   type LayoutWidget,
 } from '../form-widget';
-import { identityTranslator } from '../i18n';
+import { type I18nTranslator, identityTranslator } from '../i18n';
 import { instancesByUid } from '../instances/instances-by-uid';
 import { innermostRowIndex, type WidgetFlags } from '../instances/widget-instance';
 import { type DotPath, type ExpressionFunctions, type ValidateOn } from '../shared';
@@ -4157,6 +4157,578 @@ describe('reducer end-to-end', () => {
       if (state.formHealth.status === 'errored') {
         expect(state.formHealth.code).toBe(11);
       }
+    });
+  });
+
+  describe('metaScopeRoots', () => {
+    /** Translates a key and its param `name` as `key:name`. */
+    const nameTranslator = (): I18nTranslator => ({
+      get lang() {
+        return 'en-US';
+      },
+      translate: (key, params) => `${key}:${String(params?.['name'])}`,
+      subscribe: () => () => undefined,
+    });
+
+    type ScopeNamesConfig = {
+      /** Any value, because a host written in JavaScript can pass one. */
+      metaScopeRoots?: unknown;
+      expressionPolicy?: ExpressionPolicy;
+      localization?: I18nTranslator;
+    };
+
+    const makeScopeNamesReducer = ({
+      metaScopeRoots,
+      expressionPolicy = 'warn',
+      localization = nameTranslator(),
+    }: ScopeNamesConfig) =>
+      reducer({
+        validators: validators as ValidatorFn<any>,
+        validateOn: 'eager',
+        localization,
+        functions,
+        expressionPolicy,
+        metaScopeRoots: metaScopeRoots as readonly string[],
+      });
+
+    const driveWithNames = (config: ScopeNamesConfig, actions: Action[]): State => {
+      const reduce = makeScopeNamesReducer(config);
+      return actions.reduce((state, action) => reduce(state, action), createInitialState('en-US'));
+    };
+
+    const setMeta = (meta: Record<string, any>): Action => ({
+      type: 'SET_META',
+      payload: { meta },
+    });
+
+    const replaceDefinitionWith = (formDef: Record<string, any>): Action => ({
+      type: 'REPLACE_DEFINITION',
+      payload: { formDef },
+    });
+
+    const heading = (uid: string, fields: Record<string, unknown> = {}) => ({
+      uid,
+      kind: 'display',
+      type: 'heading',
+      ...fields,
+    });
+
+    const textOf = (state: State, uid: string): unknown => propsOf(state, uid)['text'];
+
+    const configErrorHealth = (message: string) => ({
+      status: 'errored',
+      code: 24,
+      message: `[24] ${message}`,
+    });
+
+    const scopeValueMessage = (name: string): string =>
+      `metaScopeRoots has the name "${name}", but $${name} is already a scope value of the form. Choose another name.`;
+
+    const plainNameMessage = (name: string): string =>
+      `metaScopeRoots has the name "${name}", which is not a plain name. A name has only the letters a to z and A to Z, digits and "_", and it does not start with a digit. Write "route" for the scope value $route.`;
+
+    const notAListMessage = 'metaScopeRoots must be an array of names, for example ["route"].';
+
+    it('reads each configured name in states, when rules, {{ }} texts and translation params', () => {
+      const reduce = makeScopeNamesReducer({
+        metaScopeRoots: ['sources', 'route'],
+        expressionPolicy: 'strict',
+      });
+      const loading = [
+        init({
+          states: { loading: "$sources.customer.status === 'loading'" },
+          form: [
+            heading('spinner', { include: { in: ['loading'] } }),
+            heading('title', {
+              props: { text: "Customer {{ $sources.customer.data?.name ?? '' }}" },
+            }),
+            heading('greeting', {
+              props: { text: { key: 'greet', params: { name: '$sources.customer.data?.name' } } },
+            }),
+            {
+              uid: 'name',
+              kind: 'input',
+              type: 'textinput',
+              path: 'name',
+              disabled: { when: '$route.params.id === undefined' },
+            },
+          ],
+        }),
+        setMeta({ sources: { customer: { status: 'loading' } }, route: { params: {} } }),
+        setData({}),
+      ].reduce((state, action) => reduce(state, action), createInitialState('en-US'));
+
+      expect(loading.formHealth).toEqual({ status: 'ok' });
+      expect(loading.currentStates).toEqual(['loading']);
+      expect(flagsOf(loading, 'spinner')).toEqual({ hidden: false });
+      expect(flagsOf(loading, 'name')).toEqual({ disabled: true });
+      expect(textOf(loading, 'title')).toBe('Customer ');
+      expect(textOf(loading, 'greeting')).toBe('greet:undefined');
+
+      const ready = reduce(
+        loading,
+        setMeta({
+          sources: { customer: { status: 'ready', data: { name: 'Ada' } } },
+          route: { params: { id: '42' } },
+        }),
+      );
+
+      expect(ready.formHealth).toEqual({ status: 'ok' });
+      expect(ready.currentStates).toEqual([]);
+      expect(flagsOf(ready, 'spinner')).toEqual({ hidden: true });
+      expect(flagsOf(ready, 'name')).toEqual({ disabled: false });
+      expect(textOf(ready, 'title')).toBe('Customer Ada');
+      expect(textOf(ready, 'greeting')).toBe('greet:Ada');
+    });
+
+    it('reads a configured name next to $item and $index inside a repeater row', () => {
+      const state = driveWithNames({ metaScopeRoots: ['route'], expressionPolicy: 'warn' }, [
+        init({
+          form: [
+            {
+              uid: 'rows',
+              kind: 'input',
+              type: 'repeater',
+              path: 'rows',
+              props: {
+                template: {
+                  uid: 'row',
+                  kind: 'layout',
+                  type: 'flex',
+                  children: [
+                    heading('label', {
+                      include: { when: '$item.id === $route.params.id' },
+                      props: { text: '{{ $index }}: {{ $item.id }} of {{ $route.page }}' },
+                    }),
+                  ],
+                },
+              },
+            },
+          ],
+        }),
+        setMeta({ route: { page: 'customers', params: { id: 'b' } } }),
+        setData({ rows: [{ id: 'a' }, { id: 'b' }] }),
+      ]);
+
+      expect(flagsOf(state, 'label[0]')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'label[1]')).toEqual({ hidden: false });
+      expect(textOf(state, 'label[1]')).toBe('1: b of customers');
+    });
+
+    describe('a form without names', () => {
+      const actions = (): Action[] => [
+        init({
+          form: [
+            heading('title', {
+              include: { when: '$sources === undefined' },
+              props: { text: { key: 'greet', params: { name: '$sources.customer' } } },
+            }),
+          ],
+        }),
+        setMeta({ sources: { customer: 'Ada' } }),
+        setData({}),
+      ];
+
+      const expectNoNewScopeValue = (state: State): void => {
+        expect(state.formHealth).toEqual({ status: 'ok' });
+        expect(flagsOf(state, 'title')).toEqual({ hidden: false });
+        expect(textOf(state, 'title')).toBe('greet:$sources.customer');
+      };
+
+      it('gives a form without the key no new scope value', () => {
+        expectNoNewScopeValue(driveWithNames({}, actions()));
+      });
+
+      it.each([
+        ['undefined', undefined],
+        ['null', null],
+        ['an empty list', []],
+      ])('gives a form whose metaScopeRoots is %s no new scope value', (_label, metaScopeRoots) => {
+        expectNoNewScopeValue(driveWithNames({ metaScopeRoots }, actions()));
+      });
+    });
+
+    it('reads only own keys of meta', () => {
+      const reduce = makeScopeNamesReducer({ metaScopeRoots: ['toString', 'valueOf'] });
+      const before = [
+        init({
+          form: [
+            heading('title', { props: { text: '{{ typeof $toString }} {{ typeof $valueOf }}' } }),
+          ],
+        }),
+        setData({}),
+      ].reduce((state, action) => reduce(state, action), createInitialState('en-US'));
+
+      expect(textOf(before, 'title')).toBe('undefined undefined');
+
+      const after = reduce(before, setMeta({ toString: 'own' }));
+
+      expect(textOf(after, 'title')).toBe('string undefined');
+    });
+
+    describe('reads undefined for a configured name that meta does not have', () => {
+      // The first four specs give the results of the block "scope roots that core does not
+      // know". A name that reads `null` gives the same four results, so the last spec reads the
+      // type of the name.
+      const driveRoute = (actions: Action[]): State =>
+        driveWithNames({ metaScopeRoots: ['route'] }, actions);
+
+      it('treats a state that reads the name as inactive', () => {
+        const state = driveRoute([
+          init({
+            states: { routed: '$route.id === 1', known: '$form.id === 1' },
+            form: [heading('title')],
+          }),
+          setData({ id: 1 }),
+        ]);
+
+        expect(state.formHealth).toEqual({ status: 'ok' });
+        expect(state.currentStates).toEqual(['known']);
+      });
+
+      it('gives an empty string for a template that is the name', () => {
+        const state = driveRoute([
+          init({ form: [heading('title', { props: { text: 'a{{ $route }}b' } })] }),
+          setData({}),
+        ]);
+
+        expect(state.formHealth).toEqual({ status: 'ok' });
+        expect(textOf(state, 'title')).toBe('ab');
+      });
+
+      it('fails with code 40 for a template that reads a property of the name', () => {
+        const state = driveRoute([
+          init({ form: [heading('title', { props: { text: '{{ $route.id }}' } })] }),
+          setData({}),
+        ]);
+
+        expect(state.formHealth.status).toBe('errored');
+        if (state.formHealth.status === 'errored') {
+          expect(state.formHealth.code).toBe(40);
+        }
+      });
+
+      it('fails with code 11 for an include.when rule that reads a property of the name', () => {
+        const state = driveRoute([
+          init({ form: [heading('title', { include: { when: '$route.id === 1' } })] }),
+          setData({}),
+        ]);
+
+        expect(state.formHealth.status).toBe('errored');
+        if (state.formHealth.status === 'errored') {
+          expect(state.formHealth.code).toBe(11);
+        }
+      });
+
+      it('gives the name the type undefined', () => {
+        const state = driveRoute([
+          init({ form: [heading('title', { props: { text: '{{ typeof $route }}' } })] }),
+          setData({}),
+        ]);
+
+        expect(state.formHealth).toEqual({ status: 'ok' });
+        expect(textOf(state, 'title')).toBe('undefined');
+      });
+    });
+
+    it('keeps the values of the configured names after a language change', () => {
+      const reduce = makeScopeNamesReducer({ metaScopeRoots: ['user'] });
+      const before = [
+        init({
+          form: [
+            heading('title', { props: { text: { key: 'greet', params: { name: '$user.name' } } } }),
+          ],
+        }),
+        setMeta({ user: { name: 'Ada' } }),
+        setData({}),
+      ].reduce((state, action) => reduce(state, action), createInitialState('en-US'));
+
+      expect(textOf(before, 'title')).toBe('greet:Ada');
+
+      const after = reduce(before, { type: 'SET_LANGUAGE', payload: { lang: 'es' } });
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect(textOf(after, 'title')).toBe('greet:Ada');
+    });
+
+    describe('a translation config that a translator returns', () => {
+      // `list` gives a list with a translation config inside it.
+      const listTranslator = (): I18nTranslator => ({
+        get lang() {
+          return 'en-US';
+        },
+        translate: ((key: string, params?: Record<string, unknown>) =>
+          key === 'list'
+            ? [{ key: 'greet', params: { name: '$sources.customer' } }]
+            : `${key}:${String(params?.['name'])}`) as I18nTranslator['translate'],
+        subscribe: () => () => undefined,
+      });
+
+      const itemsOf = (metaScopeRoots: unknown): unknown =>
+        propsOf(
+          driveWithNames({ metaScopeRoots, localization: listTranslator() }, [
+            init({ form: [heading('w', { props: { items: { key: 'list' } } })] }),
+            setMeta({ sources: { customer: 'Ada' } }),
+            setData({}),
+          ]),
+          'w',
+        )['items'];
+
+      it('reads a configured name in a translation config that a translator returns', () => {
+        expect(itemsOf(['sources'])).toEqual(['greet:Ada']);
+      });
+
+      it('keeps a param that names no configured name as a text', () => {
+        expect(itemsOf(undefined)).toEqual(['greet:$sources.customer']);
+      });
+    });
+
+    it('compiles a new definition with the names of the form', () => {
+      const state = driveWithNames({ metaScopeRoots: ['user'] }, [
+        init({ form: [heading('title', { props: { text: 'Hi' } })] }),
+        setMeta({ user: { name: 'Ada' } }),
+        setData({}),
+        replaceDefinitionWith({
+          form: [
+            heading('title', { props: { text: { key: 'greet', params: { name: '$user.name' } } } }),
+          ],
+        }),
+      ]);
+
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(textOf(state, 'title')).toBe('greet:Ada');
+    });
+
+    // The expression check accepts this parameter name.
+    it.each(['warn' as const, 'strict' as const])(
+      'lets an arrow function parameter with the name of a configured value hide it, with the %s policy',
+      (expressionPolicy) => {
+        const state = driveWithNames({ metaScopeRoots: ['route'], expressionPolicy }, [
+          init({
+            form: [
+              heading('title', {
+                props: {
+                  text: '{{ $form.items.map($route => $route.id).join("-") }} {{ $route.id }}',
+                },
+              }),
+            ],
+          }),
+          setMeta({ route: { id: 'meta' } }),
+          setData({ items: [{ id: 'a' }, { id: 'b' }] }),
+        ]);
+
+        expect(state.formHealth).toEqual({ status: 'ok' });
+        expect(textOf(state, 'title')).toBe('a-b meta');
+      },
+    );
+
+    it('rejects a call of a configured name', () => {
+      const state = driveWithNames({ metaScopeRoots: ['route'], expressionPolicy: 'warn' }, [
+        init({ form: [heading('title', { props: { text: '{{ $route(1) }}' } })] }),
+        setMeta({ route: { id: 1 } }),
+        setData({}),
+      ]);
+
+      expect(state.formHealth.status).toBe('errored');
+      if (state.formHealth.status === 'errored') {
+        expect(state.formHealth.code).toBe(50);
+      }
+    });
+
+    it('ignores a change of the list after the reducer is created', () => {
+      const names = ['user'];
+      const reduce = makeScopeNamesReducer({ metaScopeRoots: names });
+      names[0] = 'other';
+      names.push('fn');
+
+      const state = [
+        init({ form: [heading('title', { props: { text: 'Hi {{ $user.name }}' } })] }),
+        setMeta({ user: { name: 'Ada' } }),
+        setData({}),
+      ].reduce((current, action) => reduce(current, action), createInitialState('en-US'));
+
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(textOf(state, 'title')).toBe('Hi Ada');
+    });
+
+    describe('a list that is not valid', () => {
+      const initHi = (): Action => init({ form: [heading('title', { props: { text: 'Hi' } })] });
+
+      /** Creates the reducer outside an `expect`, so that an exception fails the spec. */
+      const initializedWith = (metaScopeRoots: unknown): State =>
+        driveWithNames({ metaScopeRoots }, [initHi()]);
+
+      it.each(['form', 'meta', 'errors', 'formIsInvalid', 'fn', 'item', 'index', 'log'])(
+        'gives form health code 24 for the name %s, because it is a scope value of the form',
+        (name) => {
+          expect(() => makeScopeNamesReducer({ metaScopeRoots: [name] })).not.toThrow();
+
+          expect(initializedWith([name]).formHealth).toEqual(
+            configErrorHealth(scopeValueMessage(name)),
+          );
+        },
+      );
+
+      it.each([
+        '',
+        'route.params',
+        '1st',
+        'my-route',
+        '$route',
+        ' route',
+        'route ',
+        // A Spanish word. Its second letter is outside a to z.
+        'año',
+      ])('gives form health code 24 for the name %j, because it is not a plain name', (name) => {
+        expect(() => makeScopeNamesReducer({ metaScopeRoots: [name] })).not.toThrow();
+
+        expect(initializedWith([name]).formHealth).toEqual(
+          configErrorHealth(plainNameMessage(name)),
+        );
+      });
+
+      it.each([
+        ['the string "sources"', 'sources'],
+        ['an object with a length', { 0: 'route', length: 1 }],
+        ['a list inside the list', [['route']]],
+        ['a number in the list', [42]],
+        ['null in the list', [null]],
+        ['undefined in the list', [undefined]],
+        ['a number after a name', ['route', 42]],
+        ['the number 7', 7],
+        ['true', true],
+      ])('gives form health code 24 when metaScopeRoots is %s', (_label, metaScopeRoots) => {
+        expect(() => makeScopeNamesReducer({ metaScopeRoots })).not.toThrow();
+
+        expect(initializedWith(metaScopeRoots).formHealth).toEqual(
+          configErrorHealth(notAListMessage),
+        );
+      });
+
+      it('reports the first item of the list that is not valid', () => {
+        expect(initializedWith(['route', 'my-route', 'fn']).formHealth).toEqual(
+          configErrorHealth(plainNameMessage('my-route')),
+        );
+        expect(initializedWith(['route', 'fn', 'my-route']).formHealth).toEqual(
+          configErrorHealth(scopeValueMessage('fn')),
+        );
+      });
+
+      describe('a list whose read throws', () => {
+        const listWithItemThatThrows = (): string[] => {
+          const list = ['route'];
+          Object.defineProperty(list, 0, {
+            enumerable: true,
+            get: () => {
+              throw new Error('boom');
+            },
+          });
+          return list;
+        };
+
+        const listWithLengthThatThrows = (): string[] =>
+          new Proxy(['route'], {
+            get: (target, key, receiver) => {
+              if (key === 'length') {
+                throw new Error('no length');
+              }
+              return Reflect.get(target, key, receiver);
+            },
+          });
+
+        const revokedList = (): string[] => {
+          const { proxy, revoke } = Proxy.revocable(['route'], {});
+          revoke();
+          return proxy;
+        };
+
+        /** The text that the engine gives the error of a read of a revoked `Proxy`. */
+        const errorTextOfRevokedList = (): string => {
+          try {
+            Array.isArray(revokedList());
+          } catch (error) {
+            return (error as Error).message;
+          }
+          throw new Error('The read of a revoked Proxy did not throw.');
+        };
+
+        it.each([
+          ['a getter of an item throws', listWithItemThatThrows, () => 'boom'],
+          ['the length of a Proxy throws', listWithLengthThatThrows, () => 'no length'],
+          ['the list is a Proxy that is revoked', revokedList, errorTextOfRevokedList],
+        ])('gives form health code 24 when %s', (_label, makeList, errorText) => {
+          expect(() => makeScopeNamesReducer({ metaScopeRoots: makeList() })).not.toThrow();
+
+          expect(initializedWith(makeList()).formHealth).toEqual(
+            configErrorHealth(`metaScopeRoots cannot be read: ${errorText()}`),
+          );
+        });
+
+        it('shows no widget and keeps code 24 after new data', () => {
+          const afterData = driveWithNames({ metaScopeRoots: revokedList() }, [
+            initHi(),
+            setMeta({}),
+            setData({}),
+          ]);
+
+          expect(afterData.formHealth).toEqual(
+            configErrorHealth(`metaScopeRoots cannot be read: ${errorTextOfRevokedList()}`),
+          );
+          expect(instanceOf(afterData, 'title')).toBeUndefined();
+        });
+      });
+
+      it('does not read the definition when the list is not valid', () => {
+        const withoutDefinition = driveWithNames({ metaScopeRoots: ['fn'] }, [
+          init(null as unknown as Record<string, any>),
+        ]);
+
+        expect(withoutDefinition.formHealth).toEqual(configErrorHealth(scopeValueMessage('fn')));
+        expect(withoutDefinition).toEqual({
+          ...createInitialState('en-US'),
+          formName: 'test-form',
+          formHealth: configErrorHealth(scopeValueMessage('fn')),
+        });
+
+        const afterData = driveWithNames({ metaScopeRoots: ['fn'] }, [
+          initHi(),
+          setMeta({}),
+          setData({}),
+        ]);
+
+        expect(afterData.formHealth).toEqual(configErrorHealth(scopeValueMessage('fn')));
+        expect(instanceOf(afterData, 'title')).toBeUndefined();
+      });
+
+      it('keeps code 24 when the form gets a new definition', () => {
+        const reduce = makeScopeNamesReducer({ metaScopeRoots: ['fn'] });
+        const initialized = reduce(createInitialState('en-US'), initHi());
+        const replaced = reduce(
+          initialized,
+          replaceDefinitionWith({ form: [heading('other', { props: { text: 'Bye' } })] }),
+        );
+
+        expect(replaced.formHealth).toEqual(initialized.formHealth);
+        expect(replaced.formHealth).toEqual(configErrorHealth(scopeValueMessage('fn')));
+      });
+    });
+
+    it.each([
+      ['a repeated name', ['route', 'route']],
+      ['indexes', ['indexes']],
+      ['a name that starts with _', ['_private']],
+      ['a name with a digit', ['a1']],
+      ['Form', ['Form']],
+      ['formatted', ['formatted']],
+      ['constructor', ['constructor']],
+      ['__proto__', ['__proto__']],
+    ])('accepts %s', (_label, metaScopeRoots) => {
+      const state = driveWithNames({ metaScopeRoots }, [
+        init({ form: [heading('title', { props: { text: 'Hi' } })] }),
+        setData({}),
+      ]);
+
+      expect(state.formHealth).toEqual({ status: 'ok' });
     });
   });
 

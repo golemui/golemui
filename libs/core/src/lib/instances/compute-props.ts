@@ -37,6 +37,11 @@ export type ComputeWidgetsContext = {
   /** For the translation configs that a translator returns inside its result. */
   expressionPolicy: ExpressionPolicy;
   /**
+   * The names of the form config key `metaScopeRoots`, for the params of the translation configs
+   * that a translator returns. Defaults to no name.
+   */
+  metaScopeRoots?: readonly string[];
+  /**
    * True for a language change. Then only the widgets that are computed already are computed
    * again, and a widget that was not computed stays so.
    */
@@ -290,7 +295,8 @@ function resolveProp(field: CompiledPropField, computation: Computation): unknow
     return value;
   }
   // A translator can return an array or an object that holds translation configs.
-  const nested = compileNestedTranslationsOf(value, computation.context.expressionPolicy);
+  const { expressionPolicy, metaScopeRoots } = computation.context;
+  const nested = compileNestedTranslationsOf(value, expressionPolicy, metaScopeRoots);
   return nested === undefined ? value : translateNested(nested, computation);
 }
 

@@ -277,6 +277,29 @@ describe('the compiled fields of a widget', () => {
       ]);
     });
 
+    it('compiles a param that starts with a configured name as an expression', () => {
+      const label = { key: 'greet', params: { name: '$sources.customer', other: '$route' } };
+      const paramsOf = (metaScopeRoots: readonly string[] | undefined) => {
+        const compiled = widgetOf(
+          compileForm(decode({ form: [textInput({ label })] }), 'warn', undefined, metaScopeRoots),
+          'name',
+        );
+        const value = baseValueOf(compiled.coreFields, 'label');
+        return (value.kind === 'translation' ? value.params : undefined)?.map((param) =>
+          'expression' in param ? { name: param.name, source: param.expression.source } : param,
+        );
+      };
+
+      expect(paramsOf(['sources'])).toEqual([
+        { name: 'name', source: '$sources.customer' },
+        { name: 'other', value: '$route' },
+      ]);
+      expect(paramsOf(undefined)).toEqual([
+        { name: 'name', value: '$sources.customer' },
+        { name: 'other', value: '$route' },
+      ]);
+    });
+
     it('compiles no params for a translation config without params', () => {
       const compiled = widgetOf(
         compile({ form: [textInput({ label: { key: 'greeting' } })] }),

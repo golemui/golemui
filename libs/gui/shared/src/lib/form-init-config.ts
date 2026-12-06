@@ -45,6 +45,11 @@ export interface GuiFormInitConfig {
    */
   expressionPolicy?: FormInitConfig['expressionPolicy'];
   /**
+   * Names of keys of `meta` that expressions read as scope values of their own. See
+   * `FormInitConfig.metaScopeRoots` in `@golemui/core`.
+   */
+  metaScopeRoots?: FormInitConfig['metaScopeRoots'];
+  /**
    * The name of the form: the id of its `<form>` element and the prefix of every DOM id inside
    * it, so two forms on one page never share an id (`name-textinput` renders as
    * `signup-name-textinput`). Widget uids, form events and `data-cy` attributes do not take it.

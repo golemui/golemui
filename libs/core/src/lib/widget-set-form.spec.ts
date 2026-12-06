@@ -188,6 +188,22 @@ describe('buildWidgetSetForm', () => {
       expect(bundle.initConfig.expressionPolicy).toBeUndefined();
       expect(bundle.initConfig.formName).toBeUndefined();
     });
+
+    it('copies metaScopeRoots', () => {
+      const { widgetSet } = makeWidgetSet();
+
+      const bundle = buildWidgetSetForm(widgetSet, makeConfig({ metaScopeRoots: ['user'] }));
+
+      expect(bundle.initConfig.metaScopeRoots).toEqual(['user']);
+    });
+
+    it('leaves metaScopeRoots undefined when the form does not set it', () => {
+      const { widgetSet } = makeWidgetSet();
+
+      const bundle = buildWidgetSetForm(widgetSet, makeConfig());
+
+      expect(bundle.initConfig.metaScopeRoots).toBeUndefined();
+    });
   });
 
   describe('validators', () => {

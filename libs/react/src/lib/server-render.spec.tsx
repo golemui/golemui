@@ -1,4 +1,5 @@
-import { preloadFormWidgets } from '@golemui/core';
+import { type FormInitConfig, preloadFormWidgets, type WithWidget } from '@golemui/core';
+import { type ComponentType } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FormComponent } from './FormComponent';
@@ -31,6 +32,28 @@ describe('server rendering a form in a plain node environment', () => {
 
     expect(html).toContain('value="Ada"');
     expect(html).toContain('value="Lovelace"');
+  });
+
+  it('reads a key of meta under the name that metaScopeRoots gives it', () => {
+    const config: FormInitConfig<ComponentType<WithWidget>> = {
+      ...buildConfig(),
+      formDef: {
+        form: {
+          uid: 'root',
+          kind: 'layout',
+          type: 'flex',
+          children: [
+            { kind: 'input', type: 'textinput', path: 'firstName', label: 'Hi {{ $user.name }}' },
+          ],
+        },
+      },
+      meta: { user: { name: 'Ada' } },
+      metaScopeRoots: ['user'],
+    };
+
+    const html = renderToString(<FormComponent config={config} validators={noopValidators} />);
+
+    expect(html).toContain('Hi Ada');
   });
 
   it('renders no loading placeholder, because the widgets were preloaded', () => {

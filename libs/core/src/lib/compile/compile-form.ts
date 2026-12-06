@@ -109,6 +109,10 @@ type PreviousWidget = {
  *   root of `previous` gives the next revision, so a compiled form without a root starts the
  *   revisions at 1 again. A form with such a compiled form must have no widget instance, because
  *   the build of the instances takes a uid and a revision as the name of one compiled widget.
+ * @param metaScopeRoots - The names of the form config key `metaScopeRoots`. A param of a
+ *   translation config that starts with one of them, such as `$user.name`, is an expression. A
+ *   form uses one list for all its definitions, because a kept compiled widget was compiled with
+ *   the list of the definition before.
  * @returns The compiled form. It is `previous` itself when no widget and no state changed. Its
  *   `root.source` has the values of the new definition. In it, each widget that was not compiled
  *   again is the object of the definition that compiled it.
@@ -127,10 +131,11 @@ export function compileForm(
   formDef: Form<string>,
   policy: ExpressionPolicy,
   previous?: CompiledForm,
+  metaScopeRoots: readonly string[] = [],
 ): CompiledForm {
   const stateNames = Object.keys(formDef.states ?? {});
   const context: WidgetCompileContext = {
-    ...createFieldCompileContext(stateNames, policy),
+    ...createFieldCompileContext(stateNames, policy, compileFormExpression, metaScopeRoots),
     rowLevels: [],
     // The root is compiled again whenever a widget below it is. So no widget of the definition
     // before has a higher revision than its root.

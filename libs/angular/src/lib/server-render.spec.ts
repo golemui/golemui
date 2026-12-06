@@ -16,6 +16,7 @@ import {
   SsrHealthHostComponent,
   SsrHostComponent,
   SsrNotPreloadedHostComponent,
+  SsrScopeNamesHostComponent,
   stubWidgetLoaders,
 } from './ssr.fixture';
 
@@ -68,6 +69,12 @@ describe('server rendering a form in a plain node environment', () => {
 
     expect(html).toContain('value="Ada"');
     expect(html).toContain('value="Lovelace"');
+  });
+
+  it('reads a key of meta under the name that metaScopeRoots gives it', async () => {
+    const html = await renderHost(SsrScopeNamesHostComponent);
+
+    expect(html).toContain('Hi Ada');
   });
 
   it('renders no loading placeholder, because the widgets were preloaded', async () => {

@@ -3,7 +3,7 @@ export { calculateCurrentState } from './calculate-current-state';
 export { calculateWidgetFlags } from './calculate-widget-flags';
 export { calculateWidgetProps, recalculateWidgetProps } from './calculate-widget-props';
 export { dropRemovedWidgetEntries } from './drop-removed-widget-entries';
-export { initialize } from './initialize';
+export { initialize, initializeWithConfigError } from './initialize';
 export { injectValidationIssues } from './inject-validation-issues';
 export { overrideWidgetProp } from './override-widget-prop';
 export { replaceDefinition, withPendingDefinition } from './replace-definition';

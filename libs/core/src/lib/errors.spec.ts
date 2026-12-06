@@ -12,6 +12,7 @@ describe('errorCodes', () => {
       initializeUidCollisionError: 21,
       initializeUnknownError: 22,
       initializeMalformedFormShapeError: 23,
+      initializeConfigError: 24,
       widgetCouldNotBeLoaded: 30,
       resolveStringInterpolationError: 40,
       expressionRejectedError: 50,

@@ -43,6 +43,11 @@ export interface WidgetSetFormInitConfig<
    * See `FormInitConfig.expressionPolicy`.
    */
   expressionPolicy?: FormInitConfig['expressionPolicy'];
+  /**
+   * Names of keys of `meta` that expressions read as scope values of their own. See
+   * `FormInitConfig.metaScopeRoots`.
+   */
+  metaScopeRoots?: FormInitConfig['metaScopeRoots'];
   formName?: string;
 }
 
@@ -116,6 +121,7 @@ export function buildWidgetSetForm<TConfig extends WidgetSetFormInitConfig<any>>
     functions: { ...(config.functions ?? {}) },
     validateOn: config.validateOn ?? 'eager',
     expressionPolicy: config.expressionPolicy,
+    metaScopeRoots: config.metaScopeRoots,
     itemRenderers: { ...(config.itemRenderers ?? {}) } as NonNullable<
       FormInitConfig<unknown>['itemRenderers']
     >,

@@ -32,6 +32,11 @@ export type FieldCompileContext = {
    * then searched one time.
    */
   nestedTranslations: Map<object, CompiledNestedTranslations>;
+  /**
+   * The names of the form config key `metaScopeRoots`. A param of a translation config that
+   * starts with one of them, such as `$user.name`, is an expression.
+   */
+  metaScopeRoots: readonly string[];
 };
 
 /**
@@ -40,12 +45,14 @@ export type FieldCompileContext = {
  * @param stateNames - The declared state names, in the order of the declaration.
  * @param policy - Which issues of the expression check make an expression fail.
  * @param compileExpression - Compiles one expression. The default compiles each call again.
+ * @param metaScopeRoots - The names of the form config key `metaScopeRoots`.
  * @returns The context.
  */
 export function createFieldCompileContext(
   stateNames: string[],
   policy: ExpressionPolicy,
   compileExpression: FieldCompileContext['compileExpression'] = compileFormExpression,
+  metaScopeRoots: readonly string[] = [],
 ): FieldCompileContext {
   // The sort is stable, so names of equal length keep the order of the declaration.
   const byNameLength = [...stateNames].sort((first, second) => second.length - first.length);
@@ -54,6 +61,7 @@ export function createFieldCompileContext(
     compileExpression,
     stateOrder: new Map(byNameLength.map((name, position) => [name, position])),
     nestedTranslations: new Map(),
+    metaScopeRoots,
   };
 }
 
@@ -171,18 +179,21 @@ export function compileOnFields(
  *
  * @param value - Any value. Only an array or a plain object can hold a translation config.
  * @param policy - Which issues of the expression check make an expression of a param fail.
+ * @param metaScopeRoots - The names of the form config key `metaScopeRoots`. A param that starts
+ *   with one of them is an expression.
  * @returns The compiled entries, or `undefined` when the value holds no translation config.
  */
 export function compileNestedTranslationsOf(
   value: unknown,
   policy: ExpressionPolicy,
+  metaScopeRoots: readonly string[] = [],
 ): CompiledNestedTranslations | undefined {
   if (!canHoldTranslations(value)) {
     return undefined;
   }
   return compileNestedTranslations(
     value,
-    createFieldCompileContext([], policy, compileFormExpressionWithCache),
+    createFieldCompileContext([], policy, compileFormExpressionWithCache, metaScopeRoots),
   );
 }
 
@@ -343,7 +354,7 @@ function compileParams(
   return Object.keys(params).map((name): CompiledParam => {
     const value: unknown = params[name];
     // The test reads the start of the text, so `$formatted` is an expression too.
-    return typeof value === 'string' && isI18nParamExpression(value)
+    return typeof value === 'string' && isI18nParamExpression(value, context.metaScopeRoots)
       ? { name, expression: context.compileExpression(value, context.policy) }
       : { name, value };
   });

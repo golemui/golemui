@@ -15,6 +15,8 @@ import { formExpressionScope } from './form-scope';
  * @param functions - The functions of the host, which an expression calls as `$fn.<name>(...)`.
  * @param expressionPolicy - Which issues of the expression check make an expression fail. It is
  *   used only for a translation config that a translator returns inside its result.
+ * @param metaScopeRoots - The names of the keys of `meta` that the expressions read as scope
+ *   values of their own, also the params of a translation config that a translator returns.
  * @returns A function from a state and the validation variables of the derive to the state with
  *   the computed widgets.
  */
@@ -23,6 +25,7 @@ export const calculateWidgetProps =
     localization: I18nTranslator,
     functions: ExpressionFunctions,
     expressionPolicy: ExpressionPolicy = 'warn',
+    metaScopeRoots: readonly string[] = [],
   ) =>
   (state: State, validationVariables: ValidationVariables): State =>
     computeIntoState(
@@ -31,6 +34,7 @@ export const calculateWidgetProps =
       localization,
       functions,
       expressionPolicy,
+      metaScopeRoots,
       false,
     );
 
@@ -41,6 +45,8 @@ export const calculateWidgetProps =
  * @param localization - The translator of the host.
  * @param functions - The functions of the host, which an expression calls as `$fn.<name>(...)`.
  * @param expressionPolicy - Which issues of the expression check make an expression fail.
+ * @param metaScopeRoots - The names of the keys of `meta` that the expressions read as scope
+ *   values of their own.
  * @returns A function from a state to the state with the computed widgets. The validation
  *   variables come from the validations of the state.
  */
@@ -49,6 +55,7 @@ export const recalculateWidgetProps =
     localization: I18nTranslator,
     functions: ExpressionFunctions,
     expressionPolicy: ExpressionPolicy = 'warn',
+    metaScopeRoots: readonly string[] = [],
   ) =>
   (state: State): State =>
     computeIntoState(
@@ -57,6 +64,7 @@ export const recalculateWidgetProps =
       localization,
       functions,
       expressionPolicy,
+      metaScopeRoots,
       true,
     );
 
@@ -70,19 +78,21 @@ function computeIntoState(
   localization: I18nTranslator,
   functions: ExpressionFunctions,
   expressionPolicy: ExpressionPolicy,
+  metaScopeRoots: readonly string[],
   onlyComputedWidgets: boolean,
 ): State {
   try {
     const instances = computeWidgets(
       state.instances,
       state.compiled.root,
-      formExpressionScope(state, validationVariablesOf(), functions),
+      formExpressionScope(state, validationVariablesOf(), functions, metaScopeRoots),
       {
         data: state.data,
         activeStates: new Set(state.currentStates),
         translator: localization,
         overrides: state.widgetPropOverrides,
         expressionPolicy,
+        metaScopeRoots,
         onlyComputedWidgets,
       },
     );

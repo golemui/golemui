@@ -173,7 +173,8 @@ const FORBIDDEN_NAMES = new Set([
 
 // An arrow parameter with one of these names hides the scope value inside the function body,
 // and then `$fn.name(...)` could call any function.
-const SCOPE_ROOTS = new Set([
+/** The scope values that core gives every expression. A name of `metaScopeRoots` is none of them. */
+export const SCOPE_ROOTS: ReadonlySet<string> = new Set([
   '$form',
   '$meta',
   '$errors',
@@ -410,12 +411,21 @@ export function measureExpression(expression: string): ExpressionSize {
  * every other value to the translator unchanged.
  *
  * @param value - The param value as written in the form definition.
- * @returns True when the value starts with a scope value such as `$form`.
+ * @param metaScopeRoots - The names of the form config key `metaScopeRoots`. A value is an
+ *   expression when it starts with `$` and one of these names as a whole name: `$app.total` for
+ *   `['app']`, and not `$apple`.
+ * @returns True when the value starts with a scope value such as `$form`, or with a configured
+ *   name.
  * @example
  * isI18nParamExpression('$form.firstName'); // true
  * isI18nParamExpression('$5.00'); // false
+ * isI18nParamExpression('$user.name'); // false
+ * isI18nParamExpression('$user.name', ['user']); // true
  */
-export function isI18nParamExpression(value: string): boolean {
+export function isI18nParamExpression(
+  value: string,
+  metaScopeRoots: readonly string[] = [],
+): boolean {
   return (
     value.startsWith('$form') ||
     value.startsWith('$meta') ||
@@ -425,7 +435,35 @@ export function isI18nParamExpression(value: string): boolean {
     value.startsWith('$fn') ||
     // With the parenthesis, so a literal such as '$logo' stays a literal.
     value.startsWith('$log(') ||
-    value === '$formIsInvalid'
+    value === '$formIsInvalid' ||
+    startsWithConfiguredName(value, metaScopeRoots)
+  );
+}
+
+function startsWithConfiguredName(value: string, metaScopeRoots: readonly string[]): boolean {
+  if (metaScopeRoots.length === 0 || !value.startsWith('$')) {
+    return false;
+  }
+  return metaScopeRoots.some(
+    (name) => value.startsWith(name, 1) && !isPartOfParsedName(value.charCodeAt(name.length + 1)),
+  );
+}
+
+/**
+ * True for a character that the expression parser reads as a part of a name: a letter, a digit,
+ * `_` or `$`. The parser reads every character from code 192 on as a letter, except `×` and `÷`.
+ * So `$appé` is one name for the parser, and a param `$appé` does not read `$app`.
+ *
+ * @param code - A character code. `NaN` after the end of the text.
+ */
+function isPartOfParsedName(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 36 ||
+    code === 95 ||
+    (code >= 192 && code !== 215 && code !== 247)
   );
 }
 
