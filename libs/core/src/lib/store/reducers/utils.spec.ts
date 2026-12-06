@@ -72,11 +72,47 @@ describe('deepEqualWithin', () => {
     expect(deepEqualWithin([NaN], [0], 100)).toBe(false);
   });
 
-  it('does not read an empty place of its first array, as deepEqual does not', () => {
+  it('gives false for an empty place and a value in both orders, where deepEqual reads no empty place of its first list', () => {
     // eslint-disable-next-line no-sparse-arrays
-    expect(deepEqualWithin([, 1], [5, 1], 100)).toBe(true);
+    expect(deepEqualWithin([, 1], [5, 1], 100)).toBe(false);
     // eslint-disable-next-line no-sparse-arrays
     expect(deepEqualWithin([5, 1], [, 1], 100)).toBe(false);
+    // eslint-disable-next-line no-sparse-arrays
+    expect(deepEqual([, 1], [5, 1])).toBe(true);
+  });
+
+  it('gives false for an empty place and undefined, in both orders', () => {
+    // eslint-disable-next-line no-sparse-arrays
+    expect(deepEqualWithin([, 1], [undefined, 1], 100)).toBe(false);
+    // eslint-disable-next-line no-sparse-arrays
+    expect(deepEqualWithin([undefined, 1], [, 1], 100)).toBe(false);
+  });
+
+  it('gives true for two lists with an empty place at the same index', () => {
+    // eslint-disable-next-line no-sparse-arrays
+    expect(deepEqualWithin([, 1], [, 1], 100)).toBe(true);
+  });
+
+  it('gives false for an own key __proto__ and an object without it, where deepEqual reads the prototype', () => {
+    // `JSON.parse` writes `__proto__` as an own key. Each object has one key.
+    const withOwnProtoKey: unknown = JSON.parse('{"__proto__": {}}');
+
+    expect(deepEqualWithin(withOwnProtoKey, { required: true }, 100)).toBe(false);
+    expect(deepEqualWithin({ required: true }, withOwnProtoKey, 100)).toBe(false);
+    expect(deepEqual(withOwnProtoKey, { required: true })).toBe(true);
+  });
+
+  it('compares the values of two own keys __proto__', () => {
+    const first: unknown = JSON.parse('{"__proto__": {"a": 1}}');
+
+    expect(deepEqualWithin(first, JSON.parse('{"__proto__": {"a": 1}}'), 100)).toBe(true);
+    expect(deepEqualWithin(first, JSON.parse('{"__proto__": {"a": 2}}'), 100)).toBe(false);
+  });
+
+  it('gives false for a key that the other object has only as a key that is not enumerable', () => {
+    const withHiddenKey = Object.defineProperty({ b: 1 }, 'a', { value: 1, enumerable: false });
+
+    expect(deepEqualWithin({ a: 1 }, withHiddenKey, 100)).toBe(false);
   });
 
   it('counts each item of two lists and each key of two objects as one comparison', () => {
@@ -137,6 +173,15 @@ describe('isSameComputedValue', () => {
     expect(isSameComputedValue(NaN, NaN)).toBe(true);
     expect(isSameComputedValue({ minimum: NaN }, { minimum: NaN })).toBe(true);
     expect(isSameComputedValue(NaN, 0)).toBe(false);
+  });
+
+  it('gives false for a list that got a value at an empty place', () => {
+    // eslint-disable-next-line no-sparse-arrays
+    expect(isSameComputedValue([, 1], [5, 1])).toBe(false);
+  });
+
+  it('gives false for an object with an own key __proto__ and another object with one key', () => {
+    expect(isSameComputedValue(JSON.parse('{"__proto__": {}}'), { required: true })).toBe(false);
   });
 
   it('compares two lists of 1000000 items, and gives false for two equal lists with one more', () => {

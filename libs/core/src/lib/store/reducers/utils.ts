@@ -36,9 +36,14 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 type ComparisonCount = { left: number };
 
 /**
- * Compares two values as {@link deepEqual} does, with a limit for the work of the call. One
- * result differs: `NaN` is equal to `NaN`.
+ * Compares two values as {@link deepEqual} does, with a limit for the work of the call. Three
+ * results differ. `NaN` is equal to `NaN`. An empty place of a list is equal only to an empty
+ * place, where `deepEqual` does not read an empty place of its first list. Each key of an object
+ * must be a key that `Object.keys` gives for the other object, where `deepEqual` also accepts a
+ * key of its prototype, such as `__proto__`.
  *
+ * @param a - A value.
+ * @param b - The value to compare with `a`.
  * @param maxComparisons - The most comparisons of the call. Each item of two arrays that are
  *   compared is one comparison, and so is each key of two plain objects.
  * @returns True when the values are equal and the call needed no more than `maxComparisons`
@@ -61,26 +66,58 @@ function isEqualWithin(a: unknown, b: unknown, count: ComparisonCount): boolean 
   if (a === b || (a !== a && b !== b)) {
     return true;
   }
-
   if (Array.isArray(a) && Array.isArray(b)) {
-    if (a.length !== b.length) {
-      return false;
-    }
-    // Before the read of the items, so that a list over the limit is not read.
-    count.left -= a.length;
-    return count.left >= 0 && a.every((item, index) => isEqualWithin(item, b[index], count));
+    return areEqualListsWithin(a, b, count);
   }
-
   if (isPlainObject(a) && isPlainObject(b)) {
-    const keys = Object.keys(a);
-    if (keys.length !== Object.keys(b).length) {
+    return areEqualObjectsWithin(a, b, count);
+  }
+  return false;
+}
+
+function areEqualListsWithin(a: unknown[], b: unknown[], count: ComparisonCount): boolean {
+  const length = a.length;
+  if (length !== b.length) {
+    return false;
+  }
+  // Before the read of the items, so that a list over the limit is not read.
+  count.left -= length;
+  if (count.left < 0) {
+    return false;
+  }
+  for (let index = 0; index < length; index += 1) {
+    // An empty place reads as `undefined`, so only `in` tells it from a value.
+    if (index in a !== index in b || !isEqualWithin(a[index], b[index], count)) {
       return false;
     }
-    count.left -= keys.length;
-    return count.left >= 0 && keys.every((key) => key in b && isEqualWithin(a[key], b[key], count));
   }
+  return true;
+}
 
-  return false;
+function areEqualObjectsWithin(
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+  count: ComparisonCount,
+): boolean {
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) {
+    return false;
+  }
+  count.left -= keys.length;
+  if (count.left < 0) {
+    return false;
+  }
+  for (const key of keys) {
+    // `key in b` also finds a key of the prototype. `b.__proto__` is then the prototype, which
+    // is equal to `{}`.
+    if (
+      !Object.prototype.propertyIsEnumerable.call(b, key) ||
+      !isEqualWithin(a[key], b[key], count)
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // The result of an expression can hold one list in many places, and an expression builds such
@@ -90,6 +127,8 @@ const MAX_COMPARISONS_OF_A_COMPUTED_VALUE = 1_000_000;
 /**
  * Compares a computed value of a widget with the value that the derive before gave.
  *
+ * @param previous - The value that the derive before gave.
+ * @param current - The value of this derive.
  * @returns True when the two values are equal, also for `NaN` and `NaN`. Two values count as
  *   not equal when their comparison needs more than 1,000,000 comparisons of
  *   {@link deepEqualWithin}, or when they cannot be compared: a read of them throws, or a value

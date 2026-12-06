@@ -540,6 +540,42 @@ describe('reducer: the result of a template', () => {
       expect(calculatedOf(next, 'list')).not.toBe(calculatedOf(state, 'list'));
     });
 
+    it('gives the new list after the data fills an empty place of the list', () => {
+      const setWidgetData = (path: string, data: unknown): Action => ({
+        type: 'SET_WIDGET_DATA',
+        payload: { path, data },
+      });
+      const { state, reduce } = start({ form: [list({ rows: '{{ $form.items }}' })] });
+      const withEmptyPlace = reduce(state, setWidgetData('items.1', 1));
+
+      const next = reduce(withEmptyPlace, setWidgetData('items.0', 5));
+
+      expect(0 in (propsOf(withEmptyPlace, 'list')['rows'] as unknown[])).toBe(false);
+      expect(propsOf(next, 'list')['rows']).toEqual([5, 1]);
+      expect(propsOf(next, 'list')['rows']).toBe(next.data['items']);
+    });
+
+    it('gives the new validator after a validator object with an own key __proto__', () => {
+      const amount = {
+        kind: 'input',
+        uid: 'amount',
+        type: 'textinput',
+        path: 'amount',
+        label: 'Amount',
+        validator: '{{ $form.rules }}',
+      };
+      // `JSON.parse` writes `__proto__` as an own key, so the object has one key.
+      const { state, reduce } = start({
+        form: [amount],
+        data: { rules: JSON.parse('{"__proto__": {}}') },
+      });
+
+      const next = reduce(reduce(state, setData({ rules: { required: true } })), validateAllAction);
+
+      expect(fieldsOf(next, 'amount')['validator']).toEqual({ required: true });
+      expect(next.validations['amount']).toEqual(['required']);
+    });
+
     it('compares a result that holds the same list many times in a bounded time', () => {
       // Each derive builds a new list of 28 levels. Each level holds the level below two times,
       // so a comparison of every pair of lists would compare 2^28 pairs.
