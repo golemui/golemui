@@ -129,6 +129,8 @@ export type CompiledCandidate = {
  * How the value of a field is computed.
  *
  * - `constant`: the value of the definition, the same reference.
+ * - `expression`: a text that is exactly one `{{ }}`. The result is the result of the
+ *   expression, with its type.
  * - `interpolation`: a text with `{{ }}`. The result is the texts and the results of the
  *   expressions, joined into one text.
  * - `translation`: a translation config. The result is what the translator returns.
@@ -140,7 +142,8 @@ export type CompiledCandidate = {
  */
 export type CompiledValue =
   | { kind: 'constant'; value: unknown }
-  | { kind: 'interpolation'; parts: (string | CompiledExpression)[] }
+  | { kind: 'expression'; expression: CompiledExpression }
+  | { kind: 'interpolation'; parts: (string | CompiledExpression<string>)[] }
   | CompiledTranslation
   | CompiledNestedTranslations
   | { kind: 'flag'; flag: 'disabled' | 'readonly' }
@@ -189,8 +192,11 @@ export type ExpressionScope = Record<string, unknown>;
  *
  * A row condition that names its row outside code is the one case that is compiled when a row
  * evaluates it: it has no `failure` and no `warning`. See `compileRowCondition`.
+ *
+ * `Result` is `string` for an expression of a text with `{{ }}`, whose `evaluate` gives the text
+ * of the result.
  */
-export type CompiledExpression = {
+export type CompiledExpression<Result = unknown> = {
   /** The text that a message about this expression quotes. */
   source: string;
   /**
@@ -198,7 +204,7 @@ export type CompiledExpression = {
    * `strict` policy it also throws an `ExpressionRejectedError` when an evaluation passes a run
    * limit.
    */
-  evaluate: (scope: ExpressionScope) => unknown;
+  evaluate: (scope: ExpressionScope) => Result;
   /**
    * Why the expression cannot run: it does not parse, the expression check rejects it (an
    * `ExpressionRejectedError`), or the compiler of the parsed text rejects it.

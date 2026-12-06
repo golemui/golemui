@@ -3,7 +3,11 @@ import { isTranslationConfig, type TranslationConfig } from '../i18n';
 import { hasWhen } from '../store/reducers/utils';
 import { type ExpressionPolicy, isI18nParamExpression } from '../utils/check-expression';
 import { forbiddenPathSegmentIssue, isPlainObject } from '../utils/object';
-import { compileFormExpression, compileFormExpressionWithCache } from './compile-expression';
+import {
+  compileExpressionOfText,
+  compileFormExpression,
+  compileFormExpressionWithCache,
+} from './compile-expression';
 import {
   type CompiledCandidate,
   type CompiledExpression,
@@ -18,7 +22,7 @@ import {
 /** What the fields of every widget of one form definition share. */
 export type FieldCompileContext = {
   policy: ExpressionPolicy;
-  /** Compiles one expression of a text with `{{ }}` or of a param of a translation config. */
+  /** Compiles one expression of a param of a translation config. */
   compileExpression: (source: string, policy: ExpressionPolicy) => CompiledExpression;
   /**
    * The position of each declared state in the order in which the keys with a state suffix are
@@ -293,7 +297,8 @@ function compileCoreValue(
   if (name === 'defaultValue') {
     return constant(value);
   }
-  return compileTextOrTranslation(value, context);
+  // Every widget shows a label as a text, so a label never keeps the type of a result.
+  return compileTextOrTranslation(value, context, name !== 'label');
 }
 
 function compilePropValue(
@@ -301,40 +306,78 @@ function compilePropValue(
   translatesNestedConfigs: boolean,
   context: FieldCompileContext,
 ): CompiledValue {
-  const compiled = compileTextOrTranslation(value, context);
+  const compiled = compileTextOrTranslation(value, context, true);
   if (compiled.kind !== 'constant' || !translatesNestedConfigs || !canHoldTranslations(value)) {
     return compiled;
   }
   return compileNestedTranslations(value, context) ?? compiled;
 }
 
-/** An object with a text `key` is a translation config, and a text can hold `{{ }}`. */
-function compileTextOrTranslation(value: unknown, context: FieldCompileContext): CompiledValue {
+/**
+ * An object with a text `key` is a translation config, and a text can hold `{{ }}`.
+ *
+ * @param keepsType - True when a text that is exactly one `{{ }}` gives the result of its
+ *   expression as it is. False when it gives the text of that result.
+ */
+function compileTextOrTranslation(
+  value: unknown,
+  context: FieldCompileContext,
+  keepsType: boolean,
+): CompiledValue {
   if (isTranslationConfig(value)) {
     return compileTranslation(value, context);
   }
   if (typeof value === 'string') {
-    return compileText(value, context);
+    return compileText(value, context, keepsType);
   }
   return constant(value);
 }
 
-// `[^}]` ends a slot at its first closing brace, so a slot cannot hold an object literal.
-const TEXT_SLOT = /\{\{([^}]+)\}\}/g;
+const TEMPLATE_START = '{{';
+const TEMPLATE_END = '}}';
 
-function compileText(text: string, context: FieldCompileContext): CompiledValue {
-  const parts: (string | CompiledExpression)[] = [];
-  let endOfLastSlot = 0;
-  for (const slot of text.matchAll(TEXT_SLOT)) {
-    parts.push(text.slice(endOfLastSlot, slot.index));
-    parts.push(context.compileExpression(slot[1].trim(), context.policy));
-    endOfLastSlot = slot.index + slot[0].length;
+/**
+ * A template starts at `{{` and ends at the first `}}` after it. So its expression can hold one
+ * `}`, and an object inside an object needs a space between its two closing braces.
+ */
+function compileText(
+  text: string,
+  context: FieldCompileContext,
+  keepsType: boolean,
+): CompiledValue {
+  if (keepsType && isOneTemplate(text)) {
+    const source = text.slice(TEMPLATE_START.length, -TEMPLATE_END.length).trim();
+    return { kind: 'expression', expression: compileFormExpression(source, context.policy) };
+  }
+  const parts: (string | CompiledExpression<string>)[] = [];
+  let endOfLastTemplate = 0;
+  let start = text.indexOf(TEMPLATE_START);
+  while (start !== -1) {
+    const end = text.indexOf(TEMPLATE_END, start);
+    if (end === -1) {
+      break;
+    }
+    const source = text.slice(start + TEMPLATE_START.length, end).trim();
+    parts.push(
+      text.slice(endOfLastTemplate, start),
+      compileExpressionOfText(source, context.policy),
+    );
+    endOfLastTemplate = end + TEMPLATE_END.length;
+    start = text.indexOf(TEMPLATE_START, endOfLastTemplate);
   }
   if (parts.length === 0) {
     return constant(text);
   }
-  parts.push(text.slice(endOfLastSlot));
+  parts.push(text.slice(endOfLastTemplate));
   return { kind: 'interpolation', parts };
+}
+
+/** True for a text that starts with `{{` and whose first `}}` is its end. */
+function isOneTemplate(text: string): boolean {
+  return (
+    text.startsWith(TEMPLATE_START) &&
+    text.indexOf(TEMPLATE_END) === text.length - TEMPLATE_END.length
+  );
 }
 
 function compileTranslation(

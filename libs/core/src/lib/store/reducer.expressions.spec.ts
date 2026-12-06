@@ -161,8 +161,8 @@ describe('reducer: expressions', () => {
       });
 
       expect(next.formHealth).toEqual({ status: 'ok' });
-      expect(textOf(next, 'rowSums[0]')).toBe('1,2');
-      expect(textOf(next, 'rowSums[1]')).toBe('2,3');
+      expect(textOf(next, 'rowSums[0]')).toEqual([1, 2]);
+      expect(textOf(next, 'rowSums[1]')).toEqual([2, 3]);
     });
   });
 

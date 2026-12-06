@@ -1699,7 +1699,7 @@ describe('reducer end-to-end', () => {
       expect(state.currentStates).toEqual(['broken']);
       expect(flagsOf(state, 'vatHint')).toEqual({ hidden: false });
       expect(flagsOf(state, 'pay')).toEqual({ disabled: true });
-      expect(propsOf(state, 'status')['text']).toBe('true');
+      expect(propsOf(state, 'status')['text']).toBe(true);
       expect(state.isFormValid).toBe(false);
     });
 
@@ -1710,7 +1710,7 @@ describe('reducer end-to-end', () => {
       expect(state.currentStates).toEqual([]);
       expect(flagsOf(state, 'vatHint')).toEqual({ hidden: true });
       expect(flagsOf(state, 'pay')).toEqual({ disabled: false });
-      expect(propsOf(state, 'status')['text']).toBe('false');
+      expect(propsOf(state, 'status')['text']).toBe(false);
       expect(state.isFormValid).toBe(true);
     });
 
@@ -1722,7 +1722,7 @@ describe('reducer end-to-end', () => {
       expect(state.currentStates).toEqual(['broken']);
       expect(flagsOf(state, 'vatHint')).toEqual({ hidden: false });
       expect(flagsOf(state, 'pay')).toEqual({ disabled: true });
-      expect(propsOf(state, 'status')['text']).toBe('true');
+      expect(propsOf(state, 'status')['text']).toBe(true);
       expect(state.isFormValid).toBe(false);
     });
 
@@ -1815,7 +1815,7 @@ describe('reducer end-to-end', () => {
       const state = reduce(failed, setWidgetData('isCompany', false));
 
       expect(flagsOf(state, 'companyVat')).toEqual({ hidden: true });
-      expect(propsOf(state, 'status')['text']).toBe('true');
+      expect(propsOf(state, 'status')['text']).toBe(true);
     });
 
     it('removes the errors of a row input when its row hides it', () => {
@@ -1858,12 +1858,12 @@ describe('reducer end-to-end', () => {
         validateAllAction,
       ]);
       expect(failed.validations['rows.0.name']).toEqual(['required']);
-      expect(propsOf(failed, 'status')['text']).toBe('true');
+      expect(propsOf(failed, 'status')['text']).toBe(true);
 
       const reduce = makeReducer();
       const state = reduce(failed, setData({ rows: [{ active: false }] }));
 
-      expect(propsOf(state, 'status')['text']).toBe('false');
+      expect(propsOf(state, 'status')['text']).toBe(false);
     });
 
     it('follows a chain of inputs that hide each other through $errors', () => {
@@ -5952,12 +5952,12 @@ describe('reducer end-to-end', () => {
         createInitialState('en-US'),
       );
       expect(shown.validations).toEqual({ email: [requiredMessage['en-US']] });
-      expect(propsOf(shown, 'emailError')['text']).toBe(requiredMessage['en-US']);
+      expect(propsOf(shown, 'emailError')['text']).toEqual([requiredMessage['en-US']]);
 
       const spanish = changeLanguage(shown, 'es-ES');
 
       expect(spanish.validations).toEqual({ email: [requiredMessage['es-ES']] });
-      expect(propsOf(spanish, 'emailError')['text']).toBe(requiredMessage['es-ES']);
+      expect(propsOf(spanish, 'emailError')['text']).toEqual([requiredMessage['es-ES']]);
       expect(spanish.isFormValid).toBe(false);
       expect(spanish.touchedControls).toBe(shown.touchedControls);
     });

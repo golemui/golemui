@@ -7,7 +7,10 @@ import {
   type ExpressionPolicy,
 } from '../utils/check-expression';
 import { isDevMode } from '../utils/dev-mode';
-import { compileAcceptedExpression } from '../utils/expression-run-limits';
+import {
+  compileAcceptedExpression,
+  compileAcceptedExpressionAsText,
+} from '../utils/expression-run-limits';
 import {
   COMPILED_EXPRESSION_CACHE_LIMIT,
   compileExpression,
@@ -61,16 +64,33 @@ export function compileFormExpression(
   source: string,
   policy: ExpressionPolicy,
 ): CompiledExpression {
-  const notParsed = failureOfUnknownPolicy(source, policy) ?? failureOfLength(source, policy);
-  if (notParsed !== undefined) {
-    return notParsed;
-  }
-  try {
-    const ast: unknown = parse(normalizeArrayIndexes(source));
-    return compileParsedExpression(source, checkParsedExpression(source, ast), ast, policy);
-  } catch (error) {
-    return failedExpression(source, error);
-  }
+  return compileSource<unknown>(source, policy, compileAcceptedExpression);
+}
+
+/**
+ * Compiles one expression of a text with `{{ }}` and other text around it, as
+ * {@link compileFormExpression} does. Its `evaluate` gives the text that the form writes for
+ * the result: no text for `null` and `undefined`, and what `String` gives for any other result.
+ *
+ * The conversion to a text is a part of the evaluation. So an error of the conversion comes
+ * from `evaluate`, and the run limits count a list or an object that is converted.
+ *
+ * @param source - The expression as written, without `{{ }}`.
+ * @param policy - Which issues of the expression check make the expression fail.
+ * @returns The compiled expression.
+ *
+ * @example
+ * ```ts
+ * const count = compileExpressionOfText('$form.rows.length', 'warn');
+ * count.evaluate({ $form: { rows: ['a', 'b'] } }); // '2'
+ * compileExpressionOfText('$form.rows', 'warn').evaluate({ $form: { rows: ['a', 'b'] } }); // 'a,b'
+ * ```
+ */
+export function compileExpressionOfText(
+  source: string,
+  policy: ExpressionPolicy,
+): CompiledExpression<string> {
+  return compileSource(source, policy, compileAcceptedExpressionAsText);
 }
 
 // One map for each policy, because one text can fail with `strict` and run with `warn`.
@@ -197,12 +217,43 @@ export function compileRowCondition(
   }
   // The check ran on the text of one row, before the indexes became reads of the scope. So
   // it counts the nodes that the text of every row has.
-  return compileParsedExpression(source, parsed.issues, parsed.ast, policy);
+  return compileParsedExpression<unknown>(
+    source,
+    parsed.issues,
+    parsed.ast,
+    policy,
+    compileAcceptedExpression,
+  );
 }
 
 // -----------------------------------------------------------------------------
 // One expression
 // -----------------------------------------------------------------------------
+
+/** Compiles a syntax tree that the expression check accepted into the evaluator of a result. */
+type CompileAccepted<Result> = (
+  ast: unknown,
+  expression: string,
+  policy: ExpressionPolicy,
+) => (scope?: unknown) => Result;
+
+function compileSource<Result>(
+  source: string,
+  policy: ExpressionPolicy,
+  compileAccepted: CompileAccepted<Result>,
+): CompiledExpression<Result> {
+  const notParsed = failureOfUnknownPolicy(source, policy) ?? failureOfLength(source, policy);
+  if (notParsed !== undefined) {
+    return notParsed;
+  }
+  try {
+    const ast: unknown = parse(normalizeArrayIndexes(source));
+    const issues = checkParsedExpression(source, ast);
+    return compileParsedExpression(source, issues, ast, policy, compileAccepted);
+  } catch (error) {
+    return failedExpression(source, error);
+  }
+}
 
 /**
  * A host written in JavaScript can pass any value as the policy. No expression runs with a
@@ -211,7 +262,7 @@ export function compileRowCondition(
 function failureOfUnknownPolicy(
   source: string,
   policy: ExpressionPolicy,
-): CompiledExpression | undefined {
+): CompiledExpression<never> | undefined {
   if (policy === 'warn' || policy === 'strict') {
     return undefined;
   }
@@ -225,19 +276,23 @@ function failureOfUnknownPolicy(
  * With the `strict` policy, an expression over the length limit fails. The check for it comes
  * before the parse, so that a very long text is never parsed.
  */
-function failureOfLength(source: string, policy: ExpressionPolicy): CompiledExpression | undefined {
+function failureOfLength(
+  source: string,
+  policy: ExpressionPolicy,
+): CompiledExpression<never> | undefined {
   const lengthIssue = policy === 'strict' ? expressionLengthIssue(source) : undefined;
   return lengthIssue === undefined
     ? undefined
     : failedExpression(source, new ExpressionRejectedError(lengthIssue));
 }
 
-function compileParsedExpression(
+function compileParsedExpression<Result>(
   source: string,
   issues: ExpressionIssue[],
   ast: unknown,
   policy: ExpressionPolicy,
-): CompiledExpression {
+  compileAccepted: CompileAccepted<Result>,
+): CompiledExpression<Result> {
   // An issue of every policy, such as a forbidden name, is the more serious one to name.
   const rejection =
     issues.find((issue) => issue.failsIn === 'every-policy') ??
@@ -246,9 +301,9 @@ function compileParsedExpression(
     return failedExpression(source, new ExpressionRejectedError(rejection));
   }
 
-  let compiled: CompiledExpression;
+  let compiled: CompiledExpression<Result>;
   try {
-    compiled = { source, evaluate: compileAcceptedExpression(ast, source, policy) };
+    compiled = { source, evaluate: compileAccepted(ast, source, policy) };
   } catch (error) {
     // The compiler rejects a few texts that parse, such as `()`.
     compiled = failedExpression(source, error);
@@ -259,7 +314,7 @@ function compileParsedExpression(
   return compiled;
 }
 
-function failedExpression(source: string, error: unknown): CompiledExpression {
+function failedExpression(source: string, error: unknown): CompiledExpression<never> {
   const failure = error as Error;
   return {
     source,
