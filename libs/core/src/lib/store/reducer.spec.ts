@@ -4367,8 +4367,9 @@ describe('reducer end-to-end', () => {
     });
 
     describe('reads undefined for a configured name that meta does not have', () => {
-      // The results of the block "scope roots that core does not know". A code that gives a
-      // configured name another value than `undefined` fails them.
+      // The first four specs give the results of the block "scope roots that core does not
+      // know". A name that reads `null` gives the same four results, so the last spec reads the
+      // type of the name.
       const driveRoute = (actions: Action[]): State =>
         driveWithNames({ metaScopeRoots: ['route'] }, actions);
 
@@ -4417,6 +4418,16 @@ describe('reducer end-to-end', () => {
         if (state.formHealth.status === 'errored') {
           expect(state.formHealth.code).toBe(11);
         }
+      });
+
+      it('gives the name the type undefined', () => {
+        const state = driveRoute([
+          init({ form: [heading('title', { props: { text: '{{ typeof $route }}' } })] }),
+          setData({}),
+        ]);
+
+        expect(state.formHealth).toEqual({ status: 'ok' });
+        expect(textOf(state, 'title')).toBe('undefined');
       });
     });
 

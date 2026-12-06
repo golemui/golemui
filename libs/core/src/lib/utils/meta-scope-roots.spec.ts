@@ -46,7 +46,8 @@ describe('metaScopeRootsIssue', () => {
     expect(metaScopeRootsIssue(['route', 'fn', 42])).toBe(scopeValueMessage('fn'));
   });
 
-  // This spec fails when a new scope value of core is added to one place only.
+  // Each name of SCOPE_ROOTS is refused. form-scope.spec.ts checks that the scope of an expression
+  // has the values of SCOPE_ROOTS and no other.
   it.each([...SCOPE_ROOTS])('refuses each scope value of the expression check: %s', (root) => {
     const name = root.slice(1);
 

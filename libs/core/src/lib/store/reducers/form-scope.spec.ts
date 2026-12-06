@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type ExpressionFunctions } from '../../shared';
+import { SCOPE_ROOTS } from '../../utils/check-expression';
 import { type ValidationVariables } from '../../utils/form';
 import { createInitialState, type State } from '../model';
 import { formExpressionScope } from './form-scope';
@@ -32,6 +33,14 @@ describe('formExpressionScope', () => {
       '$index',
       '$fn',
     ]);
+  });
+
+  // The check of metaScopeRoots refuses the names of SCOPE_ROOTS. A scope value of core that
+  // SCOPE_ROOTS does not have would replace the value of a configured name with no error.
+  it('gives the scope values that the expression check knows, and no other', () => {
+    const scope = formExpressionScope(stateWithMeta({}), variables, functions);
+
+    expect(new Set(Object.keys(scope))).toEqual(new Set(SCOPE_ROOTS));
   });
 
   it('gives a configured name the same object as the key of meta', () => {
