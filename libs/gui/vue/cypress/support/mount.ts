@@ -15,11 +15,13 @@ import CustomItemRenderer from '../components/custom-item-renderer/CustomItemRen
 export const mountFramework = (options: MountOptions) => {
   const customWidgetLoaders: WidgetLoaders<Component<WithWidget>> = options.withCustomComponent
     ? {
-        heading: async () => (await import('../components/heading/HeadingComponent.vue')).default,
-        customdate: async () => (await import('../components/custom-date/Customdate.vue')).default,
-        customLayout: async () =>
+        'app-heading': async () =>
+          (await import('../components/heading/HeadingComponent.vue')).default,
+        'app-customDate': async () =>
+          (await import('../components/custom-date/Customdate.vue')).default,
+        'app-customLayout': async () =>
           (await import('../components/custom-layout/CustomLayout.vue')).default,
-        customAction: async () =>
+        'app-customAction': async () =>
           (await import('../components/custom-action/CustomAction.vue')).default,
       }
     : {};

@@ -5,6 +5,7 @@ import type { I18nTranslator } from './i18n';
 import type { ExpressionFunctions, ValidateOn } from './shared';
 import type { Action } from './store/actions';
 import type { Middleware, State } from './store/model';
+import { isDevMode } from './utils/dev-mode';
 
 /**
  * The services that the components of a widget set read at render time. Core does not read
@@ -24,6 +25,11 @@ export interface WidgetSetFormInitConfig<
 > {
   /** The form definition: a JSON document, as an object or as a string. */
   formDef: string | Record<string, any>;
+  /**
+   * Loaders of the custom widgets of this form, by widget type. A custom type has a hyphen, such
+   * as `acme-mapPicker`: the types without one are reserved for GolemUI, and the form warns about
+   * them in dev mode. A key that is a built-in type replaces that widget.
+   */
   customWidgetLoaders?: Record<string, () => Promise<unknown>>;
   customValidators?: Record<string, unknown>;
   data?: Record<string, any>;
@@ -108,6 +114,9 @@ export function buildWidgetSetForm<TConfig extends WidgetSetFormInitConfig<any>>
   widgetSet: WidgetSetDefinition<any, TConfig>,
   config: TConfig,
 ): WidgetSetFormBundle {
+  if (isDevMode() && config.customWidgetLoaders) {
+    warnAboutCustomTypesWithoutHyphen(widgetSet.widgetLoaders, config.customWidgetLoaders);
+  }
   const initConfig: FormInitConfig<unknown> = {
     formDef: config.formDef,
     widgetLoaders: {
@@ -140,4 +149,37 @@ export function buildWidgetSetForm<TConfig extends WidgetSetFormInitConfig<any>>
   );
 
   return { initConfig, validators };
+}
+
+const warnedCustomTypes = new Set<string>();
+
+/**
+ * Warns once for each custom widget type without a hyphen. The types without a hyphen are
+ * reserved for the widgets of GolemUI, so a later version can add a widget of that name, and a
+ * custom type has a hyphen, as a custom element has (`acme-mapPicker`). A key that replaces a
+ * loader of the widget set is not a new type, so it gets no warning.
+ *
+ * @param widgetSetLoaders - The widget loaders of the widget set.
+ * @param customWidgetLoaders - The `customWidgetLoaders` of the form.
+ */
+function warnAboutCustomTypesWithoutHyphen(
+  widgetSetLoaders: WidgetLoaders<unknown>,
+  customWidgetLoaders: Record<string, unknown>,
+): void {
+  for (const type of Object.keys(customWidgetLoaders)) {
+    if (
+      type.includes('-') ||
+      Object.prototype.hasOwnProperty.call(widgetSetLoaders, type) ||
+      warnedCustomTypes.has(type)
+    ) {
+      continue;
+    }
+    warnedCustomTypes.add(type);
+    console.warn(
+      `[GolemUI] The custom widget type "${type}" has no hyphen. The types without a hyphen are ` +
+        'reserved for the widgets of GolemUI, so a later version can add a widget with this name. ' +
+        `Give the custom type a hyphen, such as "acme-${type}", in customWidgetLoaders and in the ` +
+        'form definition.',
+    );
+  }
 }

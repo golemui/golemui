@@ -6,7 +6,9 @@ import { mountFramework } from '../../support/mount';
 // preload in one test does not change the path of the heading in the other test. The loaded
 // components of the gui widgets, the root grid included, stay loaded for the next tests.
 const headingForm = defineForm({
-  form: [{ uid: 'title', kind: 'display', type: 'heading', props: { text: 'Hello', level: 2 } }],
+  form: [
+    { uid: 'title', kind: 'display', type: 'app-heading', props: { text: 'Hello', level: 2 } },
+  ],
 });
 
 describe('Lit widget load paths', () => {

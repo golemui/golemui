@@ -25,6 +25,11 @@ import type { Dependencies } from './shared';
 export interface GuiFormInitConfig {
   /** The form definition: a JSON document, as an object or as a string. */
   formDef: string | Record<string, any>;
+  /**
+   * Loaders of the custom widgets of this form, by widget type. A custom type has a hyphen, such
+   * as `acme-mapPicker`: the types without one are reserved for GolemUI, and the form warns about
+   * them in dev mode. A key that is a built-in type replaces that widget.
+   */
   customWidgetLoaders?: Record<string, () => Promise<unknown>>;
   customValidators?: CustomValidatorSchemas;
   data?: Record<string, any>;

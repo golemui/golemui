@@ -5,6 +5,7 @@ import type { Type } from '@golemui/lit';
 // loaders preloaded before a render (server or client) and the ones handed to each form
 // config must be the very same objects. Keep them here, at module scope, and import them
 // in both places (same rule as the Nuxt and Next.js playgrounds).
-export const customWidgetLoaders: WidgetLoaders<Type<WithWidget>, 'heading'> = {
-  heading: async () => (await import('../custom-widgets/heading/heading.element')).HeadingElement,
+export const customWidgetLoaders: WidgetLoaders<Type<WithWidget>, 'app-heading'> = {
+  'app-heading': async () =>
+    (await import('../custom-widgets/heading/heading.element')).HeadingElement,
 };

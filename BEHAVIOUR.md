@@ -1214,7 +1214,7 @@ places, and a widget that reads each place reads the list each time.
   ```json
   {
     "kind": "display",
-    "type": "heading",
+    "type": "app-heading",
     "props": {
       "text": "{{ $form.rows.map(a => $form.rows.map(b => $form.rows.map(c => a.id + b.id + c.id))).length }}"
     }
@@ -1334,3 +1334,20 @@ the items can render or select wrong.
   value `edit`.
 - Example: `items: [{ label: 'Edit', value: 'edit' }, { label: 'Rename', value: 'edit' }]` -> not
   supported. Use a unique value for each item.
+
+### 44. A custom widget type has a hyphen
+
+The widget types without a hyphen are reserved for GolemUI. A custom widget, registered with
+`customWidgetLoaders` or in a widget set of its own, has a type with a hyphen, as a custom element
+has. No built-in type has a hyphen, so a custom type with one never collides with a widget that a
+later version of GolemUI adds, and the validator never takes it for a typo of a built-in type.
+
+- Scenario: an app registers a map picker as `mapPicker`. A later version of GolemUI can add a
+  widget with that name, and the validator of `@golemui/gui-mcp` already takes `mapPicker` for a
+  typo of `datePicker` when its `kind` is `input`, and rejects its props.
+- Example: `customWidgetLoaders: { 'acme-mapPicker': () => import('./map-picker') }` with
+  `{ "kind": "input", "type": "acme-mapPicker", "path": "location" }` -> follows the rule.
+  `{ "type": "mapPicker" }` -> a warning of `json_validate_form_definition`, and a `console.warn`
+  in dev mode for the key `mapPicker` of `customWidgetLoaders`. A key that is a built-in type
+  replaces that widget and gets no warning.
+- Status: follows. The rule gives a warning, not an error.

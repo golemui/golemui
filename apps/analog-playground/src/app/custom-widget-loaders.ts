@@ -7,7 +7,7 @@ import type { WidgetLoaders, WithWidget } from '@golemui/core';
 // import them in both places (same rule as the Next.js and Nuxt playgrounds).
 // The explicit annotation keeps the widened component type when these loaders are
 // merged with the built-in widgetLoaders (preloadFormWidgets infers from that merge).
-export const customWidgetLoaders: WidgetLoaders<Type<WithWidget>, 'heading'> = {
-  heading: async () =>
+export const customWidgetLoaders: WidgetLoaders<Type<WithWidget>, 'app-heading'> = {
+  'app-heading': async () =>
     (await import('./custom-widgets/heading/heading.component')).HeadingComponent,
 };

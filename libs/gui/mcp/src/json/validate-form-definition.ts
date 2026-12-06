@@ -28,7 +28,9 @@ export const JSON_VALIDATE_FORM_DEFINITION_TOOL = {
     'the other members of `Object.prototype`), and it cannot end with an index in brackets such as `[0]`, because ' +
     'the form adds the row indexes to the uids of a repeater row: such a uid is an error with keyword `invalidUid`. ' +
     'A widget without `uid` gets `<path>-<type>` ' +
-    'when it is an input, and `#0.<index>` from its position otherwise. Likely-custom widgets (a `type` value that ' +
+    'when it is an input, and `#0.<index>` from its position otherwise. A custom widget `type` needs a hyphen ' +
+    '(`acme-mapPicker`): the types without one are reserved for GolemUI, and a type with one is never taken for a ' +
+    'typo of a built-in. Likely-custom widgets without a hyphen (a `type` value that ' +
     "isn't a built-in and isn't close to one) and semantic validator traps (a boolean validator " +
     'with only half of the `required: true` + `const: true` pair — it will not force a mandatory ' +
     "checkbox to be checked) show up in `warnings` instead — they don't " +

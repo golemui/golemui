@@ -198,6 +198,101 @@ describe('json_validate_form_definition', () => {
     expect(result.warnings[0]!.message).toMatch(/heading/);
   });
 
+  describe('the rule of custom widget types', () => {
+    it('warns that a custom type without a hyphen may collide with a later GolemUI widget', () => {
+      const result = validateFormDefinition({
+        formDefinition: { form: [{ kind: 'display', type: 'heading' } as never] },
+      });
+      expect(result.valid).toBe(true);
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0]!.message).toMatch(
+        /types without a hyphen are reserved for GolemUI/,
+      );
+      expect(result.warnings[0]!.suggestion).toMatch(/`acme-heading`/);
+      expect(result.warnings[0]!.params).toEqual({ type: 'heading' });
+    });
+
+    it('names the closest built-in type in the warning', () => {
+      const result = validateFormDefinition({
+        formDefinition: { form: [{ kind: 'display', type: 'mapPicker' } as never] },
+      });
+      expect(result.valid).toBe(true);
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0]!.suggestion).toMatch(/^Did you mean `type: 'datePicker'`\?/);
+      expect(result.warnings[0]!.params).toEqual({ type: 'mapPicker', closestType: 'datePicker' });
+    });
+
+    it('gives no warning for a custom type with a hyphen', () => {
+      const result = validateFormDefinition({
+        formDefinition: {
+          form: [
+            { kind: 'input', type: 'acme-mapPicker', path: 'place', props: { zoom: 3 } } as never,
+            { kind: 'display', type: 'acme-heading', props: { text: 'Hi' } } as never,
+          ],
+        },
+      });
+      expect(result.valid).toBe(true);
+      expect(result.errors).toEqual([]);
+      expect(result.warnings).toEqual([]);
+    });
+
+    it('does not take a custom type with a hyphen for a typo of a built-in', () => {
+      // Without the hyphen, `mapPicker` of kind `input` is close enough to `datePicker` to be
+      // validated as one, and its props are rejected.
+      const unhyphenated = validateFormDefinition({
+        formDefinition: {
+          form: [{ kind: 'input', type: 'mapPicker', path: 'place', props: { zoom: 3 } } as never],
+        },
+      });
+      expect(unhyphenated.valid).toBe(false);
+
+      const hyphenated = validateFormDefinition({
+        formDefinition: {
+          form: [{ kind: 'input', type: 'my-Picker', path: 'place', props: { zoom: 3 } } as never],
+        },
+      });
+      expect(hyphenated.valid).toBe(true);
+      expect(hyphenated.warnings).toEqual([]);
+    });
+
+    it('still checks the structure that the kind of a hyphenated custom widget requires', () => {
+      const result = validateFormDefinition({
+        formDefinition: { form: [{ kind: 'input', type: 'acme-mapPicker' } as never] },
+      });
+      expect(result.valid).toBe(false);
+      expect(result.errors.some((e) => /Missing required property `path`/.test(e.message))).toBe(
+        true,
+      );
+    });
+
+    it('warns when a hyphenated type is a built-in type in kebab case', () => {
+      const result = validateFormDefinition({
+        formDefinition: { form: [{ kind: 'input', type: 'date-picker', path: 'day' } as never] },
+      });
+      expect(result.valid).toBe(true);
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0]!.message).toMatch(/reads as the built-in `datePicker`/);
+      expect(result.warnings[0]!.suggestion).toMatch(/^Did you mean `type: 'datePicker'`\?/);
+    });
+
+    it('errors on a built-in type in the wrong case, naming the built-in', () => {
+      const result = validateFormDefinition({
+        formDefinition: { form: [{ kind: 'input', type: 'datepicker', path: 'day' } as never] },
+      });
+      expect(result.valid).toBe(false);
+      expect(result.warnings).toEqual([]);
+      expect(result.errors.some((e) => e.suggestion?.includes("type: 'datePicker'"))).toBe(true);
+    });
+
+    it('gives no warning for a built-in type', () => {
+      const result = validateFormDefinition({
+        formDefinition: { form: [{ kind: 'input', type: 'datePicker', path: 'day' }] },
+      });
+      expect(result.valid).toBe(true);
+      expect(result.warnings).toEqual([]);
+    });
+  });
+
   it('still errors (not warns) when a widget type is a clear typo of a built-in', () => {
     const result = validateFormDefinition({
       formDefinition: {

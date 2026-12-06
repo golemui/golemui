@@ -90,6 +90,60 @@ function widgetTypeDistance(widgetType: string): number {
   return Math.max(1, Math.floor(widgetType.length / 3));
 }
 
+/**
+ * The rule of custom widget types: the types without a hyphen are reserved for GolemUI, and a
+ * custom type has one, as a custom element has (`acme-mapPicker`). No built-in type has a hyphen.
+ */
+function isCustomWidgetType(widgetType: string): boolean {
+  return widgetType.includes('-');
+}
+
+/**
+ * The warning of a widget whose type is not a built-in, so it is taken as a custom widget whose
+ * props are not validated.
+ *
+ * - Without a hyphen, the type breaks the rule of custom types: a later version of GolemUI can add
+ *   a widget of that name. The warning names the closest built-in type, as the type may be a typo.
+ * - With a hyphen, the type follows the rule and gets no warning, unless it is a built-in type
+ *   written in kebab case (`date-picker` for `datePicker`), which is a typo.
+ *
+ * @returns The warning, or undefined for a custom type that follows the rule.
+ */
+function customWidgetTypeWarning(
+  widgetType: string,
+  widgetPath: string,
+): FormattedError | undefined {
+  if (isCustomWidgetType(widgetType)) {
+    const unhyphenated = widgetType.replace(/-/g, '').toLowerCase();
+    const builtIn = WIDGET_TYPES.find((type) => type.toLowerCase() === unhyphenated);
+    if (!builtIn) return undefined;
+    return {
+      path: `${widgetPath}/type`,
+      keyword: 'customWidget',
+      message: `Widget type \`${widgetType}\` at \`${widgetPath}\` has a hyphen, so it is a custom widget, but it reads as the built-in \`${builtIn}\`. Its props were not validated.`,
+      suggestion: `Did you mean \`type: '${builtIn}'\`? A custom widget keeps its type.`,
+      params: { type: widgetType, closestType: builtIn },
+    };
+  }
+  // The type is a custom one because no built-in of its `kind` is close. A built-in of another
+  // kind can still be close (`buton` of kind `display`), so all of them are searched here, with
+  // the budget of the type match: a looser one names `rating` for `heading`.
+  const closest = nearest(widgetType, WIDGET_TYPES, widgetTypeDistance(widgetType));
+  return {
+    path: `${widgetPath}/type`,
+    keyword: 'customWidget',
+    message:
+      `Widget type \`${widgetType}\` at \`${widgetPath}\` is not a built-in GolemUI widget, so it is taken as a custom widget and its props were not validated. ` +
+      'The types without a hyphen are reserved for GolemUI: a later version can add a widget with this name.',
+    suggestion:
+      (closest
+        ? `Did you mean \`type: '${closest}'\`? If not, give`
+        : `Built-in widget types: ${WIDGET_TYPES.join(', ')}. For a custom widget, give`) +
+      ` the custom type a hyphen, such as \`acme-${widgetType}\`, in the form definition and in \`customWidgetLoaders\`.`,
+    params: closest ? { type: widgetType, closestType: closest } : { type: widgetType },
+  };
+}
+
 function suggestForAdditional(propertyName: string, instancePath: string): string | undefined {
   if (/\/validator(\/|$)/.test(instancePath)) {
     const validatorKeys = [
@@ -308,7 +362,9 @@ function pickIntendedBranch(widget: unknown): { type: string } | null {
   if (widgetType && lookupOwn(widgetKindByType, widgetType) !== null) {
     return { type: widgetType };
   }
-  if (!widgetType) return null;
+  // A type with a hyphen is a custom widget by the rule of custom types, so it is never taken
+  // for a typo of a built-in (`acme-mapPicker` is not `datePicker`).
+  if (!widgetType || isCustomWidgetType(widgetType)) return null;
 
   const kindMatched = WIDGET_TYPES.filter((type) => widgetKindByType[type] === widgetKind);
   const candidateTypes = kindMatched.length ? kindMatched : WIDGET_TYPES;
@@ -390,17 +446,9 @@ function collectWidgetErrors(
         message: `Widget at ${widgetPath} is missing or has an invalid \`type\``,
       } as unknown as ErrorObject);
     } else {
-      // Type is set but doesn't match any built-in - assume custom widget and warn.
-      context.warnings.push({
-        path: `${widgetPath}/type`,
-        keyword: 'customWidget',
-        message: `Widget type \`${widgetType}\` at \`${widgetPath}\` is not a built-in GolemUI widget - assumed custom. Its props were not validated.`,
-        suggestion:
-          'Built-in widget types: ' +
-          WIDGET_TYPES.join(', ') +
-          '. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.',
-        params: { type: widgetType },
-      });
+      // The type is not a built-in, so the widget is a custom one. Its props are not validated.
+      const warning = customWidgetTypeWarning(widgetType, widgetPath);
+      if (warning) context.warnings.push(warning);
       checkPosition(position, widgetPath, { widget: 'custom', type: widgetType }, context);
       // `props` stays open, but the structure the widget's `kind` requires is still checked -
       // otherwise a custom widget missing e.g. `path` would come back valid.

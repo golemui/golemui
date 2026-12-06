@@ -71,12 +71,13 @@ const ConfigHarness = forwardRef<ConfigHarnessHandle, ConfigHarnessProps>(functi
 export const mountFramework = (options: MountOptions) => {
   const customWidgetLoaders: WidgetLoaders<ComponentType<WithWidget>> = options.withCustomComponent
     ? {
-        heading: async () =>
+        'app-heading': async () =>
           (await import('../components/heading/heading.component')).HeadingComponent,
-        customdate: async () => (await import('../components/custom-date/Customdate')).Customdate,
-        customLayout: async () =>
+        'app-customDate': async () =>
+          (await import('../components/custom-date/Customdate')).Customdate,
+        'app-customLayout': async () =>
           (await import('../components/custom-layout/CustomLayout')).CustomLayout,
-        customAction: async () =>
+        'app-customAction': async () =>
           (await import('../components/custom-action/CustomAction')).CustomAction,
       }
     : {};
