@@ -337,8 +337,9 @@ const TEMPLATE_START = '{{';
 const TEMPLATE_END = '}}';
 
 /**
- * A template starts at `{{` and ends at the first `}}` after it. So its expression can hold one
- * `}`, and an object inside an object needs a space between its two closing braces.
+ * A template starts at `{{` and ends at the first `}}` after it. So its expression cannot hold
+ * `}}`. Two closing braces of the expression need a space between them, and a closing brace at
+ * the end of the expression needs a space before the `}}` of the template.
  */
 function compileText(
   text: string,

@@ -129,8 +129,8 @@ export type CompiledCandidate = {
  * How the value of a field is computed.
  *
  * - `constant`: the value of the definition, the same reference.
- * - `expression`: a text that is exactly one `{{ }}`. The result is the result of the
- *   expression, with its type.
+ * - `expression`: a text that is exactly one `{{ }}`, except the field `label` of an input or an
+ *   action. The result is the result of the expression, with its type.
  * - `interpolation`: a text with `{{ }}`. The result is the texts and the results of the
  *   expressions, joined into one text.
  * - `translation`: a translation config. The result is what the translator returns.

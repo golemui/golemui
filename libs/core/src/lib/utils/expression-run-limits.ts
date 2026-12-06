@@ -53,8 +53,8 @@ export const EXPRESSION_RUN_LIMITS = {
    *   for each item, and 1 more for an item that is a list for each list around it. Any other
    *   object that is converted counts 1, and the value that its conversion gives counts as a
    *   value of that place.
-   * - The result of an expression of a text with `{{ }}` and other text around it is converted
-   *   to a text, and it counts as such a list or object.
+   * - The result of an expression of a text with `{{ }}` and other text around it, or of a
+   *   `label`, is converted to a text, and it counts as such a list or object.
    * - A spread in an object literal counts 1 for each key, item or character that it copies. A
    *   spread in a list literal counts 1 for each 1000 items that it copies.
    *
@@ -69,7 +69,7 @@ export const EXPRESSION_RUN_LIMITS = {
    * `join` or a method of a text gives (a chain of `+` counts only the text of the whole chain),
    * the items of each list that `map`, `filter`, `slice` or a list literal gives, and the keys of
    * each object literal. The text of a list that is the result of an expression of a text with
-   * `{{ }}` and other text around it counts too.
+   * `{{ }}` and other text around it, or of a `label`, counts too.
    */
   maxBuiltSize: 10_000_000,
 } as const;
@@ -336,6 +336,10 @@ export function compileAcceptedExpressionAsText(
  * The conversion of the result is a part of the evaluation. Its count comes before JavaScript
  * writes the text: a list counts as a list that an operator converts, and any other object
  * counts 1 step. A result that is no object counts nothing.
+ *
+ * As for a list that an operator converts, the count converts each item at any depth that is an
+ * object and no list, to measure the text. JavaScript converts the item again when it writes the
+ * text, so the `toString` function of such an item runs two times in one evaluation.
  *
  * @param ast - The syntax tree of `subscript/justin`, accepted by the expression check.
  * @param expression - The expression as written, for the messages.

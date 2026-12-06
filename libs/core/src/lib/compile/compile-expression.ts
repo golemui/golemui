@@ -68,7 +68,7 @@ export function compileFormExpression(
 }
 
 /**
- * Compiles one expression of a text with `{{ }}` and other text around it, as
+ * Compiles one expression of a text with `{{ }}` and other text around it, or of a `label`, as
  * {@link compileFormExpression} does. Its `evaluate` gives the text that the form writes for
  * the result: no text for `null` and `undefined`, and what `String` gives for any other result.
  *
