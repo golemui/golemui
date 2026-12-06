@@ -23,6 +23,7 @@ import { safeDefine } from '@golemui/lit-utils';
 import { unsubscribeAll } from '../../utils/subscriptions';
 import '../widget/widget-element';
 import { defaultFormHealthBoundary, type FormHealthBoundary } from './form-health-boundary';
+import { type KeptFormCall, lastKeptData } from './kept-calls';
 
 export class FormElement extends LitElement {
   @provide({ context: formContext })
@@ -56,15 +57,19 @@ export class FormElement extends LitElement {
   private eventSub: Subscription[] = [];
   private unsubscribeI18n: () => void = () => undefined;
   private readonly _defaultFormName = shortUUID();
-  // False before the first initialization, and from the start of each initialization until its
-  // first health event was sent. The calls in that time wait in the three fields below.
+  // False before the first initialization, and from the start of each initialization until the
+  // calls kept for it were dispatched. The calls in that time wait in `callsBeforeStart`.
   private started = false;
   // True from a new config or validators value until the next update. The form starts with the new
   // value only in that update, so a call in that time belongs to the new form and waits too.
   private newConfigOrValidatorsWaits = false;
-  private dataBeforeStart: Record<string, any> | undefined;
-  private metaBeforeStart: Record<string, any> | undefined;
-  private healthBeforeStart: FormHealth | undefined;
+  // The calls that wait for the start, in call order. The order matters: a new definition removes
+  // the values of the inputs that it does not have, so a `setData` after it keeps them.
+  private callsBeforeStart: KeptFormCall[] = [];
+  // True during a start, from its first dispatch until the kept calls were dispatched. The store
+  // has the result of the calls that it got, so `getData` reads the store and the calls that are
+  // still kept.
+  private startDispatches = false;
   // True after a start that threw. The exception leaves `willUpdate`, so Lit skips the render, and
   // the widgets of the old store stay in the form, where they ignore every call.
   private startThrew = false;
@@ -155,9 +160,7 @@ export class FormElement extends LitElement {
     // willUpdate gives the calls to the form there.
     const startedBefore = this.storeGeneration > 0;
     if (name === 'config' && value && this.newConfigOrValidatorsWaits && startedBefore) {
-      this.dataBeforeStart = undefined;
-      this.metaBeforeStart = undefined;
-      this.healthBeforeStart = undefined;
+      this.callsBeforeStart = [];
     }
     this.newConfigOrValidatorsWaits = true;
   }
@@ -204,14 +207,26 @@ export class FormElement extends LitElement {
     });
 
     try {
+      this.startDispatches = true;
       this.context.store.dispatch({
         type: 'INITIALIZE',
         payload: { formName: c.formName ?? this._defaultFormName, formDef: c.formDef },
       });
-      const data = this.dataBeforeStart ?? c.data ?? {};
-      const meta = this.metaBeforeStart ?? c.meta ?? {};
-      this.dataBeforeStart = undefined;
-      this.metaBeforeStart = undefined;
+      // The `setData` and `setMeta` calls before any other kept call give the data and the meta
+      // that the form starts with. The other calls wait for the health subscription below.
+      let data = c.data ?? {};
+      let meta = c.meta ?? {};
+      while (this.callsBeforeStart.length > 0) {
+        const call = this.callsBeforeStart[0];
+        if (call.type === 'SET_DATA') {
+          data = call.payload.data;
+        } else if (call.type === 'SET_META') {
+          meta = call.payload.meta;
+        } else {
+          break;
+        }
+        this.callsBeforeStart.shift();
+      }
       this.context.store.dispatch({ type: 'SET_DATA', payload: { data } });
       this.context.store.dispatch({ type: 'SET_META', payload: { meta } });
     } catch (error) {
@@ -234,7 +249,6 @@ export class FormElement extends LitElement {
         );
       });
 
-      this.started = true;
       this.dispatchCallsBeforeStart();
     }
 
@@ -244,23 +258,31 @@ export class FormElement extends LitElement {
     }
   }
 
-  // Runs after the first health event, so a queued call never comes before that event.
+  // Runs after the first health event, so a kept call never comes before that event. The form
+  // counts as not started during the loop, so a call that a host listener makes during a dispatch
+  // joins the end of the list, and the loop dispatches it in call order.
   private dispatchCallsBeforeStart() {
-    if (this.dataBeforeStart) {
-      const data = this.dataBeforeStart;
-      this.dataBeforeStart = undefined;
-      this.context.store.dispatch({ type: 'SET_DATA', payload: { data } });
+    this.startDispatches = true;
+    try {
+      while (this.callsBeforeStart.length > 0) {
+        const call = this.callsBeforeStart.shift() as KeptFormCall;
+        this.context.store.dispatch(call);
+      }
+    } finally {
+      // Also after a dispatch that throws, or every later call would be kept and never dispatched.
+      this.callsBeforeStart = [];
+      this.startDispatches = false;
+      this.started = true;
     }
-    if (this.metaBeforeStart) {
-      const meta = this.metaBeforeStart;
-      this.metaBeforeStart = undefined;
-      this.context.store.dispatch({ type: 'SET_META', payload: { meta } });
+  }
+
+  // A call before the start, or before the start of a new config, waits for it.
+  private dispatchOrKeep(call: KeptFormCall) {
+    if (!this.started || this.newConfigOrValidatorsWaits) {
+      this.callsBeforeStart.push(call);
+      return;
     }
-    if (this.healthBeforeStart) {
-      const formHealth = this.healthBeforeStart;
-      this.healthBeforeStart = undefined;
-      this.context.store.dispatch({ type: 'SET_FORM_HEALTH', payload: { formHealth } });
-    }
+    this.context.store.dispatch(call);
   }
 
   private subscribeToLanguage() {
@@ -320,25 +342,25 @@ export class FormElement extends LitElement {
     // An undefined config starts nothing, so a form that has started before keeps its data.
     const keepsTheFormThere = this.storeGeneration > 0 && !this.config;
     if (waitsForStart && !keepsTheFormThere) {
-      return cloneObject(this.dataBeforeStart ?? this.config?.data ?? {});
+      const keptData = lastKeptData(this.callsBeforeStart);
+      if (keptData) {
+        return cloneObject(keptData);
+      }
+      // During the start, the store has the result of the calls that it got, also a removal.
+      if (this.startDispatches) {
+        return this.context.getData();
+      }
+      return cloneObject(this.config?.data ?? {});
     }
     return this.context.getData();
   }
 
   setData(data: Record<string, any>): void {
-    if (!this.started || this.newConfigOrValidatorsWaits) {
-      this.dataBeforeStart = data;
-      return;
-    }
-    this.context.store.dispatch({ type: 'SET_DATA', payload: { data } });
+    this.dispatchOrKeep({ type: 'SET_DATA', payload: { data } });
   }
 
   setMeta(meta: Record<string, any>): void {
-    if (!this.started || this.newConfigOrValidatorsWaits) {
-      this.metaBeforeStart = meta;
-      return;
-    }
-    this.context.store.dispatch({ type: 'SET_META', payload: { meta } });
+    this.dispatchOrKeep({ type: 'SET_META', payload: { meta } });
   }
 
   /**
@@ -350,11 +372,12 @@ export class FormElement extends LitElement {
    * @param health - The new health. Codes below 1000 belong to the core.
    */
   setHealth(health: FormHealth): void {
-    if (!this.started || this.newConfigOrValidatorsWaits) {
-      this.healthBeforeStart = health;
-      return;
-    }
-    this.context.store.dispatch({ type: 'SET_FORM_HEALTH', payload: { formHealth: health } });
+    this.dispatchOrKeep({ type: 'SET_FORM_HEALTH', payload: { formHealth: health } });
+  }
+
+  /** Gives the form a new definition and keeps its data and what the user did. A widget with the same uid, type and path keeps its element. */
+  replaceDefinition(formDef: FormInitConfig<WithWidget>['formDef']): void {
+    this.dispatchOrKeep({ type: 'REPLACE_DEFINITION', payload: { formDef } });
   }
 
   override disconnectedCallback() {
