@@ -388,7 +388,7 @@ describe('the compiled fields of a widget', () => {
       );
     });
 
-    it('compiles a label that is one template as a text, because a label is always a text', () => {
+    it('compiles the label of an input that is one template as a text, because that label is always a text', () => {
       const compiled = widgetOf(
         compile({ form: [textInput({ label: '{{ $form.count }}' })] }),
         'name',
@@ -400,6 +400,15 @@ describe('the compiled fields of a widget', () => {
       expect(typeof expression === 'object' && expression.evaluate({ $form: { count: 0 } })).toBe(
         '0',
       );
+    });
+
+    it('compiles a prop named label that is one template as one expression, as every other prop', () => {
+      const value = baseValueOf(propFieldsOf({ label: '{{ $form.count }}' }), 'label');
+
+      expect(value.kind).toBe('expression');
+      expect(sourceOf(value)).toBe('$form.count');
+      const expression = value.kind === 'expression' ? value.expression : undefined;
+      expect(expression?.evaluate({ $form: { count: 0 } })).toBe(0);
     });
 
     it('compiles each value of a key with a state suffix on its own', () => {
