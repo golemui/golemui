@@ -5562,6 +5562,78 @@ describe('reducer end-to-end', () => {
       expect(validated.isFormValid).toBe(true);
     });
 
+    it('gives code 60 for a validator of a template that the validators reject, also after the data is good again', () => {
+      // `new RegExp` throws for a text that is no pattern.
+      const validatorsWithPattern: ValidatorFn<any> = (validator) => {
+        const pattern = new RegExp(validator.pattern);
+        return {
+          '~standard': {
+            version: 1,
+            vendor: 'reducer-spec',
+            validate: (value: unknown) =>
+              pattern.test(String(value)) ? { value } : { issues: [{ message: 'no match' }] },
+          },
+        };
+      };
+      const reduce = makeReducer('eager', validatorsWithPattern);
+      /** The two actions of a change of an input by the user. */
+      const typeInto = (state: State, path: string, value: string): State =>
+        reduce(reduce(state, setWidgetData(path, value)), {
+          type: 'ATTEMPT_VALIDATION',
+          payload: { reason: 'change', path, uid: path },
+        });
+      const formDef = {
+        form: [
+          { uid: 'regex', kind: 'input', type: 'text', path: 'regex' },
+          {
+            uid: 'code',
+            kind: 'input',
+            type: 'text',
+            path: 'code',
+            validator: '{{ { pattern: $form.regex } }}',
+          },
+          {
+            uid: 'shown',
+            kind: 'display',
+            type: 'text',
+            props: { text: 'Pattern: {{ $form.regex }}' },
+          },
+        ],
+      };
+      const started = [init(formDef), setData({ regex: '^a', code: 'xyz' })].reduce(
+        reduce,
+        createInitialState('en-US'),
+      );
+      const valid = typeInto(started, 'code', 'xyz');
+      expect(valid.formHealth).toEqual({ status: 'ok' });
+      expect(valid.validations['code']).toEqual(['no match']);
+
+      const failed = typeInto(valid, 'regex', '[');
+
+      expect(failed.formHealth).toMatchObject({ code: errorCodes.validationError });
+      const { message } = failed.formHealth as { message: string };
+      expect(message).toContain('"code"');
+      expect(message).toContain('Invalid regular expression');
+      expect(failed.isFormValid).toBe(false);
+      expect(propsOf(failed, 'shown')['text']).toBe('Pattern: [');
+
+      // `[x]` is a pattern, and the form stays stopped: no derive computes the new validator.
+      const typedMore = typeInto(failed, 'regex', '[x]');
+
+      expect(typedMore.formHealth).toBe(failed.formHealth);
+      expect(typedMore.data['regex']).toBe('[x]');
+      expect(propsOf(typedMore, 'shown')['text']).toBe('Pattern: [');
+
+      const cleared = reduce(typedMore, {
+        type: 'SET_FORM_HEALTH',
+        payload: { formHealth: { status: 'ok' } },
+      });
+
+      expect(cleared.formHealth).toEqual({ status: 'ok' });
+      expect(propsOf(cleared, 'shown')['text']).toBe('Pattern: [x]');
+      expect(typeInto(cleared, 'code', 'xyz').validations['code']).toBeNull();
+    });
+
     it('keeps health ok and the form valid when the validators work', () => {
       const state = drive([
         init({ form: [emailInput] }),
