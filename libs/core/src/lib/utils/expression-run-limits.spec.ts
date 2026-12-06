@@ -8,6 +8,7 @@ import {
   READ_UNARY_OPERATORS,
 } from './check-expression';
 import {
+  compileAsTextWithRunLimits,
   compileWithRunLimits,
   EXPRESSION_RUN_LIMITS,
   type ExpressionRunLimits,
@@ -3754,6 +3755,219 @@ describe('compileWithRunLimits', () => {
   });
 });
 
+describe('compileAsTextWithRunLimits', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const compileAsText = (
+    text: string,
+    policy: 'warn' | 'strict',
+    limits: ExpressionRunLimits = EXPRESSION_RUN_LIMITS,
+  ) => compileAsTextWithRunLimits(parse(normalizeArrayIndexes(text)), text, policy, limits);
+
+  /** The code of the limit that stops one evaluation as a text, or undefined when it ends. */
+  const textStoppedBy = (
+    text: string,
+    $form: Record<string, unknown>,
+    limits: ExpressionRunLimits,
+  ): ExpressionIssueCode | undefined => {
+    try {
+      compileAsText(text, 'strict', limits)(scopeOf($form));
+      return undefined;
+    } catch (error) {
+      if (error instanceof ExpressionRejectedError) {
+        return error.issue.code;
+      }
+      throw error;
+    }
+  };
+
+  /** The steps that one evaluation as a text counts. */
+  const stepsAsText = (text: string, $form: Record<string, unknown> = {}): number =>
+    lowestLimit((maxSteps) => textStoppedBy(text, $form, { ...NO_LIMITS, maxSteps }) !== undefined);
+
+  /** What one evaluation as a text counts as built. */
+  const builtAsText = (text: string, $form: Record<string, unknown> = {}): number =>
+    lowestLimit(
+      (maxBuiltSize) => textStoppedBy(text, $form, { ...NO_LIMITS, maxBuiltSize }) !== undefined,
+    );
+
+  /**
+   * An expression with no data whose result is a list in a list, `depth` times. Each list has the
+   * list of the level below two times, so the text of the result has 2 to the power of `depth`,
+   * minus 1, commas.
+   */
+  const listThatDoubles = (depth: number): string =>
+    `[${Array.from({ length: depth }, () => 0).join(',')}].reduce((acc, row) => [acc, acc], [])`;
+
+  describe('the text of a result', () => {
+    it.each([
+      ['a text', 'abc', 'abc'],
+      ['an empty text', '', ''],
+      ['a number', 19.99, '19.99'],
+      ['zero', 0, '0'],
+      ['false', false, 'false'],
+      ['a list', ['a', 1, null, ['b', undefined]], 'a,1,,b,'],
+      ['an object', { a: 1 }, '[object Object]'],
+      ['a symbol', Symbol('mark'), 'Symbol(mark)'],
+    ])('writes %s as String writes it', (_case, value, expected) => {
+      expect(compileAsText('$form.value', 'strict')(scopeOf({ value }))).toBe(expected);
+      expect(compileAsText('$form.value', 'warn')(scopeOf({ value }))).toBe(expected);
+    });
+
+    it.each([
+      ['null', null],
+      ['undefined', undefined],
+    ])('writes no text for %s', (_case, value) => {
+      expect(compileAsText('$form.value', 'strict')(scopeOf({ value }))).toBe('');
+      expect(compileAsText('$form.value', 'warn')(scopeOf({ value }))).toBe('');
+    });
+
+    it('throws the error of a conversion that fails', () => {
+      const withoutPrototype: unknown = Object.create(null);
+      const errorOfJavaScript = new TypeError('Cannot convert object to primitive value');
+
+      expect(() =>
+        compileAsText('$form.value', 'strict')(scopeOf({ value: withoutPrototype })),
+      ).toThrow(errorOfJavaScript);
+      expect(() =>
+        compileAsText('$form.value', 'warn')(scopeOf({ value: [withoutPrototype] })),
+      ).toThrow(errorOfJavaScript);
+    });
+  });
+
+  describe('steps and built size of the text', () => {
+    it('counts 1 step for each item of a list, and the text of the list as built', () => {
+      // The numbers 0 to 99: 190 digits and 99 commas.
+      const rows = Array.from({ length: 100 }, (_unused, index) => index);
+
+      expect(stepsAsText('$form.rows', { rows })).toBe(100);
+      expect(builtAsText('$form.rows', { rows })).toBe(289);
+    });
+
+    it('counts 1 more step for an item that is a list, for each list around it', () => {
+      const rows = [[1, 2], [[3]]];
+
+      // 2 items. Then `[1, 2]`: 1 list around it and 2 items. Then `[[3]]`: 1 list around it and
+      // 1 item, and `[3]`: 2 lists around it and 1 item.
+      expect(stepsAsText('$form.rows', { rows })).toBe(10);
+      expect(builtAsText('$form.rows', { rows })).toBe('1,2,3'.length);
+    });
+
+    it.each([
+      ['an object', { a: 1 }],
+      ['a date', new Date(0)],
+      ['a function', () => 1],
+    ])('counts 1 step and no text for %s, which is no list', (_case, value) => {
+      expect(stepsAsText('$form.value', { value })).toBe(1);
+      expect(builtAsText('$form.value', { value })).toBe(0);
+    });
+
+    it.each([
+      ['a text', textOf(5000)],
+      ['a number', 19.99],
+      ['a boolean', true],
+      ['null', null],
+      ['undefined', undefined],
+    ])('counts nothing for %s', (_case, value) => {
+      expect(stepsAsText('$form.value', { value })).toBe(0);
+      expect(builtAsText('$form.value', { value })).toBe(0);
+    });
+
+    it('adds the count of the text to the count of the evaluation', () => {
+      const rows = [1, 2, 3];
+      const text = '$form.rows.map(row => row)';
+
+      expect(stepsAsText(text, { rows })).toBe(stepsOf(text, { rows }) + 3);
+      expect(builtAsText(text, { rows })).toBe(builtOf(text, { rows }) + '1,2,3'.length);
+    });
+  });
+
+  describe('the strict policy', () => {
+    it('stops at the step limit before JavaScript writes a text that doubles with each item', () => {
+      // The text has 268435455 commas, and JavaScript needs about 35 seconds to write it.
+      const text = listThatDoubles(28);
+      let thrown: unknown;
+      try {
+        compileAsText(text, 'strict')(scopeOf());
+      } catch (error) {
+        thrown = error;
+      }
+
+      expect(thrown).toBeInstanceOf(ExpressionRejectedError);
+      const rejection = thrown as ExpressionRejectedError;
+      expect(rejection.code).toBe(50);
+      expect(rejection.issue).toEqual({
+        code: 'EXPRESSION_TOO_MANY_STEPS',
+        expression: text,
+        message: expect.stringContaining('more than 1000000 steps'),
+        failsIn: 'strict-policy',
+      });
+    });
+
+    it('stops at the built size limit for a list whose text is too long', () => {
+      const part = textOf(3_000_000);
+
+      expect(
+        textStoppedBy('$form.parts', { parts: [part, part, part, part] }, EXPRESSION_RUN_LIMITS),
+      ).toBe('EXPRESSION_BUILDS_TOO_MUCH');
+    });
+
+    it('gives each evaluation its own count', () => {
+      const evaluate = compileAsText('$form.rows', 'strict', { ...NO_LIMITS, maxSteps: 3 });
+
+      expect(evaluate(scopeOf({ rows: [1, 2, 3] }))).toBe('1,2,3');
+      expect(() => evaluate(scopeOf({ rows: [1, 2, 3, 4] }))).toThrow(ExpressionRejectedError);
+      expect(evaluate(scopeOf({ rows: [1, 2, 3] }))).toBe('1,2,3');
+    });
+
+    it('counts a function of the expression that the conversion calls in the same evaluation', () => {
+      // The object has no data of the host: the expression writes its conversion function.
+      const text = '({ toString: () => $form.rows.map(row => row).length })';
+
+      expect(compileAsText(text, 'strict')(scopeOf({ rows: [1, 2, 3] }))).toBe('3');
+      expect(stepsAsText(text, { rows: [1, 2, 3] })).toBeGreaterThan(stepsOf(text) + 1);
+    });
+  });
+
+  describe('the warn policy', () => {
+    it('prints one warning and writes the text', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const text = listThatDoubles(16);
+      const evaluate = compileAsText(text, 'warn');
+
+      expect(evaluate(scopeOf())).toHaveLength(65_535);
+      expect(evaluate(scopeOf())).toHaveLength(65_535);
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain(`Expression "${text}"`);
+      expect(warn.mock.calls[0][0]).toContain('more than 1000000 steps');
+    });
+
+    it('prints no warning for a text within the limits', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const evaluate = compileAsText('$form.rows', 'warn', { maxSteps: 3, maxBuiltSize: 5 });
+
+      expect(evaluate(scopeOf({ rows: [1, 2, 3] }))).toBe('1,2,3');
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a list', [1, 2, 3], '1,2,3'],
+      ['an object', { a: 1 }, '[object Object]'],
+    ])('writes the text of %s with no count after the one warning', (_case, value, expected) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const evaluate = compileAsText('$form.value', 'warn', { maxSteps: 0, maxBuiltSize: 0 });
+
+      expect(evaluate(scopeOf({ value }))).toBe(expected);
+      // The first evaluation printed the warning, so the second one has no count.
+      expect(evaluate(scopeOf({ value }))).toBe(expected);
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+  });
+});
+
 describe('compileAcceptedExpression', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -3804,5 +4018,70 @@ describe('compileAcceptedExpression', () => {
 
     expect(evaluate(scope)).toHaveLength(12_000_000);
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('compileAcceptedExpressionAsText', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** A new instance of the module, with dev mode off. */
+  const loadAgain = async () => {
+    vi.resetModules();
+    const devMode = await import('./dev-mode');
+    const runLimits = await import('./expression-run-limits');
+    return {
+      enableDevMode: devMode.enableDevMode,
+      compileAccepted: (text: string, policy: 'warn' | 'strict') =>
+        runLimits.compileAcceptedExpressionAsText(parse(normalizeArrayIndexes(text)), text, policy),
+    };
+  };
+
+  // Four texts of 3000000 characters: the text of the list is over the limit of the built size.
+  const part = textOf(3_000_000);
+  const scope = { $form: { parts: [part, part, part, part] } };
+  const lengthOfText = 12_000_003;
+
+  it('stops an evaluation over a limit with the strict policy', async () => {
+    const { compileAccepted } = await loadAgain();
+
+    expect(() => compileAccepted('$form.parts', 'strict')(scope)).toThrow(
+      '[EXPRESSION_BUILDS_TOO_MUCH]',
+    );
+  });
+
+  it('prints one warning with the warn policy in dev mode', async () => {
+    const { compileAccepted, enableDevMode } = await loadAgain();
+    enableDevMode();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const evaluate = compileAccepted('$form.parts', 'warn');
+
+    expect(evaluate(scope)).toHaveLength(lengthOfText);
+    expect(evaluate(scope)).toHaveLength(lengthOfText);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('more than 10000000 characters');
+  });
+
+  it('compiles no limit with the warn policy outside dev mode', async () => {
+    const { compileAccepted, enableDevMode } = await loadAgain();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const evaluate = compileAccepted('$form.parts', 'warn');
+    // Dev mode that starts after the compile does not change the compiled expression.
+    enableDevMode();
+
+    expect(evaluate(scope)).toHaveLength(lengthOfText);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a number', 5, '5'],
+    ['null', null, ''],
+    ['undefined', undefined, ''],
+    ['an object', { a: 1 }, '[object Object]'],
+  ])('writes the text of %s with the warn policy outside dev mode', async (_case, value, text) => {
+    const { compileAccepted } = await loadAgain();
+
+    expect(compileAccepted('$form.value', 'warn')({ $form: { value } })).toBe(text);
   });
 });
