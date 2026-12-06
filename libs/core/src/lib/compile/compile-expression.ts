@@ -68,9 +68,10 @@ export function compileFormExpression(
 }
 
 /**
- * Compiles one expression of a text with `{{ }}` and other text around it, or of a `label`, as
- * {@link compileFormExpression} does. Its `evaluate` gives the text that the form writes for
- * the result: no text for `null` and `undefined`, and what `String` gives for any other result.
+ * Compiles one expression of a text with `{{ }}` and other text around it, or of the `label` of
+ * an input or of an action, as {@link compileFormExpression} does. Its `evaluate` gives the text
+ * that the form writes for the result: no text for `null` and `undefined`, and what `String`
+ * gives for any other result.
  *
  * The conversion to a text is a part of the evaluation. So an error of the conversion comes
  * from `evaluate`, and the run limits count a list or an object that is converted.

@@ -297,7 +297,8 @@ function compileCoreValue(
   if (name === 'defaultValue') {
     return constant(value);
   }
-  // Every widget shows a label as a text, so a label never keeps the type of a result.
+  // The `label` of an input or of an action is always a text, so it never keeps the type of a
+  // result. A prop named `label` is a prop, and it keeps the type.
   return compileTextOrTranslation(value, context, name !== 'label');
 }
 
