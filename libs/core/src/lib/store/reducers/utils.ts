@@ -45,7 +45,9 @@ type ComparisonCount = { left: number };
  * @param a - A value.
  * @param b - The value to compare with `a`.
  * @param maxComparisons - The most comparisons of the call. Each item of two arrays that are
- *   compared is one comparison, and so is each key of two plain objects.
+ *   compared is one comparison, and so is each key of two plain objects. An item or the value of
+ *   a key that is a text is one more comparison for each 500 characters of the text. A text that
+ *   is the whole value has no count.
  * @returns True when the values are equal and the call needed no more than `maxComparisons`
  *   comparisons. Two values that need more count as not equal.
  *
@@ -53,6 +55,7 @@ type ComparisonCount = { left: number };
  * ```ts
  * deepEqualWithin([1, { a: 2 }], [1, { a: 2 }], 3); // true: 2 items and 1 key
  * deepEqualWithin([1, { a: 2 }], [1, { a: 2 }], 2); // false
+ * deepEqualWithin(['a'.repeat(1000)], ['a'.repeat(1000)], 3); // true: 1 item and 1000 characters
  * ```
  */
 export function deepEqualWithin(a: unknown, b: unknown, maxComparisons: number): boolean {
@@ -87,7 +90,7 @@ function areEqualListsWithin(a: unknown[], b: unknown[], count: ComparisonCount)
   }
   for (let index = 0; index < length; index += 1) {
     // An empty place reads as `undefined`, so only `in` tells it from a value.
-    if (index in a !== index in b || !isEqualWithin(a[index], b[index], count)) {
+    if (index in a !== index in b || !isEqualPartWithin(a[index], b[index], count)) {
       return false;
     }
   }
@@ -112,7 +115,7 @@ function areEqualObjectsWithin(
     // is equal to `{}`.
     if (
       !Object.prototype.propertyIsEnumerable.call(b, key) ||
-      !isEqualWithin(a[key], b[key], count)
+      !isEqualPartWithin(a[key], b[key], count)
     ) {
       return false;
     }
@@ -120,8 +123,26 @@ function areEqualObjectsWithin(
   return true;
 }
 
-// The result of an expression can hold one list in many places, and an expression builds such
-// a result in few steps. A comparison of every place of two such results takes too long.
+const CHARACTERS_OF_ONE_COMPARISON = 500;
+
+/**
+ * Compares an item of two lists, or the value of a key of two objects.
+ *
+ * `===` reads two equal texts that are two objects character by character. So a text counts by
+ * its length, before `===` reads it.
+ */
+function isEqualPartWithin(a: unknown, b: unknown, count: ComparisonCount): boolean {
+  if (typeof a !== 'string') {
+    return isEqualWithin(a, b, count);
+  }
+  count.left -= Math.floor(a.length / CHARACTERS_OF_ONE_COMPARISON);
+  // `===` gives false at once for a `b` that is no text, or a text of another length.
+  return count.left >= 0 && a === b;
+}
+
+// The result of an expression can hold one list or one long text in many places, and an
+// expression builds such a result in few steps. A comparison of every place of two such results
+// takes too long.
 const MAX_COMPARISONS_OF_A_COMPUTED_VALUE = 1_000_000;
 
 /**

@@ -138,9 +138,21 @@ const repeater = (uid: string, path: string, children: unknown[]) => ({
   },
 });
 
-/** A list in a list, `depth` times, written with no data. Its text has 2^depth - 1 commas. */
-const listThatDoubles = (depth: number): string =>
-  `[${Array.from({ length: depth }, () => 0).join(',')}].reduce((acc, row) => [acc, acc], [])`;
+/** The source of a list of `count` zeros. */
+const zeros = (count: number): string => `[${Array.from({ length: count }, () => 0).join(',')}]`;
+
+/**
+ * A list in a list, `depth` times, written with no data. With the default `innermost`, its text
+ * has 2^depth - 1 commas.
+ *
+ * @param innermost - The source of the value that the last list holds two times.
+ */
+const listThatDoubles = (depth: number, innermost = '[]'): string =>
+  `${zeros(depth)}.reduce((acc, row) => [acc, acc], ${innermost})`;
+
+/** A text of 2^depth characters, written with no data. */
+const textThatDoubles = (depth: number): string =>
+  `${zeros(depth)}.reduce((acc, row) => acc + acc, 'x')`;
 
 // -----------------------------------------------------------------------------
 // Tests
@@ -589,6 +601,25 @@ describe('reducer: the result of a template', () => {
 
       expect(next.formHealth).toEqual({ status: 'ok' });
       expect(propsOf(next, 'list')['rows']).toHaveLength(2);
+    });
+
+    it('stops the comparison of a result that holds one long text at many places', () => {
+      // Each derive builds a new list of 18 levels and a new text of 2^20 characters. The 2^18
+      // places of the list hold the text, so a comparison of every pair of texts would read
+      // 2^38 characters.
+      const { state, reduce } = start({
+        form: [list({ rows: `{{ ${listThatDoubles(18, textThatDoubles(20))} }}` })],
+        data: { other: 1 },
+        expressionPolicy: 'strict',
+      });
+
+      const next = reduce(state, setData({ other: 2 }));
+
+      expect(next.formHealth).toEqual({ status: 'ok' });
+      // Two results whose comparison stops count as changed. `not.toBe` would compare every
+      // place of the two widgets for its message.
+      const isSameWidget = calculatedOf(next, 'list') === calculatedOf(state, 'list');
+      expect(isSameWidget).toBe(false);
     });
 
     it('gives a new computed widget for a new result that holds itself, which cannot be compared', () => {

@@ -27,9 +27,15 @@ describe('deepEqual', () => {
 });
 
 describe('deepEqualWithin', () => {
-  /** A list in a list, `depth` times. Each list holds the list below it two times. */
-  const listThatDoubles = (depth: number): unknown[] =>
-    Array.from({ length: depth }).reduce<unknown[]>((inner) => [inner, inner], []);
+  /**
+   * A list in a list, `depth` times. Each list holds the list below it two times, and the last
+   * list holds `innermost` two times.
+   */
+  const listThatDoubles = (depth: number, innermost: unknown = []): unknown =>
+    Array.from({ length: depth }).reduce<unknown>((inner) => [inner, inner], innermost);
+
+  /** A new text object at each call, so two results are equal and are two objects. */
+  const textOf = (length: number): string => 'a'.repeat(length);
 
   it.each([
     ['two equal lists', [1, { a: [2] }], [1, { a: [2] }]],
@@ -47,6 +53,13 @@ describe('deepEqualWithin', () => {
       { 0: 'a', 1: 'b', length: 2 },
     ],
     ['a list of characters and the text of them', ['a', 'b'], 'ab'],
+    ['two lists with texts of another length', ['a'], ['ab']],
+    ['two lists with texts of the same length and another character', ['ab'], ['ac']],
+    ['a list with a text and a list with the number of it', ['1'], [1]],
+    ['a list with a text and a list with null', ['a'], [null]],
+    ['a list with a text and a list with a list of it', ['a'], [['a']]],
+    ['an object with a text and an object with the number of it', { a: '1' }, { a: 1 }],
+    ['an object with a text and an object with no value', { a: 'x' }, { a: undefined }],
     ['two empty lists', [], []],
     ['two empty objects', {}, {}],
     ['a list and null', [1], null],
@@ -159,6 +172,61 @@ describe('deepEqualWithin', () => {
   it('ends for two values that would need 2^28 comparisons', () => {
     expect(deepEqualWithin(listThatDoubles(28), listThatDoubles(28), 1_000_000)).toBe(false);
   });
+
+  it('counts 1 more comparison for each 500 characters of a text that is an item of a list', () => {
+    // The 1 item of the lists, and 2 more for the 1000 characters of the text.
+    expect(deepEqualWithin([textOf(1000)], [textOf(1000)], 3)).toBe(true);
+    expect(deepEqualWithin([textOf(1000)], [textOf(1000)], 2)).toBe(false);
+  });
+
+  it('counts 1 more comparison for each 500 characters of a text that is the value of a key', () => {
+    // The 1 key of the objects, and 2 more for the 1000 characters of the text.
+    expect(deepEqualWithin({ a: textOf(1000) }, { a: textOf(1000) }, 3)).toBe(true);
+    expect(deepEqualWithin({ a: textOf(1000) }, { a: textOf(1000) }, 2)).toBe(false);
+  });
+
+  it('counts nothing more for a text of 499 characters, and 1 more for 500 to 999 characters', () => {
+    expect(deepEqualWithin([textOf(499)], [textOf(499)], 1)).toBe(true);
+    expect(deepEqualWithin([textOf(500)], [textOf(500)], 1)).toBe(false);
+    expect(deepEqualWithin([textOf(500)], [textOf(500)], 2)).toBe(true);
+    expect(deepEqualWithin([textOf(999)], [textOf(999)], 2)).toBe(true);
+    expect(deepEqualWithin([textOf(1000)], [textOf(1000)], 2)).toBe(false);
+  });
+
+  it('counts the characters of a text that is the same object in both lists too', () => {
+    // No code can tell one text object from two equal ones.
+    const shared = textOf(1000);
+
+    expect(deepEqualWithin([shared], [shared], 3)).toBe(true);
+    expect(deepEqualWithin([shared], [shared], 2)).toBe(false);
+  });
+
+  it('counts the texts of a list one after the other', () => {
+    // The 3 items of the lists, and 1 more for each of the 3 texts.
+    const texts = (): string[] => [textOf(500), textOf(500), textOf(500)];
+
+    expect(deepEqualWithin(texts(), texts(), 6)).toBe(true);
+    expect(deepEqualWithin(texts(), texts(), 5)).toBe(false);
+  });
+
+  it('does not count the characters of a text that is the whole value', () => {
+    expect(deepEqualWithin(textOf(1000), textOf(1000), 0)).toBe(true);
+    expect(deepEqualWithin(textOf(1000), `${textOf(999)}b`, 0)).toBe(false);
+  });
+
+  it('gives false for two long texts with one other character, within the limit', () => {
+    expect(deepEqualWithin([textOf(1000)], [`${textOf(999)}b`], 100)).toBe(false);
+    expect(deepEqualWithin([`${textOf(999)}b`], [textOf(1000)], 100)).toBe(false);
+    expect(deepEqualWithin({ a: textOf(1000) }, { a: `${textOf(999)}b` }, 100)).toBe(false);
+  });
+
+  it('ends for one long text at 2^18 places, where every pair of texts has 2^20 characters', () => {
+    // The comparison of every pair would read 2^38 characters.
+    const first = listThatDoubles(18, textOf(2 ** 20));
+    const second = listThatDoubles(18, textOf(2 ** 20));
+
+    expect(deepEqualWithin(first, second, 1_000_000)).toBe(false);
+  });
 });
 
 describe('isSameComputedValue', () => {
@@ -189,6 +257,15 @@ describe('isSameComputedValue', () => {
 
     expect(isSameComputedValue(numbers(1_000_000), numbers(1_000_000))).toBe(true);
     expect(isSameComputedValue(numbers(1_000_001), numbers(1_000_001))).toBe(false);
+  });
+
+  it('compares two lists of 999 texts of 500000 characters, and gives false for two equal lists with one more', () => {
+    // Each text counts 1 as an item and 1000 for its characters: 999999 and 1001000.
+    const text = 'a'.repeat(500_000);
+    const texts = (length: number): string[] => Array.from({ length }, () => text);
+
+    expect(isSameComputedValue(texts(999), texts(999))).toBe(true);
+    expect(isSameComputedValue(texts(1000), texts(1000))).toBe(false);
   });
 
   it('gives false for two values that hold themselves', () => {
