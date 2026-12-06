@@ -157,4 +157,49 @@ describe('reducer: expression warnings in dev mode', () => {
       `[GolemUI] Expression "${param}" fails with expressionPolicy 'strict': The method "padEnd" is not in the list of allowed methods: ${ALLOWED_EXPRESSION_METHODS.join(', ')}.`,
     );
   });
+
+  it('prints one warning for a text whose list result needs too many steps to write, and writes it', () => {
+    // A list in a list, 16 times. Each list holds the list below it two times, so the text of
+    // the result has 65535 commas, and its count passes the limit of the steps.
+    const zeros = Array.from({ length: 16 }, () => 0).join(',');
+    const expression = `[${zeros}].reduce((acc, row) => [acc, acc], [])`;
+    enableDevMode();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const reduce = reducer({
+      validators,
+      validateOn: 'eager',
+      localization: identityTranslator('en-US'),
+      functions: {},
+      expressionPolicy: 'warn',
+    });
+    const initialize: Action = {
+      type: 'INITIALIZE',
+      payload: {
+        formName: 'test-form',
+        formDef: {
+          form: [
+            {
+              kind: 'display',
+              uid: 'title',
+              type: 'heading',
+              props: { text: `Rows: {{ ${expression} }}` },
+            },
+          ],
+        },
+      },
+    };
+
+    const state = [setData({ other: 1 }), setData({ other: 2 })].reduce(
+      reduce,
+      reduce(createInitialState('en-US'), initialize),
+    );
+
+    expect(state.formHealth).toEqual({ status: 'ok' });
+    expect(calculatedOf(state, 'title').current.props).toEqual({
+      text: `Rows: ${','.repeat(65_535)}`,
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain(`[GolemUI] Expression "${expression}"`);
+    expect(warn.mock.calls[0][0]).toContain('more than 1000000 steps');
+  });
 });

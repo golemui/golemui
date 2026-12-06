@@ -14,7 +14,7 @@ import { errorCodes, errorMessage } from '../errors';
 import { type FormWidget, isLayoutWidget } from '../form-widget';
 import { type I18nParams, type I18nTranslator } from '../i18n';
 import { type DerivedWidget } from '../store/model';
-import { deepEqual } from '../store/reducers/utils';
+import { isSameComputedValue } from '../store/reducers/utils';
 import { type ExpressionPolicy } from '../utils/check-expression';
 import { ExpressionRejectedError } from '../utils/justin';
 import { forbiddenPathSegmentIssue, get, set, setOwnKey } from '../utils/object';
@@ -210,7 +210,8 @@ function writeValue(
     previousTarget !== undefined && Object.prototype.hasOwnProperty.call(previousTarget, key)
       ? previousTarget[key]
       : undefined;
-  if (deepEqual(previousValue, value)) {
+  // Most values are the value of before. The first check needs no call.
+  if (previousValue === value || isSameComputedValue(previousValue, value)) {
     target[key] = previousValue;
     return;
   }
@@ -340,7 +341,7 @@ function startsWithDigit(name: string): boolean {
 
 function writeThroughPath(computation: Computation, path: string, value: unknown): void {
   const previousValue: unknown = get(computation.previous, path);
-  if (deepEqual(previousValue, value)) {
+  if (previousValue === value || isSameComputedValue(previousValue, value)) {
     set(computation.current, path, previousValue);
     return;
   }
@@ -428,6 +429,8 @@ function resolve(value: CompiledValue, computation: Computation): unknown {
   switch (value.kind) {
     case 'constant':
       return value.value;
+    case 'expression':
+      return evaluateTemplate(value.expression, computation.scope);
     case 'interpolation':
       return interpolate(value.parts, computation.scope);
     case 'translation':
@@ -443,24 +446,29 @@ function resolve(value: CompiledValue, computation: Computation): unknown {
   }
 }
 
-function interpolate(parts: (string | CompiledExpression)[], scope: ExpressionScope): string {
+function interpolate(
+  parts: (string | CompiledExpression<string>)[],
+  scope: ExpressionScope,
+): string {
   let text = '';
   for (const part of parts) {
-    if (typeof part === 'string') {
-      text += part;
-      continue;
-    }
-    // The conversion to a text can throw too, for example for an object without a prototype, so
-    // it runs inside the same call as the evaluation.
-    text += evaluateOrExplain(
-      () => {
-        const result = part.evaluate(scope);
-        return result == null ? '' : String(result);
-      },
-      (cause) => `Failed to evaluate '{{${part.source}}}': ${cause}`,
-    );
+    text += typeof part === 'string' ? part : evaluateTemplate(part, scope);
   }
   return text;
+}
+
+/**
+ * Evaluates the expression of one `{{ }}`. The expression of a text gives the text of its
+ * result, so an error of that conversion gets the same message as an error of the evaluation.
+ */
+function evaluateTemplate<Result>(
+  expression: CompiledExpression<Result>,
+  scope: ExpressionScope,
+): Result {
+  return evaluateOrExplain(
+    () => expression.evaluate(scope),
+    (cause) => `Failed to evaluate '{{${expression.source}}}': ${cause}`,
+  );
 }
 
 /**

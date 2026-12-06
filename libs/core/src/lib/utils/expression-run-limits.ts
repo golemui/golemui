@@ -53,6 +53,9 @@ export const EXPRESSION_RUN_LIMITS = {
    *   for each item, and 1 more for an item that is a list for each list around it. Any other
    *   object that is converted counts 1, and the value that its conversion gives counts as a
    *   value of that place.
+   * - The result of an expression of a text with `{{ }}` and other text around it, or of the
+   *   `label` of an input or of an action, is converted to a text, and it counts as such a list
+   *   or object.
    * - A spread in an object literal counts 1 for each key, item or character that it copies. A
    *   spread in a list literal counts 1 for each 1000 items that it copies.
    *
@@ -66,7 +69,8 @@ export const EXPRESSION_RUN_LIMITS = {
    * What one evaluation builds, as one total: the characters of each text that `+`, a template,
    * `join` or a method of a text gives (a chain of `+` counts only the text of the whole chain),
    * the items of each list that `map`, `filter`, `slice` or a list literal gives, and the keys of
-   * each object literal.
+   * each object literal. The text of a list that is the result of an expression of a text with
+   * `{{ }}` and other text around it, or of the `label` of an input or of an action, counts too.
    */
   maxBuiltSize: 10_000_000,
 } as const;
@@ -298,15 +302,98 @@ export function compileWithRunLimits(
   policy: ExpressionPolicy,
   limits: ExpressionRunLimits = EXPRESSION_RUN_LIMITS,
 ): Evaluator {
-  const config: ExpressionRunConfig = {
+  const config = createRunConfig(expression, policy, limits);
+  const evaluate = compileWithLimitedOperators(ast as AST, config);
+  return (scope?: unknown) => runWithLimits(config, evaluate, scope);
+}
+
+/**
+ * Compiles a syntax tree that the expression check accepted with the policy, for an expression
+ * of a text with `{{ }}`. The evaluator gives the result as the text that the form writes.
+ *
+ * @param ast - The syntax tree of `subscript/justin`.
+ * @param expression - The expression as written, for the messages.
+ * @param policy - `strict` compiles the run limits. `warn` compiles them only in dev mode,
+ *   because it only prints a warning.
+ * @returns The evaluator of the text. No text for `null` and `undefined`, and what `String`
+ *   gives for any other result.
+ */
+export function compileAcceptedExpressionAsText(
+  ast: unknown,
+  expression: string,
+  policy: ExpressionPolicy,
+): (scope?: unknown) => string {
+  if (policy !== 'strict' && !isDevMode()) {
+    const evaluate = compile(ast as AST);
+    return (scope?: unknown) => textOfResult(evaluate(scope));
+  }
+  return compileAsTextWithRunLimits(ast, expression, policy);
+}
+
+/**
+ * Compiles a syntax tree as {@link compileWithRunLimits} does, into an evaluator that gives the
+ * result as a text.
+ *
+ * The conversion of the result is a part of the evaluation. Its count comes before JavaScript
+ * writes the text: a list counts as a list that an operator converts, and any other object
+ * counts 1 step. A result that is no object counts nothing.
+ *
+ * As for a list that an operator converts, the count converts each item at any depth that is an
+ * object and no list, to measure the text. JavaScript converts the item again when it writes the
+ * text, so the `toString` function of such an item runs two times in one evaluation.
+ *
+ * @param ast - The syntax tree of `subscript/justin`, accepted by the expression check.
+ * @param expression - The expression as written, for the messages.
+ * @param policy - `strict` stops an evaluation at a limit. `warn` prints one warning for the
+ *   compiled expression, and its evaluations run to the end.
+ * @param limits - The limits of one evaluation.
+ * @returns The evaluator of the text. Each call is one evaluation with a count of its own.
+ *
+ * @example
+ * ```ts
+ * const text = '$form.rows';
+ * const evaluate = compileAsTextWithRunLimits(parse(text), text, 'strict');
+ * evaluate({ $form: { rows: [1, [2, 3]] } }); // '1,2,3'
+ * // The list counts 5 steps: its 2 items, 1 for the inner list, and the 2 items of that list.
+ * // The 5 characters of the text count as built.
+ * ```
+ */
+export function compileAsTextWithRunLimits(
+  ast: unknown,
+  expression: string,
+  policy: ExpressionPolicy,
+  limits: ExpressionRunLimits = EXPRESSION_RUN_LIMITS,
+): (scope?: unknown) => string {
+  const config = createRunConfig(expression, policy, limits);
+  const evaluate = compileWithLimitedOperators(ast as AST, config);
+  const evaluateAsText = (scope: unknown): string => {
+    const result: unknown = evaluate(scope);
+    const run = config.current.run;
+    if (run !== undefined) {
+      chargeConvertedObject(run, result);
+    }
+    return textOfResult(result);
+  };
+  return (scope?: unknown) => runWithLimits(config, evaluateAsText, scope);
+}
+
+function createRunConfig(
+  expression: string,
+  policy: ExpressionPolicy,
+  limits: ExpressionRunLimits,
+): ExpressionRunConfig {
+  return {
     expression,
     policy,
     limits,
     warned: false,
     current: policy === 'strict' ? CURRENT_STRICT_RUN : CURRENT_WARN_RUN,
   };
-  const evaluate = compileWithLimitedOperators(ast as AST, config);
-  return (scope?: unknown) => runWithLimits(config, evaluate, scope);
+}
+
+// `String` accepts a symbol, and `'' + result` throws for one.
+function textOfResult(result: unknown): string {
+  return result === null || result === undefined ? '' : String(result);
 }
 
 // -----------------------------------------------------------------------------
@@ -1681,11 +1768,11 @@ function lengthAsText(run: ExpressionRun, value: unknown): number {
 
 // One evaluation with a count of its own. The count of an outer evaluation of the same policy
 // goes on after it.
-function runWithLimits<Argument>(
+function runWithLimits<Argument, Result>(
   config: ExpressionRunConfig,
-  evaluate: (argument: Argument) => unknown,
+  evaluate: (argument: Argument) => Result,
   argument: Argument,
-): unknown {
+): Result {
   const { current } = config;
   const outerRun = current.run;
   const isStrict = config.policy === 'strict';
@@ -1707,7 +1794,7 @@ function runWithLimits<Argument>(
     CURRENT_WARN_RUN.run = undefined;
   }
   current.run = run;
-  let result: unknown;
+  let result: Result;
   try {
     result = evaluate(argument);
   } catch (error) {

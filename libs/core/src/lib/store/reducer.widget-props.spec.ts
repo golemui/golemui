@@ -1395,7 +1395,7 @@ describe('reducer: widget props', () => {
       expect(calculatedOf(next, 'd')?.current?.props?.['text']).toBe('Hello ');
     });
 
-    it('returns empty string when expression evaluates to null', () => {
+    it('returns null when the whole text is one expression that evaluates to null', () => {
       const source = {
         kind: 'display',
         uid: 'd',
@@ -1404,7 +1404,19 @@ describe('reducer: widget props', () => {
       } satisfies DisplayWidget<string>;
 
       const next = run({ form: [source], data: { x: null } });
-      expect(calculatedOf(next, 'd')?.current?.props?.['text']).toBe('');
+      expect(calculatedOf(next, 'd')?.current?.props?.['text']).toBeNull();
+    });
+
+    it('returns empty string when an expression with text around it evaluates to null', () => {
+      const source = {
+        kind: 'display',
+        uid: 'd',
+        type: 'heading',
+        props: { text: '{{$form.x}}.' },
+      } satisfies DisplayWidget<string>;
+
+      const next = run({ form: [source], data: { x: null } });
+      expect(calculatedOf(next, 'd')?.current?.props?.['text']).toBe('.');
     });
 
     it('preserves false and 0 as "false" and "0"', () => {
@@ -1453,12 +1465,14 @@ describe('reducer: widget props', () => {
       ['true', { n: true }, 'true'],
       ['an array', { n: ['a', 'b'] }, 'a,b'],
       ['an object', { n: { a: 1 } }, '[object Object]'],
-    ])('gives a string for a template that is one expression with %s', (_name, data, expected) => {
-      const { text } = textOf('{{ $form.n }}', data);
-
-      // `toBe` compares the type too, so the number 5 would not match '5'.
-      expect(text).toBe(expected);
-    });
+    ])(
+      'gives the result as it is for one expression with %s, and a string with text around it',
+      (_name, data, expected) => {
+        // `toBe` compares the type too, so the number 5 does not match '5'.
+        expect(textOf('{{ $form.n }}', data).text).toBe(data.n);
+        expect(textOf('{{ $form.n }}.', data).text).toBe(`${expected}.`);
+      },
+    );
 
     it('gives an empty string for a template with an empty expression', () => {
       const { text, next } = textOf('a{{ }}b');
@@ -1467,15 +1481,21 @@ describe('reducer: widget props', () => {
       expect(next.formHealth).toEqual({ status: 'ok' });
     });
 
-    it('keeps the text of braces without an expression between them', () => {
-      expect(textOf('a{{}}b').text).toBe('a{{}}b');
+    it('gives an empty string for braces without an expression between them', () => {
+      expect(textOf('a{{}}b').text).toBe('ab');
     });
 
-    it('keeps the raw text of a template whose expression contains a closing brace', () => {
-      const template = '{{ $fn.f({a: 1}).a }}';
-      const { text, next } = textOf(template);
+    it('evaluates a template whose expression contains a closing brace', () => {
+      const source = {
+        kind: 'display',
+        uid: 'd',
+        type: 'heading',
+        props: { text: '{{ $fn.f({a: 1}).a }}' },
+      } satisfies DisplayWidget<string>;
 
-      expect(text).toBe(template);
+      const next = run({ form: [source] }, makeTranslator(), { f: (value: unknown) => value });
+
+      expect(calculatedOf(next, 'd')?.current?.props?.['text']).toBe(1);
       expect(next.formHealth).toEqual({ status: 'ok' });
     });
 
@@ -1684,7 +1704,7 @@ describe('reducer: widget props', () => {
 
       expect(next.validations).toEqual({});
       expect((calculatedOf(next, 'd').current as DisplayWidget<string>).props?.['text']).toBe(
-        'false',
+        false,
       );
     });
 
@@ -1700,9 +1720,7 @@ describe('reducer: widget props', () => {
       const next = reduce(state, validateAllAction);
 
       expect(next.validations).toEqual({ 'u.n': ['required'] });
-      expect((calculatedOf(next, 'd').current as DisplayWidget<string>).props?.['text']).toBe(
-        'true',
-      );
+      expect((calculatedOf(next, 'd').current as DisplayWidget<string>).props?.['text']).toBe(true);
     });
   });
 
@@ -1751,10 +1769,10 @@ describe('reducer: widget props', () => {
 
       expect(
         (calculatedOf(next, 'row-total[0]').current as DisplayWidget<string>).props?.['text'],
-      ).toBe('20');
+      ).toBe(20);
       expect(
         (calculatedOf(next, 'row-total[1]').current as DisplayWidget<string>).props?.['text'],
-      ).toBe('15');
+      ).toBe(15);
     });
 
     it('pins the invoice per-row and aggregation expressions', () => {

@@ -7,6 +7,7 @@ import {
 } from '../utils/justin';
 import { transformRepeaterItemWhenExpression } from '../utils/repeater';
 import {
+  compileExpressionOfText,
   compileFormExpression,
   compileFormExpressionWithCache,
   compileRowCondition,
@@ -274,8 +275,106 @@ describe('compileFormExpression', () => {
   });
 });
 
+describe('compileExpressionOfText', () => {
+  it.each(['warn', 'strict'] as const)(
+    'gives the text that the form writes for the result with the %s policy',
+    (policy) => {
+      const compiled = compileExpressionOfText('$form.age + 1', policy);
+
+      expect(compiled.source).toBe('$form.age + 1');
+      expect(compiled.failure).toBeUndefined();
+      expect(compiled.warning).toBeUndefined();
+      expect(compiled.evaluate({ $form: { age: 30 } })).toBe('31');
+    },
+  );
+
+  it.each([
+    ['null', null, ''],
+    ['undefined', undefined, ''],
+    ['false', false, 'false'],
+    ['a list', ['a', 'b'], 'a,b'],
+  ])('gives the text of %s', (_case, value, text) => {
+    expect(compileExpressionOfText('$form.value', 'warn').evaluate({ $form: { value } })).toBe(
+      text,
+    );
+    expect(compileExpressionOfText('$form.value', 'strict').evaluate({ $form: { value } })).toBe(
+      text,
+    );
+  });
+
+  it('keeps the error of a text that does not parse, and throws it at each evaluation', () => {
+    const compiled = compileExpressionOfText('$form..x', 'warn');
+
+    expect(compiled.failure).toBeInstanceOf(SyntaxError);
+    expect(compiled.failure?.message).toBe(
+      compileFormExpression('$form..x', 'warn').failure?.message,
+    );
+    expect(() => compiled.evaluate({})).toThrow(compiled.failure);
+  });
+
+  it('rejects an expression that writes into the data', () => {
+    const compiled = compileExpressionOfText('$form.tags.pop()', 'warn');
+
+    expect(compiled.failure).toBeInstanceOf(ExpressionRejectedError);
+    expect(() => compiled.evaluate({ $form: { tags: ['a'] } })).toThrow(compiled.failure);
+  });
+
+  it('keeps the warning of an issue that the warn policy allows, and rejects it with strict', () => {
+    const allowed = compileExpressionOfText("$form.code.padEnd(4, '-')", 'warn');
+    const rejected = compileExpressionOfText("$form.code.padEnd(4, '-')", 'strict');
+
+    expect(allowed.evaluate({ $form: { code: 'ab' } })).toBe('ab--');
+    expect(allowed.warning).toContain('The method "padEnd" is not in the list of allowed methods');
+    expect(rejected.failure).toBeInstanceOf(ExpressionRejectedError);
+    expect(rejected.warning).toBeUndefined();
+  });
+
+  it('fails a long text with the length limit of the strict policy', () => {
+    const compiled = compileExpressionOfText(`$form.x${' '.repeat(400)}`, 'strict');
+
+    expect(compiled.failure?.message).toContain('[EXPRESSION_TOO_LARGE]');
+  });
+
+  it('keeps the error of a text that parses and does not compile', () => {
+    const compiled = compileExpressionOfText('()', 'warn');
+
+    expect(compiled.failure?.message).toBe('Empty ()');
+    expect(() => compiled.evaluate({})).toThrow(compiled.failure);
+  });
+
+  it('stops the conversion of a list that needs too many steps with the strict policy', () => {
+    // The text of the list has 268435455 commas.
+    const zeros = Array.from({ length: 28 }, () => 0).join(',');
+    const compiled = compileExpressionOfText(
+      `[${zeros}].reduce((acc, row) => [acc, acc], [])`,
+      'strict',
+    );
+
+    expect(compiled.failure).toBeUndefined();
+    expect(() => compiled.evaluate({})).toThrow('[EXPRESSION_TOO_MANY_STEPS]');
+  });
+
+  it('writes the text of a list over a run limit with the warn policy outside dev mode', () => {
+    const part = 'a'.repeat(3_000_000);
+    const compiled = compileExpressionOfText('$form.parts', 'warn');
+
+    expect(compiled.evaluate({ $form: { parts: [part, part, part, part] } })).toHaveLength(
+      12_000_003,
+    );
+  });
+});
+
 describe('an expression policy that is not known', () => {
   const unknownPolicy = 'Strict' as ExpressionPolicy;
+
+  it('runs no expression of a text', () => {
+    const compiled = compileExpressionOfText('$form.age', unknownPolicy);
+
+    expect(compiled.failure?.message).toBe(
+      'Unknown expression policy "Strict". Use "warn" or "strict".',
+    );
+    expect(() => compiled.evaluate({ $form: { age: 30 } })).toThrow(compiled.failure);
+  });
 
   it('runs no expression, also one without an issue', () => {
     const compiled = compileFormExpression('$form.age >= 18', unknownPolicy);

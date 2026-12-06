@@ -527,7 +527,7 @@ describe('reducer: the errors of the props', () => {
     expect(next.formHealth).toEqual(expectedHealth);
     expect(next.data).toEqual({ n: 3 });
     expect(next.instances).toBe(good.instances);
-    expect(propsOf(next, 'title')['count']).toBe('1');
+    expect(propsOf(next, 'title')['count']).toBe(1);
   });
 
   it('reports the error of the first failing widget in the order of the form', () => {

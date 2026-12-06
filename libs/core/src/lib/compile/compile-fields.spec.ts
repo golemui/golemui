@@ -70,6 +70,12 @@ const statesOf = (field: CompiledField): (string | undefined)[] =>
 
 const keysOf = (fields: CompiledField[]): string[] => fields.map((field) => field.key);
 
+/** The texts of a text with `{{ }}`, and each expression of it as written. */
+const partsOf = (value: CompiledValue): (string | { source: string })[] =>
+  value.kind === 'interpolation'
+    ? value.parts.map((part) => (typeof part === 'string' ? part : { source: part.source }))
+    : [];
+
 const heading = (props: unknown, more: Record<string, unknown> = {}) => ({
   uid: 'title',
   kind: 'display',
@@ -233,7 +239,7 @@ describe('the compiled fields of a widget', () => {
       expect(typeof first !== 'string' && first.evaluate({ $form: { first: 'Ada' } })).toBe('Ada');
     });
 
-    it.each(['{{}}', 'a {{ b', '{{ $fn.f({ a: 1 }).a }}'])(
+    it.each(['a {{ b', '{{ $form.a', '{{ $form.a }', 'a }} b {{', '{ { $form.a } }', '{{'])(
       'keeps the text %s as it is, because it has no complete expression',
       (text) => {
         expect(baseValueOf(propFieldsOf({ text }), 'text')).toEqual({
@@ -242,6 +248,33 @@ describe('the compiled fields of a widget', () => {
         });
       },
     );
+
+    it.each([
+      ['Total: {{ ({ n: $form.n }).n }}', ['Total: ', { source: '({ n: $form.n }).n' }, '']],
+      ['a{{}}b', ['a', { source: '' }, 'b']],
+      ['a {{ b }} c {{ d', ['a ', { source: 'b' }, ' c {{ d']],
+      ['{{ $form.a }}}', ['', { source: '$form.a' }, '}']],
+      ['{{ {a: {b: 1}} }}', ['', { source: '{a: {b: 1' }, ' }}']],
+      ['{{ $form.a }}{{ $form.b }}', ['', { source: '$form.a' }, '', { source: '$form.b' }, '']],
+      [' {{ $form.a }}', [' ', { source: '$form.a' }, '']],
+      ['{{ $form.a }} ', ['', { source: '$form.a' }, ' ']],
+      ['{{ $form.a }}\n', ['', { source: '$form.a' }, '\n']],
+    ])('ends each expression of the text %j at the first }} after its {{', (text, expected) => {
+      expect(partsOf(baseValueOf(propFieldsOf({ text }), 'text'))).toEqual(expected);
+    });
+
+    it('gives the text of the result of an expression that has text around it', () => {
+      const value = baseValueOf(propFieldsOf({ text: 'Next: {{ $form.n }}.' }), 'text');
+      const expression = value.kind === 'interpolation' ? value.parts[1] : undefined;
+      const textFor = (n: unknown) =>
+        typeof expression === 'object' ? expression.evaluate({ $form: { n } }) : undefined;
+
+      expect(textFor(5)).toBe('5');
+      expect(textFor(false)).toBe('false');
+      expect(textFor(null)).toBe('');
+      expect(textFor(undefined)).toBe('');
+      expect(textFor(['a', 'b'])).toBe('a,b');
+    });
 
     it('keeps the error of a rejected expression in a text', () => {
       const value = baseValueOf(propFieldsOf({ text: 'Tags: {{ $form.tags.pop() }}' }), 'text');
@@ -308,6 +341,125 @@ describe('the compiled fields of a widget', () => {
 
       const value = baseValueOf(compiled.coreFields, 'label');
       expect(value.kind === 'translation' && value.params).toBeUndefined();
+    });
+  });
+
+  describe('a value that is exactly one template', () => {
+    /** The expression as written, for a value whose result keeps its type. */
+    const sourceOf = (value: CompiledValue): string | undefined =>
+      value.kind === 'expression' ? value.expression.source : undefined;
+
+    it.each([
+      ['{{ $form.items }}', '$form.items'],
+      ['{{$form.items}}', '$form.items'],
+      ['{{\n  $form.items\n}}', '$form.items'],
+      ['{{ $fn.f({ a: 1 }).a }}', '$fn.f({ a: 1 }).a'],
+      ['{{ $form.fields ?? {} }}', '$form.fields ?? {}'],
+      ["{{ { type: 'number', minimum: $form.min } }}", "{ type: 'number', minimum: $form.min }"],
+      ['{{}}', ''],
+      ['{{   }}', ''],
+    ])(
+      'compiles the prop value %j as one expression, without the spaces around it',
+      (text, source) => {
+        const value = baseValueOf(propFieldsOf({ rows: text }), 'rows');
+
+        expect(value.kind).toBe('expression');
+        expect(sourceOf(value)).toBe(source);
+      },
+    );
+
+    it('gives the result of the expression as it is', () => {
+      const items = [{ id: 'a' }];
+      const value = baseValueOf(propFieldsOf({ rows: '{{ $form.items }}' }), 'rows');
+      const expression = value.kind === 'expression' ? value.expression : undefined;
+
+      expect(expression?.evaluate({ $form: { items } })).toBe(items);
+      expect(expression?.evaluate({ $form: { items: 2 } })).toBe(2);
+      expect(expression?.evaluate({ $form: { items: null } })).toBeNull();
+      expect(expression?.evaluate({ $form: {} })).toBeUndefined();
+    });
+
+    it('compiles a validator that is one template as one expression', () => {
+      const validator = "{{ { type: 'number', minimum: $form.min } }}";
+      const compiled = widgetOf(compile({ form: [textInput({ validator })] }), 'name');
+
+      expect(sourceOf(baseValueOf(compiled.coreFields, 'validator'))).toBe(
+        "{ type: 'number', minimum: $form.min }",
+      );
+    });
+
+    it('compiles the label of an input that is one template as a text, because that label is always a text', () => {
+      const compiled = widgetOf(
+        compile({ form: [textInput({ label: '{{ $form.count }}' })] }),
+        'name',
+      );
+
+      const value = baseValueOf(compiled.coreFields, 'label');
+      expect(partsOf(value)).toEqual(['', { source: '$form.count' }, '']);
+      const expression = value.kind === 'interpolation' ? value.parts[1] : undefined;
+      expect(typeof expression === 'object' && expression.evaluate({ $form: { count: 0 } })).toBe(
+        '0',
+      );
+    });
+
+    it('compiles a prop named label that is one template as one expression, as every other prop', () => {
+      const value = baseValueOf(propFieldsOf({ label: '{{ $form.count }}' }), 'label');
+
+      expect(value.kind).toBe('expression');
+      expect(sourceOf(value)).toBe('$form.count');
+      const expression = value.kind === 'expression' ? value.expression : undefined;
+      expect(expression?.evaluate({ $form: { count: 0 } })).toBe(0);
+    });
+
+    it('compiles each value of a key with a state suffix on its own', () => {
+      const fields = propFieldsOf(
+        { rows: '{{ $form.all }}', 'rows.vip': '{{ $form.best }}', 'rows.empty': 'No rows' },
+        { vip: 'true', empty: 'true' },
+      );
+
+      expect(
+        fieldOf(fields, 'rows').candidates.map(({ state, value }) => [
+          state,
+          value.kind,
+          sourceOf(value),
+        ]),
+      ).toEqual([
+        ['empty', 'constant', undefined],
+        ['vip', 'expression', '$form.best'],
+        [undefined, 'expression', '$form.all'],
+      ]);
+    });
+
+    it('keeps the error of a rejected expression', () => {
+      const value = baseValueOf(propFieldsOf({ rows: '{{ $form.tags.pop() }}' }), 'rows');
+
+      expect(value.kind === 'expression' && value.expression.failure).toBeInstanceOf(
+        ExpressionRejectedError,
+      );
+    });
+
+    it('keeps the error of an expression that does not parse', () => {
+      const value = baseValueOf(propFieldsOf({ rows: '{{ $form..x }}' }), 'rows');
+
+      expect(value.kind === 'expression' && value.expression.failure).toBeInstanceOf(SyntaxError);
+    });
+
+    it('keeps the warning of an issue that the expression policy allows', () => {
+      const value = baseValueOf(propFieldsOf({ rows: "{{ $form.code.padEnd(4, '-') }}" }), 'rows');
+
+      expect(value.kind === 'expression' && value.expression.warning).toContain(
+        'The method "padEnd" is not in the list of allowed methods',
+      );
+    });
+
+    it('keeps a param of a translation config that is one template as the text of the definition', () => {
+      const label = { key: 'greeting', params: { name: '{{ $form.name }}' } };
+      const compiled = widgetOf(compile({ form: [textInput({ label })] }), 'name');
+
+      const value = baseValueOf(compiled.coreFields, 'label');
+      expect(value.kind === 'translation' && value.params).toEqual([
+        { name: 'name', value: '{{ $form.name }}' },
+      ]);
     });
   });
 
