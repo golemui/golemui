@@ -150,8 +150,10 @@ function LandingPage() {
           <span className="kx-landing__eyebrow">React Playground</span>
           <h1 className="kx-landing__title">GolemUI Kitchen Sink</h1>
           <p className="kx-landing__subtitle">
-            Three forms, each one a JSON definition: the kitchen sink with every widget, a short
-            sign-up form, and a form that gets new definitions while it is on the screen.
+            Each page is a form with a JSON definition: the kitchen sink with every widget, a short
+            sign-up form, a form that gets new definitions while it is on the screen, a form that
+            shows the run limits of an expression, and a form that reads keys of meta under names of
+            their own.
           </p>
 
           <div className="kx-landing__grid">
