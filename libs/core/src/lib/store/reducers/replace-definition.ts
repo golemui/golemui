@@ -458,9 +458,9 @@ function overridesToKeep(
  * another order of its keys, and for a value that the compile step compares only by identity.
  *
  * @returns True when the key of the prop, or one of its keys with a state suffix
- *   (`<prop>.<state>`), has another value in the new props. The values are compared as the
- *   derive compares two computed values. Values that cannot be compared count as another value:
- *   a read of them throws, or a value holds itself.
+ *   (`<prop>.<state>`), has another value in the new props. The values are compared with
+ *   `deepEqual`. Values that cannot be compared count as another value: a read of them throws,
+ *   or a value holds itself.
  */
 function hasOtherValueOfProp(previousProps: unknown, nextProps: unknown, prop: string): boolean {
   try {

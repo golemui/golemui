@@ -49,7 +49,7 @@ import {
   validateAll,
   withPendingDefinition,
 } from './reducers';
-import { deepEqual } from './reducers/utils';
+import { isSameComputedValue } from './reducers/utils';
 
 export const reducer = ({
   validators,
@@ -470,7 +470,8 @@ function hasInputThatStaysWithNewValidation(
       current !== previous &&
       isInputWidget(current) &&
       isInputWidget(previous) &&
-      (previous.path !== current.path || !isSameValidator(previous.validator, current.validator));
+      (previous.path !== current.path ||
+        !isSameComputedValue(previous.validator, current.validator));
     return (
       isInputWithNewValidation ||
       instance.children.some(hasNewValidation) ||
@@ -496,7 +497,8 @@ function hasResultOfOtherValidator(
   for (const [path, validator] of validatorsOfVisibleInputs(nextInstances)) {
     if (
       Object.prototype.hasOwnProperty.call(validations, path) &&
-      (!previousValidators.has(path) || !isSameValidator(previousValidators.get(path), validator))
+      (!previousValidators.has(path) ||
+        !isSameComputedValue(previousValidators.get(path), validator))
     ) {
       return true;
     }
@@ -517,18 +519,6 @@ function validatorsOfVisibleInputs(tree: WidgetInstanceTree): Map<DotPath, unkno
     }
   });
   return validators;
-}
-
-/**
- * A validator that cannot be compared counts as another validator: a read of it throws, or it
- * holds itself.
- */
-function isSameValidator(previous: unknown, current: unknown): boolean {
-  try {
-    return deepEqual(previous, current);
-  } catch {
-    return false;
-  }
 }
 
 // -----------------------------------------------------------------------------

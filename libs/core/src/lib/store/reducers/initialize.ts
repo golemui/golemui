@@ -452,7 +452,9 @@ function collectFromValue(
   const pending: (CompiledValue | CompiledFailure)[] = [value];
   let next = pending.pop();
   while (next !== undefined) {
-    if (next.kind === 'interpolation') {
+    if (next.kind === 'expression') {
+      collect(next.expression);
+    } else if (next.kind === 'interpolation') {
       for (const part of next.parts) {
         if (typeof part !== 'string') {
           collect(part);

@@ -12,7 +12,7 @@ const ROW_COUNTS = [20, 200, 2000];
 type ExpressionChoice = {
   label: string;
   text: string;
-  /** Where the form uses the expression. A `{{ }}` text cannot hold a closing brace. */
+  /** Where the form uses the expression: in a text with `{{ }}`, or as the rule of `include`. */
   use: 'text' | 'rule';
 };
 

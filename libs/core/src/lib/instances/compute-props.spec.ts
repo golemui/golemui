@@ -746,7 +746,7 @@ describe('computeWidgets', () => {
       const tree = computeFor(compiledRoot, { tags: ['red', 5] });
 
       expect(currentOf(tree, 'tag[0]')['props'].text).toBe('red');
-      expect(currentOf(tree, 'tag[1]')['props'].text).toBe('5');
+      expect(currentOf(tree, 'tag[1]')['props'].text).toBe(5);
     });
 
     it('computes nothing in the rows of a hidden repeater', () => {
@@ -981,6 +981,20 @@ describe('computeWidgets', () => {
       expect(second).toBe(first);
     });
 
+    it('keeps the computed widget of props that are an array while an override gets an equal value again', () => {
+      const compiledRoot = compile({ form: [heading('title', { props: ['a', 'b'] })] });
+      const first = computeFor(compiledRoot, {}, { overrides: { title: { 1: { deep: [1, 2] } } } });
+
+      const second = computeFor(
+        compiledRoot,
+        {},
+        { overrides: { title: { 1: { deep: [1, 2] } } }, previous: first },
+      );
+
+      expect(currentOf(first, 'title')['props']).toEqual(['a', { deep: [1, 2] }]);
+      expect(second).toBe(first);
+    });
+
     it('makes the props an array when an override has an index as its name, with the other props as keys of it', () => {
       const compiledRoot = compile({ form: [heading('title', { props: { text: 'Title' } })] });
 
@@ -1183,16 +1197,18 @@ describe('computeWidgets', () => {
       expect(second).toBe(first);
     });
 
-    it('gives a new computed widget on every computation for a value that is NaN', () => {
+    it('keeps the computed widget for a value that is NaN again', () => {
       const compiledRoot = compile({ form: [heading('title', { props: { text: 'Title' } })] });
-      const overrides = { title: { amount: Number.NaN } };
+      const overrides = { title: { amount: Number.NaN, limits: [Number.NaN] } };
       const first = computeFor(compiledRoot, {}, { overrides });
 
-      const second = computeFor(compiledRoot, {}, { overrides, previous: first });
-
-      expect(instanceOf(second, 'title').calculated).not.toBe(
-        instanceOf(first, 'title').calculated,
+      const second = computeFor(
+        compiledRoot,
+        {},
+        { overrides: { title: { amount: Number.NaN, limits: [Number.NaN] } }, previous: first },
       );
+
+      expect(second).toBe(first);
     });
 
     it('keeps the computed widgets of the rows that did not change when another row changes', () => {

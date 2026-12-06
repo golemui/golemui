@@ -136,7 +136,7 @@ export type InputWidget<
     readonly?: boolean | { when: ReactiveExpression };
     on?: On<StateKeys>;
     defaultValue?: T;
-    // TODO: this shouldn't be a ReactiveWidgetPropertyValue because it cannot be a string
+    // A text that is exactly one `{{ }}` gives the validator: the result of its expression.
     validator?: ReactiveWidgetPropertyValue<V>;
   },
   'disabled' | 'readonly' | 'label' | 'validator' | 'size',
