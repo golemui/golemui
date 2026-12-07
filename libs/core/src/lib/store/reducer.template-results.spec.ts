@@ -142,7 +142,7 @@ const repeater = (uid: string, path: string, children: unknown[]) => ({
 const zeros = (count: number): string => `[${Array.from({ length: count }, () => 0).join(',')}]`;
 
 /**
- * A list in a list, `depth` times, written with no data. With the default `innermost`, its text
+ * A list in a list, `depth` times. With the default `innermost`, it reads no data and its text
  * has 2^depth - 1 commas.
  *
  * @param innermost - The source of the value that the last list holds two times.
@@ -151,7 +151,7 @@ const listThatDoubles = (depth: number, innermost = '[]'): string =>
   `${zeros(depth)}.reduce((acc, row) => [acc, acc], ${innermost})`;
 
 /**
- * A text of 2^depth characters, written with no data.
+ * A text of 2^depth characters. With the default `firstCharacter`, it reads no data.
  *
  * @param firstCharacter - The source of the character that the text repeats.
  */
@@ -650,7 +650,8 @@ describe('reducer: the result of a template', () => {
     });
 
     it('compares the validator of a template in a bounded time after a new definition', () => {
-      // The validator holds a list of 28 levels, and each derive builds it again.
+      // The validator holds a list of 28 levels. The new label gives the widget a new source, so
+      // the derive of the new definition builds the list again.
       const amount = (label: string) => ({
         kind: 'input',
         uid: 'amount',
