@@ -3,10 +3,13 @@ import { type I18nTranslator } from '../../i18n';
 import { computeWidgets } from '../../instances/compute-props';
 import { type ExpressionFunctions } from '../../shared';
 import { type ExpressionPolicy } from '../../utils/check-expression';
-import { calculateValidationVariables, type ValidationVariables } from '../../utils/form';
+import {
+  calculateValidationVariables,
+  isSameErrors,
+  type ValidationVariables,
+} from '../../utils/form';
 import { type State } from '../model';
 import { formExpressionScope } from './form-scope';
-import { isSameComputedValue } from './utils';
 
 /**
  * Computes every visible widget of a form, and writes the result to the instances. A failure
@@ -86,10 +89,11 @@ function computeIntoState(
     const { $formIsInvalid, $errors } = validationVariablesOf();
     // The variables are built again for each computation. An expression that reads `$errors`
     // keeps its result only while `$errors` is the same object. The comparison needs time for
-    // each message, so only a form with such an expression compares.
+    // each message, so only a form with such an expression compares. Every expression of the
+    // computation reads the object of before, so the comparison is exact, also for the key order.
     const expressionScopeErrors =
       state.compiled.root?.readsErrorsBelow === true &&
-      isSameComputedValue(state.expressionScopeErrors, $errors)
+      isSameErrors(state.expressionScopeErrors, $errors)
         ? state.expressionScopeErrors
         : $errors;
     const instances = computeWidgets(
@@ -108,7 +112,10 @@ function computeIntoState(
         overrides: state.widgetPropOverrides,
         expressionPolicy,
         metaScopeRoots,
-        lang: state.lang,
+        // Not `state.lang`: a host function and a translation give the language of the
+        // translator, also when the form got no language change for it.
+        lang: localization.lang,
+        setDataCount: state.setDataCount,
         onlyComputedWidgets,
       },
     );

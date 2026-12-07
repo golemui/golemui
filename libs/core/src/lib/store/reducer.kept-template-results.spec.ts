@@ -6,7 +6,7 @@ import { type I18nTranslator, type TranslationKey } from '../i18n';
 import { instancesByUid } from '../instances/instances-by-uid';
 import { type ExpressionFunctions } from '../shared';
 import { type Action } from './actions';
-import { createInitialState, type DerivedWidget, type State } from './model';
+import { createInitialState, type DerivedWidget, type FormHealth, type State } from './model';
 import { reducer } from './reducer';
 
 /**
@@ -21,12 +21,20 @@ import { reducer } from './reducer';
 // Test helpers
 // -----------------------------------------------------------------------------
 
-/** Only `required` is supported: an empty value gives the message `required`. */
-const validators: ValidatorFn<{ required?: boolean }> = (validator): StandardSchemaV1 => ({
+/**
+ * Two rules are supported. `required`: an empty value gives the message `required`. `fails`:
+ * every value gives the text of the rule as the message.
+ */
+const validators: ValidatorFn<{ required?: boolean; fails?: string }> = (
+  validator,
+): StandardSchemaV1 => ({
   '~standard': {
     version: 1,
     vendor: 'reducer-spec',
     validate: (value: unknown) => {
+      if (validator?.fails !== undefined) {
+        return { issues: [{ message: validator.fails }] };
+      }
       const isEmpty = value === undefined || value === null || value === '';
       if (validator?.required && isEmpty) {
         return { issues: [{ message: 'required' }] };
@@ -86,6 +94,11 @@ const setLanguage = (lang: string): Action => ({ type: 'SET_LANGUAGE', payload: 
 const overrideProp = (uid: string, prop: string, value: unknown): Action => ({
   type: 'OVERRIDE_WIDGET_PROP',
   payload: { uid, prop, value },
+});
+
+const setHealth = (formHealth: FormHealth): Action => ({
+  type: 'SET_FORM_HEALTH',
+  payload: { formHealth },
 });
 
 const validateAllAction: Action = { type: 'VALIDATE_ALL' };
@@ -493,6 +506,162 @@ describe('reducer: the kept result of a value that is exactly one {{ }}', () => 
     });
   });
 
+  describe('a row of the data that the app changes in place', () => {
+    /** A row widget with the uid `count`, whose values read the tags of the row. */
+    const tagCount = {
+      uid: 'count',
+      kind: 'display',
+      type: 'list',
+      props: {
+        count: '{{ $item.tags.length }}',
+        summary: '{{ $fn.summary($item) }}',
+        whole: '{{ $form.people[$index].tags.length }}',
+        text: 'Tags: {{ $item.tags.length }}',
+      },
+    };
+    const summary = (item: { tags: string[] }) => `${item.tags.length} tags`;
+    const propsWithTwoTags = { count: 2, summary: '2 tags', whole: 2, text: 'Tags: 2' };
+
+    it('evaluates a value that reads $item again after SET_DATA with the same data object', () => {
+      const data = { search: '', people: [{ tags: ['a'] }] };
+      const { state, reduce } = start({
+        form: [textInput('search'), repeater('people', [tagCount])],
+        data,
+        functions: { summary },
+      });
+      expect(propsOf(state, 'count[0]')['count']).toBe(1);
+
+      data.people[0].tags.push('b');
+      const after = reduce(state, setData(data));
+
+      expect(propsOf(after, 'count[0]')).toEqual(propsWithTwoTags);
+    });
+
+    it('evaluates a value that reads $item again after SET_DATA with a copy of the root', () => {
+      const data = { search: '', people: [{ tags: ['a'] }] };
+      const { state, reduce } = start({
+        form: [textInput('search'), repeater('people', [tagCount])],
+        data,
+        functions: { summary },
+      });
+
+      data.people[0].tags = [...data.people[0].tags, 'b'];
+      const after = reduce(state, setData({ ...data, search: 'x' }));
+
+      expect(propsOf(after, 'count[0]')).toEqual(propsWithTwoTags);
+    });
+
+    it('evaluates a value that reads $item one time for each SET_DATA, also for the rows of before', () => {
+      const { functions, callsOf } = makeCountedFunctions();
+      const people = [{ tags: ['a'] }, { tags: ['g'] }];
+      const { state, reduce } = start({
+        form: [
+          textInput('search'),
+          repeater('people', [
+            {
+              uid: 'tags',
+              kind: 'display',
+              type: 'list',
+              props: { rows: '{{ $fn.same($item.tags) }}' },
+            },
+          ]),
+        ],
+        data: { search: '', people },
+        functions,
+      });
+      let after = state;
+
+      const callsForData = callsOf(() => {
+        after = reduce(state, setData({ search: 'x', people }));
+      });
+      const callsForKeyPress = callsOf(() => {
+        after = keyPress('search', 'xy').reduce(reduce, after);
+      });
+
+      expect(callsForData).toBe(2);
+      expect(callsForKeyPress).toBe(0);
+      // Each new result is the list of before, so each row widget keeps its object.
+      expect(calculatedOf(after, 'tags[0]') === calculatedOf(state, 'tags[0]')).toBe(true);
+      expect(calculatedOf(after, 'tags[1]') === calculatedOf(state, 'tags[1]')).toBe(true);
+    });
+
+    it('does not evaluate a value that reads $item again while the form gets no SET_DATA', () => {
+      const data = { search: '', people: [{ tags: ['a'] }] };
+      const { state, reduce } = start({
+        form: [textInput('search'), repeater('people', [tagCount])],
+        data,
+        functions: { summary },
+      });
+
+      // The form does not know of this change before the next SET_DATA.
+      data.people[0].tags.push('b');
+      const afterKeyPress = keyPress('search', 'q').reduce(reduce, state);
+      const afterData = reduce(afterKeyPress, setData(data));
+
+      expect(propsOf(afterKeyPress, 'count[0]')['count']).toBe(1);
+      expect(propsOf(afterKeyPress, 'count[0]')['summary']).toBe('1 tags');
+      expect(propsOf(afterData, 'count[0]')).toEqual(propsWithTwoTags);
+    });
+
+    it('evaluates a value that reads $item again after a SET_DATA whose computation failed before the row', () => {
+      let isBroken = false;
+      const data = { search: '', people: [{ tags: ['a'] }] };
+      const { state, reduce } = start({
+        form: [
+          textInput('search'),
+          list({ rows: '{{ $fn.risky($form.search) }}' }),
+          repeater('people', [tagCount]),
+        ],
+        data,
+        functions: {
+          summary,
+          risky: (search: unknown) => {
+            if (isBroken) {
+              throw new Error('the function failed');
+            }
+            return search;
+          },
+        },
+      });
+
+      // The computation of this SET_DATA stops at the widget `list`, before the row.
+      data.people[0].tags.push('b');
+      isBroken = true;
+      const failed = reduce(state, setData(data));
+      expect(failed.formHealth.status).toBe('errored');
+
+      isBroken = false;
+      const repaired = keyPress('search', 'q').reduce(reduce, failed);
+
+      expect(repaired.formHealth.status).toBe('ok');
+      expect(propsOf(repaired, 'count[0]')).toEqual(propsWithTwoTags);
+    });
+
+    it('evaluates a value that reads $item again after a SET_DATA that the form got while a new definition waited', () => {
+      const data = { search: '', people: [{ tags: ['a'] }] };
+      const people = repeater('people', [tagCount]);
+      const { state, reduce } = start({
+        form: [textInput('search'), people],
+        data,
+        functions: { summary },
+      });
+      // No derive runs with this health, so the new definition waits.
+      const waiting = [
+        setHealth({ status: 'errored', code: 10_001, message: 'stopped' }),
+        replaceWith({ form: [textInput('search'), textInput('name'), people] }),
+      ].reduce(reduce, state);
+      expect(waiting.pendingDefinition).toBeDefined();
+
+      data.people[0].tags.push('b');
+      const computed = [setData(data), setHealth({ status: 'ok' })].reduce(reduce, waiting);
+
+      expect(computed.formHealth).toEqual({ status: 'ok' });
+      expect(computed.pendingDefinition).toBeUndefined();
+      expect(instancesByUid(computed.instances).has('name')).toBe(true);
+      expect(propsOf(computed, 'count[0]')).toEqual(propsWithTwoTags);
+    });
+  });
+
   describe('a text that is evaluated at each computation', () => {
     it('evaluates a text with characters around the {{ }} two times for a key press', () => {
       const { functions, callsOf } = makeCountedFunctions();
@@ -800,6 +969,48 @@ describe('reducer: the kept result of a value that is exactly one {{ }}', () => 
     it('starts as an object with no message', () => {
       expect(createInitialState('en-US').expressionScopeErrors).toEqual({});
     });
+
+    it('is another object when a new definition gives the same messages another order', () => {
+      const summary = list({ first: '{{ $fn.firstKey($errors) }}' });
+      const { state, reduce } = start({
+        form: [textInput('a', required), textInput('b', required), summary],
+        functions: { firstKey: (value: object) => Object.keys(value)[0] },
+      });
+      const validated = reduce(state, validateAllAction);
+      expect(propsOf(validated, 'list')['first']).toBe('a');
+
+      const replaced = [
+        replaceWith({ form: [textInput('b', required), textInput('a', required), summary] }),
+        validateAllAction,
+      ].reduce(reduce, validated);
+
+      expect(Object.keys(replaced.validations)).toEqual(['b', 'a']);
+      expect(Object.keys(replaced.expressionScopeErrors)).toEqual(['b', 'a']);
+      expect(propsOf(replaced, 'list')['first']).toBe('b');
+    });
+
+    it('is another object when a message changes at a path below a path that has a message', () => {
+      // The message of `a.b` is the key `b` of the list of the messages of `a`.
+      const { state, reduce } = start({
+        form: [
+          textInput('a', { validator: { fails: 'wrong' } }),
+          textInput('a.b', required),
+          list({ below: '{{ $errors.a?.b }}', text: 'Below: {{ $errors.a?.b }}' }),
+        ],
+        data: { a: { b: 'x' } },
+      });
+      const validated = reduce(state, validateAllAction);
+      expect(propsOf(validated, 'list')).toEqual({ text: 'Below: ' });
+
+      const withMessageBelow = keyPress('a.b', '').reduce(reduce, validated);
+      const withoutMessageBelow = keyPress('a.b', 'y').reduce(reduce, withMessageBelow);
+
+      expect(propsOf(withMessageBelow, 'list')).toEqual({
+        below: ['required'],
+        text: 'Below: required',
+      });
+      expect(propsOf(withoutMessageBelow, 'list')).toEqual({ text: 'Below: ' });
+    });
   });
 
   describe('$log', () => {
@@ -890,6 +1101,35 @@ describe('reducer: the kept result of a value that is exactly one {{ }}', () => 
 
       expect(repaired.formHealth.status).toBe('ok');
       expect(propsOf(repaired, 'list')['text']).toBe('Hola Ada');
+    });
+
+    it('evaluates again when the translator has another language and the form got no language change', () => {
+      const translator = makeTranslator();
+      let calls = 0;
+      const { state, reduce } = start({
+        form: [textInput('search'), list({ text: '{{ $fn.greet($meta.name) }}' })],
+        meta: { name: 'Ada' },
+        translator,
+        functions: {
+          greet: (name: string) => {
+            calls += 1;
+            return translator.lang === 'es-ES' ? `Hola ${name}` : `Hello ${name}`;
+          },
+        },
+      });
+      expect(propsOf(state, 'list')['text']).toBe('Hello Ada');
+      const callsAfterStart = calls;
+
+      // A binding that subscribes to the translator after this change sends no SET_LANGUAGE.
+      translator.setLang('es-ES');
+      const afterFirstKeyPress = keyPress('search', 'a').reduce(reduce, state);
+      const callsAfterFirstKeyPress = calls;
+      const afterSecondKeyPress = keyPress('search', 'ab').reduce(reduce, afterFirstKeyPress);
+
+      expect(propsOf(afterFirstKeyPress, 'list')['text']).toBe('Hola Ada');
+      expect(callsAfterFirstKeyPress - callsAfterStart).toBe(1);
+      expect(propsOf(afterSecondKeyPress, 'list')['text']).toBe('Hola Ada');
+      expect(calls).toBe(callsAfterFirstKeyPress);
     });
 
     it('evaluates again also when the action has the language of before', () => {

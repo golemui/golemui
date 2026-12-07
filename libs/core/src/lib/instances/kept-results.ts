@@ -5,8 +5,13 @@ import { isSameComputedValue } from '../store/reducers/utils';
 /** The last result of one expression for one widget instance, with the values that gave it. */
 type KeptResult = {
   expression: CompiledExpression;
-  /** The language of the form in the evaluation. */
+  /** The language of the translator in the evaluation. */
   lang: string;
+  /**
+   * The number of `SET_DATA` actions of the form at the evaluation, for an expression that reads
+   * `$item`. 0 for every other expression.
+   */
+  setDataCount: number;
   /** The value of each name that the expression reads, in the order of `reads`. */
   inputs: unknown[];
   result: unknown;
@@ -28,14 +33,16 @@ export const NO_KEPT_RESULT: unique symbol = Symbol('no kept result');
  * @param expression - The compiled expression of a value that is exactly one `{{ }}`.
  * @param reads - The names that the expression reads from its scope.
  * @param scope - The scope of this computation.
- * @param lang - The language of the form in this computation.
+ * @param lang - The language of the translator in this computation.
+ * @param setDataCount - The number of `SET_DATA` actions of the form, for an expression that
+ *   reads `$item`. 0 for every other expression.
  * @returns The kept result, the same object. {@link NO_KEPT_RESULT} when the expression has no
  *   kept result for the instance, when a value of a name of `reads` is another one (compared
- *   with `Object.is`), or when the language is another one.
+ *   with `Object.is`), or when the language or `setDataCount` is another one.
  *
  * @example
  * ```ts
- * const kept = keptResultOf(instance.source, expression, ['$meta'], scope, 'en-US');
+ * const kept = keptResultOf(instance.source, expression, ['$meta'], scope, 'en-US', 0);
  * const rows = kept === NO_KEPT_RESULT ? expression.evaluate(scope) : kept;
  * ```
  */
@@ -45,9 +52,10 @@ export function keptResultOf(
   reads: readonly string[],
   scope: ExpressionScope,
   lang: string,
+  setDataCount: number,
 ): unknown {
   const kept = findKeptResult(source, expression);
-  if (kept === undefined || kept.lang !== lang) {
+  if (kept === undefined || kept.lang !== lang || kept.setDataCount !== setDataCount) {
     return NO_KEPT_RESULT;
   }
   const { inputs } = kept;
@@ -66,14 +74,16 @@ export function keptResultOf(
  * @param expression - The compiled expression that was evaluated.
  * @param reads - The names that the expression reads from its scope.
  * @param scope - The scope of the evaluation.
- * @param lang - The language of the form in the evaluation.
+ * @param lang - The language of the translator in the evaluation.
+ * @param setDataCount - The number of `SET_DATA` actions of the form at the evaluation, for an
+ *   expression that reads `$item`. 0 for every other expression.
  * @param result - The result of the evaluation.
  * @returns The result to give to the widget. It is the result that was kept before when the
  *   two are equal, so that a widget whose value did not change gets the same object.
  *
  * @example
  * ```ts
- * const rows = keepResult(instance.source, expression, ['$meta'], scope, 'en-US', evaluated);
+ * const rows = keepResult(instance.source, expression, ['$meta'], scope, 'en-US', 0, evaluated);
  * ```
  */
 export function keepResult(
@@ -82,12 +92,13 @@ export function keepResult(
   reads: readonly string[],
   scope: ExpressionScope,
   lang: string,
+  setDataCount: number,
   result: unknown,
 ): unknown {
   const inputs = reads.map((name) => scope[name]);
   const kept = findKeptResult(source, expression);
   if (kept === undefined) {
-    const first: KeptResult = { expression, lang, inputs, result };
+    const first: KeptResult = { expression, lang, setDataCount, inputs, result };
     const resultsOfInstance = keptResultsBySource.get(source);
     if (resultsOfInstance === undefined) {
       keptResultsBySource.set(source, [first]);
@@ -97,6 +108,7 @@ export function keepResult(
     return result;
   }
   kept.lang = lang;
+  kept.setDataCount = setDataCount;
   kept.inputs = inputs;
   // Most new results are equal to the result of before. The first check needs no call.
   if (kept.result !== result && !isSameComputedValue(kept.result, result)) {

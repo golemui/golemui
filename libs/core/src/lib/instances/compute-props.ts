@@ -43,10 +43,15 @@ export type ComputeWidgetsContext = {
    */
   metaScopeRoots?: readonly string[];
   /**
-   * The language of the form. The result of a value that is exactly one `{{ }}` is used again
-   * only in the language of its evaluation.
+   * The language of the translator in this computation. The result of a value that is exactly
+   * one `{{ }}` is used again only in the language of its evaluation.
    */
   lang: string;
+  /**
+   * The number of `SET_DATA` actions that the form got. The result of a value that is exactly
+   * one `{{ }}` and reads `$item` is used again only while this number is the same.
+   */
+  setDataCount: number;
   /**
    * True for a language change. Then only the widgets that are computed already are computed
    * again, and a widget that was not computed stays so. Every value that is exactly one `{{ }}`
@@ -63,8 +68,8 @@ export type ComputeWidgetsContext = {
  *
  * The result of a value that is exactly one `{{ }}` is kept for the next computation. The
  * expression is evaluated again only when a value that it reads is another one (`Object.is`),
- * when the language is another one, in a language change, and for a widget that was not
- * computed before, such as a widget that was hidden.
+ * when the language is another one, in a language change, after a `SET_DATA` when it reads
+ * `$item`, and for a widget that was not computed before, such as a widget that was hidden.
  *
  * @param tree - The widget instances, with their flags and with their previous computed widgets.
  * @param compiledRoot - The compiled root layout that the tree was built from.
@@ -473,16 +478,26 @@ function resultOfWholeValue(expression: CompiledExpression, computation: Computa
     // The expression cannot run, and its evaluation throws the failure.
     return evaluateTemplate(expression, scope);
   }
+  // The app can change a row in place and give the data again. `$item` is then the same object
+  // with other content, so a result that reads `$item` is of one `SET_DATA` only.
+  const setDataCount = expression.readsItem === true ? context.setDataCount : 0;
   // A widget that was hidden has no computed widget, and it gets no result of before. In a
   // language change a host function can return another result for the same values.
   if (instance.calculated !== undefined && !context.onlyComputedWidgets) {
-    const kept = keptResultOf(instance.source, expression, reads, scope, context.lang);
+    const kept = keptResultOf(
+      instance.source,
+      expression,
+      reads,
+      scope,
+      context.lang,
+      setDataCount,
+    );
     if (kept !== NO_KEPT_RESULT) {
       return kept;
     }
   }
   const result = evaluateTemplate(expression, scope);
-  return keepResult(instance.source, expression, reads, scope, context.lang, result);
+  return keepResult(instance.source, expression, reads, scope, context.lang, setDataCount, result);
 }
 
 function interpolate(

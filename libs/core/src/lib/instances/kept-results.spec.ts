@@ -29,21 +29,21 @@ describe('the kept results of a widget instance', () => {
       const expression = makeExpression();
       const meta = { rows: ['a'] };
       const result = ['a'];
-      keepResult(source, expression, READS, { $meta: meta, $index: 0 }, 'en-US', result);
+      keepResult(source, expression, READS, { $meta: meta, $index: 0 }, 'en-US', 0, result);
 
       // `$form` is no name of the reads, so its value does not count.
       const scope = { $meta: meta, $index: 0, $form: { search: 'x' } };
 
-      expect(keptResultOf(source, expression, READS, scope, 'en-US')).toBe(result);
+      expect(keptResultOf(source, expression, READS, scope, 'en-US', 0)).toBe(result);
     });
 
     it('gives a kept result that is undefined', () => {
       const source = makeSource();
       const expression = makeExpression();
       const scope = { $meta: {}, $index: 0 };
-      keepResult(source, expression, READS, scope, 'en-US', undefined);
+      keepResult(source, expression, READS, scope, 'en-US', 0, undefined);
 
-      expect(keptResultOf(source, expression, READS, scope, 'en-US')).toBeUndefined();
+      expect(keptResultOf(source, expression, READS, scope, 'en-US', 0)).toBeUndefined();
     });
 
     it('marks "no result" with a symbol, which no expression can give as its result', () => {
@@ -53,7 +53,7 @@ describe('the kept results of a widget instance', () => {
     it('gives no result for a source that has none', () => {
       const scope = { $meta: {}, $index: 0 };
 
-      const kept = keptResultOf(makeSource(), makeExpression(), READS, scope, 'en-US');
+      const kept = keptResultOf(makeSource(), makeExpression(), READS, scope, 'en-US', 0);
 
       expect(kept).toBe(NO_KEPT_RESULT);
     });
@@ -61,58 +61,72 @@ describe('the kept results of a widget instance', () => {
     it('gives no result for another expression of the same source', () => {
       const source = makeSource();
       const scope = { $meta: {}, $index: 0 };
-      keepResult(source, makeExpression(), READS, scope, 'en-US', ['a']);
+      keepResult(source, makeExpression(), READS, scope, 'en-US', 0, ['a']);
 
-      expect(keptResultOf(source, makeExpression(), READS, scope, 'en-US')).toBe(NO_KEPT_RESULT);
+      expect(keptResultOf(source, makeExpression(), READS, scope, 'en-US', 0)).toBe(NO_KEPT_RESULT);
     });
 
     it('gives no result for the same expression and another source', () => {
       const expression = makeExpression();
       const scope = { $meta: {}, $index: 0 };
-      keepResult(makeSource(), expression, READS, scope, 'en-US', ['a']);
+      keepResult(makeSource(), expression, READS, scope, 'en-US', 0, ['a']);
 
-      expect(keptResultOf(makeSource(), expression, READS, scope, 'en-US')).toBe(NO_KEPT_RESULT);
+      expect(keptResultOf(makeSource(), expression, READS, scope, 'en-US', 0)).toBe(NO_KEPT_RESULT);
     });
 
     it('gives no result when the first value that the expression reads is another object', () => {
       const source = makeSource();
       const expression = makeExpression();
-      keepResult(source, expression, READS, { $meta: { rows: ['a'] }, $index: 0 }, 'en-US', ['a']);
+      keepResult(source, expression, READS, { $meta: { rows: ['a'] }, $index: 0 }, 'en-US', 0, [
+        'a',
+      ]);
 
       const scope = { $meta: { rows: ['a'] }, $index: 0 };
 
-      expect(keptResultOf(source, expression, READS, scope, 'en-US')).toBe(NO_KEPT_RESULT);
+      expect(keptResultOf(source, expression, READS, scope, 'en-US', 0)).toBe(NO_KEPT_RESULT);
     });
 
     it('gives no result when the last value that the expression reads is another one', () => {
       const source = makeSource();
       const expression = makeExpression();
       const meta = { rows: ['a', 'b'] };
-      keepResult(source, expression, READS, { $meta: meta, $index: 0 }, 'en-US', 'a');
+      keepResult(source, expression, READS, { $meta: meta, $index: 0 }, 'en-US', 0, 'a');
 
       const scope = { $meta: meta, $index: 1 };
 
-      expect(keptResultOf(source, expression, READS, scope, 'en-US')).toBe(NO_KEPT_RESULT);
+      expect(keptResultOf(source, expression, READS, scope, 'en-US', 0)).toBe(NO_KEPT_RESULT);
     });
 
     it('gives no result in another language', () => {
       const source = makeSource();
       const expression = makeExpression();
       const scope = { $meta: {}, $index: 0 };
-      keepResult(source, expression, READS, scope, 'en-US', ['a']);
+      keepResult(source, expression, READS, scope, 'en-US', 0, ['a']);
 
-      expect(keptResultOf(source, expression, READS, scope, 'es-ES')).toBe(NO_KEPT_RESULT);
+      expect(keptResultOf(source, expression, READS, scope, 'es-ES', 0)).toBe(NO_KEPT_RESULT);
+    });
+
+    it('gives no result for another count of SET_DATA actions', () => {
+      const source = makeSource();
+      const expression = makeExpression();
+      const scope = { $meta: {}, $index: 0 };
+      const result = ['a'];
+      keepResult(source, expression, READS, scope, 'en-US', 1, result);
+
+      expect(keptResultOf(source, expression, READS, scope, 'en-US', 2)).toBe(NO_KEPT_RESULT);
+      expect(keptResultOf(source, expression, READS, scope, 'en-US', 0)).toBe(NO_KEPT_RESULT);
+      expect(keptResultOf(source, expression, READS, scope, 'en-US', 1)).toBe(result);
     });
 
     it('counts a value that is NaN again as the same value', () => {
       const source = makeSource();
       const expression = makeExpression();
       const meta = {};
-      keepResult(source, expression, READS, { $meta: meta, $index: Number.NaN }, 'en-US', 'a');
+      keepResult(source, expression, READS, { $meta: meta, $index: Number.NaN }, 'en-US', 0, 'a');
 
       const scope = { $meta: meta, $index: Number.NaN };
 
-      expect(keptResultOf(source, expression, READS, scope, 'en-US')).toBe('a');
+      expect(keptResultOf(source, expression, READS, scope, 'en-US', 0)).toBe('a');
     });
   });
 
@@ -126,6 +140,7 @@ describe('the kept results of a widget instance', () => {
         READS,
         { $meta: {} },
         'en-US',
+        0,
         result,
       );
 
@@ -136,9 +151,9 @@ describe('the kept results of a widget instance', () => {
       const source = makeSource();
       const expression = makeExpression();
       const first = [{ id: 1 }];
-      keepResult(source, expression, READS, { $meta: {}, $index: 0 }, 'en-US', first);
+      keepResult(source, expression, READS, { $meta: {}, $index: 0 }, 'en-US', 0, first);
 
-      const given = keepResult(source, expression, READS, { $meta: {}, $index: 0 }, 'en-US', [
+      const given = keepResult(source, expression, READS, { $meta: {}, $index: 0 }, 'en-US', 0, [
         { id: 1 },
       ]);
 
@@ -149,13 +164,13 @@ describe('the kept results of a widget instance', () => {
       const source = makeSource();
       const expression = makeExpression();
       const scope = { $meta: {}, $index: 0 };
-      keepResult(source, expression, READS, scope, 'en-US', [{ id: 1 }]);
+      keepResult(source, expression, READS, scope, 'en-US', 0, [{ id: 1 }]);
       const second = [{ id: 2 }];
 
-      const given = keepResult(source, expression, READS, scope, 'en-US', second);
+      const given = keepResult(source, expression, READS, scope, 'en-US', 0, second);
 
       expect(given).toBe(second);
-      expect(keptResultOf(source, expression, READS, scope, 'en-US')).toBe(second);
+      expect(keptResultOf(source, expression, READS, scope, 'en-US', 0)).toBe(second);
     });
 
     it('keeps the values and the language of the last evaluation', () => {
@@ -164,13 +179,26 @@ describe('the kept results of a widget instance', () => {
       const firstScope = { $meta: { rows: ['a'] }, $index: 0 };
       const lastScope = { $meta: { rows: ['a'] }, $index: 0 };
       const first = ['a'];
-      keepResult(source, expression, READS, firstScope, 'en-US', first);
+      keepResult(source, expression, READS, firstScope, 'en-US', 0, first);
 
-      keepResult(source, expression, READS, lastScope, 'es-ES', ['a']);
+      keepResult(source, expression, READS, lastScope, 'es-ES', 0, ['a']);
 
-      expect(keptResultOf(source, expression, READS, lastScope, 'es-ES')).toBe(first);
-      expect(keptResultOf(source, expression, READS, firstScope, 'es-ES')).toBe(NO_KEPT_RESULT);
-      expect(keptResultOf(source, expression, READS, lastScope, 'en-US')).toBe(NO_KEPT_RESULT);
+      expect(keptResultOf(source, expression, READS, lastScope, 'es-ES', 0)).toBe(first);
+      expect(keptResultOf(source, expression, READS, firstScope, 'es-ES', 0)).toBe(NO_KEPT_RESULT);
+      expect(keptResultOf(source, expression, READS, lastScope, 'en-US', 0)).toBe(NO_KEPT_RESULT);
+    });
+
+    it('keeps the count of SET_DATA actions of the last evaluation', () => {
+      const source = makeSource();
+      const expression = makeExpression();
+      const scope = { $meta: {}, $index: 0 };
+      const first = ['a'];
+      keepResult(source, expression, READS, scope, 'en-US', 1, first);
+
+      keepResult(source, expression, READS, scope, 'en-US', 2, ['a']);
+
+      expect(keptResultOf(source, expression, READS, scope, 'en-US', 2)).toBe(first);
+      expect(keptResultOf(source, expression, READS, scope, 'en-US', 1)).toBe(NO_KEPT_RESULT);
     });
 
     it('keeps one result for each expression of a source', () => {
@@ -178,12 +206,12 @@ describe('the kept results of a widget instance', () => {
       const rows = makeExpression();
       const rowsOfVip = makeExpression();
       const scope = { $meta: {}, $index: 0 };
-      keepResult(source, rows, READS, scope, 'en-US', ['a']);
-      keepResult(source, rowsOfVip, READS, scope, 'en-US', ['b']);
-      keepResult(source, rows, READS, scope, 'en-US', ['c']);
+      keepResult(source, rows, READS, scope, 'en-US', 0, ['a']);
+      keepResult(source, rowsOfVip, READS, scope, 'en-US', 0, ['b']);
+      keepResult(source, rows, READS, scope, 'en-US', 0, ['c']);
 
-      expect(keptResultOf(source, rows, READS, scope, 'en-US')).toEqual(['c']);
-      expect(keptResultOf(source, rowsOfVip, READS, scope, 'en-US')).toEqual(['b']);
+      expect(keptResultOf(source, rows, READS, scope, 'en-US', 0)).toEqual(['c']);
+      expect(keptResultOf(source, rowsOfVip, READS, scope, 'en-US', 0)).toEqual(['b']);
     });
   });
 
@@ -195,15 +223,15 @@ describe('the kept results of a widget instance', () => {
       const rowsOfVip = makeExpression();
       const scope = { $meta: {}, $index: 0 };
       const resultOfOtherSource = ['c'];
-      keepResult(source, rows, READS, scope, 'en-US', ['a']);
-      keepResult(source, rowsOfVip, READS, scope, 'en-US', ['b']);
-      keepResult(otherSource, rows, READS, scope, 'en-US', resultOfOtherSource);
+      keepResult(source, rows, READS, scope, 'en-US', 0, ['a']);
+      keepResult(source, rowsOfVip, READS, scope, 'en-US', 0, ['b']);
+      keepResult(otherSource, rows, READS, scope, 'en-US', 0, resultOfOtherSource);
 
       forgetKeptResults(source);
 
-      expect(keptResultOf(source, rows, READS, scope, 'en-US')).toBe(NO_KEPT_RESULT);
-      expect(keptResultOf(source, rowsOfVip, READS, scope, 'en-US')).toBe(NO_KEPT_RESULT);
-      expect(keptResultOf(otherSource, rows, READS, scope, 'en-US')).toBe(resultOfOtherSource);
+      expect(keptResultOf(source, rows, READS, scope, 'en-US', 0)).toBe(NO_KEPT_RESULT);
+      expect(keptResultOf(source, rowsOfVip, READS, scope, 'en-US', 0)).toBe(NO_KEPT_RESULT);
+      expect(keptResultOf(otherSource, rows, READS, scope, 'en-US', 0)).toBe(resultOfOtherSource);
     });
   });
 });

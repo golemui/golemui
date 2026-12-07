@@ -65,6 +65,7 @@ type Options = {
   overrides?: Record<string, Record<string, unknown>>;
   onlyComputedWidgets?: boolean;
   lang?: string;
+  setDataCount?: number;
   /** The tree of a computation before, with its flags and its computed widgets. */
   previous?: WidgetInstanceTree;
 };
@@ -105,6 +106,7 @@ const computeTree = (
     overrides = {},
     onlyComputedWidgets = false,
     lang = 'en-US',
+    setDataCount = 0,
   }: Options = {},
 ): WidgetInstanceTree =>
   computeWidgets(tree, compiledRoot, scopeFor(data, functions), {
@@ -114,6 +116,7 @@ const computeTree = (
     overrides,
     expressionPolicy: 'warn',
     lang,
+    setDataCount,
     onlyComputedWidgets,
   });
 
@@ -1315,6 +1318,45 @@ describe('computeWidgets', () => {
       expect(rowsOf).toHaveBeenCalledTimes(2);
     });
 
+    it('evaluates a value that reads $item again for another count of SET_DATA actions', () => {
+      const tagsOf = vi.fn((item: { tags: string[] }) => [...item.tags]);
+      const functions = { tagsOf };
+      const compiledRoot = compile({
+        form: [
+          repeater('users', 'users', 'row', [
+            {
+              uid: 'tags',
+              kind: 'display',
+              type: 'list',
+              props: { rows: '{{ $fn.tagsOf($item) }}' },
+            },
+          ]),
+        ],
+      });
+      const data = { users: [{ tags: ['a'] }] };
+      const first = computeFor(compiledRoot, data, { functions, setDataCount: 1 });
+
+      const sameCount = computeTree(first, compiledRoot, data, { functions, setDataCount: 1 });
+      const callsWithSameCount = tagsOf.mock.calls.length;
+      const nextCount = computeTree(sameCount, compiledRoot, data, { functions, setDataCount: 2 });
+
+      expect(callsWithSameCount).toBe(1);
+      expect(tagsOf).toHaveBeenCalledTimes(2);
+      // The new list is equal to the list of before, so the tree keeps its object.
+      expect(nextCount).toBe(first);
+    });
+
+    it('does not evaluate a value that reads no $item again for another count of SET_DATA actions', () => {
+      const compiledRoot = rowsForm();
+      const { functions, rowsOf } = makeRowsOf();
+      const data = { rows: ['a'] };
+      const first = computeFor(compiledRoot, data, { functions, setDataCount: 1 });
+
+      computeTree(first, compiledRoot, data, { functions, setDataCount: 2 });
+
+      expect(rowsOf).toHaveBeenCalledTimes(1);
+    });
+
     it('evaluates again in a computation of the computed widgets only', () => {
       const compiledRoot = rowsForm();
       const { functions, rowsOf } = makeRowsOf();
@@ -1409,6 +1451,7 @@ describe('computeWidgets', () => {
           expression.reads ?? [],
           scopeFor(shownData, functions),
           'en-US',
+          0,
         );
       const keptWhileShown = keptForShownData();
 
@@ -1432,7 +1475,7 @@ describe('computeWidgets', () => {
       expect(() => computeFor(compiledRoot, data)).toThrow(ExpressionRejectedError);
       expect(data.rows).toEqual(['a']);
       expect(
-        keptResultOf(source, expression, expression.reads ?? [], scopeFor(data, {}), 'en-US'),
+        keptResultOf(source, expression, expression.reads ?? [], scopeFor(data, {}), 'en-US', 0),
       ).toBe(NO_KEPT_RESULT);
     });
 
