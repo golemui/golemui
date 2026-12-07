@@ -49,6 +49,58 @@ export function calculateValidationVariables(state: State): ValidationVariables 
 }
 
 /**
+ * Tells if two `$errors` objects are the same for every expression that reads them: the same
+ * keys in the same order, with the same messages.
+ *
+ * The comparison of computed values is not exact enough for a value that expressions read. It
+ * ignores the order of the keys, and it reads only the items of a list. The message of a path
+ * below a path that has messages too (`a.b` below `a`) is a key of the list of the messages of
+ * `a`, not an item.
+ *
+ * @param previous - The `$errors` of the computation before.
+ * @param current - The `$errors` of this computation.
+ * @returns True when every list and every plain object of the two values has the same keys in
+ *   the same order, and each other value is the same (`===`).
+ *
+ * @example
+ * ```ts
+ * isSameErrors({ a: ['required'], b: ['required'] }, { a: ['required'], b: ['required'] }); // true
+ * isSameErrors({ a: ['required'], b: ['required'] }, { b: ['required'], a: ['required'] }); // false
+ * ```
+ */
+export function isSameErrors(previous: $Errors, current: $Errors): boolean {
+  return haveSameKeysAndValues(previous, current);
+}
+
+function haveSameKeysAndValues(one: unknown, other: unknown): boolean {
+  if (one === other) {
+    return true;
+  }
+  if (Array.isArray(one)) {
+    // Two lists with the same keys can have two lengths, when their last places are empty.
+    if (!Array.isArray(other) || one.length !== other.length) {
+      return false;
+    }
+  } else if (!isPlainObject(one) || !isPlainObject(other)) {
+    return false;
+  }
+  const keys = Object.keys(one);
+  const otherKeys = Object.keys(other as object);
+  if (keys.length !== otherKeys.length) {
+    return false;
+  }
+  const values = one as Record<string, unknown>;
+  const otherValues = other as Record<string, unknown>;
+  for (let position = 0; position < keys.length; position += 1) {
+    const key = keys[position];
+    if (key !== otherKeys[position] || !haveSameKeysAndValues(values[key], otherValues[key])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
  * Collects the paths that at least one visible input owns. Two inputs can own the same path, so
  * a hidden input does not remove a path that another input shows.
  *
