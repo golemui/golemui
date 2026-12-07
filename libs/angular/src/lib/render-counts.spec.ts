@@ -59,6 +59,16 @@ const usersRepeater = {
 
 const threeUsers = [{ name: 'Ada' }, { name: 'Grace' }, { name: 'Linus' }];
 
+/** Each call gives new Date objects. Two Date objects are never equal for the form. */
+const rowsOf = (orders: { at: string }[]) => orders.map((order) => ({ at: new Date(order.at) }));
+
+const ordersText = {
+  uid: 'orders',
+  kind: 'display',
+  type: 'text',
+  props: { rows: '{{ $fn.rowsOf($meta.orders) }}' },
+};
+
 @Component({
   standalone: true,
   imports: [FormCoreComponent],
@@ -205,6 +215,27 @@ describe('render counts', () => {
     setMeta({ title: 'Title' });
 
     expect(newTemplateDataSinceStart()).toEqual(['c']);
+  });
+
+  it('gives a widget whose prop is one {{ }} new data only when a value that the expression reads changes', () => {
+    const { setMeta } = mountForm({
+      formDef: rootLayout([textInput('a'), ordersText]),
+      widgetLoaders: stubWidgetLoaders,
+      data: { a: 'A' },
+      meta: { orders: [{ at: '2026-01-05' }] },
+      functions: { rowsOf },
+    });
+    // The first change touches the form, which gives every input new data.
+    typeInto('a', 'AB');
+    startCounting();
+
+    typeInto('a', 'ABC');
+
+    expect(newTemplateDataSinceStart()).toEqual(['a']);
+
+    setMeta({ orders: [{ at: '2026-02-01' }] });
+
+    expect(newTemplateDataSinceStart()).toEqual(['a', 'orders']);
   });
 
   it('gives only the repeater and the changed input new data when one row changes', () => {
