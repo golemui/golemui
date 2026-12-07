@@ -225,6 +225,12 @@ export type CompiledExpression<Result = unknown> = {
    * the result of such an expression while the values of these names are the same.
    */
   reads?: readonly string[];
+  /**
+   * True when `reads` has `$item`. The app can change a row of the form data in place and give
+   * the data again with `SET_DATA`. `$item` is then the same object, so the form uses the result
+   * of such an expression again only until the next `SET_DATA`.
+   */
+  readsItem?: boolean;
 };
 
 /**

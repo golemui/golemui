@@ -75,12 +75,13 @@ export function compileFormExpression(
  *
  * @param source - The expression as written, without `{{ }}`.
  * @param policy - Which issues of the expression check make the expression fail.
- * @returns The compiled expression. It has `reads` when it can run, and none with a `failure`.
+ * @returns The compiled expression. It has `reads` and `readsItem` when it can run, and none
+ *   with a `failure`.
  *
  * @example
  * ```ts
  * const rows = compileExpressionOfWholeValue('$form.items.filter(item => item.id > $meta.min)', 'warn');
- * // rows.reads is ['$form', '$meta']
+ * // rows.reads is ['$form', '$meta'], and rows.readsItem is false
  * ```
  */
 export function compileExpressionOfWholeValue(
@@ -280,7 +281,9 @@ function compileSource<Result>(
     const compiled = compileParsedExpression(source, issues, ast, policy, compileAccepted);
     // The evaluation of an expression that cannot run reads no value.
     if (listsReads && compiled.failure === undefined) {
-      compiled.reads = readsOfExpression(ast);
+      const reads = readsOfExpression(ast);
+      compiled.reads = reads;
+      compiled.readsItem = reads.includes('$item');
     }
     return compiled;
   } catch (error) {

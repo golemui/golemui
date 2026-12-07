@@ -325,12 +325,42 @@ describe('compileExpressionOfWholeValue', () => {
     expect(compiled.failure).toBeDefined();
     expect(compiled.reads).toBeUndefined();
   });
+
+  it.each([
+    ['at its start', '$item.tags.length'],
+    ['inside an arrow function', '$form.tags.filter(tag => tag === $item.tag)'],
+  ])('marks an expression that reads $item %s', (_case, expression) => {
+    expect(compileExpressionOfWholeValue(expression, 'warn').readsItem).toBe(true);
+  });
+
+  it.each([
+    ['reads other names', '$form.items.length + $index'],
+    ['reads no name', '1 + 2'],
+    ['has $item only as the name of a property', '$form.$item'],
+  ])('does not mark an expression that %s', (_case, expression) => {
+    const compiled = compileExpressionOfWholeValue(expression, 'warn');
+
+    expect(compiled.failure).toBeUndefined();
+    expect(compiled.readsItem).toBe(false);
+  });
+
+  it('gives no mark to an expression that cannot run', () => {
+    const compiled = compileExpressionOfWholeValue('$item.', 'warn');
+
+    expect(compiled.failure).toBeDefined();
+    expect(compiled.readsItem).toBeUndefined();
+  });
 });
 
 describe('compileFormExpression and compileExpressionOfText', () => {
   it('list no reads, because the form evaluates their expressions at each computation', () => {
     expect(compileFormExpression('$form.a', 'warn').reads).toBeUndefined();
     expect(compileExpressionOfText('$form.a', 'warn').reads).toBeUndefined();
+  });
+
+  it('give no mark for $item, because the form keeps no result of their expressions', () => {
+    expect(compileFormExpression('$item.a', 'warn').readsItem).toBeUndefined();
+    expect(compileExpressionOfText('$item.a', 'warn').readsItem).toBeUndefined();
   });
 });
 
