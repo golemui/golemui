@@ -1318,9 +1318,51 @@ that gave the object changes.
   pattern.
 - Status: follows.
 
+### 43. A value that is exactly one `{{ }}` is evaluated again only when a value that it reads changes
+
+The form keeps the result of a value that is exactly one `{{ }}` (rule 42), for each widget and
+for each row of a repeater. It evaluates the expression again only in these cases:
+
+- A value that the expression reads is another one. These values are the names of the scope that
+  the expression uses: `$form`, `$meta`, `$errors`, `$formIsInvalid`, `$item`, `$index`, `$fn`
+  and each name of `metaScopeRoots` (rule 41). The form compares each value with `Object.is`. It
+  does not look inside an object.
+- The language of the form changes.
+- The widget is shown again after it was hidden, or a new definition changes the widget.
+
+`$form` is another object after each change of the data, and `$meta` after each `setMeta`.
+`$item` is another object when the data of the row changes. A value that is exactly one `{{ }}`
+reads the same `$errors` object while no message changes. A name of `metaScopeRoots` is the
+object that the app gave, so it is another one only when the app gives another object.
+
+So a function of the host (`$fn`) must give the same result for the same arguments. A function
+that reads the time, a random number or a variable of the app gives a result that the form keeps.
+
+A text with other characters around the `{{ }}`, the `label` of an input or of an action, a
+param of a translation config and every condition are evaluated at each computation.
+
+An evaluation that throws is not kept. When a new result is equal to the kept one (a list or a
+plain object with the same content), the widget keeps the object of before. `$log` (rule 37)
+prints only when the expression is evaluated.
+
+- Scenario: a table shows the active customers of a list of 10,000 customers that the app gave.
+  The user types into a search input of another part of the form.
+- Example: `"rows": "{{ $sources.customers.filter(customer => customer.active) }}"`, with
+  `metaScopeRoots: ['sources']` -> a key press evaluates nothing, and the table keeps its list.
+- Example: `"text": "{{ $fn.now() }}"` -> `now` runs one time, and the text keeps the first time.
+  `"text": "{{ $fn.minutesSince($form.startedAt, $meta.now) }}"`, and the app calls `setMeta`
+  with a new `now` each minute -> the text follows the time. `"text": "Time: {{ $fn.now() }}"`
+  -> `now` runs at each computation.
+- Example: the app adds a customer to the list `meta.sources.customers` in place and calls
+  `setMeta` with the same `sources` object -> the table keeps its rows. With a new `sources`
+  object the table gets the new rows.
+- Example: `"text": "{{ $fn.formatMoney($form.total) }}"`, where `formatMoney` formats for the
+  language of the app -> after a language change the text has the new format.
+- Status: follows.
+
 ## Rules for form authors
 
-### 43. Menu item values are unique
+### 44. Menu item values are unique
 
 Two items with the same `value` in one menu are not supported. The form does not check it, and
 the items can render or select wrong.
