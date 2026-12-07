@@ -112,7 +112,7 @@
     "@vitest/coverage-v8": "4.1.9",
     "@vitest/ui": "4.1.9",
     "ajv": "^8.0.0",
-    "angular-eslint": "21.4.0",
+    "angular-eslint": "22.8.0",
     "astro": "^7.2.10",
     "axe-core": "^4.13.0",
     "cypress": "^15.21.2",
