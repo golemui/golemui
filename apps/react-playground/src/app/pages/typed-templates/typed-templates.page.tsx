@@ -23,8 +23,11 @@ const FIRST_ORDERS: Order[] = [
   { customer: 'Grace', price: 25, quantity: 2 },
 ];
 
-/** The rows of the orders table. Each call builds a new list with new rows. */
-const rowsOf = (orders: Order[]) =>
+/**
+ * The rows of the orders table. Each call builds a new list with new rows. The first computation
+ * of the form runs before the form has the meta, so it gets no orders.
+ */
+const rowsOf = (orders: Order[] = []) =>
   orders.map((order) => ({ customer: order.customer, total: order.price * order.quantity }));
 
 /** A list in a list, `levels` times. Each list holds the list below it two times. */
@@ -146,7 +149,7 @@ export function TypedTemplatesPage() {
   const functions = useMemo(
     () => ({
       citiesOf,
-      rowsOf: (ordersOfMeta: Order[]) => {
+      rowsOf: (ordersOfMeta?: Order[]) => {
         // The form calls the function while it computes its state, so the page counts later.
         queueMicrotask(() => setRowsOfCalls((calls) => calls + 1));
         return rowsOf(ordersOfMeta);
@@ -230,6 +233,10 @@ export function TypedTemplatesPage() {
             <h2>The orders table</h2>
             <p>
               Calls of <code>rowsOf</code>: <span data-testid="rows-of-calls">{rowsOfCalls}</span>
+            </p>
+            <p>
+              Each start of the form calls <code>rowsOf</code> two times: before the form has the
+              meta and after it. In development, React StrictMode creates the form two times.
             </p>
             <button type="button" onClick={addOrder}>
               Add an order with setMeta
