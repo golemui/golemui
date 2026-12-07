@@ -110,6 +110,11 @@ export type REPLACE_DEFINITION = {
 
 /**
  * Sets the data for the entire form.
+ *
+ * The form copies only the root object of the data. After a change of the data object in place,
+ * send the action again with the same object. Before that, a value that is exactly one `{{ }}`
+ * keeps the result of the data of before. A new object for each changed row is not needed: the
+ * action evaluates again each such value that reads `$form` or `$item`.
  */
 export type SET_DATA = {
   type: 'SET_DATA';
