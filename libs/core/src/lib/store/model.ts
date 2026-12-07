@@ -94,10 +94,18 @@ export type State = {
    * The value that the expressions of the widgets read as `$errors`: the messages of the visible
    * inputs that fail, by the path of the input. Each computation of the widgets writes it. In a
    * form with a value that is exactly one `{{ }}` and reads `$errors`, it stays the same object
-   * while no message changes, so the form does not evaluate that value again. In every other
-   * form it is a new object at each computation.
+   * while the messages, their keys and the order of the keys are the same, so the form does not
+   * evaluate that value again. In every other form it is a new object at each computation.
    */
   expressionScopeErrors: $Errors;
+
+  /**
+   * The number of `SET_DATA` actions that the form got. The app can change a row of the data in
+   * place and give the data again, and the row is then the same object. So the form uses the
+   * result of a value that is exactly one `{{ }}` and reads `$item` again only while this number
+   * is the same.
+   */
+  setDataCount: number;
 
   /**
    * Allows overriding a widget's `prop` properties externally via its event handler mechanism.
@@ -175,6 +183,7 @@ export const createInitialState = (lang: string): State => ({
   widgetReportedIssuePaths: {},
   isFormValid: true,
   expressionScopeErrors: {},
+  setDataCount: 0,
   widgetPropOverrides: {},
   data: {},
   meta: {},
