@@ -7,6 +7,7 @@ import {
   type ExpressionPolicy,
 } from '../utils/check-expression';
 import { isDevMode } from '../utils/dev-mode';
+import { readsOfExpression } from '../utils/expression-reads';
 import {
   compileAcceptedExpression,
   compileAcceptedExpressionAsText,
@@ -65,6 +66,28 @@ export function compileFormExpression(
   policy: ExpressionPolicy,
 ): CompiledExpression {
   return compileSource<unknown>(source, policy, compileAcceptedExpression);
+}
+
+/**
+ * Compiles the expression of a value that is exactly one `{{ }}`, as {@link compileFormExpression}
+ * does, and lists the names that the expression reads from its scope. The form keeps the result
+ * of such an expression while the values of these names are the same.
+ *
+ * @param source - The expression as written, without `{{ }}`.
+ * @param policy - Which issues of the expression check make the expression fail.
+ * @returns The compiled expression. It has `reads` when it can run, and none with a `failure`.
+ *
+ * @example
+ * ```ts
+ * const rows = compileExpressionOfWholeValue('$form.items.filter(item => item.id > $meta.min)', 'warn');
+ * // rows.reads is ['$form', '$meta']
+ * ```
+ */
+export function compileExpressionOfWholeValue(
+  source: string,
+  policy: ExpressionPolicy,
+): CompiledExpression {
+  return compileSource<unknown>(source, policy, compileAcceptedExpression, true);
 }
 
 /**
@@ -238,10 +261,14 @@ type CompileAccepted<Result> = (
   policy: ExpressionPolicy,
 ) => (scope?: unknown) => Result;
 
+/**
+ * @param listsReads - True gives the compiled expression the names that it reads from its scope.
+ */
 function compileSource<Result>(
   source: string,
   policy: ExpressionPolicy,
   compileAccepted: CompileAccepted<Result>,
+  listsReads = false,
 ): CompiledExpression<Result> {
   const notParsed = failureOfUnknownPolicy(source, policy) ?? failureOfLength(source, policy);
   if (notParsed !== undefined) {
@@ -250,7 +277,12 @@ function compileSource<Result>(
   try {
     const ast: unknown = parse(normalizeArrayIndexes(source));
     const issues = checkParsedExpression(source, ast);
-    return compileParsedExpression(source, issues, ast, policy, compileAccepted);
+    const compiled = compileParsedExpression(source, issues, ast, policy, compileAccepted);
+    // The evaluation of an expression that cannot run reads no value.
+    if (listsReads && compiled.failure === undefined) {
+      compiled.reads = readsOfExpression(ast);
+    }
+    return compiled;
   } catch (error) {
     return failedExpression(source, error);
   }

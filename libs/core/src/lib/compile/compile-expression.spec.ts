@@ -8,6 +8,7 @@ import {
 import { transformRepeaterItemWhenExpression } from '../utils/repeater';
 import {
   compileExpressionOfText,
+  compileExpressionOfWholeValue,
   compileFormExpression,
   compileFormExpressionWithCache,
   compileRowCondition,
@@ -272,6 +273,64 @@ describe('compileFormExpression', () => {
 
     expect(compiled.failure?.message).toBe(message);
     expect(() => compiled.evaluate({ $form: {}, $fn: {} })).toThrow(compiled.failure);
+  });
+});
+
+describe('compileExpressionOfWholeValue', () => {
+  it.each(['warn', 'strict'] as const)(
+    'gives the result with its type and the names that the expression reads with the %s policy',
+    (policy) => {
+      const compiled = compileExpressionOfWholeValue(
+        '$form.items.filter(item => item.id > $meta.min)',
+        policy,
+      );
+
+      expect(compiled.reads).toEqual(['$form', '$meta']);
+      expect(
+        compiled.evaluate({ $form: { items: [{ id: 1 }, { id: 3 }] }, $meta: { min: 2 } }),
+      ).toEqual([{ id: 3 }]);
+    },
+  );
+
+  it('lists the reads after an index in a path is written as a key in brackets', () => {
+    expect(compileExpressionOfWholeValue('$form.rows.0.name', 'warn').reads).toEqual(['$form']);
+  });
+
+  it('lists the reads of an expression with a warning of the warn policy', () => {
+    const compiled = compileExpressionOfWholeValue('$fn.sum(...$form.items)', 'warn');
+
+    expect(compiled.warning).toBeDefined();
+    expect(compiled.reads).toEqual(['$fn', '$form']);
+  });
+
+  it('lists no name for an empty expression', () => {
+    expect(compileExpressionOfWholeValue('', 'warn').reads).toEqual([]);
+  });
+
+  it.each([
+    ['does not parse', '$form.', 'warn'],
+    ['the expression check rejects with every policy', '$form.tags.pop()', 'warn'],
+    ['the expression check rejects with the strict policy', '$fn.sum(...$form.items)', 'strict'],
+    ['parses and does not compile', '()', 'warn'],
+  ] as const)('lists no reads for an expression that %s', (_case, expression, policy) => {
+    const compiled = compileExpressionOfWholeValue(expression, policy);
+
+    expect(compiled.failure).toBeDefined();
+    expect(compiled.reads).toBeUndefined();
+  });
+
+  it('lists no reads with a policy that is not known', () => {
+    const compiled = compileExpressionOfWholeValue('$form.a', 'loose' as ExpressionPolicy);
+
+    expect(compiled.failure).toBeDefined();
+    expect(compiled.reads).toBeUndefined();
+  });
+});
+
+describe('compileFormExpression and compileExpressionOfText', () => {
+  it('list no reads, because the form evaluates their expressions at each computation', () => {
+    expect(compileFormExpression('$form.a', 'warn').reads).toBeUndefined();
+    expect(compileExpressionOfText('$form.a', 'warn').reads).toBeUndefined();
   });
 });
 
