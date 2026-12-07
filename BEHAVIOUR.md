@@ -1327,7 +1327,7 @@ for each row of a repeater. It evaluates the expression again only in these case
   the expression uses: `$form`, `$meta`, `$errors`, `$formIsInvalid`, `$item`, `$index`, `$fn`
   and each name of `metaScopeRoots` (rule 41). The form compares each value with `Object.is`. It
   does not look inside an object.
-- The language of the form changes.
+- The translator notifies a language, also one that is the language of the form already.
 - The widget is shown again after it was hidden, or a new definition changes the widget.
 
 `$form` is another object after each change of the data, and `$meta` after each `setMeta`.
