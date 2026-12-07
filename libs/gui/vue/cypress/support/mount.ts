@@ -60,7 +60,8 @@ export const mountFramework = (options: MountOptions) => {
   const hostRenders = ref(0);
 
   // Use the render-function variant of cy.mount so we can attach a template ref
-  // (defineExpose) to the GuiForm instance for setData / setMeta / setHealth access.
+  // (defineExpose) to the GuiForm instance for setData / setMeta / setHealth / replaceDefinition
+  // access.
   cy.mount(() => {
     // Read so that `rerender` renders this host again.
     void hostRenders.value;
@@ -102,6 +103,7 @@ export const mountFramework = (options: MountOptions) => {
           setData: (data) => handle.setData(data),
           setMeta: (meta) => handle.setMeta(meta),
           setHealth: (health) => handle.setHealth(health),
+          replaceDefinition: (formDef) => handle.replaceDefinition(formDef),
           setConfig: (next) => {
             configRef.value = {
               ...configRef.value,

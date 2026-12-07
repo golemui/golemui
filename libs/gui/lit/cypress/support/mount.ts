@@ -84,6 +84,7 @@ export const mountFramework = (options: MountOptions) => {
       setData: FormHandle['setData'];
       setMeta: FormHandle['setMeta'];
       setHealth: FormHandle['setHealth'];
+      replaceDefinition: NonNullable<FormHandle['replaceDefinition']>;
       requestUpdate: () => void;
     };
     options.onFormReady?.({
@@ -91,6 +92,7 @@ export const mountFramework = (options: MountOptions) => {
       setData: (data) => el.setData(data),
       setMeta: (meta) => el.setMeta(meta),
       setHealth: (health) => el.setHealth(health),
+      replaceDefinition: (formDef) => el.replaceDefinition(formDef),
       setConfig: (next) => {
         el.config = {
           ...el.config,

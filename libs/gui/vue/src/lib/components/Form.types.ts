@@ -25,4 +25,6 @@ export interface GuiFormHandle {
   setMeta: (meta: Record<string, any>) => void;
   /** Sets the form health. An errored health shows the boundary and freezes the form until `{ status: 'ok' }`. */
   setHealth: (health: FormHealth) => void;
+  /** Gives the form a new definition and keeps its data and what the user did. A widget with the same uid, type and path keeps its component. */
+  replaceDefinition: (formDef: GuiFormInitConfig['formDef']) => void;
 }

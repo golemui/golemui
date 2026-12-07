@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
+  type Action,
   type FormEvent,
   type FormHealth,
   formHealth,
@@ -28,6 +29,12 @@ import { Observable, share, switchMap, tap } from 'rxjs';
 import { AngularFormContext } from '../../context/form.context';
 import { WidgetDirective } from '../../directives/widget.directive';
 import { DefaultFormHealthBoundaryComponent } from './default-form-health-boundary.component';
+
+/** A call of the form API that waits for the start of the form, kept as the action it dispatches. */
+type KeptFormCall = Extract<
+  Action,
+  { type: 'SET_DATA' | 'SET_META' | 'SET_FORM_HEALTH' | 'REPLACE_DEFINITION' }
+>;
 
 @Component({
   selector: 'gui-core-form',
@@ -71,13 +78,15 @@ export class FormCoreComponent implements OnInit, OnDestroy {
   // Keys the widget tree in the template. Every initialization bumps it, so the whole tree
   // is destroyed and recreated and every widget subscribes to the store INITIALIZE ran on.
   protected storeGeneration = signal(0);
-  // False until the first INITIALIZE ran. The calls before it wait for the store, and an early
-  // setHealth call also waits for the first health value.
+  // False until the first start has dispatched the calls that waited for it. They wait for the
+  // store and for its health subscription, so the host gets the health of the started form first.
   // Not a signal: `setData` reads it, and an effect that calls `setData` must not depend on it.
   private started = false;
-  private dataBeforeStart: Record<string, any> | undefined;
-  private metaBeforeStart: Record<string, any> | undefined;
-  private healthBeforeStart: FormHealth | undefined;
+  // True from the first INITIALIZE: the store has the start data while the kept calls wait for
+  // the health subscription.
+  private storeStarted = false;
+  // The calls before the first start, in call order.
+  private callsBeforeStart: KeptFormCall[] = [];
 
   // One signal reads both inputs, so a change of both in the same change detection pass starts
   // the form one time. With one observable for each input, it starts once for each changed input.
@@ -108,11 +117,22 @@ export class FormCoreComponent implements OnInit, OnDestroy {
           formDef: c.formDef,
         },
       });
-      this.started = true;
-      const data = this.dataBeforeStart ?? c.data ?? {};
-      const meta = this.metaBeforeStart ?? c.meta ?? {};
-      this.dataBeforeStart = undefined;
-      this.metaBeforeStart = undefined;
+      this.storeStarted = true;
+      // The setData and setMeta calls at the head of the kept calls give the start data and meta.
+      let data = c.data ?? {};
+      let meta = c.meta ?? {};
+      let leading = 0;
+      for (const call of this.callsBeforeStart) {
+        if (call.type === 'SET_DATA') {
+          data = call.payload.data;
+        } else if (call.type === 'SET_META') {
+          meta = call.payload.meta;
+        } else {
+          break;
+        }
+        leading++;
+      }
+      this.callsBeforeStart.splice(0, leading);
       this.context.store.dispatch({ type: 'SET_DATA', payload: { data } });
       this.context.store.dispatch({ type: 'SET_META', payload: { meta } });
       this.direction.set(getDirectionFromLanguage(this.context.localization.lang));
@@ -146,17 +166,37 @@ export class FormCoreComponent implements OnInit, OnDestroy {
   }
 
   // The store sends its current health on subscribe. So the first value is the health of the
-  // started form (ok or the error of the start), and the health of an early setHealth call follows.
+  // started form (ok or the error of the start), and the calls that waited for the start follow.
   private healthOfStartedForm(): Observable<FormHealth> {
     return new Observable<FormHealth>((subscriber) => {
       const subscription = formHealth(this.context.store.state$).subscribe(subscriber);
-      if (this.healthBeforeStart) {
-        const health = this.healthBeforeStart;
-        this.healthBeforeStart = undefined;
-        this.context.store.dispatch({ type: 'SET_FORM_HEALTH', payload: { formHealth: health } });
-      }
+      this.dispatchCallsBeforeStart();
       return subscription;
     });
+  }
+
+  // Dispatches the kept calls in call order. The form counts as not started during the loop, so
+  // a call that a host listener makes during it joins the end of the list.
+  private dispatchCallsBeforeStart(): void {
+    try {
+      let call = this.callsBeforeStart.shift();
+      while (call) {
+        this.context.store.dispatch(call);
+        call = this.callsBeforeStart.shift();
+      }
+    } finally {
+      // Also after a dispatch that throws, or every later call would wait forever.
+      this.callsBeforeStart = [];
+      this.started = true;
+    }
+  }
+
+  private dispatchOrKeep(call: KeptFormCall): void {
+    if (this.started) {
+      this.context.store.dispatch(call);
+    } else {
+      this.callsBeforeStart.push(call);
+    }
   }
 
   /**
@@ -182,26 +222,26 @@ export class FormCoreComponent implements OnInit, OnDestroy {
    * hidden inputs. Before the form has started, it returns the data the form will start with.
    */
   getData(): Record<string, any> {
-    if (!this.started) {
-      return cloneObject(this.dataBeforeStart ?? this.config().data ?? {});
+    if (this.started) {
+      return this.context.getData();
     }
-    return this.context.getData();
+    // Before the start: the data of the last kept setData call, else the data the form starts
+    // with.
+    for (let index = this.callsBeforeStart.length - 1; index >= 0; index--) {
+      const call = this.callsBeforeStart[index];
+      if (call.type === 'SET_DATA') {
+        return cloneObject(call.payload.data);
+      }
+    }
+    return this.storeStarted ? this.context.getData() : cloneObject(this.config().data ?? {});
   }
 
   setData(data: Record<string, any>): void {
-    if (!this.started) {
-      this.dataBeforeStart = data;
-      return;
-    }
-    this.context.store.dispatch({ type: 'SET_DATA', payload: { data } });
+    this.dispatchOrKeep({ type: 'SET_DATA', payload: { data } });
   }
 
   setMeta(meta: Record<string, any>): void {
-    if (!this.started) {
-      this.metaBeforeStart = meta;
-      return;
-    }
-    this.context.store.dispatch({ type: 'SET_META', payload: { meta } });
+    this.dispatchOrKeep({ type: 'SET_META', payload: { meta } });
   }
 
   /**
@@ -209,11 +249,12 @@ export class FormCoreComponent implements OnInit, OnDestroy {
    * shows the boundary and freezes the form until `{ status: 'ok' }` clears it.
    */
   setHealth(health: FormHealth): void {
-    if (!this.started) {
-      this.healthBeforeStart = health;
-      return;
-    }
-    this.context.store.dispatch({ type: 'SET_FORM_HEALTH', payload: { formHealth: health } });
+    this.dispatchOrKeep({ type: 'SET_FORM_HEALTH', payload: { formHealth: health } });
+  }
+
+  /** Gives the form a new definition and keeps its data and what the user did. A widget with the same uid, type and path keeps its component. */
+  replaceDefinition(formDef: FormInitConfig<Type<WithWidget>>['formDef']): void {
+    this.dispatchOrKeep({ type: 'REPLACE_DEFINITION', payload: { formDef } });
   }
 
   protected onFormSubmit(event: SubmitEvent) {

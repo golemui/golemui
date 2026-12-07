@@ -959,6 +959,9 @@ inputs are hidden, so this data is not pruned.
   form.config = { formDef: nextFormDef, data: form.getData() };
   ```
 
+  To keep the form on the screen and what the user did, `replaceDefinition` gives it the new
+  definition without a new start (rule 35).
+
 - Example: the user typed `Grace` in `name`, and `secret` is hidden -> `getData()` returns
   `{ name: 'Grace' }`, and the new form shows `Grace`.
 - Example: a Lit form that is not in the page yet, `form.config = { formDef, data: { name: 'Ada' } }`
@@ -1057,8 +1060,10 @@ takes the place of a definition that waits.
   events before the definition of the agent comes. So a definition that must show from the start
   belongs in the `formDef` of the first config.
 
-- Status: follows in React. Not yet in Angular, Vue and Lit: their form has no `replaceDefinition`,
-  so an app passes a new config with the data of `getData` (rule 34), and the form starts again.
+- Status: follows in React, Angular, Vue and Lit. A call right after a new config goes to the form
+  of that config in React (from an effect, as above) and in Lit. In Angular and Vue the new config
+  reaches the form at the next change detection or the next update, so a call before that goes to
+  the form on the screen, and the new config then starts the form again without it.
 
 ## Events and expressions
 

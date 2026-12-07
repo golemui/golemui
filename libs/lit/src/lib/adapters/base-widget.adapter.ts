@@ -39,6 +39,19 @@ export abstract class BaseWidgetAdapter<F extends FormWidget> {
     return this.ids.domId;
   }
 
+  /**
+   * Takes the widget object that the parent gives now. A new definition can give a widget that
+   * keeps its uid, its type and its path a new object, for example with another event name, and
+   * the calls of the adapter then act on the widget of the current definition. `gui-widget` calls
+   * it for the adapter in the field `adapter` of the element of the widget, after it set the
+   * `widget` of that element.
+   *
+   * @param widget - The widget, with the uid, the type and the path of the widget of `init`.
+   */
+  widgetChanged(widget: F) {
+    this.widget = widget;
+  }
+
   /** Keeps the widget and computes its ids. Every `init` calls it first. */
   protected setWidget(widget: F) {
     this.widget = widget;
@@ -83,12 +96,15 @@ export abstract class BaseWidgetAdapter<F extends FormWidget> {
   }
 
   /**
-   * Merges each view model emission into templateData: the calculated widget and its props
-   * flattened into one object, plus the extra fields the concrete adapter reads from the
-   * view model.
+   * Builds templateData from each view model emission: the calculated widget and its props
+   * flattened into one object, plus the extra fields the concrete adapter reads from the view
+   * model.
    *
-   * A hidden widget's view model has no calculated widget, so that part is skipped and the
-   * last visible values stay until the parent removes the element.
+   * The templateData of a visible widget has no key of the emission before. So a key that the
+   * calculated widget and its props do not have any more is not in the templateData, for example
+   * a prop that a new definition removes. A hidden widget's view model has no calculated widget,
+   * so the last visible values stay until the parent removes the element. The extra fields are
+   * always applied.
    */
   protected templateDataUpdater(
     extraFields?: (viewModel: WidgetViewModel) => Record<string, unknown>,
@@ -96,21 +112,24 @@ export abstract class BaseWidgetAdapter<F extends FormWidget> {
     this.context.store.state$
       .pipe(takeUntil(this.destroy$), widgetViewModel$(this.widget.uid))
       .subscribe((viewModel) => {
-        const patch: Record<string, any> = {};
         const calculatedWidget = viewModel.widget;
-        if (calculatedWidget !== undefined) {
+        let next: Record<string, any>;
+        if (calculatedWidget === undefined) {
+          next = { ...this.templateData };
+        } else {
           const obj = {
             ...calculatedWidget,
             lang: viewModel.lang,
             deps: this.context.dependencies,
           };
           assertNoPropCollisions(calculatedWidget.uid, calculatedWidget.props, obj);
-          Object.assign(patch, obj, calculatedWidget.props);
+          next = { ...obj, ...calculatedWidget.props };
         }
         if (extraFields) {
-          Object.assign(patch, extraFields(viewModel));
+          Object.assign(next, extraFields(viewModel));
         }
-        this.setTemplateData(patch);
+        this.templateData = next;
+        this.templateDataChanged$.next();
       });
   }
 

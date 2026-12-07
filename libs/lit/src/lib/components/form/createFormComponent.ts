@@ -10,6 +10,7 @@ import type { Type } from '../../utils/type';
 import type { FormElement as CoreFormElement } from './form.element';
 import './form.element';
 import type { FormHealthBoundary } from './form-health-boundary';
+import { type KeptFormCall, lastKeptData } from './kept-calls';
 
 /**
  * Instance shape of an element built by {@link createFormComponent}, generic
@@ -31,6 +32,8 @@ export interface WidgetSetFormElement<
   setMeta(meta: Record<string, any>): void;
   /** Sets the form health. An errored health shows the boundary and freezes the form until `{ status: 'ok' }`. */
   setHealth(health: FormHealth): void;
+  /** Gives the form a new definition and keeps its data and what the user did. A widget with the same uid, type and path keeps its element. */
+  replaceDefinition(formDef: TConfig['formDef']): void;
 }
 
 /**
@@ -78,11 +81,9 @@ export function createFormComponent<
     declare formHealthBoundary: FormHealthBoundary | undefined;
 
     // The core form gets a config only in a render: the first one, or the next one after a new
-    // config. A call before that render waits in these fields, so it reaches the core form after
-    // the core form got the config.
-    private dataBeforeRender: Record<string, any> | undefined;
-    private metaBeforeRender: Record<string, any> | undefined;
-    private healthBeforeRender: FormHealth | undefined;
+    // config. A call before that render waits in this list, in call order, so it reaches the core
+    // form after the core form got the config.
+    private callsBeforeRender: KeptFormCall[] = [];
     // True from a new config until the next update.
     private newConfigWaitsForRender = false;
 
@@ -92,33 +93,54 @@ export function createFormComponent<
 
     getData(): Record<string, any> {
       if (!this.hasUpdated || this.newConfigWaitsForRender) {
-        return cloneObject(this.dataBeforeRender ?? this.config?.data ?? {});
+        return cloneObject(lastKeptData(this.callsBeforeRender) ?? this.config?.data ?? {});
       }
       return this.coreForm?.getData() ?? cloneObject(this.config?.data ?? {});
     }
 
     setData(data: Record<string, any>): void {
-      if (!this.hasUpdated || this.newConfigWaitsForRender) {
-        this.dataBeforeRender = data;
-        return;
-      }
-      this.coreForm?.setData(data);
+      this.passOrKeep({ type: 'SET_DATA', payload: { data } });
     }
 
     setMeta(meta: Record<string, any>): void {
-      if (!this.hasUpdated || this.newConfigWaitsForRender) {
-        this.metaBeforeRender = meta;
-        return;
-      }
-      this.coreForm?.setMeta(meta);
+      this.passOrKeep({ type: 'SET_META', payload: { meta } });
     }
 
     setHealth(health: FormHealth): void {
+      this.passOrKeep({ type: 'SET_FORM_HEALTH', payload: { formHealth: health } });
+    }
+
+    replaceDefinition(formDef: TConfig['formDef']): void {
+      this.passOrKeep({ type: 'REPLACE_DEFINITION', payload: { formDef } });
+    }
+
+    private passOrKeep(call: KeptFormCall) {
       if (!this.hasUpdated || this.newConfigWaitsForRender) {
-        this.healthBeforeRender = health;
+        this.callsBeforeRender.push(call);
         return;
       }
-      this.coreForm?.setHealth(health);
+      this.passToCoreForm(call);
+    }
+
+    private passToCoreForm(call: KeptFormCall) {
+      const coreForm = this.coreForm;
+      if (!coreForm) {
+        return;
+      }
+      switch (call.type) {
+        case 'SET_DATA':
+          coreForm.setData(call.payload.data);
+          break;
+        case 'SET_META':
+          coreForm.setMeta(call.payload.meta);
+          break;
+        case 'SET_FORM_HEALTH':
+          coreForm.setHealth(call.payload.formHealth);
+          break;
+        case 'REPLACE_DEFINITION':
+          coreForm.replaceDefinition(call.payload.formDef);
+          break;
+      }
     }
 
     override requestUpdate(
@@ -154,9 +176,7 @@ export function createFormComponent<
     }
 
     private dropCallsBeforeRender() {
-      this.dataBeforeRender = undefined;
-      this.metaBeforeRender = undefined;
-      this.healthBeforeRender = undefined;
+      this.callsBeforeRender = [];
     }
 
     // Not in firstUpdated(): a subclass can override that hook without calling super.
@@ -167,18 +187,13 @@ export function createFormComponent<
       this.passCallsBeforeRender();
     }
 
+    // The list is taken first: a call during a pass, from a listener of the host, reaches the
+    // core form at once, after the calls before it.
     private passCallsBeforeRender() {
-      if (this.dataBeforeRender) {
-        this.coreForm?.setData(this.dataBeforeRender);
-        this.dataBeforeRender = undefined;
-      }
-      if (this.metaBeforeRender) {
-        this.coreForm?.setMeta(this.metaBeforeRender);
-        this.metaBeforeRender = undefined;
-      }
-      if (this.healthBeforeRender) {
-        this.coreForm?.setHealth(this.healthBeforeRender);
-        this.healthBeforeRender = undefined;
+      const calls = this.callsBeforeRender;
+      this.callsBeforeRender = [];
+      for (const call of calls) {
+        this.passToCoreForm(call);
       }
     }
 

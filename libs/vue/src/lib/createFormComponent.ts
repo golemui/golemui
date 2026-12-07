@@ -39,12 +39,14 @@ export interface WidgetSetFormHandle {
   setMeta: (meta: Record<string, any>) => void;
   /** Sets the form health. An errored health shows the boundary and freezes the form until `{ status: 'ok' }`. */
   setHealth: (health: FormHealth) => void;
+  /** Gives the form a new definition and keeps its data and what the user did. A widget with the same uid, type and path keeps its component. */
+  replaceDefinition: (formDef: FormInitConfig['formDef']) => void;
 }
 
 /**
  * The component type returned by {@link createFormComponent}: the widget
- * set's props, the three form events, and the exposed getData / setData / setMeta / setHealth
- * methods.
+ * set's props, the three form events, and the exposed getData / setData / setMeta / setHealth /
+ * replaceDefinition methods.
  */
 export type WidgetSetFormComponent<
   TConfig extends WidgetSetFormInitConfig<any> = WidgetSetFormInitConfig,
@@ -93,6 +95,8 @@ export function createFormComponent<
         setData: (data: Record<string, any>) => formRef.value?.setData(data),
         setMeta: (meta: Record<string, any>) => formRef.value?.setMeta(meta),
         setHealth: (health: FormHealth) => formRef.value?.setHealth(health),
+        replaceDefinition: (formDef: FormInitConfig['formDef']) =>
+          formRef.value?.replaceDefinition(formDef),
       } satisfies WidgetSetFormHandle);
 
       return () =>
