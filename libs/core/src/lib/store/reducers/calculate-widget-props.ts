@@ -89,8 +89,9 @@ function computeIntoState(
     const { $formIsInvalid, $errors } = validationVariablesOf();
     // The variables are built again for each computation. An expression that reads `$errors`
     // keeps its result only while `$errors` is the same object. The comparison needs time for
-    // each message, so only a form with such an expression compares. Every expression of the
-    // computation reads the object of before, so the comparison is exact, also for the key order.
+    // each message, so only a form with such an expression compares. When the two are the same,
+    // every expression of the computation reads the object of before. So the comparison must be
+    // exact, also for the key order.
     const expressionScopeErrors =
       state.compiled.root?.readsErrorsBelow === true &&
       isSameErrors(state.expressionScopeErrors, $errors)
