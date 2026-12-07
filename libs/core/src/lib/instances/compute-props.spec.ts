@@ -1425,10 +1425,15 @@ describe('computeWidgets', () => {
         ],
       });
       const data = { rows: ['a'] };
+      const { source } = instanceOf(instancesWithFlags(compiledRoot, data), 'list');
+      const expression = expressionOfRows(compiledRoot);
 
       expect(() => computeFor(compiledRoot, data)).toThrow(ExpressionRejectedError);
       expect(() => computeFor(compiledRoot, data)).toThrow(ExpressionRejectedError);
       expect(data.rows).toEqual(['a']);
+      expect(
+        keptResultOf(source, expression, expression.reads ?? [], scopeFor(data, {}), 'en-US'),
+      ).toBe(NO_KEPT_RESULT);
     });
 
     it('uses a result that it kept in a computation that the error of a later widget stopped', () => {
