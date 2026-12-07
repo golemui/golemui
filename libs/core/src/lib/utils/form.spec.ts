@@ -315,6 +315,19 @@ describe('utils.form', () => {
       );
     });
 
+    it('is false for two messages that hold themselves, and does not throw', () => {
+      // A validator written in JavaScript can give a message that is no text.
+      const messageThatHoldsItself = () => {
+        const message: Record<string, unknown> = { text: 'wrong' };
+        message['self'] = message;
+        return message;
+      };
+      const first = asErrors({ a: [messageThatHoldsItself()] });
+      const second = asErrors({ a: [messageThatHoldsItself()] });
+
+      expect(isSameErrors(first, second)).toBe(false);
+    });
+
     it('is true for the $errors of two computations of one state', () => {
       const state: State = {
         ...stateWithData(

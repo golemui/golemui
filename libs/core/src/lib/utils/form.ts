@@ -60,7 +60,8 @@ export function calculateValidationVariables(state: State): ValidationVariables 
  * @param previous - The `$errors` of the computation before.
  * @param current - The `$errors` of this computation.
  * @returns True when every list and every plain object of the two values has the same keys in
- *   the same order, and each other value is the same (`===`).
+ *   the same order, and each other value is the same (`===`). False when the comparison throws,
+ *   for example for a message that holds itself.
  *
  * @example
  * ```ts
@@ -69,7 +70,14 @@ export function calculateValidationVariables(state: State): ValidationVariables 
  * ```
  */
 export function isSameErrors(previous: $Errors, current: $Errors): boolean {
-  return haveSameKeysAndValues(previous, current);
+  try {
+    return haveSameKeysAndValues(previous, current);
+  } catch {
+    // A validator written in JavaScript can give a message that is no text, for example an
+    // object that holds itself. False is the safe result: every expression that reads `$errors`
+    // is evaluated again.
+    return false;
+  }
 }
 
 function haveSameKeysAndValues(one: unknown, other: unknown): boolean {
