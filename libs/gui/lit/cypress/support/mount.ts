@@ -17,12 +17,13 @@ import { customItemRenderer } from '../components/custom-item-renderer/custom-it
 export const mountFramework = (options: MountOptions) => {
   const customWidgetLoaders: WidgetLoaders<Type<WithWidget>> = options.withCustomComponent
     ? {
-        heading: async () => (await import('../components/heading/heading.element')).HeadingElement,
-        customdate: async () =>
+        'app-heading': async () =>
+          (await import('../components/heading/heading.element')).HeadingElement,
+        'app-customDate': async () =>
           (await import('../components/custom-date/customdate.element')).CustomdateElement,
-        customLayout: async () =>
+        'app-customLayout': async () =>
           (await import('../components/custom-layout/custom-layout.element')).CustomLayoutElement,
-        customAction: async () =>
+        'app-customAction': async () =>
           (await import('../components/custom-action/custom-action.element')).CustomActionElement,
       }
     : {};

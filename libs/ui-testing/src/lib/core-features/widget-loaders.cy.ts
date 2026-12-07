@@ -18,7 +18,7 @@ export const runWidgetLoadersComponentTests = (mountFn: MountComponentFn) => {
             {
               uid: '',
               kind: 'display',
-              type: 'heading',
+              type: 'app-heading',
               props: {
                 text: 'KITCHEN SINK',
                 level: 3,

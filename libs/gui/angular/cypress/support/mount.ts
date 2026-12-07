@@ -19,14 +19,14 @@ import { CustomItemRendererComponent } from '../components/custom-item-renderer/
 export const mountFramework = (options: MountOptions) => {
   const customWidgetLoaders: WidgetLoaders<Type<WithWidget>> = options.withCustomComponent
     ? {
-        heading: async () =>
+        'app-heading': async () =>
           (await import('../components/heading/heading.component')).HeadingComponent,
-        customdate: async () =>
+        'app-customDate': async () =>
           (await import('../components/custom-date/custom-date.component')).CustomdateComponent,
-        customLayout: async () =>
+        'app-customLayout': async () =>
           (await import('../components/custom-layout/custom-layout.component'))
             .CustomLayoutComponent,
-        customAction: async () =>
+        'app-customAction': async () =>
           (await import('../components/custom-action/custom-action.component'))
             .CustomActionComponent,
       }

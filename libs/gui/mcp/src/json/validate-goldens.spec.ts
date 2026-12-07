@@ -192,6 +192,13 @@ function customWidgetCases(): Record<string, unknown> {
     'kind-is-missing': { form: [{ type: 'myWidget' }] },
     'type-is-missing': { form: [{ kind: 'input', path: 'field' }] },
     'type-is-a-typo': { form: [{ kind: 'input', type: 'textimput', path: 'field' }] },
+    'type-has-a-hyphen': {
+      form: [{ kind: 'input', type: 'acme-mapPicker', path: 'place', props: { zoom: 3 } }],
+    },
+    'type-is-close-to-a-builtin': { form: [{ kind: 'display', type: 'mapPicker' }] },
+    'type-is-a-builtin-in-kebab-case': {
+      form: [{ kind: 'input', type: 'date-picker', path: 'day' }],
+    },
   };
 }
 

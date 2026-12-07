@@ -16,8 +16,8 @@
         {
           "path": "/form/0/type",
           "keyword": "customWidget",
-          "message": "Widget type `myInput` at `/form/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
+          "message": "Widget type `myInput` at `/form/0` is not a built-in GolemUI widget, so it is taken as a custom widget and its props were not validated. The types without a hyphen are reserved for GolemUI: a later version can add a widget with this name.",
+          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. For a custom widget, give the custom type a hyphen, such as `acme-myInput`, in the form definition and in `customWidgetLoaders`.",
           "params": {
             "type": "myInput"
           }
@@ -52,8 +52,8 @@
         {
           "path": "/form/0/type",
           "keyword": "customWidget",
-          "message": "Widget type `myInput` at `/form/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
+          "message": "Widget type `myInput` at `/form/0` is not a built-in GolemUI widget, so it is taken as a custom widget and its props were not validated. The types without a hyphen are reserved for GolemUI: a later version can add a widget with this name.",
+          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. For a custom widget, give the custom type a hyphen, such as `acme-myInput`, in the form definition and in `customWidgetLoaders`.",
           "params": {
             "type": "myInput"
           }
@@ -90,8 +90,8 @@
         {
           "path": "/form/0/type",
           "keyword": "customWidget",
-          "message": "Widget type `myInput` at `/form/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
+          "message": "Widget type `myInput` at `/form/0` is not a built-in GolemUI widget, so it is taken as a custom widget and its props were not validated. The types without a hyphen are reserved for GolemUI: a later version can add a widget with this name.",
+          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. For a custom widget, give the custom type a hyphen, such as `acme-myInput`, in the form definition and in `customWidgetLoaders`.",
           "params": {
             "type": "myInput"
           }
@@ -131,8 +131,8 @@
         {
           "path": "/form/0/type",
           "keyword": "customWidget",
-          "message": "Widget type `myInput` at `/form/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
+          "message": "Widget type `myInput` at `/form/0` is not a built-in GolemUI widget, so it is taken as a custom widget and its props were not validated. The types without a hyphen are reserved for GolemUI: a later version can add a widget with this name.",
+          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. For a custom widget, give the custom type a hyphen, such as `acme-myInput`, in the form definition and in `customWidgetLoaders`.",
           "params": {
             "type": "myInput"
           }
@@ -158,8 +158,8 @@
         {
           "path": "/form/0/type",
           "keyword": "customWidget",
-          "message": "Widget type `myDisplay` at `/form/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
+          "message": "Widget type `myDisplay` at `/form/0` is not a built-in GolemUI widget, so it is taken as a custom widget and its props were not validated. The types without a hyphen are reserved for GolemUI: a later version can add a widget with this name.",
+          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. For a custom widget, give the custom type a hyphen, such as `acme-myDisplay`, in the form definition and in `customWidgetLoaders`.",
           "params": {
             "type": "myDisplay"
           }
@@ -195,8 +195,8 @@
         {
           "path": "/form/0/type",
           "keyword": "customWidget",
-          "message": "Widget type `myDisplay` at `/form/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
+          "message": "Widget type `myDisplay` at `/form/0` is not a built-in GolemUI widget, so it is taken as a custom widget and its props were not validated. The types without a hyphen are reserved for GolemUI: a later version can add a widget with this name.",
+          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. For a custom widget, give the custom type a hyphen, such as `acme-myDisplay`, in the form definition and in `customWidgetLoaders`.",
           "params": {
             "type": "myDisplay"
           }
@@ -222,8 +222,8 @@
         {
           "path": "/form/0/type",
           "keyword": "customWidget",
-          "message": "Widget type `myAction` at `/form/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
+          "message": "Widget type `myAction` at `/form/0` is not a built-in GolemUI widget, so it is taken as a custom widget and its props were not validated. The types without a hyphen are reserved for GolemUI: a later version can add a widget with this name.",
+          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. For a custom widget, give the custom type a hyphen, such as `acme-myAction`, in the form definition and in `customWidgetLoaders`.",
           "params": {
             "type": "myAction"
           }
@@ -259,8 +259,8 @@
         {
           "path": "/form/0/type",
           "keyword": "customWidget",
-          "message": "Widget type `myAction` at `/form/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
+          "message": "Widget type `myAction` at `/form/0` is not a built-in GolemUI widget, so it is taken as a custom widget and its props were not validated. The types without a hyphen are reserved for GolemUI: a later version can add a widget with this name.",
+          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. For a custom widget, give the custom type a hyphen, such as `acme-myAction`, in the form definition and in `customWidgetLoaders`.",
           "params": {
             "type": "myAction"
           }
@@ -293,8 +293,8 @@
         {
           "path": "/form/0/type",
           "keyword": "customWidget",
-          "message": "Widget type `myLayout` at `/form/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
+          "message": "Widget type `myLayout` at `/form/0` is not a built-in GolemUI widget, so it is taken as a custom widget and its props were not validated. The types without a hyphen are reserved for GolemUI: a later version can add a widget with this name.",
+          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. For a custom widget, give the custom type a hyphen, such as `acme-myLayout`, in the form definition and in `customWidgetLoaders`.",
           "params": {
             "type": "myLayout"
           }
@@ -330,8 +330,8 @@
         {
           "path": "/form/0/type",
           "keyword": "customWidget",
-          "message": "Widget type `myLayout` at `/form/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
+          "message": "Widget type `myLayout` at `/form/0` is not a built-in GolemUI widget, so it is taken as a custom widget and its props were not validated. The types without a hyphen are reserved for GolemUI: a later version can add a widget with this name.",
+          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. For a custom widget, give the custom type a hyphen, such as `acme-myLayout`, in the form definition and in `customWidgetLoaders`.",
           "params": {
             "type": "myLayout"
           }
@@ -366,8 +366,8 @@
         {
           "path": "/form/0/type",
           "keyword": "customWidget",
-          "message": "Widget type `myLayout` at `/form/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
+          "message": "Widget type `myLayout` at `/form/0` is not a built-in GolemUI widget, so it is taken as a custom widget and its props were not validated. The types without a hyphen are reserved for GolemUI: a later version can add a widget with this name.",
+          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. For a custom widget, give the custom type a hyphen, such as `acme-myLayout`, in the form definition and in `customWidgetLoaders`.",
           "params": {
             "type": "myLayout"
           }
@@ -403,8 +403,8 @@
         {
           "path": "/form/0/type",
           "keyword": "customWidget",
-          "message": "Widget type `myLayout` at `/form/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
+          "message": "Widget type `myLayout` at `/form/0` is not a built-in GolemUI widget, so it is taken as a custom widget and its props were not validated. The types without a hyphen are reserved for GolemUI: a later version can add a widget with this name.",
+          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. For a custom widget, give the custom type a hyphen, such as `acme-myLayout`, in the form definition and in `customWidgetLoaders`.",
           "params": {
             "type": "myLayout"
           }
@@ -447,8 +447,8 @@
         {
           "path": "/form/0/type",
           "keyword": "customWidget",
-          "message": "Widget type `myLayout` at `/form/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
+          "message": "Widget type `myLayout` at `/form/0` is not a built-in GolemUI widget, so it is taken as a custom widget and its props were not validated. The types without a hyphen are reserved for GolemUI: a later version can add a widget with this name.",
+          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. For a custom widget, give the custom type a hyphen, such as `acme-myLayout`, in the form definition and in `customWidgetLoaders`.",
           "params": {
             "type": "myLayout"
           }
@@ -489,8 +489,8 @@
         {
           "path": "/form/0/type",
           "keyword": "customWidget",
-          "message": "Widget type `myWidget` at `/form/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
+          "message": "Widget type `myWidget` at `/form/0` is not a built-in GolemUI widget, so it is taken as a custom widget and its props were not validated. The types without a hyphen are reserved for GolemUI: a later version can add a widget with this name.",
+          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. For a custom widget, give the custom type a hyphen, such as `acme-myWidget`, in the form definition and in `customWidgetLoaders`.",
           "params": {
             "type": "myWidget"
           }
@@ -524,8 +524,8 @@
         {
           "path": "/form/0/type",
           "keyword": "customWidget",
-          "message": "Widget type `myWidget` at `/form/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
+          "message": "Widget type `myWidget` at `/form/0` is not a built-in GolemUI widget, so it is taken as a custom widget and its props were not validated. The types without a hyphen are reserved for GolemUI: a later version can add a widget with this name.",
+          "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. For a custom widget, give the custom type a hyphen, such as `acme-myWidget`, in the form definition and in `customWidgetLoaders`.",
           "params": {
             "type": "myWidget"
           }
@@ -585,6 +585,84 @@
         }
       ],
       "warnings": [],
+      "expressionWarnings": [],
+      "interpolationWarnings": []
+    }
+  },
+  "type-has-a-hyphen": {
+    "input": {
+      "form": [
+        {
+          "kind": "input",
+          "type": "acme-mapPicker",
+          "path": "place",
+          "props": {
+            "zoom": 3
+          }
+        }
+      ]
+    },
+    "result": {
+      "valid": true,
+      "errors": [],
+      "warnings": [],
+      "expressionWarnings": [],
+      "interpolationWarnings": []
+    }
+  },
+  "type-is-close-to-a-builtin": {
+    "input": {
+      "form": [
+        {
+          "kind": "display",
+          "type": "mapPicker"
+        }
+      ]
+    },
+    "result": {
+      "valid": true,
+      "errors": [],
+      "warnings": [
+        {
+          "path": "/form/0/type",
+          "keyword": "customWidget",
+          "message": "Widget type `mapPicker` at `/form/0` is not a built-in GolemUI widget, so it is taken as a custom widget and its props were not validated. The types without a hyphen are reserved for GolemUI: a later version can add a widget with this name.",
+          "suggestion": "Did you mean `type: 'datePicker'`? If not, give the custom type a hyphen, such as `acme-mapPicker`, in the form definition and in `customWidgetLoaders`.",
+          "params": {
+            "type": "mapPicker",
+            "closestType": "datePicker"
+          }
+        }
+      ],
+      "expressionWarnings": [],
+      "interpolationWarnings": []
+    }
+  },
+  "type-is-a-builtin-in-kebab-case": {
+    "input": {
+      "form": [
+        {
+          "kind": "input",
+          "type": "date-picker",
+          "path": "day"
+        }
+      ]
+    },
+    "result": {
+      "valid": true,
+      "errors": [],
+      "warnings": [
+        {
+          "path": "/form/0/type",
+          "keyword": "customWidget",
+          "message": "Widget type `date-picker` at `/form/0` has a hyphen, so it is a custom widget, but it reads as the built-in `datePicker`. Its props were not validated.",
+          "suggestion": "Did you mean `type: 'datePicker'`? A custom widget keeps its type.",
+          "params": {
+            "type": "date-picker",
+            "closestType": "datePicker"
+          }
+        }
+      ],
       "expressionWarnings": [],
       "interpolationWarnings": []
     }

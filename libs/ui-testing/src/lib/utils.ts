@@ -60,8 +60,8 @@ export interface MountOptions<StateKeys extends UiState = string> {
   formSubmit?: (event: FormSubmitEvent) => void;
   validateOn?: ValidateOn;
   /**
-   * Adds the custom widget loaders of the test fixtures: `heading` (display), `customdate`
-   * (input), `customLayout` (layout) and `customAction` (action).
+   * Adds the custom widget loaders of the test fixtures: `app-heading` (display),
+   * `app-customDate` (input), `app-customLayout` (layout) and `app-customAction` (action).
    */
   withCustomComponent?: boolean;
   /**

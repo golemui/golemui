@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ValidatorFn } from './form-validator';
+import { enableDevMode } from './utils/dev-mode';
 import {
   buildWidgetSetForm,
   type WidgetSetDefinition,
@@ -233,6 +234,60 @@ describe('buildWidgetSetForm', () => {
       const received = validatorFactory.mock.calls[0][0];
       expect(received).toStrictEqual(customValidators);
       expect(received).not.toBe(customValidators);
+    });
+  });
+});
+
+describe('buildWidgetSetForm - the types of custom widget loaders', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('does not warn outside dev mode', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { widgetSet } = makeWidgetSet();
+
+    buildWidgetSetForm(widgetSet, makeConfig({ customWidgetLoaders: { offMode: loader('o') } }));
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  // Dev mode cannot be turned off again, so these tests run last in this file.
+  describe('in dev mode', () => {
+    beforeAll(() => enableDevMode());
+
+    it('warns once for a custom type without a hyphen', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { widgetSet } = makeWidgetSet();
+      const config = makeConfig({ customWidgetLoaders: { mapPicker: loader('map') } });
+
+      buildWidgetSetForm(widgetSet, config);
+      buildWidgetSetForm(widgetSet, config);
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain('The custom widget type "mapPicker" has no hyphen');
+      expect(warn.mock.calls[0][0]).toContain('"acme-mapPicker"');
+    });
+
+    it('does not warn for a custom type with a hyphen', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { widgetSet } = makeWidgetSet();
+
+      buildWidgetSetForm(
+        widgetSet,
+        makeConfig({ customWidgetLoaders: { 'acme-mapPicker': loader('map') } }),
+      );
+
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('does not warn for a loader that replaces one of the widget set', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { widgetSet } = makeWidgetSet({ widgetLoaders: { grid: loader('set-grid') } });
+
+      buildWidgetSetForm(widgetSet, makeConfig({ customWidgetLoaders: { grid: loader('mine') } }));
+
+      expect(warn).not.toHaveBeenCalled();
     });
   });
 });

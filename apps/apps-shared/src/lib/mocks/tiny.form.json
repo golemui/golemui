@@ -11,7 +11,7 @@
       "children": [
         {
           "kind": "display",
-          "type": "heading",
+          "type": "app-heading",
           "props": {
             "text": "Sign up",
             "level": 3

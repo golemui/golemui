@@ -79,17 +79,7 @@
   "kitchen-sink.form.json": {
     "valid": true,
     "errors": [],
-    "warnings": [
-      {
-        "path": "/form/0/type",
-        "keyword": "customWidget",
-        "message": "Widget type `heading` at `/form/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-        "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
-        "params": {
-          "type": "heading"
-        }
-      }
-    ],
+    "warnings": [],
     "expressionWarnings": [
       {
         "path": "/states/limitReached",
@@ -228,34 +218,14 @@
   "tiny.form.json": {
     "valid": true,
     "errors": [],
-    "warnings": [
-      {
-        "path": "/form/0/children/0/type",
-        "keyword": "customWidget",
-        "message": "Widget type `heading` at `/form/0/children/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-        "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
-        "params": {
-          "type": "heading"
-        }
-      }
-    ],
+    "warnings": [],
     "expressionWarnings": [],
     "interpolationWarnings": []
   },
   "translations.form.json": {
     "valid": true,
     "errors": [],
-    "warnings": [
-      {
-        "path": "/form/0/type",
-        "keyword": "customWidget",
-        "message": "Widget type `heading` at `/form/0` is not a built-in GolemUI widget - assumed custom. Its props were not validated.",
-        "suggestion": "Built-in widget types: calendar, dateTimeCalendar, checkbox, checkboxGroup, currency, dateInput, datePicker, dateTimeInput, dateTimePicker, dropdown, fileUpload, list, markdown, multiDropdown, multiFileUpload, multiList, number, otp, password, radiogroup, multiRangeCalendar, multiRangeDateInput, multiRangeDatePicker, multiRangeDateTimeInput, multiRangeDateTimeCalendar, multiRangeDateTimePicker, rangeCalendar, rangeDateInput, rangeDatePicker, rangeDateTimeInput, rangeDateTimeCalendar, rangeDateTimePicker, rangeSlider, rangeTimeInput, rangeTimePicker, multiRangeTimeInput, multiRangeTimePicker, rating, repeater, select, slider, tags, textarea, textinput, timeInput, timePicker, toggle, accordion, grid, sidebar, tabs, alert, badge, image, markdownText, progress, spinner, table, typography, button, menuButton, breadcrumb, menu. If this is intentional (a custom widget registered via the framework loader), you can ignore this warning.",
-        "params": {
-          "type": "heading"
-        }
-      }
-    ],
+    "warnings": [],
     "expressionWarnings": [
       {
         "path": "/states/remote",

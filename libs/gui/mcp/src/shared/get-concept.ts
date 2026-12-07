@@ -997,6 +997,65 @@ const HOST_SERVICES_CONCEPT: GetConceptResult = {
 };
 
 // ---------------------------------------------------------------------------
+// Custom widgets concept
+// ---------------------------------------------------------------------------
+
+const CUSTOM_WIDGETS_CONCEPT: GetConceptResult = {
+  concept: 'custom-widgets',
+  summary:
+    'A custom widget is a widget the app builds and registers itself, under a `type` of its own, ' +
+    'with the `customWidgetLoaders` of the form config. The form definition uses it like a built-in ' +
+    'widget: the same `kind` values and the fields that the kind requires, with open `props`. ' +
+    'A custom `type` has a hyphen, as a custom element has (`acme-mapPicker`): the types without a ' +
+    'hyphen are reserved for GolemUI, and no built-in type has one.',
+
+  patterns: [
+    {
+      name: 'A custom input with a hyphenated type',
+      description:
+        'The `type` is the key of the loader in `customWidgetLoaders`. An input still needs ' +
+        '`path`, and it takes `label`, `validator`, `disabled`, `readonly` and `on` as a built-in ' +
+        "input does. `props` are not validated by `json_validate_form_definition`: the widget's " +
+        'own component reads them.',
+      example: {
+        // Host side (TypeScript), not part of the form definition:
+        // const customWidgetLoaders = { 'acme-mapPicker': () => import('./map-picker') };
+        // <GuiForm config={{ formDef, customWidgetLoaders }} />
+        $schema: FORM_SCHEMA_URL,
+        form: [
+          {
+            kind: 'input',
+            type: 'acme-mapPicker',
+            path: 'location',
+            label: 'Location',
+            validator: { type: 'string', required: true },
+            props: { zoom: 12 },
+          },
+        ],
+      },
+    },
+  ],
+
+  rules: [
+    'A custom widget `type` has a hyphen, such as `acme-mapPicker` or `app-heading`. Every type ' +
+      'without a hyphen is reserved for GolemUI: a later version can add a widget with that name, ' +
+      'and the custom widget then collides with it. `json_validate_form_definition` warns about a ' +
+      'custom type without a hyphen, and the form warns in dev mode about such a key in ' +
+      '`customWidgetLoaders`.',
+    'A type with a hyphen is never taken for a typo of a built-in. A type without one that is ' +
+      'close to a built-in type (`datepicker`, `textimput`) is validated as that built-in and is ' +
+      'an error, with the built-in type in the suggestion.',
+    'Use the same key in the form definition and in `customWidgetLoaders`. A loader whose key is a ' +
+      'built-in type replaces the built-in widget; it is not a custom type.',
+    'A custom widget still has the fields its `kind` requires: an `input` needs `path`, and a ' +
+      '`layout` needs `children`. A custom layout can hold built-in widgets in its `children`, ' +
+      'and they are validated as usual.',
+    'A repeater `template` must be a built-in layout (`accordion`, `grid`, `sidebar`, `tabs`), never ' +
+      'a custom widget.',
+  ],
+};
+
+// ---------------------------------------------------------------------------
 // Concept registry
 // ---------------------------------------------------------------------------
 
@@ -1007,6 +1066,7 @@ const CONCEPTS: Record<string, GetConceptResult> = {
   validation: VALIDATION_CONCEPT,
   icons: ICONS_CONCEPT,
   'host-services': HOST_SERVICES_CONCEPT,
+  'custom-widgets': CUSTOM_WIDGETS_CONCEPT,
 };
 
 export function getConcept(input: GetConceptInput): GetConceptResult {
@@ -1031,8 +1091,9 @@ export const GET_CONCEPT_TOOL = {
     '(2) change a widget\'s props based on form state (state-suffixed props like `"label.stateName": "…"`); ' +
     '(3) understand what `$form`, `$meta`, `$errors`, `$formIsInvalid`, and `$fn` are and how to reference form data in reactive expressions — use the `reactive-scope` concept; ' +
     '(4) write validators with custom error messages, make a checkbox mandatory, or gate a submit button on validity — use the `validation` concept (it covers three non-obvious traps: no validation at mount, boolean `required` vs `const`, and the `invalid` message); ' +
-    '(5) add icons to widgets — use the `icons` concept. ' +
-    'Currently supported concepts: `states`, `string-interpolation`, `reactive-scope`, `validation`, `icons`.',
+    '(5) add icons to widgets — use the `icons` concept; ' +
+    '(6) use a custom widget, or name its `type` — use the `custom-widgets` concept. ' +
+    'Currently supported concepts: `states`, `string-interpolation`, `reactive-scope`, `validation`, `icons`, `host-services`, `custom-widgets`.',
   inputSchema: {
     type: 'object' as const,
     properties: {
@@ -1040,7 +1101,7 @@ export const GET_CONCEPT_TOOL = {
         type: 'string' as const,
         description:
           'The concept to explain. Currently supported: `"states"`, `"string-interpolation"`, ' +
-          '`"reactive-scope"`, `"validation"`, `"icons"`.',
+          '`"reactive-scope"`, `"validation"`, `"icons"`, `"host-services"`, `"custom-widgets"`.',
         enum: Object.keys(CONCEPTS),
       },
     },

@@ -18,7 +18,9 @@ export const JSON_INSTRUCTIONS =
   '`props`, and `validator` shape), and cross-cutting behavior that spans widgets — conditional ' +
   'rendering, per-state prop overrides, validation rules and error messages — with `get_concept`. ' +
   'Before writing a mandatory checkbox or gating a button on `$formIsInvalid`, call ' +
-  '`get_concept({ concept: "validation" })` — both have non-obvious traps.\n' +
+  '`get_concept({ concept: "validation" })` — both have non-obvious traps. A custom widget ' +
+  '`type` has a hyphen (`acme-mapPicker`): the types without one are reserved for GolemUI ' +
+  '(`get_concept({ concept: "custom-widgets" })`).\n' +
   '3. ALWAYS finish by calling `json_validate_form_definition`. It checks the definition against the ' +
   'bundled JSON Schemas and returns `{ valid, errors, warnings, expressionWarnings }`. Treat ' +
   '`errors` as blocking: fix them and re-validate until `valid` is true. `warnings` (likely-custom ' +

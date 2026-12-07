@@ -66,7 +66,7 @@ export class AppFormPage {
       functions: mock.functions,
       middlewares: [devToolsMiddleware()],
       customWidgetLoaders: {
-        heading: async () =>
+        'app-heading': async () =>
           (await import('../../custom-widgets/heading/heading.component')).HeadingComponent,
       },
       customValidators: {
