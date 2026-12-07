@@ -112,9 +112,15 @@ export type REPLACE_DEFINITION = {
  * Sets the data for the entire form.
  *
  * The form copies only the root object of the data. After a change of the data object in place,
- * send the action again with the same object. Before that, a value that is exactly one `{{ }}`
- * keeps the result of the data of before. A new object for each changed row is not needed: the
- * action evaluates again each such value that reads `$form` or `$item`.
+ * send the action again with the same object: it evaluates again each value that is exactly one
+ * `{{ }}` and reads `$form` or `$item`. Before that, such a value keeps its result until a value
+ * that it reads is another object: `$form` after each change of the data, and `$item` after a
+ * change of an input of its row.
+ *
+ * A list or an object of the data that changed in place is the same object before and after the
+ * change. So a value that is such an object, or a list of such objects, is equal to the value of
+ * before, and its widget does not render again: `{{ $item.tags }}` and an input at the path of
+ * `tags` after `tags.push('b')`. Give a new list or object for such a change.
  */
 export type SET_DATA = {
   type: 'SET_DATA';

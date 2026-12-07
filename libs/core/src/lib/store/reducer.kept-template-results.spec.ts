@@ -593,7 +593,8 @@ describe('reducer: the kept result of a value that is exactly one {{ }}', () => 
         functions: { summary },
       });
 
-      // The form does not know of this change before the next SET_DATA.
+      // A change in place. `$item` stays the same object until the next SET_DATA, because the
+      // key press below is in another input.
       data.people[0].tags.push('b');
       const afterKeyPress = keyPress('search', 'q').reduce(reduce, state);
       const afterData = reduce(afterKeyPress, setData(data));
