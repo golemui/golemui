@@ -16,8 +16,9 @@ export type ReactiveExpression = string;
  * A pure function exposed to expressions via `$fn`.
  *
  * The function must give the same result for the same arguments. The form keeps the result of a
- * value that is exactly one `{{ }}`. It calls the function again only when a value that the
- * expression reads, such as `$form` or `$meta`, is another one, or when the language changes.
+ * value that is exactly one `{{ }}`. It calls the function again when a value that the expression
+ * reads, such as `$form` or `$meta`, is another one, after each language notification of the
+ * translator, and when the widget is shown again or a new definition changes it.
  *
  * @example
  * const functions = {
