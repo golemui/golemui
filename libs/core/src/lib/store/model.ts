@@ -2,7 +2,7 @@ import { type CompiledForm, emptyCompiledForm } from '../compile/compiled-form';
 import { type Form, formDefDecoder } from '../form';
 import type { FormWidget } from '../form-widget';
 import { emptyWidgetInstanceTree, type WidgetInstanceTree } from '../instances/widget-instance';
-import { type DotPath, type Uid, type ValidationStatus } from '../shared';
+import { type $Errors, type DotPath, type Uid, type ValidationStatus } from '../shared';
 
 // ------------------------------
 //
@@ -91,6 +91,15 @@ export type State = {
   isFormValid: boolean;
 
   /**
+   * The value that the expressions of the widgets read as `$errors`: the messages of the visible
+   * inputs that fail, by the path of the input. Each computation of the widgets writes it. In a
+   * form with a value that is exactly one `{{ }}` and reads `$errors`, it stays the same object
+   * while no message changes, so the form does not evaluate that value again. In every other
+   * form it is a new object at each computation.
+   */
+  expressionScopeErrors: $Errors;
+
+  /**
    * Allows overriding a widget's `prop` properties externally via its event handler mechanism.
    * For example, this can be used to load options for a select widget asynchronously.
    */
@@ -165,6 +174,7 @@ export const createInitialState = (lang: string): State => ({
   injectedValidations: {},
   widgetReportedIssuePaths: {},
   isFormValid: true,
+  expressionScopeErrors: {},
   widgetPropOverrides: {},
   data: {},
   meta: {},

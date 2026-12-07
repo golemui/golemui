@@ -6,6 +6,7 @@ import { type ExpressionPolicy } from '../../utils/check-expression';
 import { calculateValidationVariables, type ValidationVariables } from '../../utils/form';
 import { type State } from '../model';
 import { formExpressionScope } from './form-scope';
+import { isSameComputedValue } from './utils';
 
 /**
  * Computes every visible widget of a form, and writes the result to the instances. A failure
@@ -82,10 +83,24 @@ function computeIntoState(
   onlyComputedWidgets: boolean,
 ): State {
   try {
+    const { $formIsInvalid, $errors } = validationVariablesOf();
+    // The variables are built again for each computation. An expression that reads `$errors`
+    // keeps its result only while `$errors` is the same object. The comparison needs time for
+    // each message, so only a form with such an expression compares.
+    const expressionScopeErrors =
+      state.compiled.root?.readsErrorsBelow === true &&
+      isSameComputedValue(state.expressionScopeErrors, $errors)
+        ? state.expressionScopeErrors
+        : $errors;
     const instances = computeWidgets(
       state.instances,
       state.compiled.root,
-      formExpressionScope(state, validationVariablesOf(), functions, metaScopeRoots),
+      formExpressionScope(
+        state,
+        { $formIsInvalid, $errors: expressionScopeErrors },
+        functions,
+        metaScopeRoots,
+      ),
       {
         data: state.data,
         activeStates: new Set(state.currentStates),
@@ -93,10 +108,11 @@ function computeIntoState(
         overrides: state.widgetPropOverrides,
         expressionPolicy,
         metaScopeRoots,
+        lang: state.lang,
         onlyComputedWidgets,
       },
     );
-    return { ...state, instances };
+    return { ...state, instances, expressionScopeErrors };
   } catch (err) {
     const error = err as Error & { code?: number };
     const code = error.code ?? errorCodes.calculateWidgetPropsError;

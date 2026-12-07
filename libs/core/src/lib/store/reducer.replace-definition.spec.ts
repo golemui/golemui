@@ -232,7 +232,9 @@ const shownErrors = (state: State, uid: string): string[] => {
 
 /**
  * @returns A reducer, a heading whose text is evaluated one time in each derive, and a function
- *   that counts the derives of a call.
+ *   that counts the derives of a call. The text has characters around the `{{ }}`: the form
+ *   keeps the result of a value that is exactly one `{{ }}` and does not evaluate it in each
+ *   derive.
  */
 const makeDeriveCounter = () => {
   let derives = 0;
@@ -244,7 +246,7 @@ const makeDeriveCounter = () => {
       },
     },
   });
-  const counter = heading('counter', { props: { text: '{{ $fn.countDerive() }}' } });
+  const counter = heading('counter', { props: { text: 'Derive: {{ $fn.countDerive() }}' } });
   const derivesOf = (run: () => void): number => {
     const derivesBefore = derives;
     run();

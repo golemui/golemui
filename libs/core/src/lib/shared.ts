@@ -15,6 +15,10 @@ export type ReactiveExpression = string;
 /**
  * A pure function exposed to expressions via `$fn`.
  *
+ * The function must give the same result for the same arguments. The form keeps the result of a
+ * value that is exactly one `{{ }}`. It calls the function again only when a value that the
+ * expression reads, such as `$form` or `$meta`, is another one, or when the language changes.
+ *
  * @example
  * const functions = {
  *   grandTotal: (items: Array<{ price?: number }> = []) =>
