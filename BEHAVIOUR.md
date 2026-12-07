@@ -1327,13 +1327,26 @@ for each row of a repeater. It evaluates the expression again only in these case
   the expression uses: `$form`, `$meta`, `$errors`, `$formIsInvalid`, `$item`, `$index`, `$fn`
   and each name of `metaScopeRoots` (rule 41). The form compares each value with `Object.is`. It
   does not look inside an object.
+- The app calls `setData`, and the expression reads `$item`.
 - The translator notifies a language, also one that is the language of the form already.
+- The translator has another language than at the evaluation before, also when the form got no
+  notification for it.
 - The widget is shown again after it was hidden, or a new definition changes the widget.
 
 `$form` is another object after each change of the data, and `$meta` after each `setMeta`.
-`$item` is another object when the data of the row changes. A value that is exactly one `{{ }}`
-reads the same `$errors` object while no message changes. A name of `metaScopeRoots` is the
-object that the app gave, so it is another one only when the app gives another object.
+`$item` is the row object of the data. An input of the row gives the row another object. The app
+can change a row object in place and give the same object again, so each `setData` evaluates
+every expression that reads `$item` again. A value that is exactly one `{{ }}` reads the same
+`$errors` object while the messages, their keys and the order of the keys are the same. A name
+of `metaScopeRoots` is the object that the app gave, so it is another one only when the app
+gives another object.
+
+The app tells the form of a change of the data with `setData`, and of a change of the meta with
+`setMeta`. After a change in place with no such call, a value that is exactly one `{{ }}` keeps
+its result: a value that reads `$item` until the next `setData` or until an input of that row
+changes, a value that reads `$form` until the next change of the data, and a value that reads
+`$meta` until the next `setMeta`. A text with other characters around the `{{ }}` shows the
+change at the next computation, so two values of one widget can differ in that time.
 
 So a function of the host (`$fn`) must give the same result for the same arguments. A function
 that reads the time, a random number or a variable of the app gives a result that the form keeps.
@@ -1356,6 +1369,9 @@ prints only when the expression is evaluated.
 - Example: the app adds a customer to the list `meta.sources.customers` in place and calls
   `setMeta` with the same `sources` object -> the table keeps its rows. With a new `sources`
   object the table gets the new rows.
+- Example: `"count": "{{ $item.tags.length }}"` in a row of a repeater. The app adds a tag to
+  the row object in place and calls `setData` with the same data object -> the count is the new
+  number. With no `setData` call, the count keeps the old number.
 - Example: `"text": "{{ $fn.formatMoney($form.total) }}"`, where `formatMoney` formats for the
   language of the app -> after a language change the text has the new format.
 - Status: follows.
