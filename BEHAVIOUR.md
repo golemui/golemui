@@ -1355,8 +1355,10 @@ A text with other characters around the `{{ }}`, the `label` of an input or of a
 param of a translation config and every condition are evaluated at each computation.
 
 An evaluation that throws is not kept. When a new result is equal to the kept one (a list or a
-plain object with the same content), the widget keeps the object of before. `$log` (rule 37)
-prints only when the expression is evaluated.
+plain object with the same content), the widget keeps the object of before. A list or an object
+of the data that the app changed in place is the same object as before, so a result that is that
+object is equal to the kept one, and the widget does not render again. `$log` (rule 37) prints
+only when the expression is evaluated.
 
 - Scenario: a table shows the active customers of a list of 10,000 customers that the app gave.
   The user types into a search input of another part of the form.
@@ -1371,7 +1373,9 @@ prints only when the expression is evaluated.
   object the table gets the new rows.
 - Example: `"count": "{{ $item.tags.length }}"` in a row of a repeater. The app adds a tag to
   the row object in place and calls `setData` with the same data object -> the count is the new
-  number. With no `setData` call, the count keeps the old number.
+  number. With no `setData` call, the count keeps the old number. `"tags": "{{ $item.tags }}"`
+  -> the result is the list of before, so the widget does not render again. With
+  `row.tags = [...row.tags, 'b']` and `setData` the widget gets the new list.
 - Example: `"text": "{{ $fn.formatMoney($form.total) }}"`, where `formatMoney` formats for the
   language of the app -> after a language change the text has the new format.
 - Status: follows.
