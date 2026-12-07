@@ -71,7 +71,7 @@
     "@analogjs/router": "2.7.1",
     "@analogjs/vite-plugin-angular": "2.7.1",
     "@analogjs/vite-plugin-nitro": "2.7.1",
-    "@analogjs/vitest-angular": "2.7.1",
+    "@analogjs/vitest-angular": "3.0.1",
     "@angular-devkit/build-angular": "21.2.19",
     "@angular-devkit/core": "21.2.19",
     "@angular-devkit/schematics": "21.2.19",
