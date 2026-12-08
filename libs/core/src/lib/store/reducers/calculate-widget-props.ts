@@ -1,6 +1,6 @@
 import { errorCodes } from '../../errors';
 import { type I18nTranslator } from '../../i18n';
-import { computeWidgets } from '../../instances/compute-props';
+import { computeWidgets, forgetResultsOfWidgetsNotComputed } from '../../instances/compute-props';
 import { type ExpressionFunctions } from '../../shared';
 import { type ExpressionPolicy } from '../../utils/check-expression';
 import {
@@ -123,6 +123,9 @@ function computeIntoState(
     );
     return { ...state, instances, expressionScopeErrors };
   } catch (err) {
+    // The computation can have shown a widget and kept its results. The form keeps the widgets
+    // of before, where that widget has no computed widget, so it must hold no results.
+    forgetResultsOfWidgetsNotComputed(state.instances);
     const error = err as Error & { code?: number };
     const code = error.code ?? errorCodes.calculateWidgetPropsError;
     return {

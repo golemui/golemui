@@ -1,9 +1,11 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { type CompiledExpression, forEachCompiledWidget } from '../compile/compiled-form';
 import { type ValidatorFn } from '../form-validator';
 import { type FormWidget } from '../form-widget';
 import { type I18nTranslator, type TranslationKey } from '../i18n';
 import { instancesByUid } from '../instances/instances-by-uid';
+import { keptResultOf, NO_KEPT_RESULT } from '../instances/kept-results';
 import { type ExpressionFunctions } from '../shared';
 import { type Action } from './actions';
 import { createInitialState, type DerivedWidget, type FormHealth, type State } from './model';
@@ -148,6 +150,25 @@ const calculatedOf = (state: State, uid: string) =>
 /** The computed props of a uid. */
 const propsOf = (state: State, uid: string): Record<string, unknown> =>
   calculatedOf(state, uid).current.props as Record<string, unknown>;
+
+/** The `source` of the widget instance of a uid, which is the key of its kept results. */
+const sourceOf = (state: State, uid: string) =>
+  instancesByUid(state.instances).get(uid)?.source as FormWidget<string>;
+
+/** The compiled expression of a prop of a uid, for a value that is exactly one `{{ }}`. */
+const expressionOfProp = (state: State, uid: string, key: string): CompiledExpression => {
+  let expression: CompiledExpression | undefined;
+  forEachCompiledWidget(state.compiled.root, (widget) => {
+    const value = widget.propFields.find((field) => field.key === key)?.candidates[0].value;
+    if (widget.source.uid === uid && value?.kind === 'expression') {
+      expression = value.expression;
+    }
+  });
+  if (expression === undefined) {
+    throw new Error(`The widget ${uid} has no prop ${key} that is exactly one {{ }}`);
+  }
+  return expression;
+};
 
 const textInput = (uid: string, fields: Record<string, unknown> = {}) => ({
   uid,
@@ -806,6 +827,63 @@ describe('reducer: the kept result of a value that is exactly one {{ }}', () => 
 
       expect(calls).toBe(1);
     });
+
+    it('deletes the result that a failed computation kept for a widget that stays hidden', () => {
+      const { functions: countedFunctions, callsOf } = makeCountedFunctions();
+      const functions = {
+        ...countedFunctions,
+        /** Throws for the argument `true`. */
+        failFor: (shouldFail: unknown) => {
+          if (shouldFail === true) {
+            throw new Error('the function failed');
+          }
+          return [];
+        },
+      };
+      const { state, reduce } = start({
+        form: [
+          list({ rows: '{{ $fn.copy($meta.rows) }}' }),
+          {
+            uid: 'shown',
+            kind: 'display',
+            type: 'list',
+            include: { when: '$form.show === true' },
+            props: { rows: '{{ $fn.same($form.show) }}' },
+          },
+          {
+            uid: 'last',
+            kind: 'display',
+            type: 'list',
+            props: { rows: '{{ $fn.failFor($form.fail) }}' },
+          },
+        ],
+        meta: { rows: ['a'] },
+        functions,
+      });
+
+      // The computation shows `shown` and keeps its result, then `last` throws. The form keeps
+      // the widgets of before, where `shown` has no computed widget.
+      const failed = reduce(state, setData({ show: true, fail: true }));
+      const expression = expressionOfProp(failed, 'shown', 'rows');
+      const keptForShown = keptResultOf(
+        sourceOf(failed, 'shown'),
+        expression,
+        expression.reads ?? [],
+        { $fn: functions, $form: failed.data },
+        'en-US',
+        failed.setLanguageCount,
+        0,
+      );
+      const callsAfterRepair = callsOf(() => {
+        reduce(failed, setData({ show: false, fail: false }));
+      });
+
+      expect(failed.formHealth.status).toBe('errored');
+      expect(calculatedOf(failed, 'shown')).toBeUndefined();
+      expect(keptForShown).toBe(NO_KEPT_RESULT);
+      // The list has a computed widget in the state of the error, so its result stays.
+      expect(callsAfterRepair).toBe(0);
+    });
   });
 
   describe('a new definition', () => {
@@ -1175,8 +1253,11 @@ describe('reducer: the kept result of a value that is exactly one {{ }}', () => 
     ])('a notification of %s', (_notification, { appAfter, textAfter, vipTextAfter }) => {
       /** A host function that gives a text for the language and the loaded texts of the app. */
       const makeGreet =
-        (app: { lang: string; version: number }) => (name: string, isVip: boolean) =>
-          `${app.lang === 'es-ES' ? 'Hola' : 'Hello'}${isVip ? ' VIP' : ''} ${name} v${app.version}`;
+        (app: { lang: string; version: number }) => (name: string, isVip: boolean) => {
+          const greeting = app.lang === 'es-ES' ? 'Hola' : 'Hello';
+          const vipMark = isVip ? ' VIP' : '';
+          return `${greeting}${vipMark} ${name} v${app.version}`;
+        };
 
       it('evaluates the value of a state that was not active at the notification again', () => {
         const app = { lang: 'en-US', version: 1 };

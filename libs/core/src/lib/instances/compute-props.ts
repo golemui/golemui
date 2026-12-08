@@ -21,6 +21,7 @@ import { forbiddenPathSegmentIssue, get, set, setOwnKey } from '../utils/object'
 import { forgetKeptResults, keepResult, keptResultOf, NO_KEPT_RESULT } from './kept-results';
 import { scopeOfRow } from './row-scope';
 import {
+  forEachInstance,
   previousIfSameInstances,
   type WidgetInstance,
   type WidgetInstanceTree,
@@ -103,6 +104,21 @@ export function computeWidgets(
   }
   const root = withComputedWidget(tree.root, compiledRoot, scope, context, false);
   return root === tree.root ? tree : { root };
+}
+
+/**
+ * Deletes the kept results of each widget instance that has no computed widget. A computation
+ * that throws can show a widget and keep its results before the error, and the state that the
+ * form keeps after the error has that widget without a computed widget.
+ *
+ * @param tree - The widget instances of the state that the form keeps after the error.
+ */
+export function forgetResultsOfWidgetsNotComputed(tree: WidgetInstanceTree): void {
+  forEachInstance(tree.root, (instance) => {
+    if (instance.calculated === undefined) {
+      forgetKeptResults(instance.source);
+    }
+  });
 }
 
 function withComputedWidget(
