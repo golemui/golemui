@@ -7,6 +7,7 @@ import type { ComponentType } from 'react';
 // import them in both places (same rule as the Nuxt playground's utils module).
 // The explicit annotation keeps the widened component type when these loaders are
 // merged with the built-in widgetLoaders (preloadFormWidgets infers from that merge).
-export const customWidgetLoaders: WidgetLoaders<ComponentType<WithWidget>, 'heading'> = {
-  heading: async () => (await import('./custom-fields/heading/heading.component')).HeadingComponent,
+export const customWidgetLoaders: WidgetLoaders<ComponentType<WithWidget>, 'app-heading'> = {
+  'app-heading': async () =>
+    (await import('./custom-fields/heading/heading.component')).HeadingComponent,
 };

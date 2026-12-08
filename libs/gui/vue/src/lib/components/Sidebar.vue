@@ -19,7 +19,9 @@ const props = defineProps<WithWidget>();
 const widget = props.widget as LayoutWidget;
 const { uid, domId, children, templateData, onChange } = useLayoutWidget<SidebarProps>(widget);
 
-const regions = computed(() => sidebarRegions(widget.uid, widget.children, children.value));
+const regions = computed(() =>
+  sidebarRegions(widget.uid, (props.widget as LayoutWidget).children, children.value),
+);
 const sideId = computed(() => sidebarSideId(domId));
 
 // A menu inside reports its groups with gui-toggle too: only the drawer's counts.

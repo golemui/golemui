@@ -6,9 +6,18 @@ extension — the registration contracts are precise and not guessable.
 
 ## Custom widgets
 
-Build a widget GolemUI doesn't ship (a rating stars input, a color picker, ...) and use it in a
-definition with a custom `type`. The validator flags unknown types as advisory `warnings`, not
-errors.
+Build a widget GolemUI doesn't ship (a map picker, a color picker, ...) and use it in a
+definition with a custom `type`.
+
+- **A custom `type` has a hyphen**, as a custom element has: `acme-mapPicker`, never `mapPicker`.
+  The types without a hyphen are reserved for GolemUI, and a later version can add a widget with
+  that name. Use the same key in `customWidgetLoaders` and in the definition.
+- The validator gives a `warnings` entry for a custom type without a hyphen, and the form warns in
+  dev mode about such a key in `customWidgetLoaders`. A type without a hyphen that is close to a
+  built-in (`datepicker`, `mapPicker` of kind `input`) is validated as that built-in and is an
+  error. A type with a hyphen is never taken for a built-in.
+- A custom widget keeps the fields its `kind` requires (`input` needs `path`, `layout` needs
+  `children`). Its `props` are open.
 
 - Start here: https://golemui.com/json/extending/widgets/overview.md
 - Per kind: input https://golemui.com/json/extending/widgets/input-widget.md · display

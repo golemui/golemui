@@ -15,11 +15,13 @@ import CustomItemRenderer from '../components/custom-item-renderer/CustomItemRen
 export const mountFramework = (options: MountOptions) => {
   const customWidgetLoaders: WidgetLoaders<Component<WithWidget>> = options.withCustomComponent
     ? {
-        heading: async () => (await import('../components/heading/HeadingComponent.vue')).default,
-        customdate: async () => (await import('../components/custom-date/Customdate.vue')).default,
-        customLayout: async () =>
+        'app-heading': async () =>
+          (await import('../components/heading/HeadingComponent.vue')).default,
+        'app-customDate': async () =>
+          (await import('../components/custom-date/Customdate.vue')).default,
+        'app-customLayout': async () =>
           (await import('../components/custom-layout/CustomLayout.vue')).default,
-        customAction: async () =>
+        'app-customAction': async () =>
           (await import('../components/custom-action/CustomAction.vue')).default,
       }
     : {};
@@ -60,7 +62,8 @@ export const mountFramework = (options: MountOptions) => {
   const hostRenders = ref(0);
 
   // Use the render-function variant of cy.mount so we can attach a template ref
-  // (defineExpose) to the GuiForm instance for setData / setMeta / setHealth access.
+  // (defineExpose) to the GuiForm instance for setData / setMeta / setHealth / replaceDefinition
+  // access.
   cy.mount(() => {
     // Read so that `rerender` renders this host again.
     void hostRenders.value;
@@ -102,6 +105,7 @@ export const mountFramework = (options: MountOptions) => {
           setData: (data) => handle.setData(data),
           setMeta: (meta) => handle.setMeta(meta),
           setHealth: (health) => handle.setHealth(health),
+          replaceDefinition: (formDef) => handle.replaceDefinition(formDef),
           setConfig: (next) => {
             configRef.value = {
               ...configRef.value,

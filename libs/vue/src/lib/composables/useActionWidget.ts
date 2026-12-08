@@ -2,7 +2,8 @@ import { type ActionWidget, widgetViewModel$ } from '@golemui/core';
 import { toDomId } from '@golemui/core/internals';
 import { onMounted, onScopeDispose, ref, type Ref } from 'vue';
 import { useVueFormContext } from '../provideFormContext';
-import { mergeViewModelIntoTemplateData, type WithFlattenedProps } from './template-data';
+import { useLatestWidget } from './latest-widget';
+import { applyViewModelToTemplateData, type WithFlattenedProps } from './template-data';
 
 export interface UseActionWidgetReturn<ExtraProps extends Record<string, any>> {
   uid: Ref<string>;
@@ -32,6 +33,8 @@ export function useActionWidget<ExtraProps extends Record<string, any> = Record<
   widget: ActionWidget<string>,
 ): UseActionWidgetReturn<ExtraProps> {
   const formContext = useVueFormContext();
+  // A new definition can give this widget a new object: events use the latest.
+  const latestWidget = useLatestWidget(widget);
   const uid = ref(widget.uid);
   const templateData = ref({}) as Ref<
     WithFlattenedProps<ActionWidget<string>, ExtraProps> & { invalid: boolean }
@@ -42,12 +45,12 @@ export function useActionWidget<ExtraProps extends Record<string, any> = Record<
     .pipe(widgetViewModel$(widget.uid))
     .subscribe((viewModel) => {
       invalid.value = viewModel.formInvalid;
-      mergeViewModelIntoTemplateData(templateData, viewModel, formContext.dependencies, (vm) => ({
+      applyViewModelToTemplateData(templateData, viewModel, formContext.dependencies, (vm) => ({
         invalid: vm.formInvalid,
       }));
     });
 
-  onMounted(() => formContext.emitEvent('load', widget));
+  onMounted(() => formContext.emitEvent('load', latestWidget()));
 
   // Same teardown race as `useInputWidget`.
   let disposed = false;
@@ -61,7 +64,7 @@ export function useActionWidget<ExtraProps extends Record<string, any> = Record<
     if (disposed) {
       return;
     }
-    formContext.emitEvent('click', widget, detail);
+    formContext.emitEvent('click', latestWidget(), detail);
   };
 
   const onClick = () => emitClick();

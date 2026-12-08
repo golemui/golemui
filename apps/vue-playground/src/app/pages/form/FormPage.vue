@@ -43,7 +43,8 @@ const deps: Dependencies = {
   uploadService: mockUploadService,
 };
 const customWidgetLoaders = {
-  heading: async () => (await import('../../custom-fields/heading/HeadingComponent.vue')).default,
+  'app-heading': async () =>
+    (await import('../../custom-fields/heading/HeadingComponent.vue')).default,
 };
 const middlewares = [devToolsMiddleware()];
 const customValidators: CustomValidatorSchemas = {

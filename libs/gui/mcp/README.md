@@ -122,9 +122,10 @@ single GolemUI widget. Cheaper than dumping the whole API into the model's conte
 Returns a detailed guide for a cross-cutting concept — things that span multiple widgets
 and affect the whole form: conditional rendering (`include`/`exclude`, named-state and
 inline `when`), state-suffixed props (`"label.stateName": "..."`), the reactive scope
-(`$form`, `$meta`, `$errors`, `$formIsInvalid`), and widget icons.
+(`$form`, `$meta`, `$errors`, `$formIsInvalid`), widget icons, host services and custom widgets.
 
-**Input:** `{ concept }` — one of `"states"`, `"string-interpolation"`, `"reactive-scope"`, `"icons"`
+**Input:** `{ concept }` — one of `"states"`, `"string-interpolation"`, `"reactive-scope"`,
+`"validation"`, `"icons"`, `"host-services"`, `"custom-widgets"`
 
 ## Library usage
 

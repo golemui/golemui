@@ -6,7 +6,7 @@
   "children": [
     {
       "kind": "display",
-      "type": "heading",
+      "type": "app-heading",
       "props": {
         "text": "Client name: {{ $form.clientName || 'unknown' }}",
         "level": 1

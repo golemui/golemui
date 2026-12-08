@@ -60,7 +60,7 @@ export class FormElement extends LitElement {
       },
       functions: mock.functions,
       customWidgetLoaders: {
-        heading: async () =>
+        'app-heading': async () =>
           (await import('../../custom-widgets/heading/heading.element')).HeadingElement,
       },
       itemRenderers: {

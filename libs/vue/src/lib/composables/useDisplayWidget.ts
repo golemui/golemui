@@ -2,7 +2,7 @@ import { type DisplayWidget, widgetViewModel$ } from '@golemui/core';
 import { toDomId } from '@golemui/core/internals';
 import { onScopeDispose, ref, type Ref } from 'vue';
 import { useVueFormContext } from '../provideFormContext';
-import { mergeViewModelIntoTemplateData, type WithFlattenedProps } from './template-data';
+import { applyViewModelToTemplateData, type WithFlattenedProps } from './template-data';
 
 export interface UseDisplayWidgetReturn<ExtraProps extends Record<string, any>> {
   uid: Ref<string>;
@@ -30,7 +30,7 @@ export function useDisplayWidget<ExtraProps extends Record<string, any> = Record
   const viewModelSub = formContext.store.state$
     .pipe(widgetViewModel$(widget.uid))
     .subscribe((viewModel) => {
-      mergeViewModelIntoTemplateData(templateData, viewModel, formContext.dependencies);
+      applyViewModelToTemplateData(templateData, viewModel, formContext.dependencies);
     });
 
   onScopeDispose(() => {

@@ -10,14 +10,14 @@ export const customWidgetsForm = (): Form<string> =>
       {
         uid: 'box',
         kind: 'layout',
-        type: 'customLayout',
+        type: 'app-customLayout',
         props: { title: 'Contact' },
         children: [
           { uid: 'name', kind: 'input', type: 'textinput', path: 'name' },
           {
             uid: 'save',
             kind: 'action',
-            type: 'customAction',
+            type: 'app-customAction',
             label: 'Save',
             on: { click: 'customClicked' },
           },

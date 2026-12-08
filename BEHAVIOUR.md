@@ -959,6 +959,9 @@ inputs are hidden, so this data is not pruned.
   form.config = { formDef: nextFormDef, data: form.getData() };
   ```
 
+  To keep the form on the screen and what the user did, `replaceDefinition` gives it the new
+  definition without a new start (rule 35).
+
 - Example: the user typed `Grace` in `name`, and `secret` is hidden -> `getData()` returns
   `{ name: 'Grace' }`, and the new form shows `Grace`.
 - Example: a Lit form that is not in the page yet, `form.config = { formDef, data: { name: 'Ada' } }`
@@ -1057,8 +1060,10 @@ takes the place of a definition that waits.
   events before the definition of the agent comes. So a definition that must show from the start
   belongs in the `formDef` of the first config.
 
-- Status: follows in React. Not yet in Angular, Vue and Lit: their form has no `replaceDefinition`,
-  so an app passes a new config with the data of `getData` (rule 34), and the form starts again.
+- Status: follows in React, Angular, Vue and Lit. A call right after a new config goes to the form
+  of that config in React (from an effect, as above) and in Lit. In Angular and Vue the new config
+  reaches the form at the next change detection or the next update, so a call before that goes to
+  the form on the screen, and the new config then starts the form again without it.
 
 ## Events and expressions
 
@@ -1209,7 +1214,7 @@ places, and a widget that reads each place reads the list each time.
   ```json
   {
     "kind": "display",
-    "type": "heading",
+    "type": "app-heading",
     "props": {
       "text": "{{ $form.rows.map(a => $form.rows.map(b => $form.rows.map(c => a.id + b.id + c.id))).length }}"
     }
@@ -1403,3 +1408,20 @@ the items can render or select wrong.
   value `edit`.
 - Example: `items: [{ label: 'Edit', value: 'edit' }, { label: 'Rename', value: 'edit' }]` -> not
   supported. Use a unique value for each item.
+
+### 44. A custom widget type has a hyphen
+
+The widget types without a hyphen are reserved for GolemUI. A custom widget, registered with
+`customWidgetLoaders` or in a widget set of its own, has a type with a hyphen, as a custom element
+has. No built-in type has a hyphen, so a custom type with one never collides with a widget that a
+later version of GolemUI adds, and the validator never takes it for a typo of a built-in type.
+
+- Scenario: an app registers a map picker as `mapPicker`. A later version of GolemUI can add a
+  widget with that name, and the validator of `@golemui/gui-mcp` already takes `mapPicker` for a
+  typo of `datePicker` when its `kind` is `input`, and rejects its props.
+- Example: `customWidgetLoaders: { 'acme-mapPicker': () => import('./map-picker') }` with
+  `{ "kind": "input", "type": "acme-mapPicker", "path": "location" }` -> follows the rule.
+  `{ "type": "mapPicker" }` -> a warning of `json_validate_form_definition`, and a `console.warn`
+  in dev mode for the key `mapPicker` of `customWidgetLoaders`. A key that is a built-in type
+  replaces that widget and gets no warning.
+- Status: follows. The rule gives a warning, not an error.

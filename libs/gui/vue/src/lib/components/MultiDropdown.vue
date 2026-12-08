@@ -69,7 +69,7 @@ const pillItems = computed(() => {
 const required = computed(() => (templateData.value.validator as Validator)?.required);
 const isDisabled = computed(() => templateData.value.disabled as boolean);
 const isReadOnly = computed(() => templateData.value.readonly as boolean);
-const asyncFiltering = computed(() => !!widget.on?.filter);
+const asyncFiltering = computed(() => !!(props.widget as InputWidget<unknown>).on?.filter);
 const showErrors = computed(() => isTouched.value && errors.value && errors.value.length > 0);
 
 const closeList = () => {
@@ -147,7 +147,7 @@ const handleTriggerKeyDown = (event: KeyboardEvent) => {
 };
 
 const filterItems = (filterValue: string) => {
-  const async = !!widget.on?.filter;
+  const async = !!(props.widget as InputWidget<unknown>).on?.filter;
   onFilter(filterValue as never);
 
   if (filterValue && !async) {

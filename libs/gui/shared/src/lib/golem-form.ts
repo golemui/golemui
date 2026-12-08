@@ -147,7 +147,7 @@ class GolemFormBuilder<
  * type CustomHeadingWidget = {
  *   uid: string;
  *   kind: 'display';
- *   type: 'heading';
+ *   type: 'app-heading';
  *   props: {
  *     text: string;
  *     level?: number;
@@ -174,7 +174,7 @@ class GolemFormBuilder<
  *     // Custom widget usage
  *     {
  *       kind: 'display',
- *       type: 'heading',
+ *       type: 'app-heading',
  *       props: { text: 'User Details', level: 1 },
  *     },
  *     {
@@ -197,7 +197,7 @@ class GolemFormBuilder<
  *         // Nested custom widget
  *         {
  *           kind: 'display',
- *           type: 'heading',
+ *           type: 'app-heading',
  *           props: { text: 'Nested Heading', level: 2 },
  *         },
  *       ],

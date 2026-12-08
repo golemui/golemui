@@ -49,6 +49,17 @@ export abstract class BaseWidgetAdapter<F extends FormWidget> {
   }
 
   /**
+   * Takes the widget object of a new definition for the same widget: same uid, type and path. The
+   * events and the store paths of the adapter use it. `WidgetDirective` calls it for the adapter
+   * that the component of the widget provides.
+   *
+   * @param widget - The widget of the new definition.
+   */
+  widgetChanged(widget: F): void {
+    this.widget = widget;
+  }
+
+  /**
    * False after a new config replaced the store this widget started on. A removed widget of the
    * old form can still call its adapter, for example with the blur of a removed input that had the
    * focus. Such a call must not change the new form or send an event to the app.
@@ -65,8 +76,9 @@ export abstract class BaseWidgetAdapter<F extends FormWidget> {
 
   /**
    * Feeds the templateData signal from the widget's view model: the calculated widget and its
-   * props merged into one flattened object, plus the extra fields the concrete adapter reads
-   * from the view model.
+   * props in one flattened object, plus the extra fields the concrete adapter reads from the view
+   * model. Each value is built from the view model alone, so a prop that a new definition removes
+   * is gone.
    *
    * While the widget is hidden the view model carries no calculated widget, so that part is
    * skipped and the last visible values stay in place until the parent removes the component.
@@ -79,16 +91,18 @@ export abstract class BaseWidgetAdapter<F extends FormWidget> {
       .pipe(takeUntil(this.destroy$), widgetViewModel$(this.widget.uid))
       .subscribe((viewModel) => {
         templateData.update((current) => {
-          const next: Record<string, any> = { ...current };
+          let next: Record<string, any>;
           const calculatedWidget = viewModel.widget;
-          if (calculatedWidget !== undefined) {
+          if (calculatedWidget === undefined) {
+            next = { ...current };
+          } else {
             const obj = {
               ...calculatedWidget,
               lang: viewModel.lang,
               deps: this.context.dependencies,
             };
             assertNoPropCollisions(calculatedWidget.uid, calculatedWidget.props, obj);
-            Object.assign(next, obj, calculatedWidget.props);
+            next = { ...obj, ...calculatedWidget.props };
           }
           if (extraFields) {
             Object.assign(next, extraFields(viewModel));

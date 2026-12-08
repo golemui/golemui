@@ -8,7 +8,7 @@
   "form": [
     {
       "kind": "display",
-      "type": "heading",
+      "type": "app-heading",
       "props": {
         "text": {
           "key": "consultation.header.onsite"
