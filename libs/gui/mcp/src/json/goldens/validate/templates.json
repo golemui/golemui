@@ -194,5 +194,293 @@
       "expressionWarnings": [],
       "interpolationWarnings": []
     }
+  },
+  "number-prop-is-exactly-one-template": {
+    "input": {
+      "form": [
+        {
+          "kind": "input",
+          "type": "slider",
+          "path": "field",
+          "props": {
+            "maximum": "{{$form.limit}}"
+          }
+        }
+      ]
+    },
+    "result": {
+      "valid": true,
+      "errors": [],
+      "warnings": [],
+      "expressionWarnings": [],
+      "interpolationWarnings": []
+    }
+  },
+  "number-prop-with-a-state-is-exactly-one-template": {
+    "input": {
+      "states": {
+        "vip": "$form.plan === 'vip'"
+      },
+      "form": [
+        {
+          "kind": "input",
+          "type": "slider",
+          "path": "field",
+          "props": {
+            "maximum": 10,
+            "maximum.vip": "{{$form.limit}}"
+          }
+        }
+      ]
+    },
+    "result": {
+      "valid": true,
+      "errors": [],
+      "warnings": [],
+      "expressionWarnings": [],
+      "interpolationWarnings": []
+    }
+  },
+  "number-prop-is-a-template-after-a-space": {
+    "input": {
+      "form": [
+        {
+          "kind": "input",
+          "type": "slider",
+          "path": "field",
+          "props": {
+            "maximum": " {{$form.limit}}"
+          }
+        }
+      ]
+    },
+    "result": {
+      "valid": false,
+      "errors": [
+        {
+          "path": "/form/0/props/maximum",
+          "message": "Expected type number at `/form/0/props/maximum`, got \" {{$form.limit}}\"",
+          "suggestion": "Remove the space or the line break outside the `{{ }}`. Only a text that is exactly one `{{ }}`, with no character before or after it, gives the result of the expression with its type.",
+          "keyword": "type",
+          "params": {
+            "type": "number"
+          }
+        }
+      ],
+      "warnings": [],
+      "expressionWarnings": [],
+      "interpolationWarnings": []
+    }
+  },
+  "number-prop-is-a-template-with-text": {
+    "input": {
+      "form": [
+        {
+          "kind": "input",
+          "type": "slider",
+          "path": "field",
+          "props": {
+            "maximum": "Limit: {{$form.limit}}"
+          }
+        }
+      ]
+    },
+    "result": {
+      "valid": false,
+      "errors": [
+        {
+          "path": "/form/0/props/maximum",
+          "message": "Expected type number at `/form/0/props/maximum`, got \"Limit: {{$form.limit}}\"",
+          "suggestion": "This value gives a text. Only a text that is exactly one `{{ }}`, with no character before or after it, gives the result of the expression with its type: build the whole value inside one `{{ }}`.",
+          "keyword": "type",
+          "params": {
+            "type": "number"
+          }
+        }
+      ],
+      "warnings": [],
+      "expressionWarnings": [],
+      "interpolationWarnings": []
+    }
+  },
+  "number-prop-is-two-templates": {
+    "input": {
+      "form": [
+        {
+          "kind": "input",
+          "type": "slider",
+          "path": "field",
+          "props": {
+            "maximum": "{{$form.a}}{{$form.b}}"
+          }
+        }
+      ]
+    },
+    "result": {
+      "valid": false,
+      "errors": [
+        {
+          "path": "/form/0/props/maximum",
+          "message": "Expected type number at `/form/0/props/maximum`, got \"{{$form.a}}{{$form.b}}\"",
+          "suggestion": "This value gives a text. Only a text that is exactly one `{{ }}`, with no character before or after it, gives the result of the expression with its type: build the whole value inside one `{{ }}`.",
+          "keyword": "type",
+          "params": {
+            "type": "number"
+          }
+        }
+      ],
+      "warnings": [],
+      "expressionWarnings": [],
+      "interpolationWarnings": []
+    }
+  },
+  "list-prop-is-exactly-one-template": {
+    "input": {
+      "form": [
+        {
+          "kind": "input",
+          "type": "dropdown",
+          "path": "field",
+          "props": {
+            "items": "{{$meta.cities}}"
+          }
+        }
+      ]
+    },
+    "result": {
+      "valid": true,
+      "errors": [],
+      "warnings": [],
+      "expressionWarnings": [],
+      "interpolationWarnings": []
+    }
+  },
+  "validator-is-exactly-one-template": {
+    "input": {
+      "form": [
+        {
+          "kind": "input",
+          "type": "textinput",
+          "path": "field",
+          "validator": "{{$meta.fieldValidator}}"
+        }
+      ]
+    },
+    "result": {
+      "valid": true,
+      "errors": [],
+      "warnings": [],
+      "expressionWarnings": [],
+      "interpolationWarnings": []
+    }
+  },
+  "validator-with-a-state-is-exactly-one-template": {
+    "input": {
+      "states": {
+        "vip": "$form.plan === 'vip'"
+      },
+      "form": [
+        {
+          "kind": "input",
+          "type": "textinput",
+          "path": "field",
+          "validator.vip": "{{$meta.fieldValidator}}"
+        }
+      ]
+    },
+    "result": {
+      "valid": true,
+      "errors": [],
+      "warnings": [],
+      "expressionWarnings": [],
+      "interpolationWarnings": []
+    }
+  },
+  "validator-is-a-template-with-text": {
+    "input": {
+      "form": [
+        {
+          "kind": "input",
+          "type": "textinput",
+          "path": "field",
+          "validator": "Rule: {{$meta.fieldValidator}}"
+        }
+      ]
+    },
+    "result": {
+      "valid": false,
+      "errors": [
+        {
+          "path": "/form/0/validator",
+          "message": "Expected type object at `/form/0/validator`, got \"Rule: {{$meta.fieldValidator}}\"",
+          "suggestion": "This value gives a text. Only a text that is exactly one `{{ }}`, with no character before or after it, gives the result of the expression with its type: build the whole value inside one `{{ }}`.",
+          "keyword": "type",
+          "params": {
+            "type": "object"
+          }
+        }
+      ],
+      "warnings": [],
+      "expressionWarnings": [],
+      "interpolationWarnings": []
+    }
+  },
+  "fixed-text-prop-is-exactly-one-template": {
+    "input": {
+      "form": [
+        {
+          "kind": "display",
+          "type": "alert",
+          "props": {
+            "text": "Saved",
+            "level": "{{$form.level}}"
+          }
+        }
+      ]
+    },
+    "result": {
+      "valid": true,
+      "errors": [],
+      "warnings": [],
+      "expressionWarnings": [],
+      "interpolationWarnings": []
+    }
+  },
+  "fixed-text-prop-is-a-template-with-text": {
+    "input": {
+      "form": [
+        {
+          "kind": "display",
+          "type": "alert",
+          "props": {
+            "text": "Saved",
+            "level": "level-{{$form.level}}"
+          }
+        }
+      ]
+    },
+    "result": {
+      "valid": false,
+      "errors": [
+        {
+          "path": "/form/0/props/level",
+          "message": "Value \"level-{{$form.level}}\" at `/form/0/props/level` is not one of the allowed values",
+          "suggestion": "This value gives a text. Only a text that is exactly one `{{ }}`, with no character before or after it, gives the result of the expression with its type: build the whole value inside one `{{ }}`.",
+          "keyword": "enum",
+          "params": {
+            "allowedValues": [
+              "default",
+              "info",
+              "success",
+              "warning",
+              "error"
+            ]
+          }
+        }
+      ],
+      "warnings": [],
+      "expressionWarnings": [],
+      "interpolationWarnings": []
+    }
   }
 }
