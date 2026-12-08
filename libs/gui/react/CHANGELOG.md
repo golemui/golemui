@@ -1,3 +1,20 @@
+## 3.0.0-alpha.3 (2026-12-08)
+
+### 🚀 Features
+
+- **gui-mcp:** warn about a custom widget type without a hyphen, and name the closest built-in type ([#669](https://github.com/golemui/golemui/pull/669))
+- ⚠️  **react:** replace the definition of a form with the method replaceDefinition ([#663](https://github.com/golemui/golemui/pull/663))
+
+### ⚠️  Breaking Changes
+
+- **react:** replace the definition of a form with the method replaceDefinition  ([#663](https://github.com/golemui/golemui/pull/663))
+  `WidgetRenderer` of `@golemui/react` is a memo component, so its type is a `MemoExoticComponent`. When a layout or a repeater renders, a child renders again only for a new `widget` object. A custom widget that reads a value that changes from the render of its parent, and not from its widget hook, does not render again when its parent renders.
+
+### ❤️ Thank You
+
+- Joan Llenas @joanllenas
+- Raúl Jiménez @Elecash
+
 ## 3.0.0-alpha.2 (2026-11-30)
 
 ### 🚀 Features

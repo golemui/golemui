@@ -1,3 +1,41 @@
+## 3.0.0-alpha.3 (2026-12-08)
+
+### 🚀 Features
+
+- **angular:** replace the definition of a form with the method replaceDefinition ([c6e91a9a](https://github.com/golemui/golemui/commit/c6e91a9a))
+- ⚠️  **core:** replace the definition of a form with the action REPLACE_DEFINITION ([#662](https://github.com/golemui/golemui/pull/662))
+- ⚠️  **core:** stop an expression evaluation that needs too much work ([#664](https://github.com/golemui/golemui/pull/664))
+- **core:** export the checked tree and the evaluator of an expression ([#665](https://github.com/golemui/golemui/pull/665))
+- **core:** read keys of meta as scope values with the config key metaScopeRoots ([#666](https://github.com/golemui/golemui/pull/666))
+- ⚠️  **core:** keep the type of a value that is exactly one {{ }} ([#667](https://github.com/golemui/golemui/pull/667))
+- ⚠️  **core:** keep the result of a value that is exactly one {{ }} ([#680](https://github.com/golemui/golemui/pull/680))
+- ⚠️  **core:** accept a value that is exactly one {{ }} in the types, the JSON Schemas and the MCP validator ([#681](https://github.com/golemui/golemui/pull/681))
+- **gui-mcp:** warn about a custom widget type without a hyphen, and name the closest built-in type ([#669](https://github.com/golemui/golemui/pull/669))
+- **lit:** replace the definition of a form with the method replaceDefinition ([081737cf](https://github.com/golemui/golemui/commit/081737cf))
+- ⚠️  **react:** replace the definition of a form with the method replaceDefinition ([#663](https://github.com/golemui/golemui/pull/663))
+- **vue:** replace the definition of a form with the method replaceDefinition ([d66fc309](https://github.com/golemui/golemui/commit/d66fc309))
+
+### ⚠️  Breaking Changes
+
+- **core:** accept a value that is exactly one {{ }} in the types, the JSON Schemas and the MCP validator  ([#681](https://github.com/golemui/golemui/pull/681))
+  the type of the `validator` field of an input is `` `{{${string}}}` | V ``, where it was `string | V`. A text that is not exactly one `{{ }}` never gave a validator, and it does not compile now: `validator: 'required'`. Code that passes a variable of type `string` as the validator casts it: ``validator: rules as `{{${string}}}` ``. A widget set whose validator type includes `string` is not affected, and neither is a `formDef` that is a plain object.
+- **core:** keep the result of a value that is exactly one {{ }}  ([#680](https://github.com/golemui/golemui/pull/680))
+  the form keeps the result of a prop or a `validator` whose whole value is one `{{ }}`. It evaluates the expression again only when a value that the expression reads (`$form`, `$meta`, `$errors`, `$item` and so on) is another one, after each `setData` when the expression reads `$item`, after each language notification of the translator, when the widget is shown again, or when a new definition changes the widget. Before, it evaluated the expression at each computation of the widgets. So a host function that does not give the same result for the same arguments keeps its result: `"{{ $fn.now() }}"` gave a new time after each change of the form, and it now keeps the first time. Pass the value that changes as an argument, such as `"{{ $fn.minutesSince($form.startedAt, $meta.now) }}"` with a `setMeta` call that gives a new `now`, or write a text with other characters around the `{{ }}`, which is evaluated at each computation. An app that changes its data or its meta in place must call `setData` or `setMeta` after the change: before, the next computation of the form showed the change. The type `State` has the new fields `expressionScopeErrors`, `setDataCount` and `setLanguageCount`, so code that builds a `State` object by hand must add them.
+- **core:** keep the type of a value that is exactly one {{ }}  ([#667](https://github.com/golemui/golemui/pull/667))
+  a prop or a `validator` whose whole value is one `{{ }}` gets the result of the expression with its type, where it got a text. `"{{ $form.count }}"` gave the text `"3"` and gives the number `3`. A result of `null` or `undefined` gave `""` and gives `null` or `undefined`. A list gave its items joined with commas and gives the list. To keep a text, write `"{{ '' + ($form.count ?? '') }}"`. The `label` of an input and of an action does not change: it is always a text. A `{{ }}` ends at the first `}}`, where it ended at the first `}`. So a text whose expression has a `}`, such as `"{{ ({ n: 1 }).n }}"`, was shown as written, and its expression is now evaluated. `"{{}}"` was shown as written and gives `undefined`, and `"a{{}}b"` gives `ab`. With `expressionPolicy: 'strict'`, a text with other characters around a `{{ }}` fails with an errored `formHealth` of code 50 when the result of the expression is a list or an object whose conversion to a text passes a run limit.
+- **core:** stop an expression evaluation that needs too much work  ([#664](https://github.com/golemui/golemui/pull/664))
+  a form with `expressionPolicy: 'strict'` fails in four new cases, each with an errored `formHealth` of code 50. (1) One evaluation of an expression uses more than 1000000 steps, or builds more than 10000000 characters, list items and object keys. (2) An arrow function has a destructured parameter, a parameter with a default value, or a rest parameter that is not the last parameter. (3) A call has a spread argument. (4) An arrow function has a body in braces. Before, the first case ran to the end, and the other three gave a wrong value. Also with `strict`, a text over 400 characters that does not parse reports `EXPRESSION_TOO_LARGE`, not a parse error. A form with the default policy `'warn'` gives the same results as before, and prints a warning for these cases in dev mode.
+- **react:** replace the definition of a form with the method replaceDefinition  ([#663](https://github.com/golemui/golemui/pull/663))
+  `WidgetRenderer` of `@golemui/react` is a memo component, so its type is a `MemoExoticComponent`. When a layout or a repeater renders, a child renders again only for a new `widget` object. A custom widget that reads a value that changes from the render of its parent, and not from its widget hook, does not render again when its parent renders.
+- **core:** replace the definition of a form with the action REPLACE_DEFINITION  ([#662](https://github.com/golemui/golemui/pull/662))
+  the type `Action` of `@golemui/core` has the new member `REPLACE_DEFINITION`. A middleware with a `switch` over every action type, and a check that no type is left, does not compile until it has a case for it.
+
+### ❤️ Thank You
+
+- Joan Llenas @joanllenas
+- Raúl Jiménez @Elecash
+- Raúl Jiménez @Elecash
+
 ## 3.0.0-alpha.2 (2026-11-30)
 
 ### 🚀 Features

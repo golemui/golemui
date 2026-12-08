@@ -1,3 +1,15 @@
+## 3.0.0-alpha.3 (2026-12-08)
+
+### 🚀 Features
+
+- **gui-mcp:** warn about a custom widget type without a hyphen, and name the closest built-in type ([#669](https://github.com/golemui/golemui/pull/669))
+- **vue:** replace the definition of a form with the method replaceDefinition ([d66fc309](https://github.com/golemui/golemui/commit/d66fc309))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+- Raúl Jiménez @Elecash
+
 ## 3.0.0-alpha.2 (2026-11-30)
 
 ### 🚀 Features

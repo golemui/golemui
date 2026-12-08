@@ -1,3 +1,7 @@
+## 3.0.0-alpha.3 (2026-12-08)
+
+This was a version bump only for gui-validators to align it with other projects, there were no code changes.
+
 ## 3.0.0-alpha.2 (2026-11-30)
 
 ### 🚀 Features
