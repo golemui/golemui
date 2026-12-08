@@ -122,7 +122,7 @@ describe('the kept results of a widget instance', () => {
       expect(keptResultOf(source, expression, READS, scope, 'en-US', 1, 0)).toBe(result);
     });
 
-    it('does not take the count of SET_DATA actions for the count of SET_LANGUAGE actions', () => {
+    it('compares each count with the kept count of the same action', () => {
       const source = makeSource();
       const expression = makeExpression();
       const scope = { $meta: {}, $index: 0 };
