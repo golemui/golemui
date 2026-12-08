@@ -1409,7 +1409,7 @@ the items can render or select wrong.
 - Example: `items: [{ label: 'Edit', value: 'edit' }, { label: 'Rename', value: 'edit' }]` -> not
   supported. Use a unique value for each item.
 
-### 44. A custom widget type has a hyphen
+### 45. A custom widget type has a hyphen
 
 The widget types without a hyphen are reserved for GolemUI. A custom widget, registered with
 `customWidgetLoaders` or in a widget set of its own, has a type with a hyphen, as a custom element
