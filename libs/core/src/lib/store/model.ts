@@ -108,6 +108,15 @@ export type State = {
   setDataCount: number;
 
   /**
+   * The number of `SET_LANGUAGE` actions that the form got. A binding sends one for each language
+   * notification of the translator, also for the language that the form has already. A function
+   * of the host can give another result after a notification, for example with the texts that
+   * the app loaded. So the form uses the result of a value that is exactly one `{{ }}` again
+   * only while this number is the same.
+   */
+  setLanguageCount: number;
+
+  /**
    * Allows overriding a widget's `prop` properties externally via its event handler mechanism.
    * For example, this can be used to load options for a select widget asynchronously.
    */
@@ -184,6 +193,7 @@ export const createInitialState = (lang: string): State => ({
   isFormValid: true,
   expressionScopeErrors: {},
   setDataCount: 0,
+  setLanguageCount: 0,
   widgetPropOverrides: {},
   data: {},
   meta: {},
