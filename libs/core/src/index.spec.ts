@@ -42,6 +42,7 @@ describe('@golemui/core entry points', () => {
       'collectWidgetUids',
       'filterTap',
       'isI18nParamExpression',
+      'isOneTemplate',
       'resolveItemRenderer',
       'shortUUID',
       'toDomId',
