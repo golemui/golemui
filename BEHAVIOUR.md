@@ -1288,8 +1288,11 @@ translation configs.
 The JSON Schemas and the validator of `@golemui/gui-mcp` accept a value that is exactly one
 `{{ }}` in every prop and in `validator`, and they cannot check its result. They reject it as
 the `template` of a repeater, which is always a widget. In a prop that takes no free text they
-reject any other text with `{{ }}`, because the widget would get a text. The TypeScript types do
-the same, but they check only that the text starts with `{{` and ends with `}}`.
+reject any other text with `{{ }}`, because the widget would get a text. The TypeScript types
+accept such a value in the same places, but they check only that the text starts with `{{` and
+ends with `}}`. They reject any other text in a prop that takes a number, a boolean, a list or an
+object. In the widget types of `@golemui/core`, a prop that takes a text accepts every text, also
+a prop with a fixed list of texts.
 
 The validators of the host get the object of a `validator` that is one `{{ }}` as it is. An
 object that they reject gives code 60, as a validator of the definition does (rule 8). The form
