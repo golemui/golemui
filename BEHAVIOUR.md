@@ -1328,7 +1328,10 @@ for each row of a repeater. It evaluates the expression again only in these case
   and each name of `metaScopeRoots` (rule 41). The form compares each value with `Object.is`. It
   does not look inside an object.
 - The app calls `setData`, and the expression reads `$item`.
-- The translator notifies a language, also one that is the language of the form already.
+- The translator notifies a language, also one that is the language of the form already. The
+  form then uses no result that it kept before the notification. This is true also for a value
+  that the form evaluates later, such as the value of a state (`"text.vip"`) that is not active
+  at the notification.
 - The translator has another language than at the evaluation before, also when the form got no
   notification for it.
 - The widget is shown again after it was hidden, or a new definition changes the widget.
@@ -1378,6 +1381,11 @@ only when the expression is evaluated.
   `row.tags = [...row.tags, 'b']` and `setData` the widget gets the new list.
 - Example: `"text": "{{ $fn.formatMoney($form.total) }}"`, where `formatMoney` formats for the
   language of the app -> after a language change the text has the new format.
+- Example: `"text": "{{ $fn.greet($meta.name) }}", "text.vip": "{{ $fn.greetVip($meta.name) }}"`
+  with a state `vip`, where both functions use the texts that the app loaded. The widget showed
+  the text of `vip` one time, and `vip` is not active now. The app loads new texts, and its
+  translator notifies the same language -> the widget shows the new text. When `vip` is active
+  again, the widget shows the new text of `vip`, and not the text of before.
 - Status: follows.
 
 ## Rules for form authors
