@@ -1,3 +1,4 @@
+import type { DisplayWidget } from '@golemui/core';
 import { describe, expect, it } from 'vitest';
 import { golemForm } from './golem-form';
 
@@ -343,5 +344,18 @@ describe('golemForm typed JSON API', () => {
     });
 
     expect(formDef.form.children).toHaveLength(2);
+  });
+
+  it('accepts a text that is exactly one {{ }} in an object prop with the fields kind and type', () => {
+    // A data object of a custom widget, not a widget: its `kind` is any text.
+    type ChartSeries = { kind: string; type: string };
+    type AcmeChart = DisplayWidget<never, Record<string, any>, { series?: ChartSeries }> & {
+      type: 'acme-chart';
+    };
+    const formDef = golemForm<Record<string, any>, AcmeChart>().create({
+      form: [{ kind: 'display', type: 'acme-chart', props: { series: '{{ $meta.series }}' } }],
+    });
+
+    expect(formDef.form.children).toHaveLength(1);
   });
 });

@@ -45,9 +45,10 @@ type OneTemplate = `{{${string}}}`;
 
 /**
  * The shape of a prop whose value is a widget of the form definition, such as the row template of
- * a repeater. The form reads that widget as it is and evaluates no `{{ }}` in its place.
+ * a repeater. The form reads that widget as it is and evaluates no `{{ }}` in its place. The
+ * `kind` is one of the widget kinds, so a data object whose `kind` is any text is no widget.
  */
-type WidgetAsProp = { kind: string; type: WidgetType };
+type WidgetAsProp = { kind: 'display' | 'input' | 'action' | 'layout'; type: WidgetType };
 
 /**
  * An event expression is basically a way to send an event `loadData` for the forms engine runtime to process.
