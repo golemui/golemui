@@ -17,6 +17,10 @@ export type {
   ExpressionSize,
 } from './lib/utils/check-expression';
 
+// The test for a value that is exactly one `{{ }}`, so that tools such as @golemui/gui-mcp accept
+// such a value where the form gives its result with its type.
+export { isOneTemplate } from './lib/utils/one-template';
+
 // The syntax tree and the evaluator of an expression are in expression-internals.ts, so that a
 // bundle that imports this entry loads no evaluator.
 

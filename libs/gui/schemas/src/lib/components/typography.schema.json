@@ -10,7 +10,14 @@
       "description": "The text, plain: a line break in it is a line break on screen. Interpolates `{{ }}` like any top-level string."
     },
     "variantProp": {
-      "enum": ["h1", "h2", "h3", "h4", "h5", "h6", "body", "small"],
+      "anyOf": [
+        {
+          "enum": ["h1", "h2", "h3", "h4", "h5", "h6", "body", "small"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "description": "The look, and the tag: `h1` to `h6` render that heading, `body` (the default) and `small` a paragraph. Headings are the page's outline for screen readers: don't skip levels."
     }
   },

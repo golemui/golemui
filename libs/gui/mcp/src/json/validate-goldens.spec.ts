@@ -267,6 +267,12 @@ function templateCases(): Record<string, unknown> {
   const textInput = (fields: Record<string, unknown>) => ({
     form: [{ kind: 'input', type: 'textinput', path: 'field', ...fields }],
   });
+  const slider = (fields: Record<string, unknown>) => ({
+    form: [{ kind: 'input', type: 'slider', path: 'field', ...fields }],
+  });
+  const alert = (props: Record<string, unknown>) => ({
+    form: [{ kind: 'display', type: 'alert', props: { text: 'Saved', ...props } }],
+  });
   return {
     'disabled-is-a-template': textInput({ disabled: '{{$form.off}}' }),
     'readonly-is-a-template': textInput({ readonly: '{{$form.off}}' }),
@@ -277,6 +283,31 @@ function templateCases(): Record<string, unknown> {
     'placeholder-is-a-template-with-text': textInput({
       props: { placeholder: 'Count: {{$form.count}}' },
     }),
+    'number-prop-is-exactly-one-template': slider({ props: { maximum: '{{$form.limit}}' } }),
+    'number-prop-with-a-state-is-exactly-one-template': {
+      states: { vip: "$form.plan === 'vip'" },
+      ...slider({ props: { maximum: 10, 'maximum.vip': '{{$form.limit}}' } }),
+    },
+    'number-prop-is-a-template-after-a-space': slider({ props: { maximum: ' {{$form.limit}}' } }),
+    'number-prop-is-a-template-with-text': slider({
+      props: { maximum: 'Limit: {{$form.limit}}' },
+    }),
+    'number-prop-is-two-templates': slider({ props: { maximum: '{{$form.a}}{{$form.b}}' } }),
+    'list-prop-is-exactly-one-template': {
+      form: [
+        { kind: 'input', type: 'dropdown', path: 'field', props: { items: '{{$meta.cities}}' } },
+      ],
+    },
+    'validator-is-exactly-one-template': textInput({ validator: '{{$meta.fieldValidator}}' }),
+    'validator-with-a-state-is-exactly-one-template': {
+      states: { vip: "$form.plan === 'vip'" },
+      ...textInput({ 'validator.vip': '{{$meta.fieldValidator}}' }),
+    },
+    'validator-is-a-template-with-text': textInput({
+      validator: 'Rule: {{$meta.fieldValidator}}',
+    }),
+    'fixed-text-prop-is-exactly-one-template': alert({ level: '{{$form.level}}' }),
+    'fixed-text-prop-is-a-template-with-text': alert({ level: 'level-{{$form.level}}' }),
   };
 }
 
@@ -346,6 +377,23 @@ describe('validate_form_definition goldens', () => {
     expect(isValid('label-is-a-template-with-text')).toBe(true);
     expect(isValid('placeholder-is-a-template')).toBe(true);
     expect(isValid('placeholder-is-a-template-with-text')).toBe(true);
+  });
+
+  it('accepts a value that is exactly one {{ }} in a prop that is no text and as the validator, and rejects any other text with {{ }} there', () => {
+    const isValid = (caseName: string) =>
+      validateFormDefinition({ formDefinition: templateCases()[caseName] }).valid;
+
+    expect(isValid('number-prop-is-exactly-one-template')).toBe(true);
+    expect(isValid('number-prop-with-a-state-is-exactly-one-template')).toBe(true);
+    expect(isValid('list-prop-is-exactly-one-template')).toBe(true);
+    expect(isValid('validator-is-exactly-one-template')).toBe(true);
+    expect(isValid('validator-with-a-state-is-exactly-one-template')).toBe(true);
+    expect(isValid('fixed-text-prop-is-exactly-one-template')).toBe(true);
+    expect(isValid('number-prop-is-a-template-after-a-space')).toBe(false);
+    expect(isValid('number-prop-is-a-template-with-text')).toBe(false);
+    expect(isValid('number-prop-is-two-templates')).toBe(false);
+    expect(isValid('validator-is-a-template-with-text')).toBe(false);
+    expect(isValid('fixed-text-prop-is-a-template-with-text')).toBe(false);
   });
 });
 

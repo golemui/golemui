@@ -17,13 +17,34 @@
       "type": "string"
     },
     "stepProp": {
-      "type": "number"
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "maximumFractionDigitsProp": {
-      "type": "number"
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "minimumFractionDigitsProp": {
-      "type": "number"
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "hintProp": {
       "$ref": "../core/common.schema.json#/$defs/localizable"

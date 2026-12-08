@@ -32,14 +32,35 @@
       "$ref": "../core/common.schema.json#/$defs/localizable"
     },
     "hourFormatProp": {
-      "enum": ["12", "24"]
+      "anyOf": [
+        {
+          "enum": ["12", "24"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "minuteStepProp": {
-      "type": "number",
-      "minimum": 1
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 1
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "isoTimeProp": {
-      "$ref": "../ranges.schema.json#/$defs/isoTime"
+      "anyOf": [
+        {
+          "$ref": "../ranges.schema.json#/$defs/isoTime"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "hourAriaLabelProp": {
       "$ref": "../core/common.schema.json#/$defs/localizable"
@@ -51,7 +72,14 @@
       "$ref": "../core/common.schema.json#/$defs/localizable"
     },
     "allowEditProp": {
-      "type": "boolean"
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "editLabelProp": {
       "$ref": "../core/common.schema.json#/$defs/localizable"

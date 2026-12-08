@@ -40,15 +40,36 @@
     },
     "dayFormatProp": {
       "description": "Formatting of day numbers in the calendar grid (`numeric` = 1-31, `2-digit` = 01-31)",
-      "enum": ["numeric", "2-digit"]
+      "anyOf": [
+        {
+          "enum": ["numeric", "2-digit"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "weekdayFormatProp": {
       "description": "Formatting of weekday column headers (`short` = Mon, `long` = Monday, `narrow` = M)",
-      "enum": ["short", "long", "narrow"]
+      "anyOf": [
+        {
+          "enum": ["short", "long", "narrow"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "monthFormatProp": {
       "description": "Formatting of the month heading (`long` = January, `short` = Jan, `narrow` = J, `numeric` = 1, `2-digit` = 01)",
-      "enum": ["numeric", "2-digit", "long", "short", "narrow"]
+      "anyOf": [
+        {
+          "enum": ["numeric", "2-digit", "long", "short", "narrow"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "minDateProp": {
       "type": "string",
@@ -59,18 +80,39 @@
       "description": "ISO-8601 date string for the latest selectable date (inclusive)"
     },
     "numberOfMonthsProp": {
-      "type": "number",
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "description": "Number of month panels to display side by side. Defaults to 1."
     },
     "disabledRangesProp": {
-      "type": "array",
-      "description": "Date ranges that are shown but cannot be selected",
-      "items": {
-        "$ref": "../ranges.schema.json#/$defs/dateRange"
-      }
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "../ranges.schema.json#/$defs/dateRange"
+          }
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "Date ranges that are shown but cannot be selected"
     },
     "allowEditProp": {
-      "type": "boolean"
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "editLabelProp": {
       "$ref": "../core/common.schema.json#/$defs/localizable"

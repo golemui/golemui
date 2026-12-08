@@ -10,26 +10,40 @@
     },
     "renderModeProp": {
       "description": "Controls when tab content is rendered: `all` keeps all tabs in the DOM, `activeOnly` unmounts inactive ones",
-      "enum": ["all", "activeOnly"]
+      "anyOf": [
+        {
+          "enum": ["all", "activeOnly"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "tabsProp": {
-      "type": "array",
-      "description": "Ordered list of tab definitions. Each tab's `uid` must match the widget UIDs used in `children`.",
-      "minItems": 1,
-      "items": {
-        "type": "object",
-        "properties": {
-          "label": {
-            "$ref": "../core/common.schema.json#/$defs/localizable"
-          },
-          "uid": {
-            "type": "string",
-            "description": "Unique identifier linking this tab definition to its widgets in `children`"
+      "anyOf": [
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "$ref": "../core/common.schema.json#/$defs/localizable"
+              },
+              "uid": {
+                "type": "string",
+                "description": "Unique identifier linking this tab definition to its widgets in `children`"
+              }
+            },
+            "required": ["label", "uid"],
+            "additionalProperties": false
           }
         },
-        "required": ["label", "uid"],
-        "additionalProperties": false
-      }
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "Ordered list of tab definitions. Each tab's `uid` must match the widget UIDs used in `children`."
     }
   },
   "allOf": [

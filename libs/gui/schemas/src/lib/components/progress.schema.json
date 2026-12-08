@@ -10,16 +10,37 @@
       "description": "The bar's name, shown above it. Screen readers read it with the value."
     },
     "valueProp": {
-      "type": "number",
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "description": "How far the task has got, from 0 to `max`. Without it the bar is indeterminate."
     },
     "maxProp": {
-      "type": "number",
-      "exclusiveMinimum": 0,
+      "anyOf": [
+        {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "description": "The value of a finished task. Defaults to 100."
     },
     "showValueProp": {
-      "type": "boolean",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "description": "Shows the percentage at the end of the label's line, in the form's language."
     }
   },

@@ -10,22 +10,36 @@
       "description": "The table's name, shown above it and announced with it by screen readers. Required, so every table has a name."
     },
     "columnsProp": {
-      "type": "array",
-      "minItems": 1,
-      "description": "The columns, in order.",
-      "items": {
-        "$ref": "#/$defs/column"
-      }
+      "anyOf": [
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/column"
+          }
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "The columns, in order."
     },
     "rowsProp": {
-      "type": "array",
-      "description": "The rows, in order: each an object of cells by column `key`. Keys no column names are ignored. Nested strings don't interpolate `{{ }}`.",
-      "items": {
-        "type": "object",
-        "additionalProperties": {
-          "type": ["string", "number", "boolean", "null"]
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": {
+              "type": ["string", "number", "boolean", "null"]
+            }
+          }
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
         }
-      }
+      ],
+      "description": "The rows, in order: each an object of cells by column `key`. Keys no column names are ignored. Nested strings don't interpolate `{{ }}`. A text that is exactly one `{{ }}` gives the whole list from the form data."
     },
     "emptyMessageProp": {
       "$ref": "../core/common.schema.json#/$defs/localizable",

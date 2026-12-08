@@ -1,3 +1,4 @@
+import type { DisplayWidget } from '@golemui/core';
 import { describe, expect, it } from 'vitest';
 import { golemForm } from './golem-form';
 
@@ -120,5 +121,241 @@ describe('golemForm typed JSON API', () => {
     });
 
     expect(formDef.form.children).toHaveLength(2);
+  });
+
+  it('accepts a text that is exactly one {{ }} in a prop that is no text', () => {
+    const formDef = golemForm().create({
+      states: { vip: '$form.plan === "vip"' },
+      form: [
+        {
+          uid: 'volume',
+          kind: 'input',
+          type: 'slider',
+          path: 'volume',
+          props: {
+            maximum: '{{ $form.limit }}',
+            'maximum.vip': '{{ $form.limit * 2 }}',
+            format: '{{ $meta.volumeFormat }}',
+          },
+        },
+        {
+          uid: 'notes',
+          kind: 'input',
+          type: 'textarea',
+          path: 'notes',
+          props: { autoGrow: '{{ $form.volume > 5 }}' },
+        },
+        {
+          uid: 'city',
+          kind: 'input',
+          type: 'select',
+          path: 'city',
+          props: { options: '{{ $fn.citiesOf($form.country) }}' },
+        },
+      ],
+    });
+
+    expect(formDef.form.children).toHaveLength(3);
+  });
+
+  it('does not compile with another text in a prop that is no text', () => {
+    const formDef = golemForm().create({
+      states: { vip: '$form.plan === "vip"' },
+      form: [
+        {
+          uid: 'plain',
+          kind: 'input',
+          type: 'slider',
+          path: 'plain',
+          props: {
+            // @ts-expect-error A plain text is no number.
+            maximum: 'ten',
+          },
+        },
+        {
+          uid: 'before',
+          kind: 'input',
+          type: 'slider',
+          path: 'before',
+          props: {
+            // @ts-expect-error A space before the `{{` makes the value a text.
+            maximum: ' {{ $form.limit }}',
+          },
+        },
+        {
+          uid: 'after',
+          kind: 'input',
+          type: 'slider',
+          path: 'after',
+          props: {
+            // @ts-expect-error A text after the `}}` makes the value a text.
+            maximum: '{{ $form.limit }} units',
+          },
+        },
+        {
+          uid: 'suffix',
+          kind: 'input',
+          type: 'slider',
+          path: 'suffix',
+          props: {
+            // @ts-expect-error A key with a state suffix takes the same values as the prop.
+            'maximum.vip': 'Limit: {{ $form.limit }}',
+          },
+        },
+      ],
+    });
+
+    expect(formDef.form.children).toHaveLength(4);
+  });
+
+  it('accepts a text that is exactly one {{ }} in a prop with a fixed list of texts', () => {
+    const formDef = golemForm().create({
+      states: { critical: '$form.usage > 90' },
+      form: [
+        {
+          uid: 'usage',
+          kind: 'display',
+          type: 'alert',
+          props: {
+            text: 'Disk usage',
+            level: "{{ $form.usage > 90 ? 'error' : 'info' }}",
+            'level.critical': '{{ $meta.criticalLevel }}',
+          },
+        },
+      ],
+    });
+
+    expect(formDef.form.children).toHaveLength(1);
+  });
+
+  it('does not compile with another text with {{ }} in a prop with a fixed list of texts', () => {
+    const formDef = golemForm().create({
+      states: { critical: '$form.usage > 90' },
+      form: [
+        {
+          uid: 'around',
+          kind: 'display',
+          type: 'alert',
+          props: {
+            text: 'Disk usage',
+            // @ts-expect-error A text around the `{{ }}` makes the value a text outside the list.
+            level: 'level-{{ $form.level }}',
+          },
+        },
+        {
+          uid: 'suffix',
+          kind: 'display',
+          type: 'alert',
+          props: {
+            text: 'Disk usage',
+            // @ts-expect-error A key with a state suffix takes the same values as the prop.
+            'level.critical': ' {{ $meta.criticalLevel }}',
+          },
+        },
+      ],
+    });
+
+    expect(formDef.form.children).toHaveLength(2);
+  });
+
+  it('accepts a text that is exactly one {{ }} as the validator', () => {
+    const formDef = golemForm().create({
+      states: { vip: '$form.plan === "vip"' },
+      form: [
+        {
+          uid: 'taxId',
+          kind: 'input',
+          type: 'textinput',
+          path: 'taxId',
+          validator: "{{ $form.isCompany ? { type: 'string', required: true } : null }}",
+          'validator.vip': '{{ $meta.vipRules }}',
+        },
+      ],
+    });
+
+    expect(formDef.form.children).toHaveLength(1);
+  });
+
+  it('does not compile with another text as the validator', () => {
+    const formDef = golemForm().create({
+      states: { vip: '$form.plan === "vip"' },
+      form: [
+        {
+          uid: 'plain',
+          kind: 'input',
+          type: 'textinput',
+          path: 'plain',
+          // @ts-expect-error A validator is an object, or a text that is exactly one `{{ }}`.
+          validator: 'required',
+        },
+        {
+          uid: 'before',
+          kind: 'input',
+          type: 'textinput',
+          path: 'before',
+          // @ts-expect-error A space before the `{{` makes the value a text.
+          validator: ' {{ $meta.rules }}',
+        },
+        {
+          uid: 'suffix',
+          kind: 'input',
+          type: 'textinput',
+          path: 'suffix',
+          // @ts-expect-error A key with a state suffix takes the same values as the validator.
+          'validator.vip': 'Rules: {{ $meta.vipRules }}',
+        },
+      ],
+    });
+
+    expect(formDef.form.children).toHaveLength(3);
+  });
+
+  it('does not compile with a text as the row template of a repeater', () => {
+    const formDef = golemForm().create({
+      states: { vip: '$form.plan === "vip"' },
+      form: [
+        {
+          uid: 'rows',
+          kind: 'input',
+          type: 'repeater',
+          path: 'rows',
+          props: {
+            // @ts-expect-error The row template is a widget. The form evaluates no `{{ }}` there.
+            template: '{{ $meta.rowTemplate }}',
+          },
+        },
+        {
+          uid: 'vipRows',
+          kind: 'input',
+          type: 'repeater',
+          path: 'vipRows',
+          props: {
+            template: {
+              uid: 'row',
+              kind: 'layout',
+              type: 'grid',
+              children: [{ uid: 'name', kind: 'input', type: 'textinput', path: 'name' }],
+            },
+            // @ts-expect-error A key with a state suffix takes the same values as the prop.
+            'template.vip': '{{ $meta.vipRowTemplate }}',
+          },
+        },
+      ],
+    });
+
+    expect(formDef.form.children).toHaveLength(2);
+  });
+
+  it('accepts a text that is exactly one {{ }} in an object prop with the fields kind and type', () => {
+    // A data object of a custom widget, not a widget: its `kind` is any text.
+    type ChartSeries = { kind: string; type: string };
+    type AcmeChart = DisplayWidget<never, Record<string, any>, { series?: ChartSeries }> & {
+      type: 'acme-chart';
+    };
+    const formDef = golemForm<Record<string, any>, AcmeChart>().create({
+      form: [{ kind: 'display', type: 'acme-chart', props: { series: '{{ $meta.series }}' } }],
+    });
+
+    expect(formDef.form.children).toHaveLength(1);
   });
 });

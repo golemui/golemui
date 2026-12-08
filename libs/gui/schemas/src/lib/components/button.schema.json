@@ -11,13 +11,27 @@
       "$ref": "../core/common.schema.json#/$defs/boolOrWhen"
     },
     "variantProp": {
-      "enum": ["filled", "outlined", "link"]
+      "anyOf": [
+        {
+          "enum": ["filled", "outlined", "link"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "iconProp": {
       "type": "string"
     },
     "iconPositionProp": {
-      "enum": ["left", "right"]
+      "anyOf": [
+        {
+          "enum": ["left", "right"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "ariaLabelProp": {
       "$ref": "../core/common.schema.json#/$defs/localizable",

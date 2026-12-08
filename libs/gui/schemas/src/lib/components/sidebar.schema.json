@@ -7,11 +7,25 @@
   "$defs": {
     "sideProp": {
       "description": "The side the side region sits on: `start` (the default) or `end`. Start and end follow the reading direction.",
-      "enum": ["start", "end"]
+      "anyOf": [
+        {
+          "enum": ["start", "end"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "sideSizeProp": {
       "description": "The width of the side column: `sm` (12rem), `md` (16rem, the default) or `lg` (20rem).",
-      "enum": ["sm", "md", "lg"]
+      "anyOf": [
+        {
+          "enum": ["sm", "md", "lg"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "sideLabelProp": {
       "$ref": "../core/common.schema.json#/$defs/localizable",

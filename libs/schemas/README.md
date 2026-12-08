@@ -27,6 +27,14 @@ implementation-owned, not core contract. Each implementation publishes its own v
 schema exposing a `#/$defs/validator` entry pointer (the gui set lives at
 `schemas/gui/validators.schema.json` in the published tree).
 
+`common.schema.json#/$defs/oneTemplate` is a text that is exactly one `{{ }}` expression. The
+form gives the result of such a value with its type. So a prop that takes no free text accepts
+it next to its own shape, and the starter schemas of the `golemui-schemas` command show how:
+
+```json
+{ "anyOf": [{ "type": "number" }, { "$ref": "../core/common.schema.json#/$defs/oneTemplate" }] }
+```
+
 ## Entry point
 
 The entry point exports the core schema as an object, the builder functions

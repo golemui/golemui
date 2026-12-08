@@ -499,6 +499,7 @@ function loosenValidatorPatternProperties(
  *   - recursive widget content loosened: `children` keeps its own constraints but not the schema
  *     of its items, and `props.template` and its state variants (`props["template.<state>"]`)
  *     become `{ type: 'object' }`
+ *   - every prop definition reduced to its own shape, see {@link keepOwnShapeOfProps}
  *
  * Anything else is kept as is, so the widget's own props still get validated strictly.
  */
@@ -509,6 +510,7 @@ function makeShallow(
   const cloned = JSON.parse(JSON.stringify(schema)) as Record<string, unknown>;
   rewriteRefs(cloned, baseId);
   delete cloned['$id'];
+  keepOwnShapeOfProps((cloned['$defs'] ?? {}) as Record<string, unknown>);
 
   const properties = (cloned['properties'] as Record<string, unknown> | undefined) ?? {};
   if (properties['children']) {
@@ -536,6 +538,51 @@ function makeShallow(
     }
   }
   return cloned;
+}
+
+const ONE_TEMPLATE_SCHEMA_ID = `${COMMON_SCHEMA.$id}#/$defs/oneTemplate`;
+
+/**
+ * A prop definition of a widget schema can be `anyOf: [<own shape>, <oneTemplate>]`: the prop
+ * takes a value of its own shape, or a text that is exactly one `{{ }}`. Compiled as it is, the
+ * `anyOf` of every prop makes each generated validator larger, and a wrong value gets the errors
+ * of both alternatives. So the validators check the own shape only, and the walk in `errors.ts`
+ * accepts a text that is exactly one `{{ }}`.
+ *
+ * @param definitions - The `$defs` of a cloned widget schema whose refs are absolute. Changed in
+ *   place.
+ */
+function keepOwnShapeOfProps(definitions: Record<string, unknown>): void {
+  for (const [name, definition] of Object.entries(definitions)) {
+    const ownShape = ownShapeBesideOneTemplate(definition);
+    if (ownShape !== undefined) {
+      definitions[name] = ownShape;
+    }
+  }
+}
+
+/**
+ * Returns the definition with the keywords of its own shape in the place of the `anyOf`, or
+ * `undefined` when the definition is not `anyOf: [<own shape>, <oneTemplate>]`.
+ */
+function ownShapeBesideOneTemplate(definition: unknown): Record<string, unknown> | undefined {
+  const alternatives = (definition as { anyOf?: unknown } | null)?.anyOf;
+  if (!Array.isArray(alternatives) || alternatives.length !== 2) {
+    return undefined;
+  }
+  const [ownShape, oneTemplate] = alternatives as [Record<string, unknown>, { $ref?: unknown }];
+  if (oneTemplate.$ref !== ONE_TEMPLATE_SCHEMA_ID) {
+    return undefined;
+  }
+  const result: Record<string, unknown> = {};
+  for (const [keyword, value] of Object.entries(definition as Record<string, unknown>)) {
+    if (keyword === 'anyOf') {
+      Object.assign(result, ownShape);
+    } else {
+      result[keyword] = value;
+    }
+  }
+  return result;
 }
 
 function rewriteRefs(node: unknown, baseId: string): void {

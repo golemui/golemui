@@ -702,7 +702,7 @@ const NOTES: Record<string, string[]> = {
   breadcrumb: [
     "A trail from the top level down to the current page. Picking a step dispatches ONE event, `on.click`, with the step's `value` in `detail.value`; the host navigates. There is no `href`: the widget emits, the host moves.",
     '`props.items` is an array of `{ label, value }`, top level first. The LAST item is the current page: it shows as plain text with `aria-current="page"`, and can\'t be picked. `label` is localizable.',
-    '`label` (optional) names the trail\'s navigation landmark; without one it is "Breadcrumb". The labels inside `items` are not interpolated: build the items for the page the host shows, or switch them with a state suffix (`"items.<state>"`).',
+    '`label` (optional) names the trail\'s navigation landmark; without one it is "Breadcrumb". The labels inside `items` are not interpolated: build the items for the page the host shows, switch them with a state suffix (`"items.<state>"`), or take the whole list from the data with a value that is exactly one `{{ }}` (`"items": "{{ $meta.trail }}"`).',
     'A long trail wraps onto more lines. The separators are drawn in CSS and point the other way right to left.',
   ],
   menu: [
@@ -725,7 +725,7 @@ const NOTES: Record<string, string[]> = {
   ],
   progress: [
     "A progress bar for how far a task has got. `props.label` is required: it names the bar for screen readers. `props.value` goes from 0 to `props.max` (default 100); without a `value` the bar is indeterminate. `props.showValue: true` shows the percentage, formatted in the form's language.",
-    '`value` is a NUMBER, so it cannot interpolate `{{ }}` (that always yields a string). Move it with state suffixes (`"value": 25, "value.step2": 50, "value.step3": 75`) or from the host. It is a display widget: it has no `path` and submits nothing.',
+    '`value` is a NUMBER. A value that is exactly one `{{ }}` keeps the type of its result, so `"value": "{{ $form.done / $form.total * 100 }}"` follows the data. Any character outside the `{{ }}`, also a space, makes the value a string, which is invalid here. State suffixes work too (`"value": 25, "value.step2": 50, "value.step3": 75`). It is a display widget: it has no `path` and submits nothing.',
   ],
   typography: [
     'A heading or a line of PLAIN text. `props.text` is required and localizable, and interpolates `{{ }}` like any top-level string. A line break in the text is a line break on screen. For links, lists, emphasis or several paragraphs use `markdownText`.',
@@ -740,9 +740,9 @@ const NOTES: Record<string, string[]> = {
     'A broken image shows its `alt` text, as the browser does; there is no fallback image.',
   ],
   table: [
-    "A data table written in the definition. `props.caption` (localizable) is REQUIRED: it names the table for screen readers. `props.columns` is an array of `{ key, label, type?, align? }`; `props.rows` an array of objects keyed by the columns' `key`, each cell a string, a number, a boolean or null. Keys no column names are ignored, so a record can be passed as it is. `props.emptyMessage` is the one row shown when `rows` is empty.",
+    "A data table. `props.caption` (localizable) is REQUIRED: it names the table for screen readers. `props.columns` is an array of `{ key, label, type?, align? }`; `props.rows` an array of objects keyed by the columns' `key`, each cell a string, a number, a boolean or null. Keys no column names are ignored, so a record can be passed as it is. `props.emptyMessage` is the one row shown when `rows` is empty.",
     'Column `type`: `text` (default) shows the value as it is; `number` formats it in the form\'s language (and aligns it at the end unless `align` says otherwise); `date` formats an ISO date such as `"2026-11-20"`. Pass numbers and ISO dates, not formatted strings: the widget formats them. A value that doesn\'t parse is shown as it is.',
-    'The rows travel in the definition, so keep a table to a few dozen rows. Strings inside `rows` do NOT interpolate `{{ }}`, and rows cannot read `$form`: a table shows what the definition (or a state override such as `"rows.<stateName>"`) gives it. There is no sorting, paging, row selection or row actions.',
+    '`rows` is a list written in the definition (or in a state override such as `"rows.<stateName>"`), or the whole list from the data with a value that is exactly one `{{ }}`: `"rows": "{{ $form.orders }}"`. Strings inside a written `rows` list do NOT interpolate `{{ }}`. Keep a table to a few dozen rows: there is no sorting, paging, row selection or row actions.',
     'A table wider than its cell scrolls sideways inside its own region, never the page, and the region is keyboard-focusable while it does. Labels and the caption are localizable; cell text is not translated.',
   ],
   spinner: [
@@ -764,6 +764,15 @@ function synthesizeExample(widgetType: string, schema: WidgetSchema): Record<str
   return ex;
 }
 
+// The schema of a widget names the shared definition `oneTemplate` and does not hold it, so the
+// note says what the reference means.
+const ONE_TEMPLATE_NOTE =
+  'A prop whose schema is an `anyOf` with a `$ref` to `oneTemplate` takes its own type, or a string that is exactly one `{{ }}` with no character before or after it: the widget then gets the result of the expression with its type, e.g. `"{{ $form.limit }}"` for a number. Call `get_concept({ concept: "string-interpolation" })` for the rules.';
+
+function refersToOneTemplate(schema: WidgetSchema): boolean {
+  return JSON.stringify(schema).includes('#/$defs/oneTemplate');
+}
+
 export function getWidgetSpec(input: GetWidgetSpecInput): GetWidgetSpecResult {
   const schema = COMPONENT_SCHEMAS[input.widgetType];
   if (!schema) {
@@ -772,12 +781,13 @@ export function getWidgetSpec(input: GetWidgetSpecInput): GetWidgetSpecResult {
   }
   const props = schema['properties'] as Record<string, unknown> | undefined;
   const kindProp = (props?.['kind'] as { const?: string } | undefined)?.const ?? 'unknown';
+  const notes = NOTES[input.widgetType] ?? [];
   return {
     widgetType: input.widgetType,
     schema,
     kind: kindProp,
     example: EXAMPLES[input.widgetType] ?? synthesizeExample(input.widgetType, schema),
-    notes: NOTES[input.widgetType] ?? [],
+    notes: refersToOneTemplate(schema) ? [...notes, ONE_TEMPLATE_NOTE] : notes,
   };
 }
 

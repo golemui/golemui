@@ -1,3 +1,4 @@
+import { isOneTemplate } from '@golemui/core/internals';
 import type { ErrorObject } from 'ajv';
 import {
   customWidgetKinds,
@@ -36,6 +37,18 @@ const WIDGET_TYPES = Object.keys(widgetKindByType);
 
 // The state variants of a repeater template, as the repeater schema's patternProperties has them.
 const TEMPLATE_STATE_KEY = /^template\.[^.]+$/;
+
+// The path of a prop inside its widget, also with a state suffix: `/props/<key>`.
+const PROP_PATH_IN_WIDGET = /^\/props\/([^/]+)$/;
+// `/validator` and `/validator.<state>`.
+const VALIDATOR_PATH_IN_WIDGET = /^\/validator(?:\.[^./]+)?$/;
+// The keys of the two, as the patternProperties of the schemas have them.
+const VALIDATOR_KEY = /^validator(?:\.[^.]+)?$/;
+
+const SPACE_OUTSIDE_TEMPLATE_SUGGESTION =
+  'Remove the space or the line break outside the `{{ }}`. Only a text that is exactly one `{{ }}`, with no character before or after it, gives the result of the expression with its type.';
+const TEXT_OUTSIDE_TEMPLATE_SUGGESTION =
+  'This value gives a text. Only a text that is exactly one `{{ }}`, with no character before or after it, gives the result of the expression with its type: build the whole value inside one `{{ }}`.';
 
 function levenshtein(a: string, b: string): number {
   if (a === b) return 0;
@@ -235,6 +248,7 @@ export function collectFormErrors(dataRoot: unknown, validators: ValidatorLookup
     validators,
     errors: [...(rootValidator.errors ?? [])],
     warnings: [],
+    templateSuggestions: new Map(),
   };
   const form = (dataRoot as { form?: unknown } | null | undefined)?.form;
   if (Array.isArray(form)) {
@@ -242,7 +256,11 @@ export function collectFormErrors(dataRoot: unknown, validators: ValidatorLookup
       collectWidgetErrors(widget, `/form/${i}`, 'any', context);
     });
   }
-  return { errors: dedupe(context.errors.map(formatError)), warnings: context.warnings };
+  const errors = dedupe(context.errors.map(formatError)).map((error) => {
+    const suggestion = context.templateSuggestions.get(error.path);
+    return suggestion === undefined ? error : { ...error, suggestion };
+  });
+  return { errors, warnings: context.warnings };
 }
 
 function formatError(err: ErrorObject): FormattedError {
@@ -327,6 +345,11 @@ type WalkContext = {
   validators: ValidatorLookup;
   errors: ErrorObject[];
   warnings: FormattedError[];
+  /**
+   * The suggestion for each path whose value is a text with `{{ }}` that is not exactly one
+   * `{{ }}`, in a field that takes no such text. It replaces the suggestion of the keyword.
+   */
+  templateSuggestions: Map<string, string>;
 };
 
 /**
@@ -463,8 +486,14 @@ function collectWidgetErrors(
   checkPosition(position, widgetPath, { widget: 'builtIn', type: intended.type }, context);
   const validator = context.validators.shallowWidget(intended.type);
   if (validator) {
-    validator(widget);
-    for (const e of validator.errors ?? []) {
+    validator(withObjectInPlaceOfOneTemplateValidators(widget));
+    const widgetErrors = withoutAcceptedOneTemplates(
+      validator.errors ?? [],
+      widgetPath,
+      intended.type,
+      context,
+    );
+    for (const e of widgetErrors) {
       out.push({
         ...e,
         instancePath: widgetPath + e.instancePath,
@@ -474,6 +503,83 @@ function collectWidgetErrors(
 
   collectValidatorFieldErrors(widget, widgetPath, context);
   recurseIntoChildren(widget, widgetPath, context, intended.type);
+}
+
+/**
+ * The form gives the result of a text that is exactly one `{{ }}` with its type, in every prop of
+ * a built-in widget and in `validator`. The generated validators check the own shape of a prop
+ * only (see `keepOwnShapeOfProps` in `validator-schemas.ts`), so this function leaves out the
+ * errors that they report for such a text in a prop. For any other text with `{{ }}` in a prop or
+ * in `validator` the errors stay, and the function records a suggestion that names the cause.
+ *
+ * @param errors - The errors of one widget, with paths that start at the widget.
+ * @param widgetPath - The path of the widget in the form definition.
+ * @param widgetType - The built-in type of the widget, or `undefined` for a custom widget.
+ * @param context - The walk context, which gets the suggestions.
+ * @returns The errors without the ones of an accepted text.
+ */
+function withoutAcceptedOneTemplates(
+  errors: ErrorObject[],
+  widgetPath: string,
+  widgetType: string | undefined,
+  context: WalkContext,
+): ErrorObject[] {
+  return errors.filter((error) => {
+    const value: unknown = error.data;
+    if (typeof value !== 'string') {
+      return true;
+    }
+    const isProp = isPropThatTakesOneTemplate(error.instancePath, widgetType);
+    if (isProp && isOneTemplate(value)) {
+      return false;
+    }
+    // A `validator` that is exactly one `{{ }}` gives no error here: the generated validator got
+    // an object in its place.
+    const isValidator = VALIDATOR_PATH_IN_WIDGET.test(error.instancePath);
+    if ((isProp || isValidator) && value.includes('{{')) {
+      context.templateSuggestions.set(
+        widgetPath + error.instancePath,
+        isOneTemplate(value.trim())
+          ? SPACE_OUTSIDE_TEMPLATE_SUGGESTION
+          : TEXT_OUTSIDE_TEMPLATE_SUGGESTION,
+      );
+    }
+    return true;
+  });
+}
+
+/**
+ * Returns the widget with an empty object in the place of each `validator` that is a text which
+ * is exactly one `{{ }}`. The form computes that validator from the form data, and the generated
+ * validators check only that the field is an object. The errors of the text cannot be left out
+ * afterwards as for a prop: a custom widget with a wrong `validator` also gets an error for each
+ * of its other fields.
+ */
+function withObjectInPlaceOfOneTemplateValidators(widget: unknown): unknown {
+  // Both callers pass a widget that has a `type` or a `kind`, so it is an object.
+  const fields = Object.entries(widget as Record<string, unknown>);
+  return Object.fromEntries(
+    fields.map(([key, value]) => {
+      const isOneTemplateValidator =
+        VALIDATOR_KEY.test(key) && typeof value === 'string' && isOneTemplate(value);
+      return [key, isOneTemplateValidator ? {} : value];
+    }),
+  );
+}
+
+/**
+ * True for the path of a prop of the widget itself, also with a state suffix. The form evaluates
+ * a text that is exactly one `{{ }}` in each of them, except in the row template of a repeater.
+ */
+function isPropThatTakesOneTemplate(pathInWidget: string, widgetType: string | undefined): boolean {
+  const propKey = PROP_PATH_IN_WIDGET.exec(pathInWidget)?.[1];
+  if (propKey === undefined) {
+    return false;
+  }
+  // The row template of a repeater is a widget, and the form evaluates no `{{ }}` in its place.
+  const isRowTemplate =
+    widgetType === 'repeater' && (propKey === 'template' || TEMPLATE_STATE_KEY.test(propKey));
+  return !isRowTemplate;
 }
 
 /**
@@ -509,8 +615,13 @@ function collectCustomWidgetErrors(
     } as unknown as ErrorObject);
     return;
   }
-  validator(widget);
-  const branchErrors = validator.errors ?? [];
+  validator(withObjectInPlaceOfOneTemplateValidators(widget));
+  const branchErrors = withoutAcceptedOneTemplates(
+    validator.errors ?? [],
+    widgetPath,
+    undefined,
+    context,
+  );
   // A failing branch leaves its own properties unevaluated, so `unevaluatedProperties` fires as a
   // consequence of the real error. Report it only when it is the only thing wrong.
   const hasSpecificError = branchErrors.some((e) => e.keyword !== 'unevaluatedProperties');
@@ -529,7 +640,8 @@ function collectCustomWidgetErrors(
  * Validates the widget's `validator` field and its state-scoped variants (e.g.
  * `validator.register`). Both are loosened to plain objects by the shallow widget schemas,
  * because the validator's own oneOf would otherwise produce 5 branches of noise. Here the
- * matching branch is picked from `validator.type` instead.
+ * matching branch is picked from `validator.type` instead. A text that is exactly one `{{ }}`
+ * has no rules to check: the form gets its validator from the form data.
  */
 function collectValidatorFieldErrors(
   widget: unknown,

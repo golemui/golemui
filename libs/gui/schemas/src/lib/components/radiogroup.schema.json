@@ -17,11 +17,18 @@
       "$ref": "../core/common.schema.json#/$defs/localizable"
     },
     "optionsProp": {
-      "type": "array",
-      "description": "Options may be primitive values (string/number), structured `{ label, value }` records, or arbitrary objects (paired with `labelField`/`valueField` for custom rendering).",
-      "items": {
-        "type": ["string", "number", "object"]
-      }
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": ["string", "number", "object"]
+          }
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "Options may be primitive values (string/number), structured `{ label, value }` records, or arbitrary objects (paired with `labelField`/`valueField` for custom rendering)."
     },
     "labelFieldProp": {
       "type": "string",
@@ -33,12 +40,26 @@
     },
     "directionProp": {
       "description": "Layout direction for the radio buttons (`row` = horizontal, `column` = vertical). Defaults to `column`.",
-      "enum": ["row", "column"],
+      "anyOf": [
+        {
+          "enum": ["row", "column"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "default": "column"
     },
     "appearanceProp": {
       "description": "How the options look: `default` radio buttons, or `segmented`, a row of joined buttons with the selected one filled, for a few short options. A segmented group is always a row (`direction` doesn't apply) and stacks in a narrow form.",
-      "enum": ["default", "segmented"],
+      "anyOf": [
+        {
+          "enum": ["default", "segmented"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "default": "default"
     }
   },

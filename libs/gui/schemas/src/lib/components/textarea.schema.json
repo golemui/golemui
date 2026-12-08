@@ -20,13 +20,34 @@
       "$ref": "../core/common.schema.json#/$defs/localizable"
     },
     "counterModeProp": {
-      "enum": ["remaining", "current"]
+      "anyOf": [
+        {
+          "enum": ["remaining", "current"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "minimumHeightProp": {
-      "type": "number"
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "autoGrowProp": {
-      "type": "boolean"
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "autocompleteProp": {
       "type": "string"

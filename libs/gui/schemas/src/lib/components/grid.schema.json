@@ -5,28 +5,56 @@
   "type": "object",
   "$defs": {
     "directionProp": {
-      "enum": ["row", "column"],
+      "anyOf": [
+        {
+          "enum": ["row", "column"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "description": "`column`, the default, stacks the children. `row` puts them on one line, sharing the width by their `size`."
     },
     "columnsProp": {
       "description": "Wraps the children in columns and overrides `direction`: that many equal columns, which a child spans by its `size`, or as many as fit with \"auto\".",
-      "oneOf": [
+      "anyOf": [
         {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 12
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            },
+            {
+              "const": "auto"
+            }
+          ]
         },
         {
-          "const": "auto"
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
         }
       ]
     },
     "gapProp": {
-      "enum": ["none", "xs", "sm", "md", "lg", "xl"],
+      "anyOf": [
+        {
+          "enum": ["none", "xs", "sm", "md", "lg", "xl"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "description": "The space between the children. Defaults to `md`."
     },
     "justifyProp": {
-      "enum": ["stretch", "start", "center", "end", "space-between"],
+      "anyOf": [
+        {
+          "enum": ["stretch", "start", "center", "end", "space-between"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "description": "How a row's children use its width. `stretch`, the default, shares it by `size`; any other value keeps each child at its own width and places them on the row."
     }
   },

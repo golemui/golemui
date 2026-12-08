@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getWidgetSpec, listWidgetTypes } from './get-widget-spec';
 import { validateFormDefinition } from './validate-form-definition';
 
 describe('json_validate_form_definition', () => {
@@ -1395,6 +1396,369 @@ describe('json_validate_form_definition', () => {
       });
 
       expect(invalidUidErrors(result)).toEqual([]);
+    });
+  });
+
+  // The form gives the result of a value that is exactly one `{{ }}` with its type, in every prop
+  // and in `validator`. Any other text with `{{ }}` gives a text.
+  describe('a value that is exactly one {{ }}', () => {
+    const validateWidget = (widget: Record<string, unknown>, states?: Record<string, string>) =>
+      validateFormDefinition({
+        formDefinition: { ...(states ? { states } : {}), form: [widget] },
+      });
+    const slider = (fields: Record<string, unknown>) => ({
+      kind: 'input',
+      type: 'slider',
+      path: 'volume',
+      ...fields,
+    });
+    const textInput = (fields: Record<string, unknown>) => ({
+      kind: 'input',
+      type: 'textinput',
+      path: 'name',
+      ...fields,
+    });
+    const messages = (result: ReturnType<typeof validateFormDefinition>) =>
+      result.errors.map((error) => error.message);
+
+    it('accepts it in a number, a boolean, a list and an object prop', () => {
+      const result = validateFormDefinition({
+        formDefinition: {
+          form: [
+            slider({ props: { maximum: '{{ $form.limit }}', format: '{{ $meta.volumeFormat }}' } }),
+            {
+              kind: 'input',
+              type: 'textarea',
+              path: 'notes',
+              props: { autoGrow: '{{ $form.volume > 5 }}' },
+            },
+            {
+              kind: 'input',
+              type: 'dropdown',
+              path: 'city',
+              props: { items: '{{ $fn.citiesOf($form.country) }}' },
+            },
+            {
+              kind: 'display',
+              type: 'progress',
+              props: { label: 'Done', value: '{{ $form.done / $form.total * 100 }}' },
+            },
+          ],
+        },
+      });
+
+      expect(result.errors).toEqual([]);
+      expect(result.interpolationWarnings).toEqual([]);
+      expect(result.valid).toBe(true);
+    });
+
+    it('accepts it in a prop key with a state suffix', () => {
+      const result = validateWidget(
+        slider({ props: { maximum: 10, 'maximum.vip': '{{ $form.limit }}' } }),
+        { vip: '$form.plan === "vip"' },
+      );
+
+      expect(result.errors).toEqual([]);
+      expect(result.valid).toBe(true);
+    });
+
+    it('accepts it as the validator, also with a state suffix', () => {
+      const result = validateWidget(
+        textInput({
+          label: '{{ $meta.nameLabel }}',
+          validator: "{{ $form.isCompany ? { type: 'string', required: true } : null }}",
+          'validator.vip': '{{ $meta.vipValidator }}',
+        }),
+        { vip: '$form.plan === "vip"' },
+      );
+
+      expect(result.errors).toEqual([]);
+      expect(result.interpolationWarnings).toEqual([]);
+      expect(result.valid).toBe(true);
+    });
+
+    const inputWidgetTypes = listWidgetTypes().filter(
+      (widgetType) => getWidgetSpec({ widgetType }).kind === 'input',
+    );
+
+    it.each(inputWidgetTypes)(
+      'accepts it as the validator of %s, also with a state suffix',
+      (widgetType) => {
+        const example = getWidgetSpec({ widgetType }).example as Record<string, unknown>;
+        const result = validateWidget(
+          { ...example, validator: '{{ $meta.rules }}', 'validator.vip': '{{ $meta.vipRules }}' },
+          { vip: '$form.plan === "vip"' },
+        );
+
+        expect(result.errors).toEqual([]);
+        expect(result.valid).toBe(true);
+      },
+    );
+
+    it('accepts it as the validator of a custom input', () => {
+      const result = validateWidget({
+        kind: 'input',
+        type: 'acme-picker',
+        path: 'pick',
+        validator: '{{ $meta.pickValidator }}',
+      });
+
+      expect(result.errors).toEqual([]);
+      expect(result.valid).toBe(true);
+    });
+
+    it('accepts an empty {{ }} in a number prop and warns about the empty slot', () => {
+      const result = validateWidget(slider({ props: { maximum: '{{}}' } }));
+
+      expect(result.valid).toBe(true);
+      expect(result.interpolationWarnings.map((warning) => warning.message)).toEqual([
+        'String interpolation slot is empty.',
+      ]);
+    });
+
+    it('reports a plain text in a number prop with one error', () => {
+      const result = validateWidget(slider({ props: { maximum: 'ten' } }));
+
+      expect(result.valid).toBe(false);
+      expect(messages(result)).toEqual([
+        'Expected type number at `/form/0/props/maximum`, got "ten"',
+      ]);
+    });
+
+    it('reports a boolean in a number prop with one error', () => {
+      const result = validateWidget(slider({ props: { maximum: true } }));
+
+      expect(result.valid).toBe(false);
+      expect(messages(result)).toEqual([
+        'Expected type number at `/form/0/props/maximum`, got true',
+      ]);
+    });
+
+    it('reports a wrong item of a list prop with the error of the item only', () => {
+      const result = validateWidget({
+        kind: 'input',
+        type: 'dropdown',
+        path: 'city',
+        props: { items: [true] },
+      });
+
+      expect(result.valid).toBe(false);
+      expect(messages(result)).toEqual([
+        'Expected type string|number|object at `/form/0/props/items/0`, got true',
+      ]);
+    });
+
+    it('reports two equal errors of a wrong item of a list one time', () => {
+      const result = validateWidget({
+        kind: 'action',
+        type: 'menuButton',
+        props: { items: [true] },
+      });
+
+      expect(result.valid).toBe(false);
+      expect(messages(result)).toEqual([
+        'Expected type object at `/form/0/props/items/0`, got true',
+        'Value at `/form/0/props/items/0` does not match any allowed variant',
+      ]);
+    });
+
+    const REMOVE_THE_SPACE = /^Remove the space or the line break outside the `{{ }}`\./;
+    const BUILD_ONE_TEMPLATE = /^This value gives a text\./;
+    const suggestionsAboutTheTemplate = (result: ReturnType<typeof validateFormDefinition>) =>
+      result.errors
+        .map((error) => error.suggestion ?? '')
+        .filter(
+          (suggestion) => REMOVE_THE_SPACE.test(suggestion) || BUILD_ONE_TEMPLATE.test(suggestion),
+        );
+
+    it.each([
+      ['a space before the {{', ' {{ $form.limit }}', REMOVE_THE_SPACE],
+      ['a line break after the }}', '{{ $form.limit }}\n', REMOVE_THE_SPACE],
+      ['a text around the {{ }}', 'Limit: {{ $form.limit }}', BUILD_ONE_TEMPLATE],
+      ['two {{ }}', '{{ $form.a }}{{ $form.b }}', BUILD_ONE_TEMPLATE],
+      ['a {{ with no }}', '{{ $form.limit', BUILD_ONE_TEMPLATE],
+    ])(
+      'rejects %s in a number prop, and the suggestion names the cause',
+      (_case, value, suggestion) => {
+        const result = validateWidget(slider({ props: { maximum: value } }));
+
+        expect(result.valid).toBe(false);
+        expect(messages(result)).toEqual([
+          `Expected type number at \`/form/0/props/maximum\`, got ${JSON.stringify(value)}`,
+        ]);
+        expect(result.errors[0]?.suggestion).toMatch(suggestion);
+      },
+    );
+
+    it('gives no suggestion for a text with no {{ in a number prop', () => {
+      const result = validateWidget(slider({ props: { maximum: 'ten' } }));
+
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]?.suggestion).toBeUndefined();
+    });
+
+    it('gives the suggestion with every error of a prop that takes more than one type', () => {
+      const result = validateWidget(slider({ props: { marks: ' {{ $form.marks }}' } }));
+
+      expect(result.valid).toBe(false);
+      expect(result.errors.length).toBeGreaterThan(1);
+      for (const error of result.errors) {
+        expect(error.path).toBe('/form/0/props/marks');
+        expect(error.suggestion).toMatch(REMOVE_THE_SPACE);
+      }
+    });
+
+    it('accepts it in a prop with a fixed list of texts, also with a state suffix', () => {
+      const result = validateWidget(
+        {
+          kind: 'display',
+          type: 'alert',
+          props: {
+            text: 'Disk usage',
+            level: "{{ $form.usage > 90 ? 'error' : 'info' }}",
+            'level.critical': '{{ $meta.criticalLevel }}',
+          },
+        },
+        { critical: '$form.usage > 95' },
+      );
+
+      expect(result.errors).toEqual([]);
+      expect(result.interpolationWarnings).toEqual([]);
+      expect(result.valid).toBe(true);
+    });
+
+    it('rejects a text outside the fixed list of a prop as before', () => {
+      const result = validateWidget({
+        kind: 'display',
+        type: 'alert',
+        props: { text: 'Disk usage', level: 'superbad' },
+      });
+
+      expect(result.valid).toBe(false);
+      expect(messages(result)).toEqual([
+        'Value "superbad" at `/form/0/props/level` is not one of the allowed values',
+      ]);
+      expect(result.errors[0]?.suggestion).not.toMatch(/\{\{/);
+    });
+
+    it('rejects a text around the {{ }} in a prop with a fixed list of texts, and the suggestion names the cause', () => {
+      const result = validateWidget({
+        kind: 'display',
+        type: 'alert',
+        props: { text: 'Disk usage', level: 'level-{{ $form.level }}' },
+      });
+
+      expect(result.valid).toBe(false);
+      expect(messages(result)).toEqual([
+        'Value "level-{{ $form.level }}" at `/form/0/props/level` is not one of the allowed values',
+      ]);
+      expect(result.errors[0]?.suggestion).toMatch(BUILD_ONE_TEMPLATE);
+    });
+
+    it.each([
+      ['required', undefined],
+      [' {{ $meta.rule }}', REMOVE_THE_SPACE],
+      ['Rule: {{ $meta.rule }}', BUILD_ONE_TEMPLATE],
+    ])('rejects the text %j as the validator', (validator, suggestion) => {
+      const result = validateWidget(textInput({ validator }));
+
+      expect(result.valid).toBe(false);
+      expect(messages(result)).toEqual([
+        `Expected type object at \`/form/0/validator\`, got ${JSON.stringify(validator)}`,
+      ]);
+      if (suggestion === undefined) {
+        expect(result.errors[0]?.suggestion).toBeUndefined();
+      } else {
+        expect(result.errors[0]?.suggestion).toMatch(suggestion);
+      }
+    });
+
+    it('rejects a text with a space before the {{ as the validator with a state suffix', () => {
+      const result = validateWidget(textInput({ 'validator.vip': ' {{ $meta.vipRules }}' }), {
+        vip: '$form.plan === "vip"',
+      });
+
+      expect(result.valid).toBe(false);
+      expect(messages(result)).toEqual([
+        'Expected type object at `/form/0/validator.vip`, got " {{ $meta.vipRules }}"',
+      ]);
+      expect(result.errors[0]?.suggestion).toMatch(REMOVE_THE_SPACE);
+    });
+
+    it('rejects a text with a space before the {{ as the validator of a custom input', () => {
+      const result = validateWidget({
+        kind: 'input',
+        type: 'acme-picker',
+        path: 'pick',
+        validator: ' {{ $meta.pickValidator }}',
+      });
+
+      expect(result.valid).toBe(false);
+      expect(messages(result)).toEqual([
+        'Expected type object at `/form/0/validator`, got " {{ $meta.pickValidator }}"',
+      ]);
+      expect(result.errors[0]?.suggestion).toMatch(REMOVE_THE_SPACE);
+    });
+
+    it('reports an unknown field of a custom input whose validator is exactly one {{ }}', () => {
+      const result = validateWidget({
+        kind: 'input',
+        type: 'acme-picker',
+        path: 'pick',
+        validator: '{{ $meta.pickValidator }}',
+        'validator.vip': '{{ $meta.vipValidator }}',
+        colour: 'red',
+      });
+
+      expect(messages(result)).toEqual(['Unknown property `colour` at `/form/0`']);
+    });
+
+    it('reports a validator that is exactly one {{ }} as an unknown field in a widget that is no input', () => {
+      const result = validateWidget({
+        kind: 'display',
+        type: 'alert',
+        props: { text: 'Saved' },
+        validator: '{{ $meta.rules }}',
+      });
+
+      expect(messages(result)).toEqual(['Unknown property `validator` at `/form/0`']);
+    });
+
+    it.each(['size', 'disabled', 'readonly', 'include', 'exclude'])(
+      'rejects it in the field %s, where the form evaluates no {{ }}, with no suggestion about the {{ }}',
+      (field) => {
+        const result = validateWidget(textInput({ [field]: '{{ $form.value }}' }));
+
+        expect(result.valid).toBe(false);
+        expect(suggestionsAboutTheTemplate(result)).toEqual([]);
+      },
+    );
+
+    it('rejects it as the action type of a button', () => {
+      const result = validateWidget({
+        kind: 'action',
+        type: 'button',
+        label: 'Save',
+        actionType: '{{ $form.action }}',
+      });
+
+      expect(result.valid).toBe(false);
+      expect(suggestionsAboutTheTemplate(result)).toEqual([]);
+    });
+
+    it('rejects it as the row template of a repeater', () => {
+      const result = validateWidget({
+        kind: 'input',
+        type: 'repeater',
+        path: 'rows',
+        props: { template: '{{ $meta.rowTemplate }}' },
+      });
+
+      expect(result.valid).toBe(false);
+      expect(messages(result)).toContain(
+        'Expected type object at `/form/0/props/template`, got "{{ $meta.rowTemplate }}"',
+      );
+      expect(suggestionsAboutTheTemplate(result)).toEqual([]);
     });
   });
 });

@@ -37,6 +37,20 @@ export type WidgetType = string;
 type ReactiveWidgetPropertyValue<T> = ReactiveExpression | T;
 
 /**
+ * A text that is exactly one `{{ }}`. The form gives the result of its expression with its type.
+ * The type does not check that the first `}}` is the end of the text: `'{{ a }}{{ b }}'` has this
+ * type, and the form gives a text for it.
+ */
+type OneTemplate = `{{${string}}}`;
+
+/**
+ * The shape of a prop whose value is a widget of the form definition, such as the row template of
+ * a repeater. The form reads that widget as it is and evaluates no `{{ }}` in its place. The
+ * `kind` is one of the widget kinds, so a data object whose `kind` is any text is no widget.
+ */
+type WidgetAsProp = { kind: 'display' | 'input' | 'action' | 'layout'; type: WidgetType };
+
+/**
  * An event expression is basically a way to send an event `loadData` for the forms engine runtime to process.
  */
 type EventExpression = string;
@@ -95,8 +109,11 @@ type MakeProps<Props extends Record<string, any> = any> = {
       // 1. Props[K]: Keeps e.g. 'horizontal' | 'vertical'
       // 2. Exclude<Localizable, string>: Adds the object part of Localizable { key: ... }
       // 3. (string & {}): Adds generic string support WITHOUT swallowing the literals
-      Props[K] | Exclude<Localizable, string> | (string & {})
-    : Props[K];
+      // 4. OneTemplate: Stays when a mapped type over this union loses (string & {})
+      Props[K] | Exclude<Localizable, string> | (string & {}) | OneTemplate
+    : NonNullable<Props[K]> extends WidgetAsProp
+      ? Props[K]
+      : Props[K] | OneTemplate;
 };
 
 export type DisplayWidget<
@@ -137,7 +154,7 @@ export type InputWidget<
     on?: On<StateKeys>;
     defaultValue?: T;
     // A text that is exactly one `{{ }}` gives the validator: the result of its expression.
-    validator?: ReactiveWidgetPropertyValue<V>;
+    validator?: OneTemplate | V;
   },
   'disabled' | 'readonly' | 'label' | 'validator' | 'size',
   StateKeys

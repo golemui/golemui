@@ -32,26 +32,68 @@
       "$ref": "../core/common.schema.json#/$defs/localizable"
     },
     "hourFormatProp": {
-      "enum": ["12", "24"]
+      "anyOf": [
+        {
+          "enum": ["12", "24"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "minuteStepProp": {
-      "type": "number",
-      "minimum": 1
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 1
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "isoTimeProp": {
-      "$ref": "../ranges.schema.json#/$defs/isoTime"
+      "anyOf": [
+        {
+          "$ref": "../ranges.schema.json#/$defs/isoTime"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "disabledRangesProp": {
-      "type": "array",
-      "items": {
-        "$ref": "../ranges.schema.json#/$defs/timeRange"
-      }
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "../ranges.schema.json#/$defs/timeRange"
+          }
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "allowCustomTimeProp": {
-      "type": "boolean"
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "sizeProp": {
-      "type": "number"
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "toggleAriaLabelProp": {
       "$ref": "../core/common.schema.json#/$defs/localizable"
@@ -66,7 +108,14 @@
       "$ref": "../core/common.schema.json#/$defs/localizable"
     },
     "allowEditProp": {
-      "type": "boolean"
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "editLabelProp": {
       "$ref": "../core/common.schema.json#/$defs/localizable"

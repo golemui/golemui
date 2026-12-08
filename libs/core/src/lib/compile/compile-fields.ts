@@ -3,6 +3,7 @@ import { isTranslationConfig, type TranslationConfig } from '../i18n';
 import { hasWhen } from '../store/reducers/utils';
 import { type ExpressionPolicy, isI18nParamExpression } from '../utils/check-expression';
 import { forbiddenPathSegmentIssue, isPlainObject } from '../utils/object';
+import { isOneTemplate, TEMPLATE_END, TEMPLATE_START } from '../utils/one-template';
 import {
   compileExpressionOfText,
   compileExpressionOfWholeValue,
@@ -335,9 +336,6 @@ function compileTextOrTranslation(
   return constant(value);
 }
 
-const TEMPLATE_START = '{{';
-const TEMPLATE_END = '}}';
-
 /**
  * A template starts at `{{` and ends at the first `}}` after it. So its expression cannot hold
  * `}}`. Two closing braces of the expression need a space between them, and a closing brace at
@@ -376,14 +374,6 @@ function compileText(
   }
   parts.push(text.slice(endOfLastTemplate));
   return { kind: 'interpolation', parts };
-}
-
-/** True for a text that starts with `{{` and whose first `}}` is its end. */
-function isOneTemplate(text: string): boolean {
-  return (
-    text.startsWith(TEMPLATE_START) &&
-    text.indexOf(TEMPLATE_END) === text.length - TEMPLATE_END.length
-  );
 }
 
 function compileTranslation(

@@ -44,16 +44,30 @@
       "additionalProperties": false
     },
     "itemsProp": {
-      "type": "array",
-      "description": "The menu's items, in order.",
-      "items": {
-        "$ref": "#/$defs/menuItem"
-      },
-      "minItems": 1
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/menuItem"
+          },
+          "minItems": 1
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "The menu's items, in order."
     },
     "orientationProp": {
       "description": "`vertical` (the default): a column whose groups open in place. `horizontal`: a row whose groups open dropdowns, and that scrolls when it doesn't fit.",
-      "enum": ["vertical", "horizontal"]
+      "anyOf": [
+        {
+          "enum": ["vertical", "horizontal"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "currentProp": {
       "type": "string",

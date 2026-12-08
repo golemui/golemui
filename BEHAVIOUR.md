@@ -1285,6 +1285,15 @@ label of a progress, is a prop, and it keeps the type. A `defaultValue`, an even
 searched for `{{ }}`. A result that keeps its type is data: the form does not search it for
 translation configs.
 
+The JSON Schemas and the validator of `@golemui/gui-mcp` accept a value that is exactly one
+`{{ }}` in every prop and in `validator`, and they cannot check its result. They reject it as
+the `template` of a repeater, which is always a widget. In a prop that takes no free text they
+reject any other text with `{{ }}`, because the widget would get a text. The TypeScript types
+accept such a value in the same places, but they check only that the text starts with `{{` and
+ends with `}}`. They reject any other text in a prop that takes a number, a boolean, a list or an
+object. In the widget types of `@golemui/core`, a prop that takes a text accepts every text, also
+a prop with a fixed list of texts.
+
 The validators of the host get the object of a `validator` that is one `{{ }}` as it is. An
 object that they reject gives code 60, as a validator of the definition does (rule 8). The form
 then stops updating until the app calls `setHealth` or sends a new config, also when the data
@@ -1310,6 +1319,9 @@ that gave the object changes.
   with a space before the `{{`, -> the text ` 3`.
 - Example: `"validator": "{{ $form.isCompany ? { type: 'string', required: true } : null }}"`
   -> the input is required only for a company.
+- Example: a slider with `"maximum": " {{ $form.limit }}"`, with a space before the `{{` -> the
+  validator of `@golemui/gui-mcp` reports that `maximum` is no number, and its suggestion says
+  to remove the space.
 - Example: `"{{ { a: { b: 1 } } }}"` -> the object `{ a: { b: 1 } }`. The text
   `"{{ {a: {b: 1}} }}"` ends its expression at the first `}}`, so the expression is `{a: {b: 1`,
   and the form reports code 40.

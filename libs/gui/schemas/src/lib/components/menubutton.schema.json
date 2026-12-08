@@ -42,45 +42,73 @@
       "additionalProperties": false
     },
     "itemsProp": {
-      "type": "array",
-      "description": "The menu's items, in order.",
-      "items": {
-        "oneOf": [
-          {
-            "$ref": "#/$defs/menuButtonAction"
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/menuButtonAction"
+              },
+              {
+                "$ref": "#/$defs/menuButtonSeparator"
+              }
+            ]
           },
-          {
-            "$ref": "#/$defs/menuButtonSeparator"
-          }
-        ]
-      },
-      "minItems": 1
+          "minItems": 1
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "The menu's items, in order."
     },
     "placementProp": {
       "description": "Where the menu opens, next to its button. Defaults to `bottom-start`.",
-      "enum": [
-        "top",
-        "top-start",
-        "top-end",
-        "bottom",
-        "bottom-start",
-        "bottom-end",
-        "start",
-        "start-start",
-        "start-end",
-        "end",
-        "end-start",
-        "end-end"
+      "anyOf": [
+        {
+          "enum": [
+            "top",
+            "top-start",
+            "top-end",
+            "bottom",
+            "bottom-start",
+            "bottom-end",
+            "start",
+            "start-start",
+            "start-end",
+            "end",
+            "end-start",
+            "end-end"
+          ]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
       ]
     },
     "variantProp": {
-      "enum": ["filled", "outlined", "link"]
+      "anyOf": [
+        {
+          "enum": ["filled", "outlined", "link"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "iconProp": {
       "type": "string"
     },
     "iconPositionProp": {
-      "enum": ["left", "right"]
+      "anyOf": [
+        {
+          "enum": ["left", "right"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "ariaLabelProp": {
       "$ref": "../core/common.schema.json#/$defs/localizable",

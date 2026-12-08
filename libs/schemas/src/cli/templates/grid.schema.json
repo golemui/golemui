@@ -5,12 +5,30 @@
   "title": "__IMPLEMENTATION__ grid widget",
   "type": "object",
   "$defs": {
-    "directionProp": { "enum": ["row", "column"] },
-    "columnsProp": {
-      "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 12 }, { "const": "auto" }]
+    "directionProp": {
+      "anyOf": [
+        { "enum": ["row", "column"] },
+        { "$ref": "../core/common.schema.json#/$defs/oneTemplate" }
+      ]
     },
-    "gapProp": { "enum": ["none", "xs", "sm", "md", "lg", "xl"] },
-    "justifyProp": { "enum": ["stretch", "start", "center", "end", "space-between"] }
+    "columnsProp": {
+      "anyOf": [
+        { "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 12 }, { "const": "auto" }] },
+        { "$ref": "../core/common.schema.json#/$defs/oneTemplate" }
+      ]
+    },
+    "gapProp": {
+      "anyOf": [
+        { "enum": ["none", "xs", "sm", "md", "lg", "xl"] },
+        { "$ref": "../core/common.schema.json#/$defs/oneTemplate" }
+      ]
+    },
+    "justifyProp": {
+      "anyOf": [
+        { "enum": ["stretch", "start", "center", "end", "space-between"] },
+        { "$ref": "../core/common.schema.json#/$defs/oneTemplate" }
+      ]
+    }
   },
   "allOf": [{ "$ref": "../core/common.schema.json#/$defs/baseWidget" }],
   "properties": {

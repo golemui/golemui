@@ -14,7 +14,14 @@
       "$ref": "../core/common.schema.json#/$defs/boolOrWhen"
     },
     "checkboxPositionProp": {
-      "enum": ["left", "right"],
+      "anyOf": [
+        {
+          "enum": ["left", "right"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "default": "left"
     },
     "hintProp": {

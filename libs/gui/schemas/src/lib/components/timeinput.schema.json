@@ -20,11 +20,25 @@
       "type": "string"
     },
     "hourFormatProp": {
-      "enum": ["12", "24"]
+      "anyOf": [
+        {
+          "enum": ["12", "24"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "minuteStepProp": {
-      "type": "number",
-      "minimum": 1
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 1
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "minTimeProp": {
       "type": "string"

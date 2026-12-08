@@ -28,12 +28,19 @@
       "additionalProperties": false
     },
     "itemsProp": {
-      "type": "array",
-      "description": "The trail, from the top level down. The last item is the current page.",
-      "items": {
-        "$ref": "#/$defs/breadcrumbItem"
-      },
-      "minItems": 1
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/breadcrumbItem"
+          },
+          "minItems": 1
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "The trail, from the top level down. The last item is the current page."
     }
   },
   "allOf": [
