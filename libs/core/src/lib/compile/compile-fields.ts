@@ -5,6 +5,7 @@ import { type ExpressionPolicy, isI18nParamExpression } from '../utils/check-exp
 import { forbiddenPathSegmentIssue, isPlainObject } from '../utils/object';
 import {
   compileExpressionOfText,
+  compileExpressionOfWholeValue,
   compileFormExpression,
   compileFormExpressionWithCache,
 } from './compile-expression';
@@ -349,7 +350,10 @@ function compileText(
 ): CompiledValue {
   if (keepsType && isOneTemplate(text)) {
     const source = text.slice(TEMPLATE_START.length, -TEMPLATE_END.length).trim();
-    return { kind: 'expression', expression: compileFormExpression(source, context.policy) };
+    return {
+      kind: 'expression',
+      expression: compileExpressionOfWholeValue(source, context.policy),
+    };
   }
   const parts: (string | CompiledExpression<string>)[] = [];
   let endOfLastTemplate = 0;

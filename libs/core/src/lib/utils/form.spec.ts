@@ -2,10 +2,11 @@ import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, it } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
 import { identityTranslator } from '../i18n';
+import { type $Errors } from '../shared';
 import { type Action } from '../store/actions';
 import { createInitialState, type State } from '../store/model';
 import { reducer } from '../store/reducer';
-import { calculateValidationVariables, pruneHiddenData } from './form';
+import { calculateValidationVariables, isSameErrors, pruneHiddenData } from './form';
 
 // -----------------------------------------------------------------------------
 // Test helpers: the states come from the real reducer, as in view-model.spec.ts.
@@ -179,6 +180,182 @@ describe('utils.form', () => {
       };
       const result = calculateValidationVariables(state);
       expect(result.$errors).toEqual({ users: ['min 2', { name: ['required'] }] });
+    });
+  });
+
+  describe('isSameErrors', () => {
+    /** A list of messages with one more key, as the message of a path below the path gives. */
+    const messagesWithKey = (messages: string[], key: string, value: unknown): string[] =>
+      Object.assign([...messages], { [key]: value });
+
+    /** A value that `$errors` cannot have by its type. */
+    const asErrors = (value: unknown) => value as $Errors;
+
+    it('is true for the same object', () => {
+      const errors: $Errors = { age: ['Too young'] };
+      expect(isSameErrors(errors, errors)).toBe(true);
+    });
+
+    it('is true for two objects with the same keys in the same order and the same messages', () => {
+      const build = (): $Errors => ({
+        age: ['Too young', 'Not a number'],
+        address: { zip: ['Invalid zip'], city: ['required'] },
+        users: asErrors(['min 2', { name: ['required'] }]),
+      });
+      expect(isSameErrors(build(), build())).toBe(true);
+    });
+
+    it('is false when a message is another one', () => {
+      expect(isSameErrors({ age: ['Too young'] }, { age: ['Too old'] })).toBe(false);
+    });
+
+    it('is false when a path has one more message', () => {
+      expect(isSameErrors({ age: ['Too young'] }, { age: ['Too young', 'Not a number'] })).toBe(
+        false,
+      );
+      expect(isSameErrors({ age: ['Too young', 'Not a number'] }, { age: ['Too young'] })).toBe(
+        false,
+      );
+    });
+
+    it('is false when one object has one more path', () => {
+      expect(isSameErrors({ age: ['Too young'] }, { age: ['Too young'], name: ['required'] })).toBe(
+        false,
+      );
+      expect(isSameErrors({ age: ['Too young'], name: ['required'] }, { age: ['Too young'] })).toBe(
+        false,
+      );
+    });
+
+    it('is false when two paths have the same messages in another order of the keys', () => {
+      expect(
+        isSameErrors({ a: ['required'], b: ['required'] }, { b: ['required'], a: ['required'] }),
+      ).toBe(false);
+    });
+
+    it('is false when the keys of an object below have another order', () => {
+      expect(
+        isSameErrors(
+          { address: { zip: ['required'], city: ['required'] } },
+          { address: { city: ['required'], zip: ['required'] } },
+        ),
+      ).toBe(false);
+    });
+
+    it('is false when a path has another key with the same messages', () => {
+      expect(isSameErrors({ a: ['required'] }, { b: ['required'] })).toBe(false);
+    });
+
+    it('is false when only one list of messages has the message of a path below', () => {
+      const withKey = asErrors({ a: messagesWithKey(['wrong'], 'b', ['required']) });
+      const withoutKey: $Errors = { a: ['wrong'] };
+      expect(isSameErrors(withoutKey, withKey)).toBe(false);
+      expect(isSameErrors(withKey, withoutKey)).toBe(false);
+    });
+
+    it('is false when the message of a path below is another one', () => {
+      expect(
+        isSameErrors(
+          asErrors({ a: messagesWithKey(['wrong'], 'b', ['required']) }),
+          asErrors({ a: messagesWithKey(['wrong'], 'b', ['too short']) }),
+        ),
+      ).toBe(false);
+    });
+
+    it('is true when two lists of messages have the same message of a path below', () => {
+      expect(
+        isSameErrors(
+          asErrors({ a: messagesWithKey(['wrong'], 'b', ['required']) }),
+          asErrors({ a: messagesWithKey(['wrong'], 'b', ['required']) }),
+        ),
+      ).toBe(true);
+    });
+
+    it('is false when the row of a message is another one', () => {
+      const messageInRow = (rowIndex: number): $Errors => {
+        const rows: unknown[] = [];
+        rows[rowIndex] = { name: ['required'] };
+        return { users: asErrors(rows) };
+      };
+      expect(isSameErrors(messageInRow(1), messageInRow(1))).toBe(true);
+      expect(isSameErrors(messageInRow(1), messageInRow(2))).toBe(false);
+    });
+
+    it('is false for two lists with the same keys and another length', () => {
+      const shortList = ['required'];
+      const longList = ['required'];
+      longList.length = 3;
+      expect(Object.keys(longList)).toEqual(Object.keys(shortList));
+      expect(isSameErrors({ a: shortList }, { a: longList })).toBe(false);
+      expect(isSameErrors({ a: longList }, { a: shortList })).toBe(false);
+    });
+
+    it('is false for a list and a plain object with the same keys', () => {
+      expect(isSameErrors({ a: ['required'] }, asErrors({ a: { 0: 'required' } }))).toBe(false);
+      expect(isSameErrors(asErrors({ a: { 0: 'required' } }), { a: ['required'] })).toBe(false);
+    });
+
+    it('is false for a list and a plain object with the same keys and the same length', () => {
+      const listLike = Object.defineProperty({ 0: 'required' }, 'length', { value: 1 });
+      expect(Object.keys(listLike)).toEqual(Object.keys(['required']));
+      expect(isSameErrors({ a: ['required'] }, asErrors({ a: listLike }))).toBe(false);
+    });
+
+    it('is false for a plain object and a value with the same keys that is no plain object', () => {
+      expect(Object.keys('x')).toEqual(Object.keys({ 0: 'x' }));
+      expect(isSameErrors(asErrors({ a: 'x' }), asErrors({ a: { 0: 'x' } }))).toBe(false);
+      expect(isSameErrors(asErrors({ a: new Date(0) }), asErrors({ a: {} }))).toBe(false);
+    });
+
+    it('compares a value that is no list and no plain object by identity', () => {
+      const day = new Date(0);
+      expect(isSameErrors(asErrors({ a: [day] }), asErrors({ a: [day] }))).toBe(true);
+      expect(isSameErrors(asErrors({ a: [new Date(0)] }), asErrors({ a: [new Date(0)] }))).toBe(
+        false,
+      );
+    });
+
+    it('is false for two messages that hold themselves, and does not throw', () => {
+      // A validator written in JavaScript can give a message that is no text.
+      const messageThatHoldsItself = () => {
+        const message: Record<string, unknown> = { text: 'wrong' };
+        message['self'] = message;
+        return message;
+      };
+      const first = asErrors({ a: [messageThatHoldsItself()] });
+      const second = asErrors({ a: [messageThatHoldsItself()] });
+
+      expect(isSameErrors(first, second)).toBe(false);
+    });
+
+    it('is true for the $errors of two computations of one state', () => {
+      const state: State = {
+        ...stateWithData(
+          [textInputJson('a', 'a'), textInputJson('below', 'a.b'), textInputJson('c', 'c')],
+          {},
+        ),
+        validations: { a: ['wrong'], 'a.b': ['required'], c: ['required'] },
+      };
+      const first = calculateValidationVariables(state).$errors;
+      const second = calculateValidationVariables(state).$errors;
+
+      expect(first === second).toBe(false);
+      expect(isSameErrors(first, second)).toBe(true);
+    });
+
+    it('is false for the $errors of two states whose validations have another order', () => {
+      const state = stateWithData([textInputJson('a', 'a'), textInputJson('c', 'c')], {});
+      const first = calculateValidationVariables({
+        ...state,
+        validations: { a: ['required'], c: ['required'] },
+      }).$errors;
+      const second = calculateValidationVariables({
+        ...state,
+        validations: { c: ['required'], a: ['required'] },
+      }).$errors;
+
+      expect(first).toEqual(second);
+      expect(isSameErrors(first, second)).toBe(false);
     });
   });
 

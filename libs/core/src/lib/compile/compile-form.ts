@@ -17,6 +17,7 @@ import {
 import {
   type CompiledConditions,
   type CompiledExpression,
+  type CompiledField,
   type CompiledForm,
   type CompiledPath,
   type CompiledRepeater,
@@ -211,6 +212,14 @@ function compileWidget(
     children.some((child) => child.hasConditionsBelow) ||
     repeater?.rowLayout.hasConditionsBelow === true;
 
+  const coreFields = compileCoreFields(source, context);
+  const propFields = compilePropFields(source, isRepeaterWidget(source), context);
+  const readsErrorsBelow =
+    hasWholeValueThatReadsErrors(coreFields) ||
+    hasWholeValueThatReadsErrors(propFields) ||
+    children.some((child) => child.readsErrorsBelow) ||
+    repeater?.rowLayout.readsErrorsBelow === true;
+
   return {
     source,
     revision: context.revision,
@@ -219,10 +228,23 @@ function compileWidget(
     path,
     conditions,
     hasConditionsBelow,
-    coreFields: compileCoreFields(source, context),
-    propFields: compilePropFields(source, isRepeaterWidget(source), context),
+    readsErrorsBelow,
+    coreFields,
+    propFields,
     onFields: compileOnFields(source, context),
   };
+}
+
+/**
+ * @param fields - The fields of the widget kind or the props of one widget.
+ * @returns True when a value of the fields is exactly one `{{ }}` and reads `$errors`.
+ */
+function hasWholeValueThatReadsErrors(fields: CompiledField[]): boolean {
+  return fields.some(({ candidates }) =>
+    candidates.some(
+      ({ value }) => value.kind === 'expression' && value.expression.reads?.includes('$errors'),
+    ),
+  );
 }
 
 // -----------------------------------------------------------------------------

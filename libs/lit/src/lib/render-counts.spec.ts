@@ -60,6 +60,16 @@ const usersRepeater = {
 
 const threeUsers = [{ name: 'Ada' }, { name: 'Grace' }, { name: 'Linus' }];
 
+/** Each call gives new Date objects. Two Date objects are never equal for the form. */
+const rowsOf = (orders: { at: string }[]) => orders.map((order) => ({ at: new Date(order.at) }));
+
+const ordersText = {
+  uid: 'orders',
+  kind: 'display',
+  type: 'text',
+  props: { rows: '{{ $fn.rowsOf($meta.orders) }}' },
+};
+
 const mountForm = async (config: StubConfig) => {
   const formElement = document.createElement('gui-core-form') as FormElement;
   formElement.validators = noopValidators;
@@ -162,6 +172,27 @@ describe('render counts', () => {
     await setMeta({ title: 'Title' });
 
     expect(rendersSinceStart()).toEqual({ c: 1 });
+  });
+
+  it('renders a widget whose prop is one {{ }} only when a value that the expression reads changes', async () => {
+    const { setMeta } = await mountForm({
+      formDef: rootLayout([textInput('a'), ordersText]),
+      widgetLoaders: loaders,
+      data: { a: 'A' },
+      meta: { orders: [{ at: '2026-01-05' }] },
+      functions: { rowsOf },
+    });
+    // The first change touches the form, which renders every input once.
+    await typeInto('a', 'AB');
+    startCounting();
+
+    await typeInto('a', 'ABC');
+
+    expect(rendersSinceStart()).toEqual({ a: 1 });
+
+    await setMeta({ orders: [{ at: '2026-02-01' }] });
+
+    expect(rendersSinceStart()).toEqual({ a: 1, orders: 1 });
   });
 
   it('renders only the repeater and the changed input when one row changes', async () => {

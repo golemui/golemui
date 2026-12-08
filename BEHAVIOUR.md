@@ -1323,9 +1323,83 @@ that gave the object changes.
   pattern.
 - Status: follows.
 
+### 43. A value that is exactly one `{{ }}` is evaluated again only when a value that it reads changes
+
+The form keeps the result of a value that is exactly one `{{ }}` (rule 42), for each widget and
+for each row of a repeater. It evaluates the expression again only in these cases:
+
+- A value that the expression reads is another one. These values are the names of the scope that
+  the expression uses: `$form`, `$meta`, `$errors`, `$formIsInvalid`, `$item`, `$index`, `$fn`
+  and each name of `metaScopeRoots` (rule 41). The form compares each value with `Object.is`. It
+  does not look inside an object.
+- The app calls `setData`, and the expression reads `$item`.
+- The translator notifies a language, also one that is the language of the form already. The
+  form then uses no result that it kept before the notification. This is true also for a value
+  that the form evaluates later, such as the value of a state (`"text.vip"`) that is not active
+  at the notification.
+- The translator has another language than at the evaluation before, also when the form got no
+  notification for it.
+- The widget is shown again after it was hidden, or a new definition changes the widget.
+
+`$form` is another object after each change of the data, and `$meta` after each `setMeta`.
+`$item` is the row object of the data. An input of the row gives the row another object. The app
+can change a row object in place and give the same object again, so each `setData` evaluates
+every expression that reads `$item` again. A value that is exactly one `{{ }}` reads the same
+`$errors` object while the messages, their keys and the order of the keys are the same. A name
+of `metaScopeRoots` is the object that the app gave, so it is another one only when the app
+gives another object.
+
+The app tells the form of a change of the data with `setData`, and of a change of the meta with
+`setMeta`. After a change in place with no such call, a value that is exactly one `{{ }}` keeps
+its result: a value that reads `$item` until the next `setData` or until an input of that row
+changes, a value that reads `$form` until the next change of the data, and a value that reads
+`$meta` until the next `setMeta`. A text with other characters around the `{{ }}` shows the
+change at the next computation, so two values of one widget can differ in that time.
+
+So a function of the host (`$fn`) must give the same result for the same arguments. A function
+that reads the time, a random number or a variable of the app gives a result that the form keeps.
+
+A text with other characters around the `{{ }}`, the `label` of an input or of an action and a
+param of a translation config are evaluated at each computation. Every condition is evaluated at
+each computation too, but the computation of a language notification evaluates no condition.
+
+An evaluation that throws is not kept. When a new result is equal to the kept one (a list or a
+plain object with the same content), the widget keeps the object of before. A list or an object
+of the data that the app changed in place is the same object as before, so a result that is that
+object is equal to the kept one, and the widget does not render again. `$log` (rule 37) prints
+only when the expression is evaluated.
+
+- Scenario: a table shows the active customers of a list of 10,000 customers that the app gave.
+  The user types into a search input of another part of the form.
+- Example: `"rows": "{{ $sources.customers.filter(customer => customer.active) }}"`, with
+  `metaScopeRoots: ['sources']` -> a key press evaluates nothing, and the table keeps its list.
+- Example: `"text": "{{ $fn.now() }}"` -> `now` runs one time, and the text keeps the first time.
+  `"text": "{{ $fn.minutesSince($form.startedAt, $meta.now) }}"`, and the app calls `setMeta`
+  with a new `now` each minute -> the text follows the time. `"text": "Time: {{ $fn.now() }}"`
+  -> `now` runs at each computation.
+- Example: the app adds a customer to the list `meta.sources.customers` in place and calls
+  `setMeta` with the same `sources` object -> the table keeps its rows. With a new `sources`
+  object the table gets the new rows.
+- Example: `"count": "{{ $item.tags.length }}"` in a row of a repeater. The app adds a tag to
+  the row object in place and calls `setData` with the same data object -> the count is the new
+  number. With no `setData` call, the count keeps the old number. `"tags": "{{ $item.tags }}"`
+  -> the result is the list of before, so the widget does not render again. With
+  `row.tags = [...row.tags, 'b']` and `setData` the widget gets the new list.
+- Example: `"text": "{{ $fn.formatMoney($form.total) }}"`, where `formatMoney` formats for the
+  language of the app -> after a language change the text has the new format.
+- Example: `"text": "{{ $fn.greet($meta.name) }}", "text.vip": "{{ $fn.greetVip($meta.name) }}"`
+  with a state `vip`, where both functions use the texts that the app loaded. The widget showed
+  the text of `vip` one time, and `vip` is not active now. The app loads new texts, and its
+  translator notifies the same language -> the widget shows the new text. When `vip` is active
+  again, the widget shows the new text of `vip`, and not the text of before.
+- Status: follows. Not yet for a notification of the language that the form has already, when it
+  comes while the binding does not listen to the translator: a value that is exactly one `{{ }}`
+  keeps its result. React and Vue listen after the mount of the form, and a Lit form does not
+  listen while its element is detached.
+
 ## Rules for form authors
 
-### 43. Menu item values are unique
+### 44. Menu item values are unique
 
 Two items with the same `value` in one menu are not supported. The form does not check it, and
 the items can render or select wrong.
@@ -1335,7 +1409,7 @@ the items can render or select wrong.
 - Example: `items: [{ label: 'Edit', value: 'edit' }, { label: 'Rename', value: 'edit' }]` -> not
   supported. Use a unique value for each item.
 
-### 44. A custom widget type has a hyphen
+### 45. A custom widget type has a hyphen
 
 The widget types without a hyphen are reserved for GolemUI. A custom widget, registered with
 `customWidgetLoaders` or in a widget set of its own, has a type with a hyphen, as a custom element

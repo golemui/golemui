@@ -53,6 +53,12 @@ export type CompiledWidget = {
   conditions: CompiledConditions;
   /** True when this widget, or a widget below it or in its rows, has a condition. */
   hasConditionsBelow: boolean;
+  /**
+   * True when a value of this widget, or of a widget below it or in its rows, is exactly one
+   * `{{ }}` and reads `$errors`. Only a form with such a value keeps `$errors` the same object
+   * while no message changes, because the comparison of two `$errors` needs time for each message.
+   */
+  readsErrorsBelow: boolean;
   /** The fields that the widget kind has, in the order in which the computed widget gets them. */
   coreFields: CompiledField[];
   /** The props of the definition, in the order of the definition. */
@@ -130,7 +136,8 @@ export type CompiledCandidate = {
  *
  * - `constant`: the value of the definition, the same reference.
  * - `expression`: a text that is exactly one `{{ }}`, except the field `label` of an input or an
- *   action. The result is the result of the expression, with its type.
+ *   action. The result is the result of the expression, with its type. The form evaluates the
+ *   expression again only when a value that it reads is another one.
  * - `interpolation`: a text with `{{ }}`. The result is the texts and the results of the
  *   expressions, joined into one text.
  * - `translation`: a translation config. The result is what the translator returns.
@@ -212,6 +219,18 @@ export type CompiledExpression<Result = unknown> = {
   failure?: Error;
   /** The developer warning for an issue that the expression policy of the form allows. */
   warning?: string;
+  /**
+   * The names that the expression reads from its scope, such as `$form`. Only the expression of
+   * a value that is exactly one `{{ }}` has this list, and only when it can run. The form keeps
+   * the result of such an expression while the values of these names are the same.
+   */
+  reads?: readonly string[];
+  /**
+   * True when `reads` has `$item`. The app can change a row of the form data in place and give
+   * the data again with `SET_DATA`. `$item` is then the same object, so the form uses the result
+   * of such an expression again only until the next `SET_DATA`.
+   */
+  readsItem?: boolean;
 };
 
 /**

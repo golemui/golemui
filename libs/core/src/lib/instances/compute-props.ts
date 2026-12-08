@@ -18,8 +18,10 @@ import { isSameComputedValue } from '../store/reducers/utils';
 import { type ExpressionPolicy } from '../utils/check-expression';
 import { ExpressionRejectedError } from '../utils/justin';
 import { forbiddenPathSegmentIssue, get, set, setOwnKey } from '../utils/object';
+import { forgetKeptResults, keepResult, keptResultOf, NO_KEPT_RESULT } from './kept-results';
 import { scopeOfRow } from './row-scope';
 import {
+  forEachInstance,
   previousIfSameInstances,
   type WidgetInstance,
   type WidgetInstanceTree,
@@ -42,8 +44,25 @@ export type ComputeWidgetsContext = {
    */
   metaScopeRoots?: readonly string[];
   /**
+   * The language of the translator in this computation. The result of a value that is exactly
+   * one `{{ }}` is used again only in the language of its evaluation.
+   */
+  lang: string;
+  /**
+   * The number of `SET_LANGUAGE` actions that the form got. The result of a value that is exactly
+   * one `{{ }}` is used again only while this number is the same, because a function of the host
+   * can give another result after a language notification.
+   */
+  setLanguageCount: number;
+  /**
+   * The number of `SET_DATA` actions that the form got. The result of a value that is exactly
+   * one `{{ }}` and reads `$item` is used again only while this number is the same.
+   */
+  setDataCount: number;
+  /**
    * True for a language change. Then only the widgets that are computed already are computed
-   * again, and a widget that was not computed stays so.
+   * again, and a widget that was not computed stays so. Every value that is exactly one `{{ }}`
+   * is evaluated again, because a host function can read the language.
    */
   onlyComputedWidgets: boolean;
 };
@@ -53,6 +72,12 @@ export type ComputeWidgetsContext = {
  * states, with each text with `{{ }}` evaluated and each translation config translated.
  *
  * A hidden widget is not computed, and it loses its previous computed widget.
+ *
+ * The result of a value that is exactly one `{{ }}` is kept for the next computation. The
+ * expression is evaluated again only when a value that it reads is another one (`Object.is`),
+ * when the language or the number of `SET_LANGUAGE` actions is another one, in a language
+ * change, after a `SET_DATA` when it reads `$item`, and for a widget that was not computed
+ * before, such as a widget that was hidden.
  *
  * @param tree - The widget instances, with their flags and with their previous computed widgets.
  * @param compiledRoot - The compiled root layout that the tree was built from.
@@ -79,6 +104,21 @@ export function computeWidgets(
   }
   const root = withComputedWidget(tree.root, compiledRoot, scope, context, false);
   return root === tree.root ? tree : { root };
+}
+
+/**
+ * Deletes the kept results of each widget instance that has no computed widget. A computation
+ * that throws can show a widget and keep its results before the error, and the state that the
+ * form keeps after the error has that widget without a computed widget.
+ *
+ * @param tree - The widget instances of the state that the form keeps after the error.
+ */
+export function forgetResultsOfWidgetsNotComputed(tree: WidgetInstanceTree): void {
+  forEachInstance(tree.root, (instance) => {
+    if (instance.calculated === undefined) {
+      forgetKeptResults(instance.source);
+    }
+  });
 }
 
 function withComputedWidget(
@@ -116,6 +156,10 @@ function withComputedWidget(
     rows === instance.rows
   ) {
     return instance;
+  }
+  if (calculated === undefined && instance.calculated !== undefined) {
+    // The widget is hidden now. Its results must not use memory while it is hidden.
+    forgetKeptResults(instance.source);
   }
   return { ...instance, calculated, children, rows };
 }
@@ -430,7 +474,7 @@ function resolve(value: CompiledValue, computation: Computation): unknown {
     case 'constant':
       return value.value;
     case 'expression':
-      return evaluateTemplate(value.expression, computation.scope);
+      return resultOfWholeValue(value.expression, computation);
     case 'interpolation':
       return interpolate(value.parts, computation.scope);
     case 'translation':
@@ -444,6 +488,49 @@ function resolve(value: CompiledValue, computation: Computation): unknown {
     case 'failure':
       throw value.error;
   }
+}
+
+/**
+ * The result of a value that is exactly one `{{ }}`. The expression is evaluated only when the
+ * widget has no kept result for the values that the expression reads now.
+ */
+function resultOfWholeValue(expression: CompiledExpression, computation: Computation): unknown {
+  const { instance, scope, context } = computation;
+  const { reads } = expression;
+  if (reads === undefined) {
+    // The expression cannot run, and its evaluation throws the failure.
+    return evaluateTemplate(expression, scope);
+  }
+  // The app can change a row in place and give the data again. `$item` is then the same object
+  // with other content, so a result that reads `$item` is of one `SET_DATA` only.
+  const setDataCount = expression.readsItem === true ? context.setDataCount : 0;
+  // A widget that was hidden has no computed widget, and it gets no result of before. In a
+  // language change a host function can return another result for the same values.
+  if (instance.calculated !== undefined && !context.onlyComputedWidgets) {
+    const kept = keptResultOf(
+      instance.source,
+      expression,
+      reads,
+      scope,
+      context.lang,
+      context.setLanguageCount,
+      setDataCount,
+    );
+    if (kept !== NO_KEPT_RESULT) {
+      return kept;
+    }
+  }
+  const result = evaluateTemplate(expression, scope);
+  return keepResult(
+    instance.source,
+    expression,
+    reads,
+    scope,
+    context.lang,
+    context.setLanguageCount,
+    setDataCount,
+    result,
+  );
 }
 
 function interpolate(

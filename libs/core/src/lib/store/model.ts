@@ -2,7 +2,7 @@ import { type CompiledForm, emptyCompiledForm } from '../compile/compiled-form';
 import { type Form, formDefDecoder } from '../form';
 import type { FormWidget } from '../form-widget';
 import { emptyWidgetInstanceTree, type WidgetInstanceTree } from '../instances/widget-instance';
-import { type DotPath, type Uid, type ValidationStatus } from '../shared';
+import { type $Errors, type DotPath, type Uid, type ValidationStatus } from '../shared';
 
 // ------------------------------
 //
@@ -91,6 +91,32 @@ export type State = {
   isFormValid: boolean;
 
   /**
+   * The value that the expressions of the widgets read as `$errors`: the messages of the visible
+   * inputs that fail, by the path of the input. Each computation of the widgets writes it. In a
+   * form with a value that is exactly one `{{ }}` and reads `$errors`, it stays the same object
+   * while the messages, their keys and the order of the keys are the same, so the form does not
+   * evaluate that value again. In every other form it is a new object at each computation.
+   */
+  expressionScopeErrors: $Errors;
+
+  /**
+   * The number of `SET_DATA` actions that the form got. The app can change a row of the data in
+   * place and give the data again, and the row is then the same object. So the form uses the
+   * result of a value that is exactly one `{{ }}` and reads `$item` again only while this number
+   * is the same.
+   */
+  setDataCount: number;
+
+  /**
+   * The number of `SET_LANGUAGE` actions that the form got. A binding sends one for each language
+   * notification that comes while it listens to the translator, also for the language that the
+   * form has already. A function of the host can give another result after a notification, for
+   * example with the texts that the app loaded. So the form uses the result of a value that is
+   * exactly one `{{ }}` again only while this number is the same.
+   */
+  setLanguageCount: number;
+
+  /**
    * Allows overriding a widget's `prop` properties externally via its event handler mechanism.
    * For example, this can be used to load options for a select widget asynchronously.
    */
@@ -165,6 +191,9 @@ export const createInitialState = (lang: string): State => ({
   injectedValidations: {},
   widgetReportedIssuePaths: {},
   isFormValid: true,
+  expressionScopeErrors: {},
+  setDataCount: 0,
+  setLanguageCount: 0,
   widgetPropOverrides: {},
   data: {},
   meta: {},

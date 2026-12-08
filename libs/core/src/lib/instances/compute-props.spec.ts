@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { compileForm } from '../compile/compile-form';
-import { type CompiledWidget, type ExpressionScope } from '../compile/compiled-form';
+import {
+  type CompiledExpression,
+  type CompiledWidget,
+  type ExpressionScope,
+  forEachCompiledWidget,
+} from '../compile/compiled-form';
 import { formDefDecoder } from '../form';
 import { type I18nTranslator } from '../i18n';
 import { type ExpressionFunctions } from '../shared';
@@ -8,6 +13,7 @@ import { ExpressionRejectedError } from '../utils/justin';
 import { buildWidgetInstances } from './build-instances';
 import { computeWidgetFlags } from './compute-flags';
 import { computeWidgets } from './compute-props';
+import { keptResultOf, NO_KEPT_RESULT } from './kept-results';
 import {
   emptyWidgetInstanceTree,
   forEachInstance,
@@ -58,6 +64,9 @@ type Options = {
   translator?: I18nTranslator;
   overrides?: Record<string, Record<string, unknown>>;
   onlyComputedWidgets?: boolean;
+  lang?: string;
+  setLanguageCount?: number;
+  setDataCount?: number;
   /** The tree of a computation before, with its flags and its computed widgets. */
   previous?: WidgetInstanceTree;
 };
@@ -97,6 +106,9 @@ const computeTree = (
     translator = keyTranslator,
     overrides = {},
     onlyComputedWidgets = false,
+    lang = 'en-US',
+    setLanguageCount = 0,
+    setDataCount = 0,
   }: Options = {},
 ): WidgetInstanceTree =>
   computeWidgets(tree, compiledRoot, scopeFor(data, functions), {
@@ -105,6 +117,9 @@ const computeTree = (
     translator,
     overrides,
     expressionPolicy: 'warn',
+    lang,
+    setLanguageCount,
+    setDataCount,
     onlyComputedWidgets,
   });
 
@@ -1232,6 +1247,303 @@ describe('computeWidgets', () => {
       expect(instanceOf(second, 'name[0]')).toBe(instanceOf(first, 'name[0]'));
       expect(instanceOf(second, 'row[1]')).not.toBe(instanceOf(first, 'row[1]'));
       expect(instanceOf(second, 'row[1]').calculated).toBe(instanceOf(first, 'row[1]').calculated);
+    });
+  });
+
+  describe('the kept result of a value that is exactly one {{ }}', () => {
+    /** A form with one widget whose prop calls the host function `rowsOf` with the form data. */
+    const rowsForm = () =>
+      compile({
+        form: [
+          {
+            uid: 'list',
+            kind: 'display',
+            type: 'list',
+            props: { rows: '{{ $fn.rowsOf($form) }}' },
+          },
+        ],
+      });
+
+    /** The compiled expression of the prop `rows` of the widget with the uid `list`. */
+    const expressionOfRows = (compiledRoot: CompiledWidget): CompiledExpression => {
+      let expression: CompiledExpression | undefined;
+      forEachCompiledWidget(compiledRoot, (widget) => {
+        const rows = widget.propFields.find((field) => field.key === 'rows')?.candidates[0].value;
+        if (widget.source.uid === 'list' && rows?.kind === 'expression') {
+          expression = rows.expression;
+        }
+      });
+      if (expression === undefined) {
+        throw new Error('The list has no prop rows that is exactly one {{ }}');
+      }
+      return expression;
+    };
+
+    /** A host function that counts its calls and returns a new list at each call. */
+    const makeRowsOf = () => {
+      const rowsOf = vi.fn((data: { rows: unknown[] }) => [...data.rows]);
+      return { functions: { rowsOf }, rowsOf };
+    };
+
+    it('evaluates one time for two computations that read the same value', () => {
+      const compiledRoot = rowsForm();
+      const { functions, rowsOf } = makeRowsOf();
+      const data = { rows: ['a'] };
+      const first = computeFor(compiledRoot, data, { functions });
+
+      const second = computeTree(first, compiledRoot, data, { functions });
+
+      expect(rowsOf).toHaveBeenCalledTimes(1);
+      expect(second).toBe(first);
+    });
+
+    it('evaluates again when the value that it reads is another object', () => {
+      const compiledRoot = rowsForm();
+      const { functions, rowsOf } = makeRowsOf();
+      const first = computeFor(compiledRoot, { rows: ['a'] }, { functions });
+
+      const second = computeTree(first, compiledRoot, { rows: ['a'] }, { functions });
+
+      expect(rowsOf).toHaveBeenCalledTimes(2);
+      // The new list is equal to the list of before, so the widget keeps its object.
+      expect(second).toBe(first);
+    });
+
+    it('evaluates again in another language', () => {
+      const compiledRoot = rowsForm();
+      const { functions, rowsOf } = makeRowsOf();
+      const data = { rows: ['a'] };
+      const english = computeFor(compiledRoot, data, { functions, lang: 'en-US' });
+
+      const spanish = computeTree(english, compiledRoot, data, { functions, lang: 'es-ES' });
+      computeTree(spanish, compiledRoot, data, { functions, lang: 'es-ES' });
+
+      expect(rowsOf).toHaveBeenCalledTimes(2);
+    });
+
+    it('evaluates again for another count of SET_LANGUAGE actions', () => {
+      const compiledRoot = rowsForm();
+      const { functions, rowsOf } = makeRowsOf();
+      const data = { rows: ['a'] };
+      const first = computeFor(compiledRoot, data, { functions, setLanguageCount: 1 });
+
+      const sameCount = computeTree(first, compiledRoot, data, { functions, setLanguageCount: 1 });
+      const callsWithSameCount = rowsOf.mock.calls.length;
+      const nextCount = computeTree(sameCount, compiledRoot, data, {
+        functions,
+        setLanguageCount: 2,
+      });
+      computeTree(nextCount, compiledRoot, data, { functions, setLanguageCount: 2 });
+
+      expect(callsWithSameCount).toBe(1);
+      expect(rowsOf).toHaveBeenCalledTimes(2);
+      // The new list is equal to the list of before, so the tree keeps its object.
+      expect(nextCount).toBe(first);
+    });
+
+    it('evaluates a value that reads $item again for another count of SET_DATA actions', () => {
+      const tagsOf = vi.fn((item: { tags: string[] }) => [...item.tags]);
+      const functions = { tagsOf };
+      const compiledRoot = compile({
+        form: [
+          repeater('users', 'users', 'row', [
+            {
+              uid: 'tags',
+              kind: 'display',
+              type: 'list',
+              props: { rows: '{{ $fn.tagsOf($item) }}' },
+            },
+          ]),
+        ],
+      });
+      const data = { users: [{ tags: ['a'] }] };
+      const first = computeFor(compiledRoot, data, { functions, setDataCount: 1 });
+
+      const sameCount = computeTree(first, compiledRoot, data, { functions, setDataCount: 1 });
+      const callsWithSameCount = tagsOf.mock.calls.length;
+      const nextCount = computeTree(sameCount, compiledRoot, data, { functions, setDataCount: 2 });
+
+      expect(callsWithSameCount).toBe(1);
+      expect(tagsOf).toHaveBeenCalledTimes(2);
+      // The new list is equal to the list of before, so the tree keeps its object.
+      expect(nextCount).toBe(first);
+    });
+
+    it('does not evaluate a value that reads no $item again for another count of SET_DATA actions', () => {
+      const compiledRoot = rowsForm();
+      const { functions, rowsOf } = makeRowsOf();
+      const data = { rows: ['a'] };
+      const first = computeFor(compiledRoot, data, { functions, setDataCount: 1 });
+
+      computeTree(first, compiledRoot, data, { functions, setDataCount: 2 });
+
+      expect(rowsOf).toHaveBeenCalledTimes(1);
+    });
+
+    it('evaluates again in a computation of the computed widgets only', () => {
+      const compiledRoot = rowsForm();
+      const { functions, rowsOf } = makeRowsOf();
+      const data = { rows: ['a'] };
+      const first = computeFor(compiledRoot, data, { functions });
+
+      const second = computeTree(first, compiledRoot, data, {
+        functions,
+        onlyComputedWidgets: true,
+      });
+      computeTree(second, compiledRoot, data, { functions });
+
+      expect(rowsOf).toHaveBeenCalledTimes(2);
+    });
+
+    it('evaluates again for an instance that has no computed widget', () => {
+      const compiledRoot = rowsForm();
+      const { functions, rowsOf } = makeRowsOf();
+      const data = { rows: ['a'] };
+      computeFor(compiledRoot, data, { functions });
+
+      // A new tree for the same compiled widgets: no instance of it is computed.
+      const computedAgain = computeFor(compiledRoot, data, { functions });
+
+      expect(rowsOf).toHaveBeenCalledTimes(2);
+      expect(currentOf(computedAgain, 'list')['props'].rows).toEqual(['a']);
+    });
+
+    it('evaluates again after the widget was hidden', () => {
+      const compiledRoot = compile({
+        form: [
+          {
+            uid: 'list',
+            kind: 'display',
+            type: 'list',
+            include: { when: '$form.show === true' },
+            props: { rows: '{{ $fn.rowsOf($form.source) }}' },
+          },
+        ],
+      });
+      const { functions, rowsOf } = makeRowsOf();
+      const source = { rows: ['a'] };
+      const shown = computeFor(compiledRoot, { show: true, source }, { functions });
+      const hidden = computeFor(
+        compiledRoot,
+        { show: false, source },
+        { functions, previous: shown },
+      );
+
+      const shownAgain = computeFor(
+        compiledRoot,
+        { show: true, source },
+        { functions, previous: hidden },
+      );
+
+      expect(computedUidsOf(hidden)).toEqual(['#0']);
+      expect(rowsOf).toHaveBeenCalledTimes(2);
+      expect(currentOf(shownAgain, 'list')['props'].rows).toEqual(['a']);
+    });
+
+    it.each([
+      [
+        'the widget',
+        (list: Record<string, unknown>) => ({ ...list, include: { when: '$form.show === true' } }),
+      ],
+      [
+        'the layout above the widget',
+        (list: Record<string, unknown>) =>
+          layout('box', [list], { include: { when: '$form.show === true' } }),
+      ],
+    ])('deletes the kept result of a widget when %s is hidden', (_hiddenWidget, formOf) => {
+      const compiledRoot = compile({
+        form: [
+          formOf({
+            uid: 'list',
+            kind: 'display',
+            type: 'list',
+            props: { rows: '{{ $fn.rowsOf($form.source) }}' },
+          }),
+        ],
+      });
+      const { functions } = makeRowsOf();
+      const expression = expressionOfRows(compiledRoot);
+      const shownData = { show: true, source: { rows: ['a'] } };
+      const shown = computeFor(compiledRoot, shownData, { functions });
+      const { source } = instanceOf(shown, 'list');
+      /** The result that the form has for the list and the values of the first computation. */
+      const keptForShownData = () =>
+        keptResultOf(
+          source,
+          expression,
+          expression.reads ?? [],
+          scopeFor(shownData, functions),
+          'en-US',
+          0,
+          0,
+        );
+      const keptWhileShown = keptForShownData();
+
+      computeFor(compiledRoot, { ...shownData, show: false }, { functions, previous: shown });
+
+      expect(keptWhileShown).toEqual(['a']);
+      expect(keptForShownData()).toBe(NO_KEPT_RESULT);
+    });
+
+    it('keeps no result of an expression that cannot run', () => {
+      const compiledRoot = compile({
+        form: [
+          { uid: 'list', kind: 'display', type: 'list', props: { rows: '{{ $form.rows.pop() }}' } },
+        ],
+      });
+      const data = { rows: ['a'] };
+      const { source } = instanceOf(instancesWithFlags(compiledRoot, data), 'list');
+      const expression = expressionOfRows(compiledRoot);
+
+      expect(() => computeFor(compiledRoot, data)).toThrow(ExpressionRejectedError);
+      expect(() => computeFor(compiledRoot, data)).toThrow(ExpressionRejectedError);
+      expect(data.rows).toEqual(['a']);
+      expect(
+        keptResultOf(source, expression, expression.reads ?? [], scopeFor(data, {}), 'en-US', 0, 0),
+      ).toBe(NO_KEPT_RESULT);
+    });
+
+    it('uses a result that it kept in a computation that the error of a later widget stopped', () => {
+      const compiledRoot = compile({
+        form: [
+          {
+            uid: 'list',
+            kind: 'display',
+            type: 'list',
+            props: { rows: '{{ $fn.rowsOf($form) }}' },
+          },
+          {
+            uid: 'last',
+            kind: 'display',
+            type: 'list',
+            props: { rows: '{{ $fn.lastRows($form) }}' },
+          },
+        ],
+      });
+      const { functions: countedFunctions, rowsOf } = makeRowsOf();
+      let lastRowsFails = false;
+      const functions = {
+        ...countedFunctions,
+        lastRows: () => {
+          if (lastRowsFails) {
+            throw new Error('The host function failed');
+          }
+          return [];
+        },
+      };
+      const first = computeFor(compiledRoot, { rows: ['a'] }, { functions });
+      const nextData = { rows: ['b'] };
+      lastRowsFails = true;
+      expect(() => computeTree(first, compiledRoot, nextData, { functions })).toThrow(
+        'The host function failed',
+      );
+      lastRowsFails = false;
+
+      // The tree is the tree of before the failed computation: its widget has the rows of before.
+      const second = computeTree(first, compiledRoot, nextData, { functions });
+
+      expect(rowsOf).toHaveBeenCalledTimes(2);
+      expect(currentOf(second, 'list')['props'].rows).toEqual(['b']);
     });
   });
 

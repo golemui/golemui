@@ -1448,4 +1448,41 @@ describe('compileForm for a form that had a definition before', () => {
       });
     });
   });
+
+  describe('the values that are exactly one {{ }} and read $errors', () => {
+    /** A form with an input and a display widget whose prop `messages` has the given value. */
+    const formWithMessages = (messages: string, nameLabel = 'Name'): Definition => ({
+      form: [
+        textInput('name', 'name', { label: nameLabel }),
+        heading('summary', { props: { messages } }),
+      ],
+    });
+
+    it('says that the new definition has one when a widget gets such a value', () => {
+      const first = compile(formWithMessages('none'));
+
+      const second = compile(formWithMessages('{{ $errors }}'), first);
+
+      expect(first.root?.readsErrorsBelow).toBe(false);
+      expect(second.root?.readsErrorsBelow).toBe(true);
+    });
+
+    it('says that the new definition has none when the widget loses that value', () => {
+      const first = compile(formWithMessages('{{ $errors }}'));
+
+      const second = compile(formWithMessages('none'), first);
+
+      expect(first.root?.readsErrorsBelow).toBe(true);
+      expect(second.root?.readsErrorsBelow).toBe(false);
+    });
+
+    it('counts the value of a widget that is not compiled again', () => {
+      const first = compile(formWithMessages('{{ $errors }}'));
+
+      const second = compile(formWithMessages('{{ $errors }}', 'Full name'), first);
+
+      expect(uidsCompiledAgain(first, second)).toEqual(['#0', 'name']);
+      expect(second.root?.readsErrorsBelow).toBe(true);
+    });
+  });
 });

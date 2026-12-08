@@ -1,9 +1,13 @@
 import { errorCodes } from '../../errors';
 import { type I18nTranslator } from '../../i18n';
-import { computeWidgets } from '../../instances/compute-props';
+import { computeWidgets, forgetResultsOfWidgetsNotComputed } from '../../instances/compute-props';
 import { type ExpressionFunctions } from '../../shared';
 import { type ExpressionPolicy } from '../../utils/check-expression';
-import { calculateValidationVariables, type ValidationVariables } from '../../utils/form';
+import {
+  calculateValidationVariables,
+  isSameErrors,
+  type ValidationVariables,
+} from '../../utils/form';
 import { type State } from '../model';
 import { formExpressionScope } from './form-scope';
 
@@ -82,10 +86,26 @@ function computeIntoState(
   onlyComputedWidgets: boolean,
 ): State {
   try {
+    const { $formIsInvalid, $errors } = validationVariablesOf();
+    // The variables are built again for each computation. An expression that reads `$errors`
+    // keeps its result only while `$errors` is the same object. The comparison needs time for
+    // each message, so only a form with such an expression compares. When the two are the same,
+    // every expression of the computation reads the object of before. So the comparison must be
+    // exact, also for the key order.
+    const expressionScopeErrors =
+      state.compiled.root?.readsErrorsBelow === true &&
+      isSameErrors(state.expressionScopeErrors, $errors)
+        ? state.expressionScopeErrors
+        : $errors;
     const instances = computeWidgets(
       state.instances,
       state.compiled.root,
-      formExpressionScope(state, validationVariablesOf(), functions, metaScopeRoots),
+      formExpressionScope(
+        state,
+        { $formIsInvalid, $errors: expressionScopeErrors },
+        functions,
+        metaScopeRoots,
+      ),
       {
         data: state.data,
         activeStates: new Set(state.currentStates),
@@ -93,11 +113,19 @@ function computeIntoState(
         overrides: state.widgetPropOverrides,
         expressionPolicy,
         metaScopeRoots,
+        // Not `state.lang`: a host function and a translation give the language of the
+        // translator, also when the form got no language change for it.
+        lang: localization.lang,
+        setLanguageCount: state.setLanguageCount,
+        setDataCount: state.setDataCount,
         onlyComputedWidgets,
       },
     );
-    return { ...state, instances };
+    return { ...state, instances, expressionScopeErrors };
   } catch (err) {
+    // The computation can have shown a widget and kept its results. The form keeps the widgets
+    // of before, where that widget has no computed widget, so it must hold no results.
+    forgetResultsOfWidgetsNotComputed(state.instances);
     const error = err as Error & { code?: number };
     const code = error.code ?? errorCodes.calculateWidgetPropsError;
     return {

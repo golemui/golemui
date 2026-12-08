@@ -142,7 +142,7 @@ const repeater = (uid: string, path: string, children: unknown[]) => ({
 const zeros = (count: number): string => `[${Array.from({ length: count }, () => 0).join(',')}]`;
 
 /**
- * A list in a list, `depth` times, written with no data. With the default `innermost`, its text
+ * A list in a list, `depth` times. With the default `innermost`, it reads no data and its text
  * has 2^depth - 1 commas.
  *
  * @param innermost - The source of the value that the last list holds two times.
@@ -150,9 +150,13 @@ const zeros = (count: number): string => `[${Array.from({ length: count }, () =>
 const listThatDoubles = (depth: number, innermost = '[]'): string =>
   `${zeros(depth)}.reduce((acc, row) => [acc, acc], ${innermost})`;
 
-/** A text of 2^depth characters, written with no data. */
-const textThatDoubles = (depth: number): string =>
-  `${zeros(depth)}.reduce((acc, row) => acc + acc, 'x')`;
+/**
+ * A text of 2^depth characters. With the default `firstCharacter`, it reads no data.
+ *
+ * @param firstCharacter - The source of the character that the text repeats.
+ */
+const textThatDoubles = (depth: number, firstCharacter = "'x'"): string =>
+  `${zeros(depth)}.reduce((acc, row) => acc + acc, ${firstCharacter})`;
 
 // -----------------------------------------------------------------------------
 // Tests
@@ -590,9 +594,10 @@ describe('reducer: the result of a template', () => {
 
     it('compares a result that holds the same list many times in a bounded time', () => {
       // Each derive builds a new list of 28 levels. Each level holds the level below two times,
-      // so a comparison of every pair of lists would compare 2^28 pairs.
+      // so a comparison of every pair of lists would compare 2^28 pairs. The expression reads
+      // `$form`, so the second derive evaluates it again.
       const { state, reduce } = start({
-        form: [list({ rows: `{{ ${listThatDoubles(28)} }}` })],
+        form: [list({ rows: `{{ ${listThatDoubles(28, '[$form.none]')} }}` })],
         data: { other: 1 },
         expressionPolicy: 'strict',
       });
@@ -606,14 +611,15 @@ describe('reducer: the result of a template', () => {
     it('stops the comparison of a result that holds one long text at many places', () => {
       // Each derive builds a new list of 18 levels and a new text of 2^20 characters. The 2^18
       // places of the list hold the text, so a comparison of every pair of texts would read
-      // 2^38 characters.
+      // 2^38 characters. The expression reads `$form`, so the second derive evaluates it again.
+      const longText = textThatDoubles(20, '$form.character');
       const { state, reduce } = start({
-        form: [list({ rows: `{{ ${listThatDoubles(18, textThatDoubles(20))} }}` })],
-        data: { other: 1 },
+        form: [list({ rows: `{{ ${listThatDoubles(18, longText)} }}` })],
+        data: { character: 'x', other: 1 },
         expressionPolicy: 'strict',
       });
 
-      const next = reduce(state, setData({ other: 2 }));
+      const next = reduce(state, setData({ character: 'x', other: 2 }));
 
       expect(next.formHealth).toEqual({ status: 'ok' });
       // Two results whose comparison stops count as changed. `not.toBe` would compare every
@@ -628,8 +634,9 @@ describe('reducer: the result of a template', () => {
         parent['children'] = [{ name: 'child', parent }];
         return parent;
       };
+      // The expression reads `$form`, so the second derive evaluates it again.
       const { state, reduce } = start({
-        form: [list({ node: '{{ $fn.node() }}' })],
+        form: [list({ node: '{{ $fn.node($form.other) }}' })],
         data: { other: 1 },
         functions: { node },
       });
@@ -643,7 +650,8 @@ describe('reducer: the result of a template', () => {
     });
 
     it('compares the validator of a template in a bounded time after a new definition', () => {
-      // The validator holds a list of 28 levels, and each derive builds it again.
+      // The validator holds a list of 28 levels. The new label gives the widget a new source, so
+      // the derive of the new definition builds the list again.
       const amount = (label: string) => ({
         kind: 'input',
         uid: 'amount',

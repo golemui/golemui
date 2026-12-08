@@ -15,6 +15,12 @@ export type ReactiveExpression = string;
 /**
  * A pure function exposed to expressions via `$fn`.
  *
+ * The function must give the same result for the same arguments. The form keeps the result of a
+ * value that is exactly one `{{ }}`. It calls the function again when a value that the expression
+ * reads, such as `$form` or `$meta`, is another one, after each `setData` when the expression
+ * reads `$item`, after each language notification of the translator, when the translator has
+ * another language, and when the widget is shown again or a new definition changes it.
+ *
  * @example
  * const functions = {
  *   grandTotal: (items: Array<{ price?: number }> = []) =>

@@ -76,6 +76,13 @@ export interface FormInitConfig<ComponentType = unknown> {
    *
    * Available in every expression context: `{{...}}` string interpolation, i18n params,
    * `when` expressions (include/exclude/disabled/readonly) and state expressions.
+   *
+   * A function must give the same result for the same arguments. The form keeps the result of a
+   * value that is exactly one `{{ }}`: `"rows": "{{ $fn.visibleRows($meta.rows) }}"` calls
+   * `visibleRows` again when `$meta` is another object, after each language notification of the
+   * translator, when the translator has another language, and when the widget is shown again or
+   * a new definition changes it. A change of `$form` alone does not call it. A function that
+   * needs the time gets it as an argument, for example from `$meta`.
    */
   functions?: ExpressionFunctions;
   /**

@@ -454,4 +454,154 @@ describe('compileForm', () => {
       expect(withConditions).toEqual(['#0', 'section', 'gated', 'users', 'usersRow', 'name']);
     });
   });
+
+  describe('the values that are exactly one {{ }} and read $errors', () => {
+    const text = (uid: string, props: Record<string, unknown>) => ({
+      uid,
+      kind: 'display',
+      type: 'text',
+      props,
+    });
+
+    it.each<[string, Definition]>([
+      ['a prop', { form: [text('summary', { messages: '{{ $errors }}' })] }],
+      [
+        'a prop for one state',
+        {
+          states: { sent: '$form.sent' },
+          form: [text('summary', { 'messages.sent': '{{ $errors.name }}', messages: 'none' })],
+        },
+      ],
+      [
+        'the validator of an input',
+        {
+          form: [textInput('name', 'name', { validator: '{{ { required: !$errors.email } }}' })],
+        },
+      ],
+      [
+        'the validator of an input for one state',
+        {
+          states: { sent: '$form.sent' },
+          form: [
+            textInput('name', 'name', {
+              'validator.sent': '{{ { required: !$errors.email } }}',
+              validator: { required: true },
+            }),
+          ],
+        },
+      ],
+      [
+        'a widget in a layout',
+        {
+          form: [
+            {
+              uid: 'section',
+              kind: 'layout',
+              type: 'grid',
+              children: [text('summary', { messages: '{{ $errors }}' })],
+            },
+          ],
+        },
+      ],
+      [
+        'a widget of a row layout',
+        {
+          form: [
+            repeater('users', 'users', [text('rowMessages', { messages: '{{ $errors.users }}' })]),
+          ],
+        },
+      ],
+      [
+        'the first of two widgets',
+        {
+          form: [
+            text('summary', { messages: '{{ $errors }}' }),
+            text('title', { content: 'Title' }),
+          ],
+        },
+      ],
+      [
+        'a function of the expression',
+        { form: [text('table', { rows: '{{ $form.rows.map(row => $errors[row.id]) }}' })] },
+      ],
+    ])('says that the definition has one: %s', (_name, definition) => {
+      expect(compile(definition).root?.readsErrorsBelow).toBe(true);
+    });
+
+    it.each<[string, Definition]>([
+      ['no text with {{ }}', { form: [textInput('name', 'name')] }],
+      ['a value that reads other names', { form: [text('table', { rows: '{{ $form.rows }}' })] }],
+      [
+        'a text with characters around the {{ }}',
+        { form: [text('summary', { content: 'First message: {{ $errors.name }}' })] },
+      ],
+      [
+        'the label of an input',
+        { form: [textInput('name', 'name', { label: '{{ $errors.name }}' })] },
+      ],
+      [
+        'a condition',
+        {
+          form: [
+            textInput('name', 'name', {
+              include: { when: '$errors.email' },
+              disabled: { when: '$errors.email' },
+            }),
+          ],
+        },
+      ],
+      ['a state', { states: { failed: '$errors.name' }, form: [textInput('name', 'name')] }],
+      [
+        'a param of a translation',
+        {
+          form: [
+            text('summary', {
+              content: { key: 'summary', default: 'Messages', params: { first: '$errors.name' } },
+            }),
+          ],
+        },
+      ],
+      [
+        'an expression that cannot run',
+        { form: [text('summary', { messages: '{{ $errors.name = 1 }}' })] },
+      ],
+      [
+        'a property with that name',
+        { form: [text('summary', { messages: '{{ $form.$errors }}' })] },
+      ],
+    ])('says that the definition has none: %s', (_name, definition) => {
+      expect(compile(definition).root?.readsErrorsBelow).toBe(false);
+    });
+
+    it('tells which widgets have such a value in them, below them or in their rows', () => {
+      const compiled = compile({
+        form: [
+          text('title', { content: 'Title' }),
+          {
+            uid: 'section',
+            kind: 'layout',
+            type: 'grid',
+            children: [text('summary', { messages: '{{ $errors }}' }), textInput('name', 'name')],
+          },
+          repeater('users', 'users', [
+            text('rowMessages', { messages: '{{ $errors.users }}' }),
+            textInput('userName', 'users.items.name'),
+          ]),
+          repeater('tags', 'tags', [textInput('tag', 'tags.items')]),
+        ],
+      });
+
+      const withSuchValue = allWidgets(compiled.root)
+        .filter((widget) => widget.readsErrorsBelow)
+        .map((widget) => widget.source.uid);
+      expect(withSuchValue).toEqual([
+        '#0',
+        'section',
+        'summary',
+        'users',
+        'usersRow',
+        'rowMessages',
+      ]);
+    });
+  });
 });
