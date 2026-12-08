@@ -10,7 +10,9 @@
     "readonlyDef": { "$ref": "../core/common.schema.json#/$defs/boolOrWhen" },
     "hintProp": { "type": "string" },
     "placeholderProp": { "type": "string" },
-    "maxlengthProp": { "type": "number" }
+    "maxlengthProp": {
+      "anyOf": [{ "type": "number" }, { "$ref": "../core/common.schema.json#/$defs/oneTemplate" }]
+    }
   },
   "allOf": [{ "$ref": "../core/common.schema.json#/$defs/baseWidget" }],
   "properties": {

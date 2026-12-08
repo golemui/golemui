@@ -8,6 +8,11 @@
       "type": "string",
       "description": "A reactive expression string. Use `$form` to access form data e.g. `$form.termsAccepted === true`"
     },
+    "oneTemplate": {
+      "type": "string",
+      "pattern": "^\\{\\{(?:[^}]|\\}[^}])*\\}\\}$",
+      "description": "A text that is exactly one `{{ }}` expression, with no character before or after it, e.g. `{{ $form.items.length }}`. The widget gets the result of the expression with its type: a number, a boolean, a list, an object or null. A text with other characters around the `{{ }}`, also one space, gives a text."
+    },
     "dotPath": {
       "type": "string",
       "description": "A dot-separated path to a property in the form data"
