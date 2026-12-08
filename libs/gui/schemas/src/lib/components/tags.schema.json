@@ -23,18 +23,39 @@
       "type": "string"
     },
     "separatorsProp": {
-      "type": "array",
-      "description": "Characters or strings that trigger a new tag when typed (e.g. `[\",\", \" \"]`). Defaults to Enter key only.",
-      "items": {
-        "type": "string"
-      }
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "Characters or strings that trigger a new tag when typed (e.g. `[\",\", \" \"]`). Defaults to Enter key only."
     },
     "allowDuplicatesProp": {
-      "type": "boolean",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "description": "When true, the same tag value may be added more than once. Defaults to false."
     },
     "trimProp": {
-      "type": "boolean",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "description": "When true, whitespace is trimmed from each tag before it is added. Defaults to true."
     },
     "removeAriaLabelProp": {

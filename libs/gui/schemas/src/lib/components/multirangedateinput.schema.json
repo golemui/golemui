@@ -41,7 +41,14 @@
       "$ref": "../core/common.schema.json#/$defs/localizable"
     },
     "allowEditProp": {
-      "type": "boolean"
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "editLabelProp": {
       "$ref": "../core/common.schema.json#/$defs/localizable"

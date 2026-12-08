@@ -50,13 +50,34 @@
       "$ref": "../core/common.schema.json#/$defs/localizable"
     },
     "dayFormatProp": {
-      "enum": ["numeric", "2-digit"]
+      "anyOf": [
+        {
+          "enum": ["numeric", "2-digit"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "weekdayFormatProp": {
-      "enum": ["short", "long", "narrow"]
+      "anyOf": [
+        {
+          "enum": ["short", "long", "narrow"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "monthFormatProp": {
-      "enum": ["numeric", "2-digit", "long", "short", "narrow"]
+      "anyOf": [
+        {
+          "enum": ["numeric", "2-digit", "long", "short", "narrow"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "minDateProp": {
       "type": "string"
@@ -65,13 +86,27 @@
       "type": "string"
     },
     "numberOfMonthsProp": {
-      "type": "number"
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "disabledRangesProp": {
-      "type": "array",
-      "items": {
-        "$ref": "../ranges.schema.json#/$defs/dateRange"
-      }
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "../ranges.schema.json#/$defs/dateRange"
+          }
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     }
   },
   "allOf": [

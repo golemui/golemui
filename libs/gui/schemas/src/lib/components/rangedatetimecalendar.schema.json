@@ -36,29 +36,78 @@
     },
     "dayFormatProp": {
       "description": "Formatting of day numbers in the calendar grid (`numeric` = 1-31, `2-digit` = 01-31)",
-      "enum": ["numeric", "2-digit"]
+      "anyOf": [
+        {
+          "enum": ["numeric", "2-digit"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "weekdayFormatProp": {
       "description": "Formatting of weekday column headers (`short` = Mon, `long` = Monday, `narrow` = M)",
-      "enum": ["short", "long", "narrow"]
+      "anyOf": [
+        {
+          "enum": ["short", "long", "narrow"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "monthFormatProp": {
       "description": "Formatting of the month heading (`long` = January, `short` = Jan, `narrow` = J, `numeric` = 1, `2-digit` = 01)",
-      "enum": ["numeric", "2-digit", "long", "short", "narrow"]
+      "anyOf": [
+        {
+          "enum": ["numeric", "2-digit", "long", "short", "narrow"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "numberOfMonthsProp": {
-      "type": "number",
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "description": "Number of month panels to display side by side. Defaults to 1. The time row renders on the first panel only."
     },
     "hourFormatProp": {
-      "enum": ["12", "24"]
+      "anyOf": [
+        {
+          "enum": ["12", "24"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "minuteStepProp": {
-      "type": "number",
-      "minimum": 1
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 1
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "allowCustomTimeProp": {
-      "type": "boolean"
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "minDateTimeProp": {
       "type": "string",
@@ -69,11 +118,18 @@
       "description": "ISO-8601 date-time string for the latest selectable instant (inclusive)"
     },
     "disabledRangesProp": {
-      "type": "array",
-      "description": "Disabled instant spans (in this widget's DateTimeRange coordinate system). Blocking a whole day is a span of 00:00:00-23:59:59.",
-      "items": {
-        "$ref": "../ranges.schema.json#/$defs/dateTimeRange"
-      }
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "../ranges.schema.json#/$defs/dateTimeRange"
+          }
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "Disabled instant spans (in this widget's DateTimeRange coordinate system). Blocking a whole day is a span of 00:00:00-23:59:59."
     }
   },
   "allOf": [

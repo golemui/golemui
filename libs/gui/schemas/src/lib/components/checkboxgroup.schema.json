@@ -17,11 +17,18 @@
       "$ref": "../core/common.schema.json#/$defs/localizable"
     },
     "optionsProp": {
-      "type": "array",
-      "description": "The options to check, any number of them. Options may be primitive values (string/number), structured `{ label, value }` records, or arbitrary objects (paired with `labelField`/`valueField` for custom rendering).",
-      "items": {
-        "type": ["string", "number", "object"]
-      }
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": ["string", "number", "object"]
+          }
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "The options to check, any number of them. Options may be primitive values (string/number), structured `{ label, value }` records, or arbitrary objects (paired with `labelField`/`valueField` for custom rendering)."
     },
     "labelFieldProp": {
       "type": "string",
@@ -33,7 +40,14 @@
     },
     "directionProp": {
       "description": "Layout direction for the checkboxes (`row` = horizontal, `column` = vertical). Defaults to `column`.",
-      "enum": ["row", "column"],
+      "anyOf": [
+        {
+          "enum": ["row", "column"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "default": "column"
     }
   },

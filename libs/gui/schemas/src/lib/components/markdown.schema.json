@@ -20,22 +20,57 @@
       "$ref": "../core/common.schema.json#/$defs/localizable"
     },
     "counterModeProp": {
-      "enum": ["remaining", "current"]
+      "anyOf": [
+        {
+          "enum": ["remaining", "current"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "minimumHeightProp": {
-      "type": "number"
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "autoGrowProp": {
-      "type": "boolean"
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "defaultOpenPreviewProp": {
-      "type": "boolean"
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "toolsProp": {
-      "type": "array",
-      "items": {
-        "enum": ["H", "B", "I", "Q", "L", "OL", "UL", "|"]
-      }
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "enum": ["H", "B", "I", "Q", "L", "OL", "UL", "|"]
+          }
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "splitViewTitleProp": {
       "$ref": "../core/common.schema.json#/$defs/localizable"

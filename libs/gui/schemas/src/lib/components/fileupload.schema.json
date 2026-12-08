@@ -53,14 +53,28 @@
       "type": "string"
     },
     "acceptProp": {
-      "type": "array",
-      "description": "Accepted file types, e.g. `[\"image/*\", \".pdf\"]`. Files that do not match are refused before uploading.",
-      "items": {
-        "type": "string"
-      }
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "Accepted file types, e.g. `[\"image/*\", \".pdf\"]`. Files that do not match are refused before uploading."
     },
     "maxSizeProp": {
-      "type": "number",
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "description": "Maximum size per file, in bytes. Larger files are refused before uploading."
     },
     "buttonLabelProp": {

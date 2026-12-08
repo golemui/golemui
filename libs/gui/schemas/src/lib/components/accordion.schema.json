@@ -5,39 +5,67 @@
   "type": "object",
   "$defs": {
     "singleOpenProp": {
-      "type": "boolean",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "description": "When true, opening one section automatically closes all others. Defaults to false."
     },
     "defaultOpenProp": {
-      "type": "object",
-      "description": "Map of section UIDs to booleans indicating which sections are open on initial render",
-      "additionalProperties": {
-        "type": "boolean"
-      },
-      "minProperties": 1
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "minProperties": 1
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "Map of section UIDs to booleans indicating which sections are open on initial render"
     },
     "renderModeProp": {
       "description": "Controls when section content is rendered: `all` keeps all sections in the DOM, `activeOnly` unmounts inactive ones",
-      "enum": ["all", "activeOnly"]
+      "anyOf": [
+        {
+          "enum": ["all", "activeOnly"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "sectionsProp": {
-      "type": "array",
-      "description": "Ordered list of section definitions. Each section's `uid` must match the widget UIDs used in `children`.",
-      "minItems": 1,
-      "items": {
-        "type": "object",
-        "properties": {
-          "label": {
-            "$ref": "../core/common.schema.json#/$defs/localizable"
-          },
-          "uid": {
-            "type": "string",
-            "description": "Unique identifier linking this section definition to its widgets in `children`"
+      "anyOf": [
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "$ref": "../core/common.schema.json#/$defs/localizable"
+              },
+              "uid": {
+                "type": "string",
+                "description": "Unique identifier linking this section definition to its widgets in `children`"
+              }
+            },
+            "required": ["label", "uid"],
+            "additionalProperties": false
           }
         },
-        "required": ["label", "uid"],
-        "additionalProperties": false
-      }
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "Ordered list of section definitions. Each section's `uid` must match the widget UIDs used in `children`."
     }
   },
   "allOf": [

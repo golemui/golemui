@@ -8,7 +8,14 @@
       "$ref": "../core/common.schema.json#/$defs/localizable"
     },
     "levelProp": {
-      "enum": ["default", "info", "success", "warning", "error"]
+      "anyOf": [
+        {
+          "enum": ["default", "info", "success", "warning", "error"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     }
   },
   "allOf": [

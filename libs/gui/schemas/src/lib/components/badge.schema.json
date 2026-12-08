@@ -10,7 +10,14 @@
       "description": "The badge's text. Its color is not read out, so the text carries the meaning: \"3 new messages\", not \"3\"."
     },
     "levelProp": {
-      "enum": ["default", "info", "success", "warning", "error"],
+      "anyOf": [
+        {
+          "enum": ["default", "info", "success", "warning", "error"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
       "description": "The intent the badge shows, as an alert's. Defaults to `default`, which is neutral."
     }
   },

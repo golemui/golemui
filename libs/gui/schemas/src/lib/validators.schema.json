@@ -407,7 +407,7 @@
       "additionalProperties": true
     },
     "validator": {
-      "description": "Validation rules for this field. The `type` discriminant selects the validator: `string`, `number`, `integer`, `boolean`, `array`, `file`, `files`, `range`, or `custom`.",
+      "description": "Validation rules for this field. The `type` discriminant selects the validator: `string`, `number`, `integer`, `boolean`, `array`, `file`, `files`, `range`, or `custom`. A text that is exactly one `{{ }}` expression gives the rules from the form data: its result is a validator object, or `null` for no validation.",
       "oneOf": [
         {
           "$ref": "#/$defs/stringValidator"
@@ -432,6 +432,9 @@
         },
         {
           "$ref": "#/$defs/customValidator"
+        },
+        {
+          "$ref": "./core/common.schema.json#/$defs/oneTemplate"
         }
       ]
     }

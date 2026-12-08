@@ -17,11 +17,18 @@
       "$ref": "../core/common.schema.json#/$defs/localizable"
     },
     "itemsProp": {
-      "type": "array",
-      "description": "Items are either primitive values (string/number) or arbitrary record objects (paired with `labelField`/`valueField`/`itemRenderer` for custom rendering). Note: widget templates inside items are only supported on `repeater`, not here.",
-      "items": {
-        "type": ["string", "number", "object"]
-      }
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": ["string", "number", "object"]
+          }
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "Items are either primitive values (string/number) or arbitrary record objects (paired with `labelField`/`valueField`/`itemRenderer` for custom rendering). Note: widget templates inside items are only supported on `repeater`, not here."
     },
     "labelFieldProp": {
       "type": "string"
@@ -30,10 +37,24 @@
       "type": "string"
     },
     "heightProp": {
-      "type": "number"
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "itemHeightProp": {
-      "type": "number"
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
     },
     "itemRendererProp": {
       "type": "string"

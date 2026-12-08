@@ -20,11 +20,18 @@
       "type": "string"
     },
     "optionsProp": {
-      "type": "array",
-      "description": "Options may be primitive values (string/number), structured `{ label, value }` records, or arbitrary objects (paired with `labelField`/`valueField` for custom rendering).",
-      "items": {
-        "type": ["string", "number", "object"]
-      }
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": ["string", "number", "object"]
+          }
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "Options may be primitive values (string/number), structured `{ label, value }` records, or arbitrary objects (paired with `labelField`/`valueField` for custom rendering)."
     },
     "placeholderProp": {
       "$ref": "../core/common.schema.json#/$defs/localizable"
