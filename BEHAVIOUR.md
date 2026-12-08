@@ -1354,8 +1354,9 @@ change at the next computation, so two values of one widget can differ in that t
 So a function of the host (`$fn`) must give the same result for the same arguments. A function
 that reads the time, a random number or a variable of the app gives a result that the form keeps.
 
-A text with other characters around the `{{ }}`, the `label` of an input or of an action, a
-param of a translation config and every condition are evaluated at each computation.
+A text with other characters around the `{{ }}`, the `label` of an input or of an action and a
+param of a translation config are evaluated at each computation. Every condition is evaluated at
+each computation too, but the computation of a language notification evaluates no condition.
 
 An evaluation that throws is not kept. When a new result is equal to the kept one (a list or a
 plain object with the same content), the widget keeps the object of before. A list or an object
@@ -1386,7 +1387,10 @@ only when the expression is evaluated.
   the text of `vip` one time, and `vip` is not active now. The app loads new texts, and its
   translator notifies the same language -> the widget shows the new text. When `vip` is active
   again, the widget shows the new text of `vip`, and not the text of before.
-- Status: follows.
+- Status: follows. Not yet for a notification of the language that the form has already, when it
+  comes while the binding does not listen to the translator: a value that is exactly one `{{ }}`
+  keeps its result. React and Vue listen after the mount of the form, and a Lit form does not
+  listen while its element is detached.
 
 ## Rules for form authors
 
