@@ -245,6 +245,9 @@ const STRING_INTERPOLATION_CONCEPT: GetConceptResult = {
     '`{{...}}` slots. Each slot is a JavaScript-like expression evaluated against the live form ' +
     'state using a safe subset of JavaScript (no side effects; method calls on scope values and ' +
     'host-provided `$fn` functions are the only calls allowed). ' +
+    'A prop value that is exactly one `{{...}}` slot, with no character before or after it, gives ' +
+    'the result of the expression with its type (a number, a boolean, a list, an object), so a prop ' +
+    'that is no text can follow the data too: `"maximum": "{{$form.limit}}"`. ' +
     'i18n translation `params` objects accept a matching bare-expression format — the same ' +
     'expressions but without the `{{}}` delimiters.',
 
@@ -339,6 +342,53 @@ const STRING_INTERPOLATION_CONCEPT: GetConceptResult = {
       },
     },
     {
+      name: 'A value that is exactly one slot keeps the type of its result',
+      description:
+        'When the whole value of a prop is one `{{expression}}` slot, with no character before or ' +
+        'after it, the widget gets the result of the expression as it is: a number, a boolean, a ' +
+        'list, an object, `null` or `undefined`. So a prop that is no text can follow the data: the ' +
+        'items of a dropdown, the rows of a table, the `value` of a progress, a boolean flag, and ' +
+        'also a prop with a fixed list of texts such as the `level` of an alert. ' +
+        'The one exception is the `template` of a repeater, which is always a widget. ' +
+        'The same holds for a prop key with a state suffix (`"maximum.vip"`) and for `validator`, ' +
+        'where the result is a validator object, or `null` for no validation. ' +
+        'Any other text gives a text: one space or one line break outside the slot is enough, and ' +
+        'so are two slots. The `label` of an input or an action is always a text. ' +
+        'A slot inside the list or the object of a data prop (an item of `items`, a cell of `rows`) ' +
+        'is not evaluated: write the whole prop as one slot. ' +
+        'The form keeps the result, and evaluates the slot again only when a value that it reads ' +
+        '(`$form`, `$meta`, `$errors`, `$item` and so on) changes. ' +
+        "With the form data `{ country: 'ES', done: 3, total: 4, isCompany: true }` the example " +
+        'gives the dropdown the list that `$fn.citiesOf` returns, the progress the number 75 and ' +
+        'the input a validator that requires a value.',
+      example: {
+        $schema: FORM_SCHEMA_URL,
+        form: [
+          {
+            uid: 'city',
+            kind: 'input',
+            type: 'dropdown',
+            path: 'city',
+            props: { items: '{{$fn.citiesOf($form.country)}}' },
+          },
+          {
+            uid: 'steps',
+            kind: 'display',
+            type: 'progress',
+            props: { label: 'Steps done', value: '{{$form.done / $form.total * 100}}' },
+          },
+          {
+            uid: 'taxId',
+            kind: 'input',
+            type: 'textinput',
+            path: 'taxId',
+            label: 'Tax id',
+            validator: "{{$form.isCompany ? { type: 'string', required: true } : null}}",
+          },
+        ],
+      },
+    },
+    {
       name: 'i18n param expressions',
       description:
         'When using i18n translations, `params` values support the same expression language ' +
@@ -376,6 +426,8 @@ const STRING_INTERPOLATION_CONCEPT: GetConceptResult = {
     'Slots must reference at least one of `$form`, `$meta`, `$errors`, `$formIsInvalid`, or `$fn`. A bare identifier without a scope prefix is invalid inside `{{}}`: use `{{$form.name}}` not `{{name}}`. `$formIsInvalid` is a bare boolean — do not chain properties onto it.',
     'Inside a repeater `props.template`, slots can additionally reference `$item` (the current repeater item object) and `$index` (its zero-based position): `{{($item.quantity ?? 0) * ($item.unitPrice ?? 0)}}`. Outside a template, `$item`/`$index` are undefined and invalid.',
     'If an expression evaluates to `null` or `undefined`, the slot renders as an empty string in display text.',
+    'A value that is exactly one slot gives the result of the expression with its type, also `null` and `undefined`, in every prop (but not in the `template` of a repeater) and in `validator`. A space or a line break outside the slot makes the value a text: write `"{{$form.count}}"`, not `" {{$form.count}}"`.',
+    'A slot ends at the first `}}`. Inside a slot, put a space between two closing braces of an object, and before the closing `}}`: `{{ { a: { b: 1 } } }}`, not `{{ {a: {b: 1}} }}`.',
     'Use optional chaining (`?.`) when accessing nested fields that may not yet exist: `{{$form.address?.city}}` not `{{$form.address.city}}`.',
     'Do not use assignment `=` inside a slot — slots are read-only. Use `===` for equality checks.',
     'Slots cannot be nested: `{{$form.a {{$form.b}}}}` is invalid.',
@@ -537,7 +589,11 @@ const REACTIVE_SCOPE_CONCEPT: GetConceptResult = {
         'Calling a name the host did not provide throws at evaluation time: template slots surface a ' +
         'form-health error, `when` conditions in flags propagate the error, and `states` treat the ' +
         'expression as `false`. ' +
-        'Host functions MUST be pure: derive the result only from the arguments, no side effects.',
+        'Host functions MUST be pure: derive the result only from the arguments, no side effects. ' +
+        'The form keeps the result of a value that is exactly one `{{}}` slot, and evaluates the slot ' +
+        'again only when a value that it reads changes. So a function that reads the clock or a ' +
+        'random number keeps its first result there: give the value that changes as an argument, ' +
+        'e.g. `{{$fn.minutesSince($form.startedAt, $meta.now)}}`.',
       example: {
         $schema: FORM_SCHEMA_URL,
         form: [

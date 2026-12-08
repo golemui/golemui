@@ -56,6 +56,44 @@ describe('json_get_widget_spec', () => {
     },
   );
 
+  it('notes of a widget with a prop that is no free text explain the reference `oneTemplate` of its schema', () => {
+    const notes = getWidgetSpec({ widgetType: 'slider' }).notes.join('\n');
+
+    expect(notes).toContain('`oneTemplate`');
+    expect(notes).toContain('exactly one `{{ }}`');
+  });
+
+  describe('the note about the reference `oneTemplate`', () => {
+    const widgets = listWidgetTypes().map((widgetType) => {
+      const spec = getWidgetSpec({ widgetType });
+      return {
+        widgetType,
+        schemaHasTheReference: JSON.stringify(spec.schema).includes('#/$defs/oneTemplate'),
+        notesHaveTheNote: spec.notes.join('\n').includes('`oneTemplate`'),
+      };
+    });
+
+    it('is in the notes of every widget whose schema has the reference', () => {
+      const widgetsWithTheReference = widgets.filter((widget) => widget.schemaHasTheReference);
+      const widgetsWithoutTheNote = widgetsWithTheReference.filter(
+        (widget) => !widget.notesHaveTheNote,
+      );
+
+      expect(widgetsWithTheReference.map((widget) => widget.widgetType)).toContain('slider');
+      expect(widgetsWithoutTheNote.map((widget) => widget.widgetType)).toEqual([]);
+    });
+
+    it('is not in the notes of a widget whose schema has no such reference', () => {
+      const widgetsWithoutTheReference = widgets.filter((widget) => !widget.schemaHasTheReference);
+      const widgetsWithTheNote = widgetsWithoutTheReference.filter(
+        (widget) => widget.notesHaveTheNote,
+      );
+
+      expect(widgetsWithoutTheReference.map((widget) => widget.widgetType)).toContain('textinput');
+      expect(widgetsWithTheNote.map((widget) => widget.widgetType)).toEqual([]);
+    });
+  });
+
   it.each(listWidgetTypes())('example for %s validates against the form schema', (widgetType) => {
     const r = getWidgetSpec({ widgetType });
     const result = validateFormDefinition({ formDefinition: { form: [r.example] } });
