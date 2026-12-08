@@ -109,10 +109,10 @@ export type State = {
 
   /**
    * The number of `SET_LANGUAGE` actions that the form got. A binding sends one for each language
-   * notification of the translator, also for the language that the form has already. A function
-   * of the host can give another result after a notification, for example with the texts that
-   * the app loaded. So the form uses the result of a value that is exactly one `{{ }}` again
-   * only while this number is the same.
+   * notification that comes while it listens to the translator, also for the language that the
+   * form has already. A function of the host can give another result after a notification, for
+   * example with the texts that the app loaded. So the form uses the result of a value that is
+   * exactly one `{{ }}` again only while this number is the same.
    */
   setLanguageCount: number;
 
