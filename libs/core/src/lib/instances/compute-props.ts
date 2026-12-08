@@ -48,6 +48,12 @@ export type ComputeWidgetsContext = {
    */
   lang: string;
   /**
+   * The number of `SET_LANGUAGE` actions that the form got. The result of a value that is exactly
+   * one `{{ }}` is used again only while this number is the same, because a function of the host
+   * can give another result after a language notification.
+   */
+  setLanguageCount: number;
+  /**
    * The number of `SET_DATA` actions that the form got. The result of a value that is exactly
    * one `{{ }}` and reads `$item` is used again only while this number is the same.
    */
@@ -68,8 +74,9 @@ export type ComputeWidgetsContext = {
  *
  * The result of a value that is exactly one `{{ }}` is kept for the next computation. The
  * expression is evaluated again only when a value that it reads is another one (`Object.is`),
- * when the language is another one, in a language change, after a `SET_DATA` when it reads
- * `$item`, and for a widget that was not computed before, such as a widget that was hidden.
+ * when the language or the number of `SET_LANGUAGE` actions is another one, in a language
+ * change, after a `SET_DATA` when it reads `$item`, and for a widget that was not computed
+ * before, such as a widget that was hidden.
  *
  * @param tree - The widget instances, with their flags and with their previous computed widgets.
  * @param compiledRoot - The compiled root layout that the tree was built from.
@@ -490,6 +497,7 @@ function resultOfWholeValue(expression: CompiledExpression, computation: Computa
       reads,
       scope,
       context.lang,
+      context.setLanguageCount,
       setDataCount,
     );
     if (kept !== NO_KEPT_RESULT) {
@@ -497,7 +505,16 @@ function resultOfWholeValue(expression: CompiledExpression, computation: Computa
     }
   }
   const result = evaluateTemplate(expression, scope);
-  return keepResult(instance.source, expression, reads, scope, context.lang, setDataCount, result);
+  return keepResult(
+    instance.source,
+    expression,
+    reads,
+    scope,
+    context.lang,
+    context.setLanguageCount,
+    setDataCount,
+    result,
+  );
 }
 
 function interpolate(

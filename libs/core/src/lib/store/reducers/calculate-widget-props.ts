@@ -116,6 +116,7 @@ function computeIntoState(
         // Not `state.lang`: a host function and a translation give the language of the
         // translator, also when the form got no language change for it.
         lang: localization.lang,
+        setLanguageCount: state.setLanguageCount,
         setDataCount: state.setDataCount,
         onlyComputedWidgets,
       },

@@ -65,6 +65,7 @@ type Options = {
   overrides?: Record<string, Record<string, unknown>>;
   onlyComputedWidgets?: boolean;
   lang?: string;
+  setLanguageCount?: number;
   setDataCount?: number;
   /** The tree of a computation before, with its flags and its computed widgets. */
   previous?: WidgetInstanceTree;
@@ -106,6 +107,7 @@ const computeTree = (
     overrides = {},
     onlyComputedWidgets = false,
     lang = 'en-US',
+    setLanguageCount = 0,
     setDataCount = 0,
   }: Options = {},
 ): WidgetInstanceTree =>
@@ -116,6 +118,7 @@ const computeTree = (
     overrides,
     expressionPolicy: 'warn',
     lang,
+    setLanguageCount,
     setDataCount,
     onlyComputedWidgets,
   });
@@ -1318,6 +1321,26 @@ describe('computeWidgets', () => {
       expect(rowsOf).toHaveBeenCalledTimes(2);
     });
 
+    it('evaluates again for another count of SET_LANGUAGE actions', () => {
+      const compiledRoot = rowsForm();
+      const { functions, rowsOf } = makeRowsOf();
+      const data = { rows: ['a'] };
+      const first = computeFor(compiledRoot, data, { functions, setLanguageCount: 1 });
+
+      const sameCount = computeTree(first, compiledRoot, data, { functions, setLanguageCount: 1 });
+      const callsWithSameCount = rowsOf.mock.calls.length;
+      const nextCount = computeTree(sameCount, compiledRoot, data, {
+        functions,
+        setLanguageCount: 2,
+      });
+      computeTree(nextCount, compiledRoot, data, { functions, setLanguageCount: 2 });
+
+      expect(callsWithSameCount).toBe(1);
+      expect(rowsOf).toHaveBeenCalledTimes(2);
+      // The new list is equal to the list of before, so the tree keeps its object.
+      expect(nextCount).toBe(first);
+    });
+
     it('evaluates a value that reads $item again for another count of SET_DATA actions', () => {
       const tagsOf = vi.fn((item: { tags: string[] }) => [...item.tags]);
       const functions = { tagsOf };
@@ -1452,6 +1475,7 @@ describe('computeWidgets', () => {
           scopeFor(shownData, functions),
           'en-US',
           0,
+          0,
         );
       const keptWhileShown = keptForShownData();
 
@@ -1475,7 +1499,7 @@ describe('computeWidgets', () => {
       expect(() => computeFor(compiledRoot, data)).toThrow(ExpressionRejectedError);
       expect(data.rows).toEqual(['a']);
       expect(
-        keptResultOf(source, expression, expression.reads ?? [], scopeFor(data, {}), 'en-US', 0),
+        keptResultOf(source, expression, expression.reads ?? [], scopeFor(data, {}), 'en-US', 0, 0),
       ).toBe(NO_KEPT_RESULT);
     });
 

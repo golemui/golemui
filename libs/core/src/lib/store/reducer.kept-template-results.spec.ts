@@ -1150,5 +1150,122 @@ describe('reducer: the kept result of a value that is exactly one {{ }}', () => 
       // The new list is equal to the list of before, so the widget keeps its object.
       expect(calculatedOf(after, 'list') === calculatedOf(state, 'list')).toBe(true);
     });
+
+    // The app of these tests has a language and a version of its loaded texts. It tells the form
+    // of a change of one of them with a language notification. The translator of these tests
+    // has the language `en-US` before and after each notification.
+    describe.each([
+      [
+        'the language that the form has already, after the app loaded new texts',
+        {
+          appAfter: { lang: 'en-US', version: 2 },
+          textAfter: 'Hello Ada v2',
+          vipTextAfter: 'Hello VIP Ada v2',
+        },
+      ],
+      [
+        // A copy of a translator that the app made with a spread keeps its first language.
+        'another language, from a translator whose lang stays the language of before',
+        {
+          appAfter: { lang: 'es-ES', version: 1 },
+          textAfter: 'Hola Ada v1',
+          vipTextAfter: 'Hola VIP Ada v1',
+        },
+      ],
+    ])('a notification of %s', (_notification, { appAfter, textAfter, vipTextAfter }) => {
+      /** A host function that gives a text for the language and the loaded texts of the app. */
+      const makeGreet =
+        (app: { lang: string; version: number }) => (name: string, isVip: boolean) =>
+          `${app.lang === 'es-ES' ? 'Hola' : 'Hello'}${isVip ? ' VIP' : ''} ${name} v${app.version}`;
+
+      it('evaluates the value of a state that was not active at the notification again', () => {
+        const app = { lang: 'en-US', version: 1 };
+        const { state, reduce } = start({
+          states: { vip: '$form.vip === true' },
+          form: [
+            list({
+              text: '{{ $fn.greet($meta.name, false) }}',
+              'text.vip': '{{ $fn.greet($meta.name, true) }}',
+            }),
+          ],
+          meta: { name: 'Ada' },
+          functions: { greet: makeGreet(app) },
+        });
+        // The form keeps a result for the value of the state `vip`. Then the state is not active.
+        const vip = reduce(state, setData({ vip: true }));
+        const notVip = reduce(vip, setData({ vip: false }));
+
+        app.lang = appAfter.lang;
+        app.version = appAfter.version;
+        const notified = reduce(notVip, setLanguage(appAfter.lang));
+        const vipAgain = reduce(notified, setData({ vip: true }));
+
+        expect(propsOf(vip, 'list')['text']).toBe('Hello VIP Ada v1');
+        expect(propsOf(notified, 'list')['text']).toBe(textAfter);
+        expect(propsOf(vipAgain, 'list')['text']).toBe(vipTextAfter);
+      });
+
+      it('evaluates a widget after the widget that threw at the notification again', () => {
+        const app = { lang: 'en-US', version: 1 };
+        let isBroken = false;
+        const { state, reduce } = start({
+          form: [
+            textInput('search'),
+            {
+              uid: 'first',
+              kind: 'display',
+              type: 'list',
+              props: { rows: '{{ $fn.risky($meta.rows) }}' },
+            },
+            list({ text: '{{ $fn.greet($meta.name, false) }}' }),
+          ],
+          meta: { rows: ['a'], name: 'Ada' },
+          functions: {
+            risky: (rows: unknown) => {
+              if (isBroken) {
+                throw new Error('the function failed');
+              }
+              return rows;
+            },
+            greet: makeGreet(app),
+          },
+        });
+        expect(propsOf(state, 'list')['text']).toBe('Hello Ada v1');
+
+        // The computation of the notification stops at the widget `first`, before the list.
+        app.lang = appAfter.lang;
+        app.version = appAfter.version;
+        isBroken = true;
+        const failed = reduce(state, setLanguage(appAfter.lang));
+        expect(failed.formHealth.status).toBe('errored');
+
+        isBroken = false;
+        const repaired = keyPress('search', 'a').reduce(reduce, failed);
+
+        expect(repaired.formHealth.status).toBe('ok');
+        expect(propsOf(repaired, 'list')['text']).toBe(textAfter);
+      });
+    });
+
+    it('evaluates one time for a notification, and not again for the key press after it', () => {
+      const { functions, callsOf } = makeCountedFunctions();
+      const { state, reduce } = start({
+        form: [textInput('search'), list({ rows: '{{ $fn.copy($meta.rows) }}' })],
+        meta: { rows: ['a'] },
+        functions,
+      });
+      let after = state;
+
+      const callsForNotification = callsOf(() => {
+        after = reduce(state, setLanguage('en-US'));
+      });
+      const callsForKeyPress = callsOf(() => {
+        after = keyPress('search', 'a').reduce(reduce, after);
+      });
+
+      expect(callsForNotification).toBe(1);
+      expect(callsForKeyPress).toBe(0);
+      expect(after.setLanguageCount).toBe(1);
+    });
   });
 });

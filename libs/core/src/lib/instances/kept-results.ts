@@ -7,6 +7,8 @@ type KeptResult = {
   expression: CompiledExpression;
   /** The language of the translator in the evaluation. */
   lang: string;
+  /** The number of `SET_LANGUAGE` actions of the form at the evaluation. */
+  setLanguageCount: number;
   /**
    * The number of `SET_DATA` actions of the form at the evaluation, for an expression that reads
    * `$item`. 0 for every other expression.
@@ -27,22 +29,33 @@ export const NO_KEPT_RESULT: unique symbol = Symbol('no kept result');
 
 /**
  * Gives the result that the last evaluation of an expression gave for a widget instance, when
- * that evaluation read the same values in the same language.
+ * that evaluation read the same values in the same language, and the form got no `SET_LANGUAGE`
+ * action since.
  *
  * @param source - The `source` of the widget instance.
  * @param expression - The compiled expression of a value that is exactly one `{{ }}`.
  * @param reads - The names that the expression reads from its scope.
  * @param scope - The scope of this computation.
  * @param lang - The language of the translator in this computation.
+ * @param setLanguageCount - The number of `SET_LANGUAGE` actions of the form.
  * @param setDataCount - The number of `SET_DATA` actions of the form, for an expression that
  *   reads `$item`. 0 for every other expression.
  * @returns The kept result, the same object. {@link NO_KEPT_RESULT} when the expression has no
  *   kept result for the instance, when a value of a name of `reads` is another one (compared
- *   with `Object.is`), or when the language or `setDataCount` is another one.
+ *   with `Object.is`), or when the language, `setLanguageCount` or `setDataCount` is another
+ *   one.
  *
  * @example
  * ```ts
- * const kept = keptResultOf(instance.source, expression, ['$meta'], scope, 'en-US', 0);
+ * const kept = keptResultOf(
+ *   instance.source,
+ *   expression,
+ *   ['$meta'],
+ *   scope,
+ *   'en-US',
+ *   state.setLanguageCount,
+ *   0,
+ * );
  * const rows = kept === NO_KEPT_RESULT ? expression.evaluate(scope) : kept;
  * ```
  */
@@ -52,10 +65,16 @@ export function keptResultOf(
   reads: readonly string[],
   scope: ExpressionScope,
   lang: string,
+  setLanguageCount: number,
   setDataCount: number,
 ): unknown {
   const kept = findKeptResult(source, expression);
-  if (kept === undefined || kept.lang !== lang || kept.setDataCount !== setDataCount) {
+  if (
+    kept === undefined ||
+    kept.lang !== lang ||
+    kept.setLanguageCount !== setLanguageCount ||
+    kept.setDataCount !== setDataCount
+  ) {
     return NO_KEPT_RESULT;
   }
   const { inputs } = kept;
@@ -75,6 +94,7 @@ export function keptResultOf(
  * @param reads - The names that the expression reads from its scope.
  * @param scope - The scope of the evaluation.
  * @param lang - The language of the translator in the evaluation.
+ * @param setLanguageCount - The number of `SET_LANGUAGE` actions of the form at the evaluation.
  * @param setDataCount - The number of `SET_DATA` actions of the form at the evaluation, for an
  *   expression that reads `$item`. 0 for every other expression.
  * @param result - The result of the evaluation.
@@ -83,7 +103,16 @@ export function keptResultOf(
  *
  * @example
  * ```ts
- * const rows = keepResult(instance.source, expression, ['$meta'], scope, 'en-US', 0, evaluated);
+ * const rows = keepResult(
+ *   instance.source,
+ *   expression,
+ *   ['$meta'],
+ *   scope,
+ *   'en-US',
+ *   state.setLanguageCount,
+ *   0,
+ *   expression.evaluate(scope),
+ * );
  * ```
  */
 export function keepResult(
@@ -92,13 +121,14 @@ export function keepResult(
   reads: readonly string[],
   scope: ExpressionScope,
   lang: string,
+  setLanguageCount: number,
   setDataCount: number,
   result: unknown,
 ): unknown {
   const inputs = reads.map((name) => scope[name]);
   const kept = findKeptResult(source, expression);
   if (kept === undefined) {
-    const first: KeptResult = { expression, lang, setDataCount, inputs, result };
+    const first: KeptResult = { expression, lang, setLanguageCount, setDataCount, inputs, result };
     const resultsOfInstance = keptResultsBySource.get(source);
     if (resultsOfInstance === undefined) {
       keptResultsBySource.set(source, [first]);
@@ -108,6 +138,7 @@ export function keepResult(
     return result;
   }
   kept.lang = lang;
+  kept.setLanguageCount = setLanguageCount;
   kept.setDataCount = setDataCount;
   kept.inputs = inputs;
   // Most new results are equal to the result of before. The first check needs no call.
