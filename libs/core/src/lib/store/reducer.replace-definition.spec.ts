@@ -159,6 +159,14 @@ const repeater = (uid: string, rowWidgets: Record<string, any>[], path: string =
 /** A heading whose text cannot be computed while the data has no `missing` object. */
 const headingThatFails = heading('greeting', { props: { text: 'Hi {{$form.missing.deep}}' } });
 
+/** Two headings with a click name. The click name of `title` is the argument. */
+const twoHeadings = (titleClick: unknown) => ({
+  form: [
+    heading('title', { on: { click: titleClick } }),
+    heading('note', { on: { click: 'noteClicked' } }),
+  ],
+});
+
 // A helper of one widget has the type of an entry of a `Record`, without `undefined`, so a read
 // of a field of a missing widget throws.
 
@@ -354,6 +362,37 @@ describe('reducer: REPLACE_DEFINITION', () => {
       expect(root.children[1]).toBe(definedWidgetOf(after, 'email'));
       expect(after.formDef.form).toBe(after.compiled.root?.source);
       expect(after.data).toBe(before.data);
+    });
+
+    it('gives a display a new widget object when the new definition changes only its click name', () => {
+      const before = drive([init(twoHeadings('titleClicked')), setData({})]);
+
+      const after = makeReducer()(before, replaceWith(twoHeadings('titleOpened')));
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      const titleIsTheSameObject =
+        definedWidgetOf(after, 'title') === definedWidgetOf(before, 'title');
+      expect(titleIsTheSameObject).toBe(false);
+      expect(definedWidgetOf(after, 'title')).toHaveProperty('on', { click: 'titleOpened' });
+      expect(instanceOf(after, 'title')?.source.on).toEqual({ click: 'titleOpened' });
+      const noteIsTheSameObject =
+        definedWidgetOf(after, 'note') === definedWidgetOf(before, 'note');
+      expect(noteIsTheSameObject).toBe(true);
+      const noteInstanceIsTheSameObject = instanceOf(after, 'note') === instanceOf(before, 'note');
+      expect(noteInstanceIsTheSameObject).toBe(true);
+    });
+
+    it('keeps the widget object of a display whose click name did not change', () => {
+      const before = drive([init(twoHeadings('titleClicked')), setData({})]);
+
+      const after = makeReducer()(before, replaceWith(twoHeadings('titleClicked')));
+
+      const titleIsTheSameObject =
+        definedWidgetOf(after, 'title') === definedWidgetOf(before, 'title');
+      expect(titleIsTheSameObject).toBe(true);
+      const titleInstanceIsTheSameObject =
+        instanceOf(after, 'title') === instanceOf(before, 'title');
+      expect(titleInstanceIsTheSameObject).toBe(true);
     });
 
     it('applies a changed label, disabled, readonly, validator and include, and removes a field that the new definition drops', () => {
@@ -2518,6 +2557,26 @@ describe('reducer: REPLACE_DEFINITION', () => {
   describe('form health', () => {
     const makeBefore = () =>
       drive([init({ form: [textInput('name')] }), setData({ name: 'Ada' }), blur('name', 'name')]);
+
+    it('keeps the definition and the instances and reports code 22 for a function as the click name of a display', () => {
+      const before = drive([init(twoHeadings('titleClicked')), setData({})]);
+
+      const after = makeReducer()(before, replaceWith(twoHeadings(() => 'titleOpened')));
+
+      expect(after.formHealth).toEqual({
+        status: 'errored',
+        code: 22,
+        message:
+          '[22] form.children[0].on.click: A form definition is JSON and cannot contain a function. Write a widget as an object, a computed text as a "{{ }}" template, a condition as a "when" rule, a value for one state as a key with a state suffix, and an event handler as an event name.',
+      });
+      const formDefIsTheSameObject = after.formDef === before.formDef;
+      expect(formDefIsTheSameObject).toBe(true);
+      const compiledIsTheSameObject = after.compiled === before.compiled;
+      expect(compiledIsTheSameObject).toBe(true);
+      const instancesAreTheSameObject = after.instances === before.instances;
+      expect(instancesAreTheSameObject).toBe(true);
+      expect(definedWidgetOf(after, 'title')).toHaveProperty('on', { click: 'titleClicked' });
+    });
 
     it('keeps the whole state and reports a parse error when the definition is not JSON', () => {
       const before = makeBefore();

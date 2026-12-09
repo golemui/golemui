@@ -16,6 +16,7 @@ import FormComponent from './FormComponent.vue';
 import {
   buildConfig,
   composableOutputs,
+  type DisplayComposableOutput,
   type InputComposableOutput,
   lastComposableOutput,
   noopValidators,
@@ -57,6 +58,27 @@ const configWithSlowWidget = (
     },
   },
   widgetLoaders: { ...stubWidgetLoaders, slow: load },
+});
+
+const configWithClickEvent = (): FormInitConfig<StubComponent> => ({
+  formDef: {
+    form: {
+      uid: 'root',
+      kind: 'layout',
+      type: 'flex',
+      children: [
+        {
+          uid: 'note',
+          kind: 'display',
+          type: 'text',
+          props: { text: 'Note' },
+          on: { click: 'noteClicked' },
+        },
+      ],
+    },
+  },
+  widgetLoaders: stubWidgetLoaders,
+  data: {},
 });
 
 const configWithChangeEvent = (): FormInitConfig<StubComponent> => ({
@@ -173,6 +195,26 @@ describe('the host listeners after the form unmounts', () => {
 
     expect(formEvent).toHaveBeenCalledTimes(1);
     expect(formHealth).toHaveBeenCalledTimes(healthCallsBeforeUnmount);
+  });
+
+  it('get no form event for a click of a display after the form unmounts', async () => {
+    const formEvent = vi.fn<(event: FormEvent) => void>();
+    mountForm({
+      config: configWithClickEvent(),
+      validators: noopValidators,
+      onFormEvent: formEvent,
+    });
+    await vi.waitFor(() => expect(container.querySelector('p#note')).not.toBeNull());
+    const output = lastComposableOutput<DisplayComposableOutput>('note');
+    output.emitClick('before');
+    expect(formEvent).toHaveBeenCalledTimes(1);
+    expect(formEvent.mock.calls[0][0].name).toBe('noteClicked');
+
+    unmount();
+    output.emitClick('after');
+    output.onClick();
+
+    expect(formEvent).toHaveBeenCalledTimes(1);
   });
 });
 

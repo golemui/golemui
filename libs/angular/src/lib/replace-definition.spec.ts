@@ -14,6 +14,7 @@ import {
   WidgetSetFormComponent,
 } from './components/form/widget-set-form.component';
 import {
+  type DisplayAdapter,
   type InputAdapter,
   lastAdapter,
   noopValidators,
@@ -56,6 +57,13 @@ const formOf = (children: WidgetJson[]) => ({
 
 const firstName = textInput('firstName');
 const lastName = textInput('lastName');
+const note: WidgetJson = {
+  uid: 'note',
+  kind: 'display',
+  type: 'text',
+  props: { text: 'Note' },
+  on: { click: 'noteClicked' },
+};
 
 const coreStoreState = (form: FormCoreComponent) => form['context'].store.getState();
 
@@ -286,6 +294,17 @@ describe.each([
     adapter.valueChanged('Ada');
 
     expect(events).toEqual(['renamed']);
+  });
+
+  it('sends the click name of the new definition from a display that stays', async () => {
+    const { form, replaceDefinition } = await mountForm(formOf([note]));
+    const adapter = lastAdapter<DisplayAdapter>('note');
+
+    await replaceDefinition(formOf([{ ...note, on: { click: 'noteOpened' } }]));
+    const events = recordFormEvents(form);
+    adapter.click('detail');
+
+    expect(events).toEqual(['noteOpened']);
   });
 
   it('gives no new templateData to a widget whose values are the same', async () => {

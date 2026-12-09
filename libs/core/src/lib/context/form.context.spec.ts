@@ -129,7 +129,7 @@ const makeUsersFormDef = (rowChildren: unknown[] = []) => ({
 const threeUsers = () => ({ users: [{ name: 'Ada' }, { name: 'Linus' }, { name: 'Grace' }] });
 
 /** A `teams` repeater. Each team row has a `devs` repeater, and each dev row has a menu button. */
-const makeTeamsFormDef = () => ({
+const makeTeamsFormDef = (devRowChildren: unknown[] = []) => ({
   form: [
     {
       uid: 'teams',
@@ -153,7 +153,7 @@ const makeTeamsFormDef = () => ({
                   uid: 'devRow',
                   kind: 'layout',
                   type: 'grid',
-                  children: [button('devMenu', { click: 'devMenuClicked' })],
+                  children: [button('devMenu', { click: 'devMenuClicked' }), ...devRowChildren],
                 },
               },
             },
@@ -570,6 +570,256 @@ describe('FormContext.emitEvent', () => {
       });
 
       expect(context.store.getState().injectedValidations['name']).toEqual(['taken']);
+    });
+  });
+
+  describe('a display widget', () => {
+    const customerList = (on?: Record<string, string>, extra: Record<string, unknown> = {}) => ({
+      uid: 'list',
+      kind: 'display',
+      type: 'customer-list',
+      ...(on === undefined ? {} : { on }),
+      ...extra,
+    });
+    const vipStates = { vip: '$form.vip === true' };
+
+    it('sends the click name of a display with the detail, the widget and the data', () => {
+      const { events, actions, emitFrom } = createForm(
+        { form: [customerList({ click: 'rowClicked' })] },
+        { name: 'Ada', other: 1 },
+      );
+
+      emitFrom('click', 'list', { key: '42' });
+
+      expect(events).toHaveLength(1);
+      expect(events[0]).toEqual({
+        name: 'rowClicked',
+        data: { name: 'Ada', other: 1 },
+        detail: { key: '42' },
+        widget: { uid: 'list', type: 'customer-list' },
+        callback: expect.any(Function),
+      });
+      expect(events[0]).not.toHaveProperty('row');
+      expect(events[0].widget).not.toHaveProperty('path');
+      expect(actions).toEqual([]);
+    });
+
+    it('names a display of a repeater row by the uid of the row, and adds the row', () => {
+      const { events, emitFrom } = createForm(
+        makeUsersFormDef([
+          { uid: 'userBadge', kind: 'display', type: 'badge', on: { click: 'badgeClicked' } },
+        ]),
+        threeUsers(),
+      );
+
+      emitFrom('click', 'userBadge[1]');
+
+      expect(events.map((event) => event.name)).toEqual(['badgeClicked']);
+      expect(events[0].widget).toEqual({ uid: 'userBadge[1]', type: 'badge' });
+      expect(events[0].widget).not.toHaveProperty('path');
+      expect(events[0].row).toEqual({ index: 1, indexes: [1], path: 'users.1' });
+    });
+
+    it('adds the innermost row and every index of a display in a nested repeater', () => {
+      const { events, emitFrom } = createForm(
+        makeTeamsFormDef([
+          { uid: 'devBadge', kind: 'display', type: 'badge', on: { click: 'devBadgeClicked' } },
+        ]),
+        threeTeams(),
+      );
+
+      emitFrom('click', 'devBadge[2][1]');
+
+      expect(events[0].name).toBe('devBadgeClicked');
+      expect(events[0].widget).toEqual({ uid: 'devBadge[2][1]', type: 'badge' });
+      expect(events[0].row).toEqual({ index: 1, indexes: [2, 1], path: 'teams.2.devs.1' });
+    });
+
+    it('sends the click name of the active state of a display, with the detail', () => {
+      const { events, emitFrom } = createForm(
+        {
+          states: vipStates,
+          form: [customerList({ click: 'openCustomer', 'click.vip': 'openVipCustomer' })],
+        },
+        { vip: true },
+      );
+
+      emitFrom('click', 'list', { key: '42', index: 1 });
+
+      expect(events.map((event) => event.name)).toEqual(['openVipCustomer']);
+      expect(events[0].detail).toEqual({ key: '42', index: 1 });
+    });
+
+    it('sends the base click name of a display while the state is not active', () => {
+      const { events, emitFrom } = createForm(
+        {
+          states: vipStates,
+          form: [customerList({ click: 'openCustomer', 'click.vip': 'openVipCustomer' })],
+        },
+        { vip: false },
+      );
+
+      emitFrom('click', 'list');
+
+      expect(events.map((event) => event.name)).toEqual(['openCustomer']);
+    });
+
+    it('sends one click event of a display for each active state that has a name, in the order of the declared states', () => {
+      const { events, emitFrom } = createForm(
+        {
+          states: { bb: 'true', a: 'true' },
+          form: [customerList({ click: 'base', 'click.a': 'onA', 'click.bb': 'onBB' })],
+        },
+        {},
+      );
+
+      emitFrom('click', 'list');
+
+      expect(events.map((event) => event.name)).toEqual(['onBB', 'onA']);
+    });
+
+    it('sends no event for a display that has only the click name of a state that is not active', () => {
+      const { events, actions, emitFrom } = createForm(
+        { states: vipStates, form: [customerList({ 'click.vip': 'openVipCustomer' })] },
+        { vip: false },
+      );
+
+      emitFrom('click', 'list', { key: '42' });
+
+      expect(events).toEqual([]);
+      expect(actions).toEqual([]);
+    });
+
+    it.each<{ name: string; on?: Record<string, string> }>([
+      { name: 'with no on', on: undefined },
+      { name: 'with an empty on', on: {} },
+      { name: 'with only another event name in on', on: { load: 'listLoaded' } },
+    ])('sends no event for a click of a display $name', ({ on }) => {
+      const { events, actions, emitFrom } = createForm({ form: [customerList(on)] }, {});
+
+      emitFrom('click', 'list', { key: '42' });
+
+      expect(events).toEqual([]);
+      expect(actions).toEqual([]);
+    });
+
+    // The input is required and empty, and the form is eager: a validation would mark it.
+    const formWithEveryName = {
+      states: { vip: 'true' },
+      form: [
+        {
+          uid: 'email',
+          kind: 'input',
+          type: 'textinput',
+          path: 'email',
+          validator: { required: true },
+        },
+        customerList({
+          load: 'listLoaded',
+          click: 'openCustomer',
+          change: 'listChanged',
+          'change.vip': 'listChangedVip',
+          filter: 'listFiltered',
+          blur: 'listBlurred',
+        }),
+        { uid: 'plain', kind: 'display', type: 'customer-list' },
+      ],
+    };
+
+    it.each(['load', 'change', 'filter', 'blur'] as const)(
+      'sends no event for %s of a display, also with that name in its definition',
+      (eventType) => {
+        const { events, emitFrom } = createForm(formWithEveryName, {}, requiredValidators);
+
+        emitFrom(eventType, 'list');
+
+        expect(events).toEqual([]);
+      },
+    );
+
+    it.each(
+      (['load', 'click', 'change', 'filter', 'blur'] as const).flatMap((eventType) =>
+        ['list', 'plain'].map((uid) => ({ eventType, uid })),
+      ),
+    )('dispatches no action for $eventType of the display $uid', ({ eventType, uid }) => {
+      const { context, actions, emitFrom } = createForm(formWithEveryName, {}, requiredValidators);
+      const stateBefore = context.store.getState();
+
+      emitFrom(eventType, uid);
+
+      expect(actions).toEqual([]);
+      const stateIsTheSameObject = context.store.getState() === stateBefore;
+      expect(stateIsTheSameObject).toBe(true);
+    });
+
+    it('removes the value of a hidden input from the data of a display event', () => {
+      const { events, emitFrom } = createForm(
+        {
+          states: vipStates,
+          form: [
+            { uid: 'name', kind: 'input', type: 'textinput', path: 'name' },
+            {
+              uid: 'secret',
+              kind: 'input',
+              type: 'textinput',
+              path: 'secret',
+              include: { in: ['vip'] },
+            },
+            customerList({ click: 'rowClicked' }),
+          ],
+        },
+        { vip: false, name: 'Ada', secret: 'x' },
+      );
+
+      emitFrom('click', 'list');
+
+      expect(events[0].data).toEqual({ vip: false, name: 'Ada' });
+    });
+
+    it('sends an undefined detail when the caller of a display click gives none', () => {
+      const { events, emitFrom } = createForm(
+        { form: [customerList({ click: 'rowClicked' })] },
+        {},
+      );
+
+      emitFrom('click', 'list');
+
+      expect('detail' in events[0]).toBe(true);
+      expect(events[0].detail).toBeUndefined();
+    });
+
+    it('dispatches a widget prop override from the callback of a display event', () => {
+      const { context, events, emitFrom } = createForm(
+        { form: [customerList({ click: 'rowClicked' })] },
+        {},
+      );
+      emitFrom('click', 'list');
+
+      events[0].callback({
+        type: 'OVERRIDE_WIDGET_PROP',
+        payload: { uid: 'list', prop: 'caption', value: 'Customers' },
+      });
+
+      expect(context.store.getState().widgetPropOverrides['list']).toEqual({
+        caption: 'Customers',
+      });
+    });
+
+    it('sends the click of a display that a state hides', () => {
+      const { context, events, emitFrom } = createForm(
+        {
+          states: vipStates,
+          form: [customerList({ click: 'rowClicked' }, { include: { in: ['vip'] } })],
+        },
+        { vip: false },
+      );
+      expect(flagsOf(context.store.getState(), 'list')?.hidden).toBe(true);
+
+      emitFrom('click', 'list', { key: '42' });
+
+      expect(events.map((event) => event.name)).toEqual(['rowClicked']);
+      expect(events[0].detail).toEqual({ key: '42' });
+      expect(events[0].widget).toEqual({ uid: 'list', type: 'customer-list' });
     });
   });
 });

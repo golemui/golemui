@@ -14,6 +14,7 @@ import {
 import type { FormElement } from './components/form/form.element';
 import {
   afterLitRenderSchedule,
+  type DisplayAdapter,
   type InputAdapter,
   lastAdapter,
   noopValidators,
@@ -64,6 +65,13 @@ const formOf = (children: WidgetJson[]) => ({
 
 const firstName = textInput('firstName');
 const lastName = textInput('lastName');
+const note: WidgetJson = {
+  uid: 'note',
+  kind: 'display',
+  type: 'text',
+  props: { text: 'Note' },
+  on: { click: 'noteClicked' },
+};
 
 /** The names of the form events that bubble to `document.body`, in order. */
 const recordFormEvents = () => {
@@ -242,6 +250,17 @@ describe.each([
     adapter.valueChanged('Ada');
 
     expect(formEvents.names).toEqual(['renamed']);
+  });
+
+  it('sends the click name of the new definition from a display that stays', async () => {
+    const { replaceDefinition } = await mountForm(formOf([note]));
+    const adapter = lastAdapter<DisplayAdapter>('note');
+
+    await replaceDefinition(formOf([{ ...note, on: { click: 'noteOpened' } }]));
+    formEvents = recordFormEvents();
+    adapter.click('detail');
+
+    expect(formEvents.names).toEqual(['noteOpened']);
   });
 
   it('does not render a widget again whose values are the same', async () => {

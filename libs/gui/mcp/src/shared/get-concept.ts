@@ -1154,6 +1154,10 @@ const CUSTOM_WIDGETS_CONCEPT: GetConceptResult = {
     'A custom widget still has the fields its `kind` requires: an `input` needs `path`, and a ' +
       '`layout` needs `children`. A custom layout can hold built-in widgets in its `children`, ' +
       'and they are validated as usual.',
+    'A custom `display` can have `on` with one event name, `click`, also with a state suffix ' +
+      '(`on: { click: "openCustomer", "click.vip": "openVipCustomer" }`). The widget sends it when ' +
+      'its component calls the click function of its hook, for example for a click on a row. The ' +
+      'form event names the widget in `event.widget`. The built-in display widgets have no `on`.',
     'A repeater `template` must be a built-in layout (`accordion`, `grid`, `sidebar`, `tabs`), never ' +
       'a custom widget.',
   ],

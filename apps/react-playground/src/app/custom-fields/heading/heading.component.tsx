@@ -10,10 +10,10 @@ type OwnWidgetProps = {
 
 export function HeadingComponent(fieldInstance: WithWidget) {
   const field = fieldInstance.widget as DisplayWidget;
-  const { uid, templateData } = useDisplayWidget<OwnWidgetProps>(field);
+  const { uid, templateData, onClick } = useDisplayWidget<OwnWidgetProps>(field);
 
   return (
-    <div className="gui-widget" id={uid}>
+    <div className="gui-widget" id={uid} onClick={onClick}>
       <DynamicHeading level={templateData.level || 1}>{templateData.text}</DynamicHeading>
     </div>
   );

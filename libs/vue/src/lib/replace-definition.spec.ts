@@ -11,6 +11,7 @@ import FormComponent from './FormComponent.vue';
 import type { FormComponentHandle } from './FormComponent.types';
 import { createFormComponent, type WidgetSetFormHandle } from './createFormComponent';
 import {
+  type DisplayComposableOutput,
   type InputComposableOutput,
   composableOutputs,
   lastComposableOutput,
@@ -53,6 +54,13 @@ const formOf = (children: WidgetJson[]) => ({
 
 const firstName = textInput('firstName');
 const lastName = textInput('lastName');
+const note: WidgetJson = {
+  uid: 'note',
+  kind: 'display',
+  type: 'text',
+  props: { text: 'Note' },
+  on: { click: 'noteClicked' },
+};
 
 let app: App | null = null;
 let container: HTMLDivElement | null = null;
@@ -224,6 +232,47 @@ describe.each([
     output.onValueChanged('Ada');
 
     expect(formEvents).toEqual(['renamed']);
+  });
+
+  it('sends the click name of the new definition from a display that stays', async () => {
+    const { replaceDefinition } = await mountForm(formOf([note]), widgetLoaders);
+    const output = lastComposableOutput<DisplayComposableOutput>('note');
+
+    await replaceDefinition(formOf([{ ...note, on: { click: 'noteOpened' } }]));
+    formEvents = [];
+    output.onClick();
+    output.emitClick('detail');
+
+    expect(formEvents).toEqual(['noteOpened', 'noteOpened']);
+  });
+
+  it('sets up a display that stays one time, so its click functions stay the same functions', async () => {
+    const { replaceDefinition } = await mountForm(formOf([note]), widgetLoaders);
+    const output = lastComposableOutput<DisplayComposableOutput>('note');
+
+    await replaceDefinition(formOf([{ ...note, on: { click: 'noteOpened' } }]));
+    const after = lastComposableOutput<DisplayComposableOutput>('note');
+
+    expect(setupsOf('note').size).toBe(1);
+    expect(output.onClick).toBeTypeOf('function');
+    expect(output.emitClick).toBeTypeOf('function');
+    expect(after.onClick).toBe(output.onClick);
+    expect(after.emitClick).toBe(output.emitClick);
+  });
+
+  it('sends no click from a display that the new definition removed', async () => {
+    const { replaceDefinition } = await mountForm(formOf([firstName, note]), widgetLoaders);
+    const output = lastComposableOutput<DisplayComposableOutput>('note');
+    formEvents = [];
+    output.emitClick('before');
+    expect(formEvents).toEqual(['noteClicked']);
+
+    await replaceDefinition(formOf([firstName]));
+    formEvents = [];
+    output.emitClick('after');
+    output.onClick();
+
+    expect(formEvents).toEqual([]);
   });
 
   it('does not render a widget again whose values are the same', async () => {

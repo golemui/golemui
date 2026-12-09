@@ -4736,7 +4736,7 @@ describe('reducer end-to-end', () => {
     const driveWidget = (widget: Record<string, unknown>): State =>
       drive([init({ form: [widget] }), setData({})]);
 
-    it('drops on from a display widget, and keeps it on an action widget', () => {
+    it('keeps on of a display widget, but not in its computed widget', () => {
       const display = driveWidget({
         uid: 'title',
         kind: 'display',
@@ -4751,9 +4751,9 @@ describe('reducer end-to-end', () => {
       });
 
       expect(display.formHealth).toEqual({ status: 'ok' });
-      expect(decodedWidgetOf(display, 'title')).not.toHaveProperty('on');
+      expect(decodedWidgetOf(display, 'title')).toHaveProperty('on', { click: 'headingClicked' });
       expect(calculatedOf(display, 'title').current).not.toHaveProperty('on');
-      // The same key stays on a kind that has it.
+      // An action keeps the key in its computed widget too.
       expect(decodedWidgetOf(action, 'save')).toHaveProperty('on');
       expect(calculatedOf(action, 'save').current).toHaveProperty('on', {
         click: 'saveClicked',
@@ -4787,6 +4787,150 @@ describe('reducer end-to-end', () => {
       expect(decodedWidgetOf(action, 'save')).not.toHaveProperty('defaultValue');
       expect(calculatedOf(action, 'save').current).not.toHaveProperty('defaultValue');
       expect(decodedWidgetOf(input, 'name')).toHaveProperty('defaultValue', 'x');
+    });
+  });
+
+  describe('on of a display widget', () => {
+    const customerList = (extra: Record<string, unknown>) => ({
+      uid: 'list',
+      kind: 'display',
+      type: 'customer-list',
+      ...extra,
+    });
+    const driveList = (extra: Record<string, unknown>): State =>
+      drive([
+        init({ states: { vip: '$form.vip === true' }, form: [customerList(extra)] }),
+        setData({}),
+      ]);
+
+    it.each([
+      { name: 'a click name', on: { click: 'openCustomer' }, expected: { click: 'openCustomer' } },
+      {
+        name: 'a click name and the click name of a state',
+        on: { click: 'openCustomer', 'click.vip': 'openVipCustomer' },
+        expected: { click: 'openCustomer', 'click.vip': 'openVipCustomer' },
+      },
+      {
+        name: 'only the click name of a state',
+        on: { 'click.vip': 'openVipCustomer' },
+        expected: { click: undefined, 'click.vip': 'openVipCustomer' },
+      },
+      { name: 'an empty object', on: {}, expected: { click: undefined } },
+    ])('keeps on of a display with $name', ({ on, expected }) => {
+      const state = driveList({ on });
+
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(decodedWidgetOf(state, 'list').on).toStrictEqual(expected);
+      expect(sourcesByUid(state)['list'].on).toStrictEqual(expected);
+      expect(calculatedOf(state, 'list').current).not.toHaveProperty('on');
+    });
+
+    it.each([
+      { name: 'the event name load', on: { load: 'listLoaded' }, expected: { click: undefined } },
+      {
+        name: 'the event names change, filter and blur',
+        on: { change: 'listChanged', filter: 'listFiltered', blur: 'listBlurred' },
+        expected: { click: undefined },
+      },
+      {
+        name: 'a state suffix of another event name',
+        on: { 'load.vip': 'listLoadedVip', 'change.vip': 'listChangedVip' },
+        expected: { click: undefined },
+      },
+      { name: 'an unknown name', on: { rowClick: 'rowClicked' }, expected: { click: undefined } },
+      {
+        name: 'another event name next to click',
+        on: { click: 'openCustomer', load: 'listLoaded' },
+        expected: { click: 'openCustomer' },
+      },
+    ])('drops $name from on of a display with no error', ({ on, expected }) => {
+      const state = driveList({ on });
+
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(decodedWidgetOf(state, 'list').on).toStrictEqual(expected);
+    });
+
+    it('drops a function at an event name that a display does not have, and never calls it', () => {
+      const loadSpy = vi.fn(() => 'listLoaded');
+      const rowClickSpy = vi.fn(() => 'rowClicked');
+
+      const state = drive([
+        init({ form: [customerList({ on: { load: loadSpy, rowClick: rowClickSpy } })] }),
+        setData({}),
+        validateAllAction,
+      ]);
+
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(decodedWidgetOf(state, 'list').on).toStrictEqual({ click: undefined });
+      expect(loadSpy).not.toHaveBeenCalled();
+      expect(rowClickSpy).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { name: 'with no on', extra: {} },
+      { name: 'with on written as undefined', extra: { on: undefined } },
+    ])('gives a display $name the own key on with the value undefined', ({ extra }) => {
+      const state = driveList(extra);
+
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(Object.prototype.hasOwnProperty.call(decodedWidgetOf(state, 'list'), 'on')).toBe(true);
+      expect(decodedWidgetOf(state, 'list').on).toBeUndefined();
+    });
+
+    it.each([
+      { name: 'a list', on: [], got: 'array' },
+      { name: 'null', on: null, got: 'object' },
+      { name: 'a text', on: 'openCustomer', got: 'string' },
+      { name: 'a number', on: 42, got: 'number' },
+    ])('gives code 22 for on of a display that is $name', ({ on, got }) => {
+      const state = driveList({ on });
+
+      expect(state.formHealth).toEqual({
+        status: 'errored',
+        code: 22,
+        message: `[22] form.children[0].on: Expected object literal, got "${got}"`,
+      });
+      expect(sourcesByUid(state)).toEqual({});
+    });
+
+    it.each([
+      { name: 'a number', on: { click: 42 }, location: 'form.children[0].on.click', value: '42' },
+      {
+        name: 'null',
+        on: { click: null },
+        location: 'form.children[0].on.click',
+        value: 'null',
+      },
+      {
+        name: 'a number for a state',
+        on: { click: 'openCustomer', 'click.vip': 42 },
+        location: 'form.children[0].on.click.vip',
+        value: '42',
+      },
+    ])('gives code 22 for a click name of a display that is $name', ({ on, location, value }) => {
+      const state = driveList({ on });
+
+      expect(state.formHealth).toEqual({
+        status: 'errored',
+        code: 22,
+        message: `[22] ${location}: ${value} is not a valid string`,
+      });
+      expect(sourcesByUid(state)).toEqual({});
+    });
+
+    it('keeps the click names of a display whose states the definition does not declare', () => {
+      const state = drive([
+        init({
+          form: [customerList({ on: { click: 'openCustomer', 'click.vip': 'openVipCustomer' } })],
+        }),
+        setData({}),
+      ]);
+
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(decodedWidgetOf(state, 'list').on).toStrictEqual({
+        click: 'openCustomer',
+        'click.vip': 'openVipCustomer',
+      });
     });
   });
 
@@ -4978,6 +5122,12 @@ describe('reducer end-to-end', () => {
       ...extra,
     });
 
+    const customerList = (extra: Record<string, unknown>) => ({
+      kind: 'display',
+      type: 'customer-list',
+      ...extra,
+    });
+
     const rowsWith = (child: unknown) => ({
       kind: 'input',
       type: 'repeater',
@@ -5065,6 +5215,26 @@ describe('reducer end-to-end', () => {
         location: 'form.children[0].on',
       },
       {
+        place: 'the click name of a display',
+        formDef: { form: [customerList({ on: { click: () => 'openCustomer' } })] },
+        location: 'form.children[0].on.click',
+      },
+      {
+        place: 'the click name of a display with a state suffix',
+        formDef: {
+          states: { vip: '$form.vip === true' },
+          form: [
+            customerList({ on: { click: 'openCustomer', 'click.vip': () => 'openVipCustomer' } }),
+          ],
+        },
+        location: 'form.children[0].on.click.vip',
+      },
+      {
+        place: 'the events of a display',
+        formDef: { form: [customerList({ on: () => ({ click: 'openCustomer' }) })] },
+        location: 'form.children[0].on',
+      },
+      {
         place: 'a prop',
         formDef: { form: [{ kind: 'display', type: 'heading', props: { text: () => 'Title' } }] },
         location: 'form.children[0].props.text',
@@ -5145,6 +5315,11 @@ describe('reducer end-to-end', () => {
       ['a label', (spy: () => unknown) => ({ form: [nameInput({ label: spy })] })],
       ['a validator', (spy: () => unknown) => ({ form: [nameInput({ validator: spy })] })],
       ['an event name', (spy: () => unknown) => ({ form: [saveButton({ on: { click: spy } })] })],
+      [
+        'the click name of a display',
+        (spy: () => unknown) => ({ form: [customerList({ on: { click: spy } })] }),
+      ],
+      ['the events of a display', (spy: () => unknown) => ({ form: [customerList({ on: spy })] })],
       ['a prop', (spy: () => unknown) => ({ form: [nameInput({ props: { hint: spy } })] })],
     ])('never calls %s that is a function', (_place, makeFormDef) => {
       const spy = vi.fn(() => 'value');

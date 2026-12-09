@@ -483,7 +483,7 @@ const EXAMPLES: Record<string, Record<string, unknown>> = {
 
 // Shared by `dropdown` and `multiDropdown`: an agent reads one spec at a time, so each repeats them.
 const DROPDOWN_LOAD_NOTE =
-  'Items can load at runtime: set `props.items: []` (the key is required) and `on: { load: "<event name>" }`. The widget emits the event once when it mounts, in the browser only. The host handles it in `formEvent` and answers `event.callback({ type: "OVERRIDE_WIDGET_PROP", payload: { path: "<widget path>", prop: "items", value: [...] } })`. The event does not say which widget sent it: use one event name per field.';
+  'Items can load at runtime: set `props.items: []` (the key is required) and `on: { load: "<event name>" }`. The widget emits the event once when it mounts, in the browser only. The host handles it in `formEvent` and answers `event.callback({ type: "OVERRIDE_WIDGET_PROP", payload: { path: "<widget path>", prop: "items", value: [...] } })`.';
 const DROPDOWN_FILTER_NOTE =
   'Server-side search: add `on: { filter: "<event name>" }`. The widget then stops filtering locally: it emits the typed text as `event.detail`, `props.inputDebounce` ms after the last keystroke (default 500), and the host answers with the same `OVERRIDE_WIDGET_PROP`. Without `on.filter`, the widget filters its current items itself.';
 

@@ -1,6 +1,6 @@
 @let templateData = adapter.templateData();
 
-<div class="gui-widget">
+<div class="gui-widget" tabindex="0" (click)="adapter.click()" (keyup.enter)="adapter.click()">
   @switch (templateData.level) {
     @case (2) {
       <h2 class="heading">{{ templateData.text }}</h2>

@@ -1,4 +1,5 @@
-import type { DisplayWidget, InputWidget, OneTemplate } from '@golemui/core';
+import type { DisplayWidget, FormWidget, InputWidget, OneTemplate } from '@golemui/core';
+import { defineForm } from '@golemui/core';
 import { describe, expect, it } from 'vitest';
 import { golemForm } from './golem-form';
 
@@ -539,5 +540,239 @@ describe('golemForm typed JSON API', () => {
     });
 
     expect(formDef.form.children).toHaveLength(1);
+  });
+});
+
+// A case that must not compile has the directive above the key that gives the error. While a
+// display has no `on`, the error is on the line of `on`, so each directive is unused.
+describe('on of a display widget', () => {
+  it('accepts click and the click of a declared state in on of a display widget', () => {
+    const list: DisplayWidget<'vip'> = {
+      uid: 'list',
+      kind: 'display',
+      type: 'my-list',
+      on: { click: 'open', 'click.vip': 'openVip' },
+    };
+
+    expect(list.on).toEqual({ click: 'open', 'click.vip': 'openVip' });
+  });
+
+  it('does not compile with another event name in on of a display widget', () => {
+    const lists: DisplayWidget<'vip'>[] = [
+      {
+        uid: 'a',
+        kind: 'display',
+        type: 'my-list',
+        on: {
+          // @ts-expect-error A display sends only click.
+          load: 'x',
+        },
+      },
+      {
+        uid: 'b',
+        kind: 'display',
+        type: 'my-list',
+        on: {
+          // @ts-expect-error A display sends only click.
+          change: 'x',
+        },
+      },
+      {
+        uid: 'c',
+        kind: 'display',
+        type: 'my-list',
+        on: {
+          // @ts-expect-error A display sends only click.
+          filter: 'x',
+        },
+      },
+      {
+        uid: 'd',
+        kind: 'display',
+        type: 'my-list',
+        on: {
+          // @ts-expect-error A display sends only click.
+          blur: 'x',
+        },
+      },
+      {
+        uid: 'e',
+        kind: 'display',
+        type: 'my-list',
+        on: {
+          // @ts-expect-error A display sends only click.
+          rowClick: 'x',
+        },
+      },
+      {
+        uid: 'f',
+        kind: 'display',
+        type: 'my-list',
+        on: {
+          // @ts-expect-error A display sends only click, also with a state suffix.
+          'load.vip': 'x',
+        },
+      },
+    ];
+
+    expect(lists).toHaveLength(6);
+  });
+
+  it('does not compile with the click of a state that the display type does not declare', () => {
+    const withOtherState: DisplayWidget<'vip'> = {
+      uid: 'a',
+      kind: 'display',
+      type: 'my-list',
+      on: {
+        // @ts-expect-error The state other is not a state of the type.
+        'click.other': 'x',
+      },
+    };
+    const withNoState: DisplayWidget = {
+      uid: 'b',
+      kind: 'display',
+      type: 'my-list',
+      on: {
+        // @ts-expect-error The type declares no state.
+        'click.vip': 'x',
+      },
+    };
+
+    expect([withOtherState, withNoState]).toHaveLength(2);
+  });
+
+  it('does not compile with a click name that is no text in on of a display widget', () => {
+    const withFunction: DisplayWidget = {
+      uid: 'a',
+      kind: 'display',
+      type: 'my-list',
+      on: {
+        // @ts-expect-error An event name is a text, not a function.
+        click: () => 'open',
+      },
+    };
+    const withNumber: DisplayWidget = {
+      uid: 'b',
+      kind: 'display',
+      type: 'my-list',
+      on: {
+        // @ts-expect-error An event name is a text, not a number.
+        click: 42,
+      },
+    };
+
+    expect([withFunction, withNumber]).toHaveLength(2);
+  });
+
+  it('accepts a display with a click name as a FormWidget and in defineForm', () => {
+    const widget: FormWidget<'vip'> = {
+      uid: 'list',
+      kind: 'display',
+      type: 'my-list',
+      on: { click: 'open', 'click.vip': 'openVip' },
+    };
+    const formDef = defineForm({
+      form: [{ uid: 'list', kind: 'display', type: 'my-list', on: { click: 'open' } }],
+    });
+
+    expect(widget.kind).toBe('display');
+    expect(formDef).toBeDefined();
+  });
+
+  type AcmeList = DisplayWidget<never, Record<string, any>, { caption?: string }> & {
+    type: 'acme-list';
+  };
+
+  it('accepts a click name in on of a custom display widget', () => {
+    const formDef = golemForm<Record<string, any>, AcmeList>().create({
+      form: [{ kind: 'display', type: 'acme-list', on: { click: 'openCustomer' } }],
+    });
+
+    expect(formDef.form.children).toHaveLength(1);
+  });
+
+  it('does not compile with another event name in on of a custom display widget', () => {
+    const formDef = golemForm<Record<string, any>, AcmeList>().create({
+      form: [
+        {
+          kind: 'display',
+          type: 'acme-list',
+          on: {
+            // @ts-expect-error A display sends only click.
+            load: 'loaded',
+          },
+        },
+      ],
+    });
+
+    expect(formDef.form.children).toHaveLength(1);
+  });
+
+  it('does not compile with on in a gui display widget', () => {
+    const formDef = golemForm<Record<string, any>>().create({
+      form: [
+        {
+          kind: 'display',
+          type: 'alert',
+          props: { text: 'Saved' },
+          // @ts-expect-error A gui display widget sends no event.
+          on: { click: 'open' },
+        },
+        {
+          kind: 'display',
+          type: 'badge',
+          props: { text: 'New' },
+          // @ts-expect-error A gui display widget sends no event.
+          on: { click: 'open' },
+        },
+        {
+          kind: 'display',
+          type: 'progress',
+          props: { label: 'Loading' },
+          // @ts-expect-error A gui display widget sends no event.
+          on: { click: 'open' },
+        },
+        {
+          kind: 'display',
+          type: 'spinner',
+          // @ts-expect-error A gui display widget sends no event.
+          on: { click: 'open' },
+        },
+        {
+          kind: 'display',
+          type: 'typography',
+          props: { text: 'Hi' },
+          // @ts-expect-error A gui display widget sends no event.
+          on: { click: 'open' },
+        },
+        {
+          kind: 'display',
+          type: 'image',
+          props: { src: 'a.png', alt: 'A' },
+          // @ts-expect-error A gui display widget sends no event.
+          on: { click: 'open' },
+        },
+        {
+          kind: 'display',
+          type: 'table',
+          props: {
+            caption: 'Customers',
+            columns: [{ key: 'name', label: 'Name' }],
+            rows: [{ name: 'Ada' }],
+          },
+          // @ts-expect-error A gui display widget sends no event.
+          on: { click: 'open' },
+        },
+        {
+          kind: 'display',
+          type: 'markdownText',
+          props: { md: '# Hi' },
+          // @ts-expect-error A gui display widget sends no event.
+          on: { click: 'open' },
+        },
+      ],
+    });
+
+    expect(formDef.form.children).toHaveLength(8);
   });
 });

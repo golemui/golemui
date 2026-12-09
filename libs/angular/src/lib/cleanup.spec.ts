@@ -12,6 +12,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { FormCoreComponent } from './components/form/form.component';
 import {
   buildConfig,
+  type DisplayAdapter,
   type InputAdapter,
   lastAdapter,
   noopValidators,
@@ -60,6 +61,27 @@ const configWithSlowWidget = (load: () => Promise<Type<WithWidget>>): StubConfig
     },
   },
   widgetLoaders: { ...stubWidgetLoaders, slow: load },
+});
+
+const configWithClickEvent = (): StubConfig => ({
+  formDef: {
+    form: {
+      uid: 'root',
+      kind: 'layout',
+      type: 'flex',
+      children: [
+        {
+          uid: 'note',
+          kind: 'display',
+          type: 'text',
+          props: { text: 'Note' },
+          on: { click: 'noteClicked' },
+        },
+      ],
+    },
+  },
+  widgetLoaders: stubWidgetLoaders,
+  data: {},
 });
 
 const configWithChangeEvent = (): StubConfig => ({
@@ -195,6 +217,20 @@ describe('the host outputs after the form is destroyed', () => {
 
     expect(host.events).toHaveLength(1);
     expect(host.healths).toHaveLength(healthCountBeforeDestroy);
+  });
+
+  it('emit no form event for a click of a display after the form is destroyed', () => {
+    mountForm(configWithClickEvent());
+    const host = fixture.componentInstance;
+    const adapter = lastAdapter<DisplayAdapter>('note');
+    adapter.click('before');
+    expect(host.events).toHaveLength(1);
+    expect(host.events[0].name).toBe('noteClicked');
+
+    destroyForm();
+    adapter.click('after');
+
+    expect(host.events).toHaveLength(1);
   });
 });
 

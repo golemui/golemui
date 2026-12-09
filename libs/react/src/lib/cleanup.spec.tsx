@@ -14,6 +14,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { FormComponent } from './FormComponent';
 import {
   buildConfig,
+  type DisplayHookOutput,
   hookOutputs,
   type InputHookOutput,
   lastHookOutput,
@@ -56,6 +57,27 @@ const configWithSlowWidget = (
     },
   },
   widgetLoaders: { ...stubWidgetLoaders, slow: load },
+});
+
+const configWithClickEvent = (): FormInitConfig<StubComponent> => ({
+  formDef: {
+    form: {
+      uid: 'root',
+      kind: 'layout',
+      type: 'flex',
+      children: [
+        {
+          uid: 'note',
+          kind: 'display',
+          type: 'text',
+          props: { text: 'Note' },
+          on: { click: 'noteClicked' },
+        },
+      ],
+    },
+  },
+  widgetLoaders: stubWidgetLoaders,
+  data: {},
 });
 
 const configWithChangeEvent = (): FormInitConfig<StubComponent> => ({
@@ -221,6 +243,27 @@ describe('the host callbacks after the form unmounts', () => {
 
     expect(formEvent).toHaveBeenCalledTimes(1);
     expect(formHealth).toHaveBeenCalledTimes(healthCallsBeforeUnmount);
+  });
+
+  it('sends no form event for a click of a display after the form unmounts', async () => {
+    const formEvent = vi.fn<(event: FormEvent) => void>();
+    await render(
+      <FormComponent
+        config={configWithClickEvent()}
+        validators={noopValidators}
+        formEvent={formEvent}
+      />,
+    );
+    const note = lastHookOutput<DisplayHookOutput>('note');
+    await act(async () => note.emitClick('before'));
+    expect(formEvent).toHaveBeenCalledTimes(1);
+    expect(formEvent.mock.calls[0][0].name).toBe('noteClicked');
+
+    await unmount();
+    note.emitClick('after');
+    note.onClick();
+
+    expect(formEvent).toHaveBeenCalledTimes(1);
   });
 });
 

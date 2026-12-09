@@ -206,6 +206,55 @@
       "interpolationWarnings": []
     }
   },
+  "display/on-click": {
+    "input": {
+      "form": [
+        {
+          "kind": "display",
+          "type": "acme-list",
+          "on": {
+            "click": "openCustomer"
+          }
+        }
+      ]
+    },
+    "result": {
+      "valid": true,
+      "errors": [],
+      "warnings": [],
+      "expressionWarnings": [],
+      "interpolationWarnings": []
+    }
+  },
+  "display/on-unknown-name": {
+    "input": {
+      "form": [
+        {
+          "kind": "display",
+          "type": "acme-list",
+          "on": {
+            "load": "loaded"
+          }
+        }
+      ]
+    },
+    "result": {
+      "valid": false,
+      "errors": [
+        {
+          "path": "/form/0/on",
+          "message": "Unknown property `load` at `/form/0/on`",
+          "keyword": "additionalProperties",
+          "params": {
+            "additionalProperty": "load"
+          }
+        }
+      ],
+      "warnings": [],
+      "expressionWarnings": [],
+      "interpolationWarnings": []
+    }
+  },
   "action/valid": {
     "input": {
       "form": [

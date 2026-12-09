@@ -1,8 +1,14 @@
 import { type DisplayWidget } from '@golemui/core';
+import { useCallback } from 'react';
 import { useReactFormContext } from '../ReactFormContext';
 import { buildTemplateData, type WithFlattenedProps } from './internal/template-data';
+import { useLatestWidget } from './internal/use-latest-widget';
 import { useWidgetIds } from './internal/use-widget-ids';
 import { useViewModelAccumulator, useWidgetViewModel } from './internal/use-widget-view-model';
+
+// The computed widget of a display has no `on`. A component sends the click with `onClick` or
+// `emitClick`.
+type DisplayTemplateWidget = Omit<DisplayWidget<string>, 'on'>;
 
 export function useDisplayWidget<ExtraProps extends Record<string, any>>(
   widget: DisplayWidget<string>,
@@ -12,13 +18,32 @@ export function useDisplayWidget<ExtraProps extends Record<string, any>>(
 
   const viewModel = useWidgetViewModel(formContext.store, widget.uid);
   const templateData = useViewModelAccumulator<
-    WithFlattenedProps<DisplayWidget<string>, ExtraProps>
+    WithFlattenedProps<DisplayTemplateWidget, ExtraProps>
   >(viewModel, (previous, currentViewModel) =>
     buildTemplateData(
-      previous ?? ({} as WithFlattenedProps<DisplayWidget<string>, ExtraProps>),
+      previous ?? ({} as WithFlattenedProps<DisplayTemplateWidget, ExtraProps>),
       currentViewModel,
       formContext.dependencies,
     ),
+  );
+
+  // The functions below read the widget of the last render. So each one stays the same function
+  // when a new definition gives the widget a new object.
+  const latestWidget = useLatestWidget(widget);
+
+  const onClick = useCallback(() => {
+    formContext.emitEvent('click', latestWidget.current);
+  }, [latestWidget, formContext]);
+
+  /**
+   * Emits `click` with a detail, such as the key of the row that the user clicked. `onClick` takes
+   * no detail, so a DOM event handed to it never ends up in the form event.
+   */
+  const emitClick = useCallback(
+    (detail?: unknown) => {
+      formContext.emitEvent('click', latestWidget.current, detail);
+    },
+    [latestWidget, formContext],
   );
 
   return {
@@ -34,5 +59,7 @@ export function useDisplayWidget<ExtraProps extends Record<string, any>>(
      */
     domId: ids.domId,
     templateData,
+    onClick,
+    emitClick,
   };
 }

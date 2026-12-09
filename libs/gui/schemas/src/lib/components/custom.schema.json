@@ -53,6 +53,7 @@
       "properties": {
         "kind": { "const": "display" },
         "type": { "type": "string" },
+        "on": { "$ref": "../core/common.schema.json#/$defs/displayOn" },
         "props": { "type": "object" }
       },
       "required": ["kind", "type"]
