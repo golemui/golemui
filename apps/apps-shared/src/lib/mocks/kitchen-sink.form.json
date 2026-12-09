@@ -13,6 +13,7 @@
     {
       "kind": "display",
       "type": "app-heading",
+      "on": { "click": "headingClicked" },
       "props": {
         "text": "KITCHEN SINK",
         "level": 1
