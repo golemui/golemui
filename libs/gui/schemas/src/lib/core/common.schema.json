@@ -182,6 +182,23 @@
       },
       "additionalProperties": false
     },
+    "displayOn": {
+      "type": "object",
+      "description": "Event handlers for a display widget. A display sends only `click`, when the widget calls its click function. The key also accepts a state-suffixed variant (`\"click.<stateName>\"`) that overrides the base handler when the named state is active.",
+      "properties": {
+        "click": {
+          "type": "string",
+          "description": "Action dispatched when the widget calls its click function, for example for a click on a row"
+        }
+      },
+      "patternProperties": {
+        "^click\\.[^.]+$": {
+          "type": "string",
+          "description": "State-suffixed click handler: used instead of `click` when the named state is active (e.g. `\"click.myState\"`)"
+        }
+      },
+      "additionalProperties": false
+    },
     "baseWidget": {
       "type": "object",
       "description": "Base properties shared by all widgets. Root-level props that support state-suffixing (e.g. `\"label.myState\"`) are: `label`, `disabled`, `readonly`, `validator`, `size`. Any key inside `props` can also be suffixed. State names must be declared in the form `states` map.",
