@@ -22,6 +22,7 @@ import {
   type CompiledPath,
   type CompiledRepeater,
   type CompiledState,
+  type CompiledValue,
   type CompiledWidget,
 } from './compiled-form';
 
@@ -237,14 +238,27 @@ function compileWidget(
 
 /**
  * @param fields - The fields of the widget kind or the props of one widget.
- * @returns True when a value of the fields is exactly one `{{ }}` and reads `$errors`.
+ * @returns True when a value of the fields is exactly one `{{ }}` and reads `$errors`, also a
+ *   value at the first level of a validator object.
  */
 function hasWholeValueThatReadsErrors(fields: CompiledField[]): boolean {
-  return fields.some(({ candidates }) =>
-    candidates.some(
-      ({ value }) => value.kind === 'expression' && value.expression.reads?.includes('$errors'),
-    ),
-  );
+  return fields.some(({ candidates }) => candidates.some(({ value }) => readsErrors(value)));
+}
+
+function readsErrors(value: CompiledValue): boolean {
+  if (value.kind === 'expression') {
+    return expressionReadsErrors(value.expression);
+  }
+  if (value.kind === 'validatorObject') {
+    return value.rules.some(
+      (rule) => 'expression' in rule && expressionReadsErrors(rule.expression),
+    );
+  }
+  return false;
+}
+
+function expressionReadsErrors(expression: CompiledExpression): boolean {
+  return expression.reads?.includes('$errors') === true;
 }
 
 // -----------------------------------------------------------------------------

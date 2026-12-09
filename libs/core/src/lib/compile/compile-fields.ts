@@ -18,6 +18,7 @@ import {
   type CompiledParam,
   type CompiledPropField,
   type CompiledTranslation,
+  type CompiledValidatorRule,
   type CompiledValue,
 } from './compiled-form';
 
@@ -299,9 +300,52 @@ function compileCoreValue(
   if (name === 'defaultValue') {
     return constant(value);
   }
+  if (name === 'validator') {
+    return compileValidator(value, context);
+  }
   // The `label` of an input or of an action is always a text, so it never keeps the type of a
   // result. A prop named `label` is a prop, and it keeps the type.
   return compileTextOrTranslation(value, context, name !== 'label');
+}
+
+/**
+ * A validator is a text, as every other field, or an object. In a plain object, each value of the
+ * first level that is exactly one `{{ }}` gives the result of its expression. A deeper level, such
+ * as the texts of `messages`, is not searched.
+ */
+function compileValidator(value: unknown, context: FieldCompileContext): CompiledValue {
+  const compiled = compileTextOrTranslation(value, context, true);
+  if (compiled.kind !== 'constant' || !isPlainObject(value) || !hasOneTemplateValue(value)) {
+    return compiled;
+  }
+  const rules = Object.keys(value).map((key): CompiledValidatorRule => {
+    const valueOfKey = value[key];
+    return isOneTemplateText(valueOfKey)
+      ? { key, expression: compileOneTemplate(valueOfKey, context) }
+      : { key, value: valueOfKey };
+  });
+  return { kind: 'validatorObject', rules };
+}
+
+// This runs for every validator object of a definition, and most have no such value. So it
+// makes no list of the keys.
+function hasOneTemplateValue(validator: Record<string, unknown>): boolean {
+  for (const key in validator) {
+    if (isOneTemplateText(validator[key])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isOneTemplateText(value: unknown): value is string {
+  return typeof value === 'string' && isOneTemplate(value);
+}
+
+/** Compiles the expression of a text that is exactly one `{{ }}`. Its result keeps its type. */
+function compileOneTemplate(text: string, context: FieldCompileContext): CompiledExpression {
+  const source = text.slice(TEMPLATE_START.length, -TEMPLATE_END.length).trim();
+  return compileExpressionOfWholeValue(source, context.policy);
 }
 
 function compilePropValue(
@@ -347,11 +391,7 @@ function compileText(
   keepsType: boolean,
 ): CompiledValue {
   if (keepsType && isOneTemplate(text)) {
-    const source = text.slice(TEMPLATE_START.length, -TEMPLATE_END.length).trim();
-    return {
-      kind: 'expression',
-      expression: compileExpressionOfWholeValue(source, context.policy),
-    };
+    return { kind: 'expression', expression: compileOneTemplate(text, context) };
   }
   const parts: (string | CompiledExpression<string>)[] = [];
   let endOfLastTemplate = 0;

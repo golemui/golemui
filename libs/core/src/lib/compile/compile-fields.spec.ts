@@ -463,6 +463,225 @@ describe('the compiled fields of a widget', () => {
     });
   });
 
+  describe('a validator object with a value that is exactly one template', () => {
+    /** The compiled `validator` of an input, for the key without a state suffix. */
+    const validatorOf = (validator: unknown): CompiledValue =>
+      baseValueOf(
+        widgetOf(compile({ form: [textInput({ validator })] }), 'name').coreFields,
+        'validator',
+      );
+
+    /** Each key of a compiled validator object, with its value or with its expression as written. */
+    const rulesOf = (value: CompiledValue): [string, unknown][] =>
+      value.kind === 'validatorObject'
+        ? value.rules.map((rule) => [
+            rule.key,
+            'expression' in rule ? { source: rule.expression.source } : rule.value,
+          ])
+        : [];
+
+    /** The compiled expression of the key at a position of a compiled validator object. */
+    const expressionOf = (value: CompiledValue, position: number) => {
+      const rule = value.kind === 'validatorObject' ? value.rules[position] : undefined;
+      return rule !== undefined && 'expression' in rule ? rule.expression : undefined;
+    };
+
+    it('compiles each value of the first level that is one template as one expression', () => {
+      const messages = { minimum: 'At least {{ $form.min }}' };
+      const value = validatorOf({
+        type: 'number',
+        minimum: '{{ $form.min }}',
+        maximum: 10,
+        required: '{{$form.isCompany}}',
+        messages,
+      });
+
+      expect(rulesOf(value)).toEqual([
+        ['type', 'number'],
+        ['minimum', { source: '$form.min' }],
+        ['maximum', 10],
+        ['required', { source: '$form.isCompany' }],
+        ['messages', messages],
+      ]);
+      const lastRule = value.kind === 'validatorObject' ? value.rules[4] : undefined;
+      expect(lastRule !== undefined && 'value' in lastRule && lastRule.value).toBe(messages);
+    });
+
+    it('gives the result of the expression of a rule as it is', () => {
+      const expression = expressionOf(
+        validatorOf({ type: 'number', minimum: '{{ $form.min }}' }),
+        1,
+      );
+
+      expect(expression?.evaluate({ $form: { min: 5 } })).toBe(5);
+      expect(expression?.evaluate({ $form: { min: null } })).toBeNull();
+      expect(expression?.reads).toEqual(['$form']);
+    });
+
+    it.each([
+      ['a space before the template', ' {{ $form.min }}'],
+      ['a text after the template', '{{ $form.min }} items'],
+      ['two templates', '{{ $form.a }}{{ $form.b }}'],
+      ['no template', 'five'],
+    ])('keeps a value with %s as the text of the definition', (_case, text) => {
+      const value = validatorOf({ type: 'string', pattern: text, minLength: '{{ $form.n }}' });
+
+      expect(rulesOf(value)).toEqual([
+        ['type', 'string'],
+        ['pattern', text],
+        ['minLength', { source: '$form.n' }],
+      ]);
+    });
+
+    it('keeps a validator object with a template only below its first level as the object of the definition', () => {
+      const validator = {
+        type: 'number',
+        minimum: 5,
+        messages: { minimum: '{{ $form.min }}' },
+        limits: ['{{ $form.min }}'],
+      };
+
+      const value = validatorOf(validator);
+
+      expect(value.kind).toBe('constant');
+      expect(value.kind === 'constant' && value.value).toBe(validator);
+    });
+
+    it.each([
+      ['a list', ['{{ $form.min }}']],
+      [
+        'an object of a class',
+        new (class Rules {
+          minimum = '{{ $form.min }}';
+        })(),
+      ],
+    ])('does not search %s for a template', (_case, validator) => {
+      const value = validatorOf(validator);
+
+      expect(value.kind).toBe('constant');
+      expect(value.kind === 'constant' && value.value).toBe(validator);
+    });
+
+    it('searches an object with no prototype', () => {
+      const validator: Record<string, unknown> = Object.create(null);
+      validator['type'] = 'number';
+      validator['minimum'] = '{{ $form.min }}';
+
+      expect(rulesOf(validatorOf(validator))).toEqual([
+        ['type', 'number'],
+        ['minimum', { source: '$form.min' }],
+      ]);
+    });
+
+    it('reads each value of an object with no template one time, and keeps the object', () => {
+      let reads = 0;
+      const validator = {
+        type: 'number',
+        get minimum(): number {
+          reads += 1;
+          return 5;
+        },
+      };
+
+      const value = validatorOf(validator);
+
+      expect(value.kind === 'constant' && value.value).toBe(validator);
+      expect(reads).toBe(1);
+    });
+
+    it('compiles a template that a getter gives', () => {
+      const validator = {
+        type: 'number',
+        get minimum(): string {
+          return '{{ $form.min }}';
+        },
+      };
+
+      expect(rulesOf(validatorOf(validator))).toEqual([
+        ['type', 'number'],
+        ['minimum', { source: '$form.min' }],
+      ]);
+    });
+
+    it.each([
+      ['with no template', {}],
+      ['with a template in another key', { required: '{{ $form.must }}' }],
+    ])('keeps the error of a value whose read throws, in an object %s', (_case, rules) => {
+      const validator = {
+        type: 'number',
+        ...rules,
+        get minimum(): number {
+          throw new Error('no minimum');
+        },
+      };
+
+      expect(validatorOf(validator)).toEqual({ kind: 'failure', error: new Error('no minimum') });
+    });
+
+    it('compiles the validator of each state on its own', () => {
+      const compiled = widgetOf(
+        compile({
+          states: { vip: 'true' },
+          form: [
+            textInput({
+              validator: { type: 'number', minimum: 0 },
+              'validator.vip': { type: 'number', minimum: '{{ $form.vipMinimum }}' },
+            }),
+          ],
+        }),
+        'name',
+      );
+
+      expect(
+        fieldOf(compiled.coreFields, 'validator').candidates.map(({ state, value }) => [
+          state,
+          value.kind,
+          rulesOf(value),
+        ]),
+      ).toEqual([
+        [
+          'vip',
+          'validatorObject',
+          [
+            ['type', 'number'],
+            ['minimum', { source: '$form.vipMinimum' }],
+          ],
+        ],
+        [undefined, 'constant', []],
+      ]);
+    });
+
+    it('keeps the error of a rule expression that does not parse', () => {
+      const value = validatorOf({ type: 'number', minimum: '{{ $form..min }}' });
+
+      expect(expressionOf(value, 1)?.failure).toBeInstanceOf(SyntaxError);
+    });
+
+    it('keeps the error of a rule expression that the check rejects', () => {
+      const value = validatorOf({ type: 'number', minimum: '{{ $form.limits.pop() }}' });
+
+      expect(expressionOf(value, 1)?.failure).toBeInstanceOf(ExpressionRejectedError);
+    });
+
+    it('reads a validator object with a text key as a translation config, also when a rule is one template', () => {
+      const value = validatorOf({ key: 'rules.amount', minimum: '{{ $form.min }}' });
+
+      expect(value.kind).toBe('translation');
+    });
+
+    it('marks the widget only when a rule reads $errors', () => {
+      const withErrors = compile({
+        form: [textInput({ validator: { type: 'string', required: '{{ $errors.other }}' } })],
+      });
+      const withData = compile({
+        form: [textInput({ validator: { type: 'string', required: '{{ $form.other }}' } })],
+      });
+
+      expect(widgetOf(withErrors, 'name').readsErrorsBelow).toBe(true);
+      expect(widgetOf(withData, 'name').readsErrorsBelow).toBe(false);
+    });
+  });
+
   describe('state suffixes', () => {
     const states = { on: 'true', longer: 'true', b: 'true', a: 'true' };
 
