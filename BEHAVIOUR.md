@@ -1285,13 +1285,13 @@ label of a progress, is a prop, and it keeps the type. A `defaultValue`, an even
 searched for `{{ }}`. A result that keeps its type is data: the form does not search it for
 translation configs.
 
-A `validator` that is an object can hold such values as its rules. Each value at the first level
-of the object that is exactly one `{{ }}` gives the result of its expression, with its type. A
-result that is `null` or `undefined` leaves the key out, so the validators see no rule. The
+A `validator` that is a plain object can hold such values as its rules. Each value at the first
+level of the object that is exactly one `{{ }}` gives the result of its expression, with its type.
+A result that is `null` or `undefined` leaves the key out, so the validators see no rule. The
 validators get a new object with the results, and the object of the definition does not change.
 The form searches only the first level, so a text of `messages` stays as written. A text of a
 rule with other characters around its `{{ }}` stays as written too: the form does not evaluate
-it.
+it. An object of a class is not a plain object: the validators get it as it is.
 
 The JSON Schemas and the validator of `@golemui/gui-mcp` accept a value that is exactly one
 `{{ }}` in every prop and in `validator`, and they cannot check its result. They reject it as
