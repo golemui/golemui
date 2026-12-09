@@ -987,4 +987,103 @@ describe('Golem validators', () => {
       });
     });
   });
+
+  describe('a rule with the value null', () => {
+    // A validator that a `{{ }}` gives can have `null` for a rule, which the types do not allow.
+    const withNull = (validator: Record<string, unknown>, translator?: I18nTranslator) =>
+      validate(validator as unknown as Validator, translator);
+
+    it.each([
+      ['minimum', -1],
+      ['maximum', 1],
+      ['exclusiveMinimum', 0],
+      ['exclusiveMaximum', 0],
+      ['multipleOf', 3],
+    ])('reads %s: null of a number validator as no rule', (rule, value) => {
+      expect(getErrors(withNull({ type: 'number', [rule]: null }), value)).toEqual([]);
+    });
+
+    it.each(['minimum', 'maximum'])('reads %s: null with a message as no rule', (rule) => {
+      const schema = withNull({
+        type: 'number',
+        [rule]: null,
+        messages: { [rule]: 'Outside the limit' },
+      });
+
+      expect(getErrors(schema, -1)).toEqual([]);
+      expect(getErrors(schema, 1)).toEqual([]);
+    });
+
+    it.each([
+      ['string', 'abc'],
+      ['number', 5],
+      ['boolean', true],
+    ])('reads const: null of a %s validator as no rule', (type, value) => {
+      expect(getErrors(withNull({ type, const: null }), value)).toEqual([]);
+    });
+
+    it('reads format: null as no rule', () => {
+      expect(getErrors(withNull({ type: 'string', format: null }), 'no email')).toEqual([]);
+    });
+
+    it.each([
+      ['with a translator', mockTranslator({})],
+      ['with no translator', undefined],
+    ])('gives the default message for a message that is null, %s', (_case, translator) => {
+      const withNullMessage = withNull(
+        { type: 'number', minimum: 5, messages: { minimum: null } },
+        translator,
+      );
+      const withNoMessage = validate({ type: 'number', minimum: 5 }, translator);
+
+      expect(getErrors(withNullMessage, 3)).toHaveLength(1);
+      expect(getErrors(withNullMessage, 3)).toEqual(getErrors(withNoMessage, 3));
+    });
+
+    it.each(['minLength', 'maxLength', 'exactLength', 'pattern', 'enum', 'required'])(
+      'reads %s: null of a string validator as no rule',
+      (rule) => {
+        expect(getErrors(withNull({ type: 'string', [rule]: null }), 'abc')).toEqual([]);
+      },
+    );
+
+    it.each([
+      ['minimum: 0', { type: 'number', minimum: 0 }, -1],
+      ['maximum: 0', { type: 'number', maximum: 0 }, 5],
+      ['exclusiveMinimum: 0', { type: 'number', exclusiveMinimum: 0 }, -5],
+      ['exclusiveMaximum: 0', { type: 'number', exclusiveMaximum: 0 }, 5],
+      ['multipleOf: 0', { type: 'number', multipleOf: 0 }, 3],
+      ['const: 0', { type: 'number', const: 0 }, 5],
+      ['const: false', { type: 'boolean', const: false }, true],
+      ["const: ''", { type: 'string', const: '' }, 'a'],
+    ])('still reads %s as a rule', (_rule, validator, value) => {
+      expect(getErrors(withNull(validator), value)).toHaveLength(1);
+    });
+
+    it("still reads format: '' as a format, which no validator knows", () => {
+      expect(() => withNull({ type: 'string', format: '' })).toThrow(
+        'Unknown string validation format: ""',
+      );
+    });
+
+    it('still gives a message that is the empty text', () => {
+      const schema = withNull({ type: 'string', required: true, messages: { required: '' } });
+
+      expect(getErrors(schema, '')).toEqual(['']);
+    });
+
+    it('gives null to a custom rule of the host, which decides what it means', () => {
+      const params: unknown[] = [];
+      const validateWithCustom = initValidators({
+        minAge: (min: unknown) => {
+          params.push(min);
+          return validate({ type: 'number' });
+        },
+      });
+
+      validateWithCustom({ type: 'custom', minAge: null });
+
+      expect(params).toEqual([null]);
+    });
+  });
 });
