@@ -21,4 +21,17 @@ export class DisplayWidgetAdapter<
 
     this.templateDataUpdater(this.templateData);
   }
+
+  /**
+   * Emits `click` of the widget.
+   *
+   * @param detail - The `detail` of the form event, such as the key of the row that the user
+   *   clicked.
+   */
+  click(detail?: unknown) {
+    if (!this.belongsToCurrentForm()) {
+      return;
+    }
+    this.context.emitEvent('click', this.widget, detail);
+  }
 }

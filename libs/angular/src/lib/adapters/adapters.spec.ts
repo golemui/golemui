@@ -538,6 +538,50 @@ describe('DisplayWidgetAdapter', () => {
 
     expect(adapter.templateData()).toMatchObject({ text: 'Hi Ada' });
   });
+
+  const customers = {
+    uid: 'customers',
+    kind: 'display',
+    type: 'text',
+    props: { text: 'Customers' },
+    on: { click: 'openCustomer' },
+  };
+
+  it('sends the click event of a display with the detail of click', () => {
+    const { fixture } = mountForm({
+      formDef: rootLayout([customers]),
+      widgetLoaders: stubWidgetLoaders,
+      data: {},
+    });
+    const { formEvents } = fixture.componentInstance;
+    formEvents.length = 0;
+
+    lastAdapter<DisplayAdapter>('customers').click({ key: '42' });
+
+    expect(formEvents).toHaveLength(1);
+    expect(formEvents[0].name).toBe('openCustomer');
+    expect(formEvents[0].detail).toEqual({ key: '42' });
+    expect(formEvents[0].widget).toEqual({ uid: 'customers', type: 'text' });
+    expect(formEvents[0].widget).not.toHaveProperty('path');
+    expect(formEvents[0]).not.toHaveProperty('row');
+  });
+
+  it('sends the click event with an undefined detail when click gets no argument', () => {
+    const { fixture } = mountForm({
+      formDef: rootLayout([customers]),
+      widgetLoaders: stubWidgetLoaders,
+      data: {},
+    });
+    const { formEvents } = fixture.componentInstance;
+    formEvents.length = 0;
+
+    lastAdapter<DisplayAdapter>('customers').click();
+
+    expect(formEvents).toHaveLength(1);
+    expect(formEvents[0].name).toBe('openCustomer');
+    expect('detail' in formEvents[0]).toBe(true);
+    expect(formEvents[0].detail).toBeUndefined();
+  });
 });
 
 describe('the form id', () => {
@@ -723,6 +767,7 @@ describe('a call of a widget of the old form after a new config', () => {
     users: InputAdapter<unknown[]>;
     save: ActionAdapter;
     root: LayoutAdapter;
+    note: DisplayAdapter;
   };
 
   // A new config creates a new store with the same middlewares. Only the newest store records.
@@ -766,6 +811,13 @@ describe('a call of a widget of the old form after a new config', () => {
             label: 'Save',
             on: { click: 'saveClicked' },
           },
+          {
+            uid: 'note',
+            kind: 'display',
+            type: 'text',
+            props: { text: 'Note' },
+            on: { click: 'noteClicked' },
+          },
         ],
       },
     },
@@ -779,6 +831,7 @@ describe('a call of a widget of the old form after a new config', () => {
     users: lastAdapter<InputAdapter<unknown[]>>('users'),
     save: lastAdapter<ActionAdapter>('save'),
     root: lastAdapter<LayoutAdapter>('root'),
+    note: lastAdapter<DisplayAdapter>('note'),
   });
 
   /** Mounts the form and passes an equal new config. Records only what happens after that. */
@@ -815,6 +868,7 @@ describe('a call of a widget of the old form after a new config', () => {
     { method: 'InputWidgetAdapter.onBlur', call: ({ firstName }) => firstName.onBlur() },
     { method: 'ActionWidgetAdapter.click', call: ({ save }) => save.click() },
     { method: 'LayoutWidgetAdapter.change', call: ({ root }) => root.change('second') },
+    { method: 'DisplayWidgetAdapter.click', call: ({ note }) => note.click() },
   ];
 
   it.each(adapterCalls)(
@@ -851,6 +905,7 @@ describe('a call of a widget of the old form after a new config', () => {
       'firstNameBlurred',
       'saveClicked',
       'rootChanged',
+      'noteClicked',
     ]);
   });
 });
