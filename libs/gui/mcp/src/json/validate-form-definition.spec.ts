@@ -1895,8 +1895,8 @@ describe('json_validate_form_definition', () => {
       'names the first }} as the cause for one {{ }} whose expression has a }}, in %s',
       (_case, widget, path) => {
         const result = validateWidget(widget);
-        // The check of the expressions reports the expression that the first `}}` cuts at the
-        // same path, with its own suggestion.
+        // The check of the expressions reports, at the same path, the expression that ends at the
+        // first `}}`, with its own suggestion.
         const errors = result.errors.filter(
           (error) => error.path === path && error.keyword !== 'stringInterpolation',
         );

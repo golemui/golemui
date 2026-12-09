@@ -433,8 +433,8 @@ function makeValidatorBranchSchema(definitionKey: string): Record<string, unknow
 /**
  * A rule of a validator definition can be `anyOf: [<own shape>, <oneTemplate>]`, as a prop of a
  * widget schema. The branch validators check the own shape only, for the reasons that
- * `keepOwnShapeOfProps` gives, and the walk in `errors.ts` accepts a text that is exactly one
- * `{{ }}` as the value of a rule.
+ * `keepOwnShapeOfProps` gives. The walk in `errors.ts` accepts a text that is exactly one `{{ }}`
+ * as the value of a rule.
  *
  * @param definition - A cloned definition of the validators schema whose refs are absolute.
  *   Changed in place.
