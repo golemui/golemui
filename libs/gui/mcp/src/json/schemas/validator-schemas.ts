@@ -423,7 +423,27 @@ function makeValidatorBranchSchema(definitionKey: string): Record<string, unknow
     $defs: JSON.parse(JSON.stringify(definitions)) as Record<string, unknown>,
   };
   rewriteRefs(cloned, VALIDATORS_SCHEMA.$id);
+  keepOwnShapeOfRules(cloned);
+  for (const definition of Object.values(cloned.$defs)) {
+    keepOwnShapeOfRules(definition);
+  }
   return cloned;
+}
+
+/**
+ * A rule of a validator definition can be `anyOf: [<own shape>, <oneTemplate>]`, as a prop of a
+ * widget schema. The branch validators check the own shape only, for the reasons that
+ * `keepOwnShapeOfProps` gives, and the walk in `errors.ts` accepts a text that is exactly one
+ * `{{ }}` as the value of a rule.
+ *
+ * @param definition - A cloned definition of the validators schema whose refs are absolute.
+ *   Changed in place.
+ */
+function keepOwnShapeOfRules(definition: unknown): void {
+  const rules = (definition as { properties?: unknown } | null)?.properties;
+  if (typeof rules === 'object' && rules !== null) {
+    keepOwnShapeOfProps(rules as Record<string, unknown>);
+  }
 }
 
 /**
