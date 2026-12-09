@@ -57,9 +57,10 @@ export type OneTemplate = `{{${string}}}`;
 /**
  * A validator object of a form definition. Each optional key also takes a text that is exactly
  * one `{{ }}`: the form gives the validators the result of its expression, and it leaves the key
- * out when the result is `null` or `undefined`. A key that the validator type requires, such as
- * `type`, takes no `{{ }}`, because it cannot be left out. A validator that is a function, a list
- * or no object keeps its type.
+ * out when the result is `null` or `undefined`. The form evaluates these texts only in a plain
+ * object, and a type cannot tell a plain object from an object of a class. A key that the
+ * validator type requires, such as `type`, takes no `{{ }}`, because it cannot be left out. A
+ * validator that is a function, a list or no object keeps its type.
  */
 type ValidatorWithOneTemplateRules<V> = unknown extends V
   ? V
@@ -182,8 +183,9 @@ export type InputWidget<
     on?: On<StateKeys>;
     defaultValue?: T;
     // A text that is exactly one `{{ }}` gives the validator: the result of its expression. In
-    // a validator object, it gives the value of one rule.
-    validator?: OneTemplate | ValidatorWithOneTemplateRules<V>;
+    // a validator that is a plain object, it gives the value of one rule. The union has `V` too:
+    // TypeScript does not resolve the mapped type while `V` is a type parameter.
+    validator?: OneTemplate | V | ValidatorWithOneTemplateRules<V>;
   },
   'disabled' | 'readonly' | 'label' | 'validator' | 'size',
   StateKeys

@@ -1,4 +1,4 @@
-import type { DisplayWidget, OneTemplate } from '@golemui/core';
+import type { DisplayWidget, InputWidget, OneTemplate } from '@golemui/core';
 import { describe, expect, it } from 'vitest';
 import { golemForm } from './golem-form';
 
@@ -471,6 +471,25 @@ describe('golemForm typed JSON API', () => {
     });
 
     expect(formDef.form.children).toHaveLength(6);
+  });
+
+  it('accepts a value of a type parameter as the validator of an input', () => {
+    // Generic code of a widget set gives an input a validator of its own type parameter.
+    const inputOf = <V>(
+      path: string,
+      validator: V,
+    ): InputWidget<string, never, Record<string, unknown>, Record<string, unknown>, V> => ({
+      uid: path,
+      kind: 'input',
+      type: 'textinput',
+      path,
+      validator,
+    });
+
+    expect(inputOf('amount', { type: 'number', minimum: 5 }).validator).toEqual({
+      type: 'number',
+      minimum: 5,
+    });
   });
 
   it('does not compile with a text as the row template of a repeater', () => {
