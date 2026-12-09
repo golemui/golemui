@@ -618,6 +618,130 @@ describe('json_validate_form_definition', () => {
     expect(result.expressionWarnings.some((w) => /Unclosed/.test(w.message))).toBe(true);
   });
 
+  describe('on of a display widget', () => {
+    const validateList = (on: unknown, states?: Record<string, string>) =>
+      validateFormDefinition({
+        formDefinition: {
+          ...(states === undefined ? {} : { states }),
+          form: [{ uid: 'list', kind: 'display', type: 'app-list', on } as never],
+        },
+      });
+
+    it('accepts a click name on a custom display', () => {
+      const result = validateList({ click: 'open' });
+
+      expect(result.valid).toBe(true);
+      expect(result.errors).toEqual([]);
+      expect(result.warnings).toEqual([]);
+    });
+
+    it('accepts a click name with a state suffix on a custom display', () => {
+      const result = validateList(
+        { click: 'open', 'click.vip': 'openVip' },
+        { vip: '$form.vip === true' },
+      );
+
+      expect(result.valid).toBe(true);
+      expect(result.errors).toEqual([]);
+    });
+
+    it.each(['load', 'change', 'filter', 'blur', 'rowClick', 'load.vip', 'click.a.b'])(
+      'names %s as an unknown property of on of a custom display',
+      (name) => {
+        const result = validateList({ [name]: 'handler' });
+
+        expect(result.valid).toBe(false);
+        expect(result.errors).toHaveLength(1);
+        expect(result.errors[0]).toMatchObject({
+          path: '/form/0/on',
+          message: `Unknown property \`${name}\` at \`/form/0/on\``,
+          keyword: 'additionalProperties',
+          params: { additionalProperty: name },
+        });
+      },
+    );
+
+    it.each([
+      {
+        name: 'a list',
+        on: [],
+        error: {
+          path: '/form/0/on',
+          message: 'Expected type object at `/form/0/on`, got array',
+          keyword: 'type',
+          params: { type: 'object' },
+        },
+      },
+      {
+        name: 'null',
+        on: null,
+        error: {
+          path: '/form/0/on',
+          message: 'Expected type object at `/form/0/on`, got null',
+          keyword: 'type',
+          params: { type: 'object' },
+        },
+      },
+      {
+        name: 'an object with a click name that is a number',
+        on: { click: 42 },
+        error: {
+          path: '/form/0/on/click',
+          message: 'Expected type string at `/form/0/on/click`, got 42',
+          keyword: 'type',
+          params: { type: 'string' },
+        },
+      },
+    ])('reports on of a custom display that is $name', ({ on, error }) => {
+      const result = validateList(on);
+
+      expect(result.valid).toBe(false);
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]).toMatchObject(error);
+    });
+
+    it.each([
+      { type: 'alert', props: { text: 'Saved' } },
+      { type: 'badge', props: { text: 'New' } },
+      { type: 'image', props: { src: 'a.png', alt: 'A' } },
+      { type: 'markdownText', props: { md: '# Hi' } },
+      { type: 'progress', props: { label: 'Loading' } },
+      { type: 'spinner', props: undefined },
+      {
+        type: 'table',
+        props: {
+          caption: 'Customers',
+          columns: [{ key: 'name', label: 'Name' }],
+          rows: [{ name: 'Ada' }],
+        },
+      },
+      { type: 'typography', props: { text: 'Hi' } },
+    ])('keeps on an unknown property of the gui display $type', ({ type, props }) => {
+      const result = validateFormDefinition({
+        formDefinition: {
+          form: [
+            {
+              uid: 'd',
+              kind: 'display',
+              type,
+              ...(props === undefined ? {} : { props }),
+              on: { click: 'open' },
+            } as never,
+          ],
+        },
+      });
+
+      expect(result.valid).toBe(false);
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]).toMatchObject({
+        path: '/form/0',
+        message: 'Unknown property `on` at `/form/0`',
+        keyword: 'unevaluatedProperties',
+        params: { unevaluatedProperty: 'on' },
+      });
+    });
+  });
+
   // Defensive-coding rules (R1-R4), each with a positive (must flag) and a negative case.
 
   const formWith = (when: string) => ({

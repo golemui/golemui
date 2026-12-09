@@ -161,6 +161,12 @@ function customWidgetCases(): Record<string, unknown> {
     'display/unknown-property': {
       form: [{ kind: 'display', type: 'myDisplay', notAProperty: true }],
     },
+    'display/on-click': {
+      form: [{ kind: 'display', type: 'acme-list', on: { click: 'openCustomer' } }],
+    },
+    'display/on-unknown-name': {
+      form: [{ kind: 'display', type: 'acme-list', on: { load: 'loaded' } }],
+    },
     'action/valid': { form: [{ kind: 'action', type: 'myAction' }] },
     'action/unknown-property': {
       form: [{ kind: 'action', type: 'myAction', notAProperty: true }],
