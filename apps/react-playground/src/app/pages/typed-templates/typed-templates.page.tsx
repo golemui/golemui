@@ -91,6 +91,26 @@ const formDefOf = (lastText: string) => ({
       validator: "{{ { type: 'number', minimum: $form.minimum ?? 0 } }}",
     },
     {
+      uid: 'maximum',
+      kind: 'input',
+      type: 'number',
+      path: 'maximum',
+      label: 'Maximum quantity',
+    },
+    {
+      uid: 'quantity',
+      kind: 'input',
+      type: 'number',
+      path: 'quantity',
+      label: 'Quantity',
+      validator: {
+        type: 'number',
+        minimum: 1,
+        maximum: '{{ $form.maximum }}',
+        messages: "{{ { maximum: 'At most ' + $form.maximum } }}",
+      },
+    },
+    {
       uid: 'summary',
       kind: 'display',
       type: 'typography',
@@ -127,6 +147,10 @@ const pageStyles = `
  * of the amount are each exactly one `{{ }}`, so they keep the type of their result. The two
  * texts at the end have other text around the `{{ }}`, so they are texts. The panel chooses the
  * last text and the expression policy, and shows the form definition and the form health.
+ *
+ * The validator of the quantity is an object. Two of its rules are each exactly one `{{ }}`: the
+ * `maximum` and the `messages`. While the maximum quantity is empty, the quantity has no
+ * `maximum` rule.
  *
  * The rows of the orders table are one `{{ }}` that reads only `$fn` and `$meta`. The form keeps
  * their result, and it calls `rowsOf` again only when the meta or the language changes. The panel
