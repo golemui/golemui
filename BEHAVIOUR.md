@@ -1455,9 +1455,38 @@ stays until the next validation, which uses the new result.
   keeps its result. React and Vue listen after the mount of the form, and a Lit form does not
   listen while its element is detached.
 
+### 44. A display widget sends only `click`, and its event never validates
+
+A display widget keeps `on` with one event name, `click`, also with a state suffix. A custom
+display widget sends it when its component calls the click function of its hook: `onClick()` or
+`emitClick(detail)` in React and Vue, and `click(detail)` of the adapter in Lit and Angular. The
+form event names the display as rule 39 says, with no `path`. The event of a display never
+validates the form, also with `validateOn: 'eager'`. The GolemUI display widgets send no event.
+
+- Scenario: a custom list of customers opens a customer when the user clicks a row. The host gets
+  the event and the key of the row, and the inputs of the form show no new error.
+- Example:
+
+  ```json
+  {
+    "uid": "customers",
+    "kind": "display",
+    "type": "app-customer-list",
+    "on": { "click": "openCustomer" }
+  }
+  ```
+
+  -> the widget calls `emitClick({ key: '42' })`, and the host gets one event with
+  `name: 'openCustomer'`, `detail: { key: '42' }` and
+  `widget: { uid: 'customers', type: 'app-customer-list' }`. Another event name in `on`, such as
+  `load`, is dropped with no error. A value of `on` that is not an object, or a `click` that is
+  not a text, gives code 22 (rule 8).
+
+- Status: follows.
+
 ## Rules for form authors
 
-### 44. Menu item values are unique
+### 45. Menu item values are unique
 
 Two items with the same `value` in one menu are not supported. The form does not check it, and
 the items can render or select wrong.
@@ -1467,7 +1496,7 @@ the items can render or select wrong.
 - Example: `items: [{ label: 'Edit', value: 'edit' }, { label: 'Rename', value: 'edit' }]` -> not
   supported. Use a unique value for each item.
 
-### 45. A custom widget type has a hyphen
+### 46. A custom widget type has a hyphen
 
 The widget types without a hyphen are reserved for GolemUI. A custom widget, registered with
 `customWidgetLoaders` or in a widget set of its own, has a type with a hyphen, as a custom element
