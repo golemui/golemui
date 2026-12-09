@@ -301,45 +301,52 @@ type GuiAccordion<
   GolemWidget<FormType, States, V, CustomWidget>[]
 > & { type: 'accordion' };
 
-type GuiAlert<FormType extends Record<string, any>, States extends string> = DisplayWidget<
-  States,
+/** A gui display widget sends no event, so its type has no `on`. */
+type GuiDisplayWidget<
+  FormType extends Record<string, any>,
+  States extends string,
+  Props extends Record<string, any>,
+> = Omit<DisplayWidget<States, FormType, Props>, 'on'>;
+
+type GuiAlert<FormType extends Record<string, any>, States extends string> = GuiDisplayWidget<
   FormType,
+  States,
   AlertProps
 > & { type: 'alert' };
 
-type GuiBadge<FormType extends Record<string, any>, States extends string> = DisplayWidget<
-  States,
+type GuiBadge<FormType extends Record<string, any>, States extends string> = GuiDisplayWidget<
   FormType,
+  States,
   BadgeProps
 > & { type: 'badge' };
 
-type GuiProgress<FormType extends Record<string, any>, States extends string> = DisplayWidget<
-  States,
+type GuiProgress<FormType extends Record<string, any>, States extends string> = GuiDisplayWidget<
   FormType,
+  States,
   ProgressProps
 > & { type: 'progress' };
 
-type GuiSpinner<FormType extends Record<string, any>, States extends string> = DisplayWidget<
-  States,
+type GuiSpinner<FormType extends Record<string, any>, States extends string> = GuiDisplayWidget<
   FormType,
+  States,
   SpinnerProps
 > & { type: 'spinner' };
 
-type GuiTypography<FormType extends Record<string, any>, States extends string> = DisplayWidget<
-  States,
+type GuiTypography<FormType extends Record<string, any>, States extends string> = GuiDisplayWidget<
   FormType,
+  States,
   TypographyProps
 > & { type: 'typography' };
 
-type GuiImage<FormType extends Record<string, any>, States extends string> = DisplayWidget<
-  States,
+type GuiImage<FormType extends Record<string, any>, States extends string> = GuiDisplayWidget<
   FormType,
+  States,
   ImageProps
 > & { type: 'image' };
 
-type GuiTable<FormType extends Record<string, any>, States extends string> = DisplayWidget<
-  States,
+type GuiTable<FormType extends Record<string, any>, States extends string> = GuiDisplayWidget<
   FormType,
+  States,
   TableProps
 > & { type: 'table' };
 
@@ -455,11 +462,10 @@ type GuiMarkdown<FormType extends Record<string, any>, States extends string, V>
   V
 > & { type: 'markdown' };
 
-type GuiMarkdownText<FormType extends Record<string, any>, States extends string> = DisplayWidget<
-  States,
-  FormType,
-  MarkdownTextProps
-> & { type: 'markdownText' };
+type GuiMarkdownText<
+  FormType extends Record<string, any>,
+  States extends string,
+> = GuiDisplayWidget<FormType, States, MarkdownTextProps> & { type: 'markdownText' };
 
 type GuiMultiDropdown<FormType extends Record<string, any>, States extends string, V> = InputWidget<
   OptionValue[],
