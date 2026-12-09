@@ -56,6 +56,14 @@ describe('json_get_widget_spec', () => {
     },
   );
 
+  it.each(['dropdown', 'multiDropdown'])(
+    'notes of %s do not say that the event does not name its widget',
+    (widgetType) => {
+      const notes = getWidgetSpec({ widgetType }).notes.join('\n');
+      expect(notes).not.toContain('does not say which widget sent it');
+    },
+  );
+
   it('notes of a widget with a prop that is no free text explain the reference `oneTemplate` of its schema', () => {
     const notes = getWidgetSpec({ widgetType: 'slider' }).notes.join('\n');
 
