@@ -1,3 +1,5 @@
+import { isOneTemplate } from '@golemui/core/internals';
+
 export type BooleanValidatorFinding = {
   path: string;
   message: string;
@@ -16,12 +18,18 @@ export type BooleanValidatorFinding = {
  *
  * {@link lintBooleanValidators} walks a JSON form definition and applies these rules to
  * each boolean validator it finds.
+ *
+ * The form gives a rule that is exactly one `{{ }}` the result of its expression. The lint does
+ * not know that result, so a validator with such a `required` or `const` gets no finding.
  */
 export function checkBooleanValidatorRules(
   validator: { required?: unknown; const?: unknown },
   path: string,
 ): BooleanValidatorFinding[] {
   const findings: BooleanValidatorFinding[] = [];
+  if (isOneTemplateRule(validator.required) || isOneTemplateRule(validator.const)) {
+    return findings;
+  }
   const requiredIsTrue = validator.required === true;
   const constPresent = 'const' in validator && validator.const !== undefined;
 
@@ -53,6 +61,10 @@ export function checkBooleanValidatorRules(
   }
 
   return findings;
+}
+
+function isOneTemplateRule(value: unknown): boolean {
+  return typeof value === 'string' && isOneTemplate(value);
 }
 
 /**
