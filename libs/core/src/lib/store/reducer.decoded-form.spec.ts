@@ -135,6 +135,7 @@ describe('reducer: the decoded form definition', () => {
         size: undefined,
         include: undefined,
         exclude: undefined,
+        on: undefined,
         props: undefined,
       },
     ],
@@ -463,6 +464,7 @@ describe('reducer: two widgets with one uid', () => {
       size: undefined,
       include: undefined,
       exclude: undefined,
+      on: undefined,
       props: {},
     });
   });

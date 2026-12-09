@@ -1,7 +1,7 @@
 import { Subject } from 'rxjs';
 import { createFormStore, type FormStore } from '../form-store';
 import { type ValidatorFn } from '../form-validator';
-import { type ActionWidget, type InputWidget, type LayoutWidget, type On } from '../form-widget';
+import { type FormWidget, type InputWidget, type On } from '../form-widget';
 import { type I18nTranslator, identityTranslator } from '../i18n';
 import { type ItemRenderer } from '../item-renderer';
 import {
@@ -67,14 +67,12 @@ export class FormContext<ComponentType> {
     );
   }
 
-  emitEvent(
-    eventType: keyof On<string>,
-    widget: InputWidget<any, string> | ActionWidget<string> | LayoutWidget<string>,
-    detail?: any,
-  ) {
+  emitEvent(eventType: keyof On<string>, widget: FormWidget<string>, detail?: any) {
+    // The `on` of a display has only `click`, so another name reads `undefined`.
+    const on = widget.on as Record<string, EventName | undefined> | undefined;
     const currentStates = this.store.getState().currentStates;
     const matchedStates = currentStates.filter((currentState) => {
-      return widget.on?.[`${eventType}.${currentState}`] !== undefined;
+      return on?.[`${eventType}.${currentState}`] !== undefined;
     });
 
     // Once per event, not once per matched state: N matching handlers used to run N full
@@ -84,24 +82,20 @@ export class FormContext<ComponentType> {
     // More than one event can be emitted if more than one currentstate matches
     if (matchedStates.length > 0) {
       matchedStates.forEach((currentState) => {
-        const eventName = widget.on?.[`${eventType}.${currentState}`] as EventName | undefined;
+        const eventName = on?.[`${eventType}.${currentState}`];
         if (eventName) {
           this.events$.next(this.createFormEvent(eventName, widget, detail ?? undefined));
         }
       });
     } else {
-      const eventName = widget.on?.[eventType] as EventName | undefined;
+      const eventName = on?.[eventType];
       if (eventName) {
         this.events$.next(this.createFormEvent(eventName, widget, detail));
       }
     }
   }
 
-  private createFormEvent(
-    name: EventName,
-    widget: InputWidget<any, string> | ActionWidget<string> | LayoutWidget<string>,
-    detail: any,
-  ): FormEvent {
+  private createFormEvent(name: EventName, widget: FormWidget<string>, detail: any): FormEvent {
     const state = this.store.getState();
     const row = getFormEventRow(state, widget.uid);
     return {
@@ -111,7 +105,7 @@ export class FormContext<ComponentType> {
       widget: {
         uid: widget.uid,
         type: widget.type,
-        // No `path` key for the widgets that have none (actions, layouts).
+        // No `path` key for the widgets that have none (actions, layouts, displays).
         ...(widget.kind === 'input' ? { path: widget.path } : {}),
       },
       // No `row` key outside a repeater, so the events of other widgets keep their shape.
@@ -145,12 +139,14 @@ export class FormContext<ComponentType> {
     }
   }
 
-  private attemptValidation(
-    eventType: keyof On<string>,
-    widget: InputWidget<any, string> | ActionWidget<string> | LayoutWidget<string>,
-  ) {
+  private attemptValidation(eventType: keyof On<string>, widget: FormWidget<string>) {
     // Some layouts (e.g. tabs that are clicked) emit events, but we don't trigger validation for them.
     if (widget.kind === 'layout') {
+      return;
+    }
+
+    // A display holds no value, so none of its events validates.
+    if (widget.kind === 'display') {
       return;
     }
 

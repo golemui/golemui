@@ -335,9 +335,9 @@ function hasSameEntries<Entry>(first: readonly Entry[], second: readonly Entry[]
 /** True when a key of the widget, of its props or of its events holds the value for one state. */
 function hasKeyWithDot(source: FormWidget<string>): boolean {
   const hasDot = (key: string): boolean => key.includes('.');
-  // `props` can be any value, and only an action, an input or a layout has `on`.
+  // `props` can be any value. Every kind has `on`.
   const props: unknown = source.props;
-  const on: unknown = (source as { on?: unknown }).on;
+  const on: unknown = source.on;
   return (
     Object.keys(source).some(hasDot) ||
     Object.keys(props ?? {}).some(hasDot) ||

@@ -106,6 +106,17 @@ export type On<StateKeys extends UiState = never> = AllSuffixable<
 >;
 
 /**
+ * The events of a display widget: only `click`, also with a state suffix. A display sends no
+ * other event, so the type has no other key.
+ *
+ * @typeParam StateKeys - The state names that a suffixed key can use.
+ */
+type DisplayOn<StateKeys extends UiState = never> = AllSuffixable<
+  { click?: EventExpression },
+  StateKeys
+>;
+
+/**
  * The fields that every widget kind has.
  *
  * @typeParam StateKeys - The state names that a suffixed key can use.
@@ -149,7 +160,11 @@ export type DisplayWidget<
   StateKeys extends UiState = never,
   FormType extends Record<string, any> = any,
   Props extends Record<string, any> = any,
-> = SomeSuffixable<BaseWidget<StateKeys, FormType, Props> & { kind: 'display' }, never, StateKeys>;
+> = SomeSuffixable<
+  BaseWidget<StateKeys, FormType, Props> & { kind: 'display'; on?: DisplayOn<StateKeys> },
+  never,
+  StateKeys
+>;
 
 export type ActionWidget<
   StateKeys extends UiState = never,
@@ -298,6 +313,12 @@ const onDecoder = objectWithSuffix({
   blur: { suffixed: true, decoder: optional(string()) },
 });
 
+// A display sends only `click`. Another event name is dropped, as `onDecoder` drops an unknown
+// name.
+const displayOnDecoder = objectWithSuffix({
+  click: { suffixed: true, decoder: optional(string()) },
+});
+
 const translationConfigDecoder = object<TranslationConfig>({
   key: string(),
   default: optional(string()),
@@ -366,6 +387,7 @@ const displayWidgetDecoder = objectWithSuffix<DisplayWidget<string>>({
   size: { suffixed: true, decoder: optional(number()) },
   include: { decoder: optional(includeDecoder) },
   exclude: { decoder: optional(excludeDecoder) },
+  on: { decoder: optional(displayOnDecoder) },
   props: { decoder: propsDecoder },
 });
 
