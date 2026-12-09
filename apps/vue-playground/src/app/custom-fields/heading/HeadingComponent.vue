@@ -10,7 +10,7 @@ type OwnWidgetProps = {
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as DisplayWidget;
-const { uid, templateData } = useDisplayWidget<OwnWidgetProps>(widget);
+const { uid, templateData, onClick } = useDisplayWidget<OwnWidgetProps>(widget);
 
 const Heading = computed(() => {
   const level = templateData.value.level || 1;
@@ -20,7 +20,7 @@ const Heading = computed(() => {
 </script>
 
 <template>
-  <div class="gui-widget" :id="uid">
+  <div class="gui-widget" :id="uid" @click="onClick">
     <component :is="Heading" />
   </div>
 </template>
