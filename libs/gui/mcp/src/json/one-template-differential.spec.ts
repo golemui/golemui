@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getWidgetSpec, listWidgetTypes } from './get-widget-spec';
 import { formValidatorFirstError } from './schemas/generated/testing/form-validator.js';
-import { COMPONENT_SCHEMAS } from './schemas/index';
+import { COMPONENT_SCHEMAS, VALIDATORS_SCHEMA } from './schemas/index';
 import { validateFormDefinition } from './validate-form-definition';
 
 // The published schemas accept a text that is exactly one `{{ }}` with one more alternative in
@@ -21,6 +21,8 @@ const ONE_TEMPLATE = '{{ $form.value }}';
 const SPACE_BEFORE = ' {{ $form.value }}';
 const TEXT_AROUND = 'Value: {{ $form.value }}';
 const TEXTS = [ONE_TEMPLATE, SPACE_BEFORE, TEXT_AROUND];
+// The first `}}` ends the expression, so a `}` follows the template.
+const EARLY_END = '{{ {a: 1}}}';
 
 type Verdict = {
   name: string;
@@ -86,6 +88,36 @@ function validatorVerdicts(): Verdict[] {
   return verdicts;
 }
 
+type RuleOfValidator = { type: string; rule: string };
+
+/** Each key of each validator type of the published schema, the `type` too. */
+function rulesOfValidators(): RuleOfValidator[] {
+  const definitions = (VALIDATORS_SCHEMA as { $defs?: Record<string, unknown> }).$defs ?? {};
+  return Object.values(definitions).flatMap((definition) => {
+    const properties =
+      (definition as { properties?: Record<string, { const?: string; enum?: string[] }> })
+        .properties ?? {};
+    const typeSchema = properties['type'];
+    // The number validator has two types, every other validator has one.
+    const types = typeSchema?.enum ?? (typeSchema?.const === undefined ? [] : [typeSchema.const]);
+    return types.flatMap((type) => Object.keys(properties).map((rule) => ({ type, rule })));
+  });
+}
+
+function ruleVerdicts(): Verdict[] {
+  const verdicts: Verdict[] = [];
+  const example = exampleOf('textinput');
+  for (const { type, rule } of rulesOfValidators()) {
+    for (const key of ['validator', 'validator.vip']) {
+      for (const text of [...TEXTS, EARLY_END]) {
+        const widget = { ...example, [key]: { type, [rule]: text } };
+        verdicts.push(verdictOf(`${type}.${rule} in ${key}`, text, widget));
+      }
+    }
+  }
+  return verdicts;
+}
+
 const differences = (verdicts: Verdict[]) =>
   verdicts
     .filter((verdict) => verdict.schemaAccepts !== verdict.walkAccepts)
@@ -104,10 +136,12 @@ const rejectedNames = (verdicts: Verdict[], text: string) =>
 describe('a text with {{ }} in validateFormDefinition against the whole-form validator', () => {
   let ofProps: Verdict[] = [];
   let ofValidators: Verdict[] = [];
+  let ofRules: Verdict[] = [];
 
   beforeAll(() => {
     ofProps = propVerdicts();
     ofValidators = validatorVerdicts();
+    ofRules = ruleVerdicts();
   });
 
   it('gives every prop of every widget the same result as the published schemas', () => {
@@ -139,5 +173,31 @@ describe('a text with {{ }} in validateFormDefinition against the whole-form val
     expect(rejectedNames(ofValidators, ONE_TEMPLATE)).toEqual([]);
     expect(rejectedNames(ofValidators, SPACE_BEFORE)).toHaveLength(ofValidators.length / 3);
     expect(rejectedNames(ofValidators, TEXT_AROUND)).toHaveLength(ofValidators.length / 3);
+  });
+
+  it('gives every rule of every validator type the same result as the published schemas', () => {
+    expect(ofRules.length).toBeGreaterThan(400);
+    expect(differences(ofRules)).toEqual([]);
+  });
+
+  it('accepts a text that is exactly one {{ }} in every rule of a validator object but the type', () => {
+    const types = ['string', 'number', 'integer', 'boolean', 'array', 'file', 'files', 'range'];
+
+    expect(rejectedNames(ofRules, ONE_TEMPLATE)).toEqual(
+      [...types, 'custom'].flatMap((type) => [
+        `${type}.type in validator`,
+        `${type}.type in validator.vip`,
+      ]),
+    );
+  });
+
+  it('rejects the same rules for every other text with {{ }}', () => {
+    const rejectedForSpace = rejectedNames(ofRules, SPACE_BEFORE);
+
+    // A rule that takes any text or any value accepts the three texts. Every other rule rejects
+    // the three.
+    expect(rejectedForSpace.length).toBeGreaterThan(80);
+    expect(rejectedForSpace).toEqual(rejectedNames(ofRules, TEXT_AROUND));
+    expect(rejectedForSpace).toEqual(rejectedNames(ofRules, EARLY_END));
   });
 });

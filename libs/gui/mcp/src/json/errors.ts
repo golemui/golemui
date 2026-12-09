@@ -45,10 +45,32 @@ const VALIDATOR_PATH_IN_WIDGET = /^\/validator(?:\.[^./]+)?$/;
 // The keys of the two, as the patternProperties of the schemas have them.
 const VALIDATOR_KEY = /^validator(?:\.[^.]+)?$/;
 
+// The path of a rule inside its validator object: `/<rule>`. The `type` takes no `{{ }}`.
+const RULE_PATH_IN_VALIDATOR = /^\/(?!type$)[^/]+$/;
+
 const SPACE_OUTSIDE_TEMPLATE_SUGGESTION =
   'Remove the space or the line break outside the `{{ }}`. Only a text that is exactly one `{{ }}`, with no character before or after it, gives the result of the expression with its type.';
 const TEXT_OUTSIDE_TEMPLATE_SUGGESTION =
   'This value gives a text. Only a text that is exactly one `{{ }}`, with no character before or after it, gives the result of the expression with its type: build the whole value inside one `{{ }}`.';
+const EARLY_TEMPLATE_END_SUGGESTION =
+  'The first `}}` ends the `{{ }}`. Put a space between two closing braces of the expression, and before the closing `}}`: `{{ { a: 1 } }}`.';
+
+/**
+ * @param text - A text with `{{` that is not exactly one `{{ }}`.
+ * @returns The suggestion that names the cause.
+ */
+function templateSuggestionOf(text: string): string {
+  const trimmed = text.trim();
+  if (isOneTemplate(trimmed)) {
+    return SPACE_OUTSIDE_TEMPLATE_SUGGESTION;
+  }
+  // One `{{ }}` whose expression has a `}}`, as `{{ {a: 1}}}`: no second `{{` follows.
+  const hasEarlyEnd =
+    trimmed.startsWith('{{') &&
+    trimmed.endsWith('}}') &&
+    !trimmed.includes('{{', trimmed.indexOf('}}'));
+  return hasEarlyEnd ? EARLY_TEMPLATE_END_SUGGESTION : TEXT_OUTSIDE_TEMPLATE_SUGGESTION;
+}
 
 function levenshtein(a: string, b: string): number {
   if (a === b) return 0;
@@ -537,11 +559,41 @@ function withoutAcceptedOneTemplates(
     // an object in its place.
     const isValidator = VALIDATOR_PATH_IN_WIDGET.test(error.instancePath);
     if ((isProp || isValidator) && value.includes('{{')) {
+      context.templateSuggestions.set(widgetPath + error.instancePath, templateSuggestionOf(value));
+    }
+    return true;
+  });
+}
+
+/**
+ * The form gives a rule of a validator object that is exactly one `{{ }}` the result of its
+ * expression. The generated branch validators check the own shape of a rule only (see
+ * `keepOwnShapeOfRules` in `validator-schemas.ts`), so this function leaves out the errors that
+ * they report for such a text. For any other text with `{{ }}` in a rule the errors stay, and the
+ * function records a suggestion that names the cause.
+ *
+ * @param errors - The errors of one validator object, with paths that start at the object.
+ * @param validatorPath - The path of the validator object in the form definition.
+ * @param context - The walk context, which gets the suggestions.
+ * @returns The errors without the ones of an accepted text.
+ */
+function withoutAcceptedOneTemplateRules(
+  errors: ErrorObject[],
+  validatorPath: string,
+  context: WalkContext,
+): ErrorObject[] {
+  return errors.filter((error) => {
+    const value: unknown = error.data;
+    if (typeof value !== 'string' || !RULE_PATH_IN_VALIDATOR.test(error.instancePath)) {
+      return true;
+    }
+    if (isOneTemplate(value)) {
+      return false;
+    }
+    if (value.includes('{{')) {
       context.templateSuggestions.set(
-        widgetPath + error.instancePath,
-        isOneTemplate(value.trim())
-          ? SPACE_OUTSIDE_TEMPLATE_SUGGESTION
-          : TEXT_OUTSIDE_TEMPLATE_SUGGESTION,
+        validatorPath + error.instancePath,
+        templateSuggestionOf(value),
       );
     }
     return true;
@@ -717,7 +769,7 @@ function collectValidatorErrors(validator: unknown, path: string, context: WalkC
   const compiled = context.validators.validatorBranch(matchedType);
   if (!compiled) return;
   compiled(validator);
-  for (const e of compiled.errors ?? []) {
+  for (const e of withoutAcceptedOneTemplateRules(compiled.errors ?? [], path, context)) {
     out.push({ ...e, instancePath: path + e.instancePath });
   }
 }
