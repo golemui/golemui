@@ -22,6 +22,7 @@ export type {
   FormWidget,
   InputWidget,
   LayoutWidget,
+  OneTemplate,
 } from './lib/form-widget';
 
 export { getDirectionFromLanguage, identityTranslator } from './lib/i18n';
