@@ -157,6 +157,21 @@ describe('Custom widget schema validation', () => {
       }
       expect(isValid).toBe(true);
     });
+
+    it('should validate a click handler and its suffixed variant on a custom display', () => {
+      const widget = {
+        kind: 'display',
+        type: 'acme-list',
+        on: { click: 'openCustomer', 'click.myState': 'openVipCustomer' },
+        props: {},
+      };
+
+      const isValid = validate(widget);
+      if (!isValid) {
+        specValidationErrorsLogger(validate, widget);
+      }
+      expect(isValid).toBe(true);
+    });
   });
 
   describe('Invalid configurations', () => {
@@ -181,6 +196,24 @@ describe('Custom widget schema validation', () => {
       const widget = { kind: 'layout', type: 'card', props: {} };
       expect(validate(widget)).toBe(false);
     });
+
+    it.each(['load', 'change', 'filter', 'blur'])(
+      'should reject the %s handler on a custom display',
+      (name) => {
+        const widget = { kind: 'display', type: 'acme-list', on: { [name]: 'handler' } };
+
+        expect(validate(widget)).toBe(false);
+        expect(validate.errors).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              instancePath: '/on',
+              keyword: 'additionalProperties',
+              params: { additionalProperty: name },
+            }),
+          ]),
+        );
+      },
+    );
 
     it('should not match a built-in widget type', () => {
       const widget = { kind: 'input', type: 'textinput', path: 'name', props: {} };
@@ -218,6 +251,38 @@ describe('Custom widget schema validation', () => {
       // types, so this matches no branch and errors instead of silently passing as custom.
       const widget = { kind: 'input', type: 'textinput', path: 'name', props: { icon: 123 } };
       expect(validateFormWidget(widget)).toBe(false);
+    });
+
+    it('should resolve a custom display with a click handler to the custom fallback', () => {
+      const widget = { kind: 'display', type: 'acme-list', on: { click: 'openCustomer' } };
+      const isValid = validateFormWidget(widget);
+      if (!isValid) {
+        specValidationErrorsLogger(validateFormWidget, widget);
+      }
+      expect(isValid).toBe(true);
+    });
+
+    it.each([
+      { type: 'alert', props: { text: 'Saved' } },
+      { type: 'badge', props: { text: 'New' } },
+      { type: 'image', props: { src: 'a.png', alt: 'A' } },
+      { type: 'markdownText', props: { md: '# Hi' } },
+      { type: 'progress', props: { label: 'Loading' } },
+      { type: 'spinner', props: undefined },
+      {
+        type: 'table',
+        props: {
+          caption: 'Customers',
+          columns: [{ key: 'name', label: 'Name' }],
+          rows: [{ name: 'Ada' }],
+        },
+      },
+      { type: 'typography', props: { text: 'Hi' } },
+    ])('should keep rejecting on on the built-in display $type', ({ type, props }) => {
+      const widget = { kind: 'display', type, ...(props === undefined ? {} : { props }) };
+
+      expect(validateFormWidget(widget)).toBe(true);
+      expect(validateFormWidget({ ...widget, on: { click: 'open' } })).toBe(false);
     });
   });
 
