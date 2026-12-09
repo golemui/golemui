@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {
   type Action,
+  type FormEvent,
   type FormHealth,
   type FormInitConfig,
   type FormSubmitEvent,
@@ -24,9 +25,10 @@ import {
   shallowRef,
   toRaw,
 } from 'vue';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import FormComponent from './FormComponent.vue';
 import type { FormComponentHandle } from './FormComponent.types';
+import type { UseDisplayWidgetReturn } from './composables/useDisplayWidget';
 import { VueFormContext } from './VueFormContext';
 import WidgetRenderer from './WidgetRenderer.vue';
 import { provideFormContext } from './provideFormContext';
@@ -105,6 +107,7 @@ const mountForm = async (
   options: {
     validators?: ValidatorFn<any>;
     onFormSubmit?: (event: FormSubmitEvent) => void;
+    onFormEvent?: (event: FormEvent) => void;
   } = {},
 ) => {
   const formHandle = ref<FormComponentHandle | null>(null);
@@ -115,6 +118,7 @@ const mountForm = async (
         config,
         validators: options.validators ?? noopValidators,
         onFormSubmit: options.onFormSubmit,
+        onFormEvent: options.onFormEvent,
       }),
   });
   const setData = async (data: Record<string, unknown>) => {
@@ -487,6 +491,67 @@ describe('useDisplayWidget', () => {
     await setData({ hideGreeting: false });
 
     expect(output.templateData.value.text).toBe('Hi');
+  });
+
+  const customers = {
+    uid: 'customers',
+    kind: 'display',
+    type: 'text',
+    props: { text: 'Customers' },
+    on: { click: 'openCustomer' },
+  };
+
+  it('sends the click event of a display with the detail of emitClick', async () => {
+    const onFormEvent = vi.fn<(event: FormEvent) => void>();
+    await mountForm(
+      { formDef: rootLayout([customers]), widgetLoaders: stubWidgetLoaders, data: {} },
+      { onFormEvent },
+    );
+
+    lastComposableOutput<DisplayComposableOutput>('customers').emitClick({ key: '42' });
+
+    expect(onFormEvent).toHaveBeenCalledTimes(1);
+    const event = onFormEvent.mock.calls[0][0];
+    expect(event.name).toBe('openCustomer');
+    expect(event.detail).toEqual({ key: '42' });
+    expect(event.widget).toEqual({ uid: 'customers', type: 'text' });
+    expect(event.widget).not.toHaveProperty('path');
+    expect(event).not.toHaveProperty('row');
+  });
+
+  it('sends the click event with no detail from onClick, also when onClick gets an argument', async () => {
+    const onFormEvent = vi.fn<(event: FormEvent) => void>();
+    await mountForm(
+      { formDef: rootLayout([customers]), widgetLoaders: stubWidgetLoaders, data: {} },
+      { onFormEvent },
+    );
+
+    // A widget can pass `onClick` as a DOM handler, which calls it with the DOM event.
+    const onClick = lastComposableOutput<DisplayComposableOutput>('customers').onClick as (
+      event: unknown,
+    ) => void;
+    onClick({ type: 'click' });
+
+    expect(onFormEvent).toHaveBeenCalledTimes(1);
+    const event = onFormEvent.mock.calls[0][0];
+    expect(event.name).toBe('openCustomer');
+    expect('detail' in event).toBe(true);
+    expect(event.detail).toBeUndefined();
+  });
+
+  it('has no on in templateData, also when the definition has on', async () => {
+    await mountForm({
+      formDef: rootLayout([customers]),
+      widgetLoaders: stubWidgetLoaders,
+      data: {},
+    });
+
+    const templateData = lastComposableOutput<DisplayComposableOutput>('customers').templateData
+      .value as UseDisplayWidgetReturn<{ text: string }>['templateData']['value'];
+    // A display sends its click through onClick or emitClick. Its computed widget has no `on`.
+    // @ts-expect-error The template data of a display has no `on`.
+    expect(templateData.on).toBeUndefined();
+    expect('on' in templateData).toBe(false);
   });
 });
 
