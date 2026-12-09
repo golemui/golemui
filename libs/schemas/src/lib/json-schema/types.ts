@@ -97,7 +97,11 @@ export type WidgetPatch = {
   widget?: string;
   label?: Localizable;
   props?: Record<string, unknown>;
-  validator?: Record<string, unknown>;
+  /**
+   * Replaces the validator that the preset builds: a validator object, or a text that is exactly
+   * one `{{ }}`, whose result is the validator.
+   */
+  validator?: Record<string, unknown> | `{{${string}}}`;
   defaultValue?: JsonValue;
   readonly?: boolean;
   /** Width in the 12-column grid of the parent layout. */
