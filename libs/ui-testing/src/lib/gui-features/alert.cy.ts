@@ -101,7 +101,7 @@ export const runAlertComponentTests = (baseMountFn: MountComponentFn) => {
         formEvent,
         formDef: defineForm({
           form: [
-            // The display widget type has no `on`. A JSON form definition can still contain it.
+            // A gui display type has no `on`. A JSON form definition can still contain it.
             {
               uid: 'warning',
               kind: 'display',
