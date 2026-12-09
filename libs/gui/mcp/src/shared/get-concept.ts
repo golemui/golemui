@@ -389,6 +389,51 @@ const STRING_INTERPOLATION_CONCEPT: GetConceptResult = {
       },
     },
     {
+      name: 'A rule of a validator object that is exactly one slot',
+      description:
+        'In a validator object, the value of a rule can be one `{{expression}}` slot, with no ' +
+        'character before or after it: the rule gets the result of the expression with its type. ' +
+        'A result that is `null` or `undefined` leaves the rule out, so a limit that the data does ' +
+        'not have is no rule. Every rule takes such a value, also `messages`, but not `type`, ' +
+        'which chooses the rules. To choose the `type` from the data, write the whole `validator` ' +
+        'as one slot. ' +
+        'A text of a rule with other characters around the slot is not evaluated, and neither is ' +
+        'a slot inside `messages`: for a message that follows the data, write the whole ' +
+        '`messages` as one slot. ' +
+        'A new result of a rule does not validate the input: the next validation of the input ' +
+        'uses it. ' +
+        'With the form data `{ isCompany: true, lowest: 5 }` the example gives the first input a ' +
+        'validator that requires a value, and the second input the validator ' +
+        "`{ type: 'number', minimum: 5, messages: { minimum: 'At least 5' } }`: the data has no " +
+        '`highest`, so the input has no `maximum`.',
+      example: {
+        $schema: FORM_SCHEMA_URL,
+        form: [
+          {
+            uid: 'taxId',
+            kind: 'input',
+            type: 'textinput',
+            path: 'taxId',
+            label: 'Tax id',
+            validator: { type: 'string', required: '{{$form.isCompany}}' },
+          },
+          {
+            uid: 'amount',
+            kind: 'input',
+            type: 'number',
+            path: 'amount',
+            label: 'Amount',
+            validator: {
+              type: 'number',
+              minimum: '{{$form.lowest}}',
+              maximum: '{{$form.highest}}',
+              messages: "{{ { minimum: 'At least ' + $form.lowest } }}",
+            },
+          },
+        ],
+      },
+    },
+    {
       name: 'i18n param expressions',
       description:
         'When using i18n translations, `params` values support the same expression language ' +
@@ -428,6 +473,7 @@ const STRING_INTERPOLATION_CONCEPT: GetConceptResult = {
     'If an expression evaluates to `null` or `undefined`, the slot renders as an empty string in display text.',
     'A value that is exactly one slot gives the result of the expression with its type, also `null` and `undefined`, in every prop (but not in the `template` of a repeater) and in `validator`. A space or a line break outside the slot makes the value a text: write `"{{$form.count}}"`, not `" {{$form.count}}"`.',
     'A slot ends at the first `}}`. Inside a slot, put a space between two closing braces of an object, and before the closing `}}`: `{{ { a: { b: 1 } } }}`, not `{{ {a: {b: 1}} }}`.',
+    'A rule of a validator object takes a value that is exactly one slot too: `"validator": { "type": "number", "minimum": "{{$form.lowest}}" }`. A result that is `null` or `undefined` leaves the rule out. The `type` takes no slot, and a slot inside `messages` is not evaluated.',
     'Use optional chaining (`?.`) when accessing nested fields that may not yet exist: `{{$form.address?.city}}` not `{{$form.address.city}}`.',
     'Do not use assignment `=` inside a slot — slots are read-only. Use `===` for equality checks.',
     'Slots cannot be nested: `{{$form.a {{$form.b}}}}` is invalid.',
@@ -862,6 +908,8 @@ const VALIDATION_CONCEPT: GetConceptResult = {
     '`null` is never a valid value, even for non-required fields — it fails the type check and shows the `invalid` message. Only `undefined` means "not filled in yet".',
     'Message values are strings or i18n descriptors `{ key, params?, default? }` — the same `Localizable` shape as labels.',
     'Production forms should define custom `messages` for every rule they use — the library defaults (e.g. "Invalid input: expected string, received undefined") are developer-facing, not user-facing.',
+    'A rule can follow the form data: write its value as exactly one `{{}}` slot, e.g. `"minimum": "{{$form.lowest}}"` or `"required": "{{$form.isCompany}}"`. The whole `validator` can be one slot too. See the `string-interpolation` concept.',
+    'A checkbox that must be checked only under a condition needs the condition in BOTH rules: `"required": "{{$form.isCompany}}"` and `"const": "{{$form.isCompany ? true : null}}"`. A `null` result leaves the `const` out. With a fixed `const: true`, a box that holds `false` fails also when the condition is false.',
   ],
 };
 

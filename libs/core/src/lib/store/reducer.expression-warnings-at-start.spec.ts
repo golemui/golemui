@@ -139,6 +139,29 @@ describe('reducer: expression warnings when the form starts', () => {
     },
   );
 
+  it('prints the warning of a rule of a validator object that is exactly one template', () => {
+    enableDevMode();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const expression = "$form.code.padEnd(4, '-')";
+
+    drive([
+      initialize({
+        form: [
+          {
+            uid: 'name',
+            kind: 'input',
+            type: 'textinput',
+            path: 'name',
+            validator: { type: 'string', maxLength: 10, pattern: `{{ ${expression} }}` },
+          },
+        ],
+      }),
+    ]);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain(warningStart(expression));
+  });
+
   it('prints one warning for a condition that several widgets have', () => {
     enableDevMode();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

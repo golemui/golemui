@@ -1285,6 +1285,14 @@ label of a progress, is a prop, and it keeps the type. A `defaultValue`, an even
 searched for `{{ }}`. A result that keeps its type is data: the form does not search it for
 translation configs.
 
+A `validator` that is a plain object can hold such values as its rules. Each value at the first
+level of the object that is exactly one `{{ }}` gives the result of its expression, with its type.
+A result that is `null` or `undefined` leaves the key out, so the validators see no rule. The
+validators get a new object with the results, and the object of the definition does not change.
+The form searches only the first level, so a text of `messages` stays as written. A text of a
+rule with other characters around its `{{ }}` stays as written too: the form does not evaluate
+it. An object of a class is not a plain object: the validators get it as it is.
+
 The JSON Schemas and the validator of `@golemui/gui-mcp` accept a value that is exactly one
 `{{ }}` in every prop and in `validator`, and they cannot check its result. They reject it as
 the `template` of a repeater, which is always a widget. In a prop that takes no free text they
@@ -1294,10 +1302,22 @@ ends with `}}`. They reject any other text in a prop that takes a number, a bool
 object. In the widget types of `@golemui/core`, a prop that takes a text accepts every text, also
 a prop with a fixed list of texts.
 
+In a validator object, the JSON Schemas and the validator of `@golemui/gui-mcp` accept a value
+that is exactly one `{{ }}` in every rule, and not in `type`, because the `type` chooses the
+rules that they check. In a rule that takes no free text they reject any other text with
+`{{ }}`. The TypeScript types accept such a value in every optional key of the validator type of
+the widget set, and not in a required key such as `type`. The form itself evaluates every value
+of the first level, also the `type`.
+
 The validators of the host get the object of a `validator` that is one `{{ }}` as it is. An
 object that they reject gives code 60, as a validator of the definition does (rule 8). The form
 then stops updating until the app calls `setHealth` or sends a new config, also when the data
 that gave the object changes.
+
+The same is true for the result of a rule: a result that the validators reject gives code 60.
+The validators of `@golemui/gui-validators` read a rule with the value `null` as no rule, and a
+message with the value `null` as no message of the app. So a validator from one `{{ }}` can hold
+a limit that the data does not have. A custom rule of the host gets the `null`.
 
 - Scenario: the cities of a dropdown depend on the country that the user chose. A function of
   the host gives the cities of a country.
@@ -1319,6 +1339,17 @@ that gave the object changes.
   with a space before the `{{`, -> the text ` 3`.
 - Example: `"validator": "{{ $form.isCompany ? { type: 'string', required: true } : null }}"`
   -> the input is required only for a company.
+- Example: `"validator": { "type": "string", "required": "{{ $form.isCompany }}" }` -> the input
+  is required only for a company too.
+- Example: `"validator": { "type": "number", "minimum": "{{ $form.lowest }}", "maximum": "{{ $form.highest }}" }`,
+  and the data has a `lowest` of 5 and no `highest` -> the validators get
+  `{ type: 'number', minimum: 5 }`.
+- Example: a number validator with `"messages": { "minimum": "At least {{ $form.lowest }}" }`
+  -> the message is that text, with its braces. With
+  `"messages": "{{ { minimum: 'At least ' + $form.lowest } }}"` the message is `At least 5`.
+- Example: a number validator with `"minimum": " {{ $form.lowest }}"`, with a space before the
+  `{{` -> the validators get that text, and the validator of `@golemui/gui-mcp` reports that
+  `minimum` is no number, with the suggestion to remove the space.
 - Example: a slider with `"maximum": " {{ $form.limit }}"`, with a space before the `{{` -> the
   validator of `@golemui/gui-mcp` reports that `maximum` is no number, and its suggestion says
   to remove the space.
@@ -1333,6 +1364,12 @@ that gave the object changes.
   of the input. The user types `[x]`, which is a pattern, and the form stays stopped.
   `setHealth({ status: 'ok' })` computes the form again, and the next validation uses the new
   pattern.
+- Example: the same input with `"validator": { "type": "string", "pattern": "{{ $form.regex }}" }`
+  -> the same results: code 60 after `[`, and the new pattern after `setHealth`.
+- Example: an app writes the definition as an object, and a getter of a rule of a validator
+  object throws. The form reads the values of the first level of a validator object when it
+  compiles the definition -> the form does not throw. It reports form health code 12 with the
+  text of the error.
 - Status: follows.
 
 ### 43. A value that is exactly one `{{ }}` is evaluated again only when a value that it reads changes
@@ -1381,6 +1418,11 @@ of the data that the app changed in place is the same object as before, so a res
 object is equal to the kept one, and the widget does not render again. `$log` (rule 37) prints
 only when the expression is evaluated.
 
+A rule of a validator object that is exactly one `{{ }}` (rule 42) follows this rule, each rule
+on its own. The input keeps its validator object while the result of every rule is equal to the
+result of before. A new result of a rule does not validate the input: a message of the input
+stays until the next validation, which uses the new result.
+
 - Scenario: a table shows the active customers of a list of 10,000 customers that the app gave.
   The user types into a search input of another part of the form.
 - Example: `"rows": "{{ $sources.customers.filter(customer => customer.active) }}"`, with
@@ -1404,6 +1446,10 @@ only when the expression is evaluated.
   the text of `vip` one time, and `vip` is not active now. The app loads new texts, and its
   translator notifies the same language -> the widget shows the new text. When `vip` is active
   again, the widget shows the new text of `vip`, and not the text of before.
+- Example: `"validator": { "type": "number", "maximum": "{{ $fn.limitOf($meta.plan) }}" }` ->
+  `limitOf` runs again only after a `setMeta`. The limit is 50, and the input shows `Too high`
+  for the value 80. The app calls `setMeta` with a plan whose limit is 100 -> the message stays.
+  The next key press in the input validates with 100, and the message is gone.
 - Status: follows. Not yet for a notification of the language that the form has already, when it
   comes while the binding does not listen to the translator: a value that is exactly one `{{ }}`
   keeps its result. React and Vue listen after the mount of the form, and a Lit form does not

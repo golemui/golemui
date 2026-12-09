@@ -1564,11 +1564,15 @@ describe('json_validate_form_definition', () => {
 
     const REMOVE_THE_SPACE = /^Remove the space or the line break outside the `{{ }}`\./;
     const BUILD_ONE_TEMPLATE = /^This value gives a text\./;
+    const END_THE_TEMPLATE_LATER = /^The first `}}` ends the `{{ }}`\./;
     const suggestionsAboutTheTemplate = (result: ReturnType<typeof validateFormDefinition>) =>
       result.errors
         .map((error) => error.suggestion ?? '')
         .filter(
-          (suggestion) => REMOVE_THE_SPACE.test(suggestion) || BUILD_ONE_TEMPLATE.test(suggestion),
+          (suggestion) =>
+            REMOVE_THE_SPACE.test(suggestion) ||
+            BUILD_ONE_TEMPLATE.test(suggestion) ||
+            END_THE_TEMPLATE_LATER.test(suggestion),
         );
 
     it.each([
@@ -1758,6 +1762,309 @@ describe('json_validate_form_definition', () => {
       expect(messages(result)).toContain(
         'Expected type object at `/form/0/props/template`, got "{{ $meta.rowTemplate }}"',
       );
+      expect(suggestionsAboutTheTemplate(result)).toEqual([]);
+    });
+
+    it('accepts it as the value of each rule of a validator object, also with a state suffix', () => {
+      const result = validateWidget(
+        textInput({
+          validator: {
+            type: 'string',
+            required: '{{ $form.isCompany }}',
+            minLength: '{{ $meta.codeLength }}',
+            pattern: '{{ $meta.codePattern }}',
+            format: '{{ $meta.codeFormat }}',
+            enum: '{{ $meta.codes }}',
+            const: '{{ $meta.onlyCode }}',
+            messages: '{{ $meta.codeMessages }}',
+          },
+          'validator.vip': {
+            type: 'number',
+            minimum: '{{ $form.vipLowest }}',
+            maximum: 100,
+          },
+        }),
+        { vip: '$form.plan === "vip"' },
+      );
+
+      expect(result.errors).toEqual([]);
+      expect(result.interpolationWarnings).toEqual([]);
+      expect(result.valid).toBe(true);
+    });
+
+    it('accepts it as a rule of the validator of a custom input', () => {
+      const result = validateWidget({
+        kind: 'input',
+        type: 'acme-picker',
+        path: 'pick',
+        validator: { type: 'number', minimum: '{{ $form.lowest }}' },
+      });
+
+      expect(result.errors).toEqual([]);
+      expect(result.valid).toBe(true);
+    });
+
+    it('accepts it as a rule of the validator of an input in the row template of a repeater', () => {
+      const result = validateWidget({
+        kind: 'input',
+        type: 'repeater',
+        path: 'rows',
+        props: {
+          template: {
+            kind: 'layout',
+            type: 'grid',
+            children: [textInput({ validator: { type: 'number', maximum: '{{ $item.limit }}' } })],
+          },
+        },
+      });
+
+      expect(result.errors).toEqual([]);
+      expect(result.interpolationWarnings).toEqual([]);
+      expect(result.valid).toBe(true);
+    });
+
+    it.each([
+      ['a space before the {{', ' {{ $form.lowest }}', REMOVE_THE_SPACE],
+      ['a line break after the }}', '{{ $form.lowest }}\n', REMOVE_THE_SPACE],
+      ['a text around the {{ }}', 'At least {{ $form.lowest }}', BUILD_ONE_TEMPLATE],
+      ['two {{ }}', '{{ $form.a }}{{ $form.b }}', BUILD_ONE_TEMPLATE],
+      ['a {{ with no }}', '{{ $form.lowest', BUILD_ONE_TEMPLATE],
+    ])(
+      'rejects %s in a number rule of a validator object, and the suggestion names the cause',
+      (_case, value, suggestion) => {
+        const result = validateWidget(textInput({ validator: { type: 'number', minimum: value } }));
+
+        expect(result.valid).toBe(false);
+        expect(messages(result)).toEqual([
+          `Expected type number at \`/form/0/validator/minimum\`, got ${JSON.stringify(value)}`,
+        ]);
+        expect(result.errors[0]?.suggestion).toMatch(suggestion);
+      },
+    );
+
+    it('rejects a space before the {{ in a rule of a validator with a state suffix', () => {
+      const result = validateWidget(
+        textInput({ 'validator.vip': { type: 'number', minimum: ' {{ $form.vipLowest }}' } }),
+        { vip: '$form.plan === "vip"' },
+      );
+
+      expect(result.valid).toBe(false);
+      expect(messages(result)).toEqual([
+        'Expected type number at `/form/0/validator.vip/minimum`, got " {{ $form.vipLowest }}"',
+      ]);
+      expect(result.errors[0]?.suggestion).toMatch(REMOVE_THE_SPACE);
+    });
+
+    it('rejects a text around the {{ }} in a rule with a fixed list of texts, and the suggestion names the cause', () => {
+      const result = validateWidget(
+        textInput({ validator: { type: 'string', format: 'date-{{ $meta.part }}' } }),
+      );
+
+      expect(result.valid).toBe(false);
+      expect(result.errors.map((error) => error.path)).toEqual(['/form/0/validator/format']);
+      expect(result.errors[0]?.suggestion).toMatch(BUILD_ONE_TEMPLATE);
+    });
+
+    it('gives no suggestion for a text with no {{ in a number rule', () => {
+      const result = validateWidget(textInput({ validator: { type: 'number', minimum: 'five' } }));
+
+      expect(messages(result)).toEqual([
+        'Expected type number at `/form/0/validator/minimum`, got "five"',
+      ]);
+      expect(result.errors[0]?.suggestion).toBeUndefined();
+    });
+
+    it.each([
+      ['a prop', slider({ props: { maximum: '{{ {limit: 10}}}' } }), '/form/0/props/maximum'],
+      [
+        'the validator',
+        textInput({ validator: "{{ {type: 'string', required: true}}}" }),
+        '/form/0/validator',
+      ],
+      [
+        'a rule of a validator object',
+        textInput({ validator: { type: 'number', messages: '{{ {minimum: $meta.text}}}' } }),
+        '/form/0/validator/messages',
+      ],
+      [
+        'a prop, with a space after the }}',
+        slider({ props: { maximum: '{{ {limit: 10}}} ' } }),
+        '/form/0/props/maximum',
+      ],
+      [
+        'a prop, with no space after the {{',
+        slider({ props: { maximum: '{{{limit: 10}}}' } }),
+        '/form/0/props/maximum',
+      ],
+      [
+        'a prop, with an object inside an object and a space before the last }}',
+        slider({ props: { maximum: '{{ {range: {limit: 10}} }}' } }),
+        '/form/0/props/maximum',
+      ],
+    ])(
+      'names the first }} as the cause for one {{ }} whose expression has a }}, in %s',
+      (_case, widget, path) => {
+        const result = validateWidget(widget);
+        // The check of the expressions reports, at the same path, the expression that ends at the
+        // first `}}`, with its own suggestion.
+        const errors = result.errors.filter(
+          (error) => error.path === path && error.keyword !== 'stringInterpolation',
+        );
+
+        expect(result.valid).toBe(false);
+        expect(errors.length).toBeGreaterThan(0);
+        for (const error of errors) {
+          expect(error.suggestion).toBe(
+            'The first `}}` ends the `{{ }}`. Put a space between two closing braces of the expression, and before the closing `}}`: `{{ { a: 1 } }}`.',
+          );
+        }
+      },
+    );
+
+    it.each([
+      ['a second {{ after the first }}', '{{ $form.a }} and {{ {b: 1}}}'],
+      ['a text before the {{', 'Limit: {{ {limit: 10}}}'],
+      ['a text after the last }}', '{{ {limit: 10}}} items'],
+    ])('keeps the suggestion to build one {{ }} for %s', (_case, value) => {
+      const result = validateWidget(slider({ props: { maximum: value } }));
+
+      expect(result.errors[0]?.suggestion).toMatch(BUILD_ONE_TEMPLATE);
+    });
+
+    it.each([
+      [
+        'one } too many, in a prop',
+        slider({ props: { maximum: '{{ $form.lowest }}}' } }),
+        '/form/0/props/maximum',
+      ],
+      [
+        'one } too many, as the validator',
+        textInput({ validator: '{{ $meta.rules }}}' }),
+        '/form/0/validator',
+      ],
+      [
+        'one } too many, in a rule of a validator object',
+        textInput({ validator: { type: 'number', minimum: '{{ $form.lowest }}}' } }),
+        '/form/0/validator/minimum',
+      ],
+      [
+        'one }} too many, in a prop',
+        slider({ props: { maximum: '{{ $form.lowest }} }}' } }),
+        '/form/0/props/maximum',
+      ],
+      [
+        'one } too many, where the expression is an object literal',
+        textInput({ validator: "{{ {type: 'string', required: true} }}}" }),
+        '/form/0/validator',
+      ],
+    ])(
+      'gives the suggestion to build one {{ }} for a whole {{ }} and then %s',
+      (_case, widget, path) => {
+        const result = validateWidget(widget);
+        // The expression parses, so the path has only the error of the schema.
+        const errors = result.errors.filter((error) => error.path === path);
+
+        expect(result.valid).toBe(false);
+        expect(errors.length).toBeGreaterThan(0);
+        for (const error of errors) {
+          expect(error.suggestion).toMatch(BUILD_ONE_TEMPLATE);
+        }
+      },
+    );
+
+    it('rejects it as the type of a validator object, with no suggestion about the {{ }}', () => {
+      const result = validateWidget(textInput({ validator: { type: '{{ $meta.type }}' } }));
+
+      expect(result.valid).toBe(false);
+      expect(result.errors.map((error) => error.path)).toEqual(['/form/0/validator/type']);
+      expect(suggestionsAboutTheTemplate(result)).toEqual([]);
+    });
+
+    it.each(['{{file}}', '{{range}}'])(
+      'rejects %s as the type of a validator object, where the expression is the name of a type',
+      (type) => {
+        const result = validateWidget(textInput({ validator: { type } }));
+
+        expect(result.valid).toBe(false);
+        expect(result.errors.map((error) => error.path)).toEqual(['/form/0/validator/type']);
+        expect(suggestionsAboutTheTemplate(result)).toEqual([]);
+      },
+    );
+
+    it.each([
+      ['a boolean', { type: 'number', minimum: true }, 'minimum'],
+      ['a list', { type: 'number', minimum: [1] }, 'minimum'],
+      ['an object', { type: 'number', minimum: { a: 1 } }, 'minimum'],
+      ['a boolean in a rule of a text', { type: 'string', minLength: true }, 'minLength'],
+    ])(
+      'reports a rule value of a wrong type that is no text as before: %s',
+      (_case, validator, rule) => {
+        const result = validateWidget(textInput({ validator }));
+
+        expect(result.valid).toBe(false);
+        expect(result.errors.map((error) => error.path)).toEqual([`/form/0/validator/${rule}`]);
+        expect(suggestionsAboutTheTemplate(result)).toEqual([]);
+      },
+    );
+
+    it('names the expected type of a rule whose value is a boolean', () => {
+      const result = validateWidget(textInput({ validator: { type: 'number', minimum: true } }));
+
+      expect(messages(result)).toEqual([
+        'Expected type number at `/form/0/validator/minimum`, got true',
+      ]);
+    });
+
+    it('reports a rule that the validator type does not have, also when its value is exactly one {{ }}', () => {
+      const result = validateWidget(
+        textInput({ validator: { type: 'number', minimun: '{{ $form.lowest }}' } }),
+      );
+
+      expect(result.valid).toBe(false);
+      expect(messages(result)).toEqual(['Unknown property `minimun` at `/form/0/validator`']);
+    });
+
+    it('accepts a text with {{ }} in a message of a validator object, which stays a text', () => {
+      const result = validateWidget(
+        textInput({
+          validator: {
+            type: 'number',
+            minimum: '{{ $form.lowest }}',
+            messages: { minimum: 'At least {{ $form.lowest }}' },
+          },
+        }),
+      );
+
+      expect(result.errors).toEqual([]);
+      expect(result.valid).toBe(true);
+    });
+
+    it('keeps the error of a text that is exactly one {{ }} in a deeper level, which the form does not evaluate', () => {
+      const result = validateWidget(
+        textInput({
+          validator: {
+            type: 'number',
+            messages: { minimum: { key: 'limit', params: '{{ $form.params }}' } },
+          },
+        }),
+      );
+
+      expect(result.valid).toBe(false);
+      expect(messages(result)).toContain(
+        'Expected type object at `/form/0/validator/messages/minimum/params`, got "{{ $form.params }}"',
+      );
+      expect(suggestionsAboutTheTemplate(result)).toEqual([]);
+    });
+
+    it('reports a value of another type in a message of a validator object as before', () => {
+      const result = validateWidget(
+        textInput({ validator: { type: 'number', messages: { minimum: 5 } } }),
+      );
+
+      expect(result.valid).toBe(false);
+      expect(
+        result.errors.every((error) => error.path === '/form/0/validator/messages/minimum'),
+      ).toBe(true);
       expect(suggestionsAboutTheTemplate(result)).toEqual([]);
     });
   });

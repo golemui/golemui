@@ -141,6 +141,8 @@ export type CompiledCandidate = {
  * - `interpolation`: a text with `{{ }}`. The result is the texts and the results of the
  *   expressions, joined into one text.
  * - `translation`: a translation config. The result is what the translator returns.
+ * - `validatorObject`: a validator object with a value at its first level that is exactly one
+ *   `{{ }}`. The result is a new object with the result of each such value.
  * - `nested`: an array or an object of a prop that holds translation configs.
  * - `flag`: a `{ when }` value of `disabled` or `readonly`. The result is the flag that the
  *   condition of the key without a suffix gave.
@@ -152,6 +154,7 @@ export type CompiledValue =
   | { kind: 'expression'; expression: CompiledExpression }
   | { kind: 'interpolation'; parts: (string | CompiledExpression<string>)[] }
   | CompiledTranslation
+  | CompiledValidatorObject
   | CompiledNestedTranslations
   | { kind: 'flag'; flag: 'disabled' | 'readonly' }
   | { kind: 'path' }
@@ -159,6 +162,25 @@ export type CompiledValue =
 
 /** A value of the definition that could not be read, with the error of the read. */
 export type CompiledFailure = { kind: 'failure'; error: unknown };
+
+/**
+ * A validator object of the definition whose first level has at least one value that is exactly
+ * one `{{ }}`. A validator object with no such value is a `constant`.
+ */
+export type CompiledValidatorObject = {
+  kind: 'validatorObject';
+  /** One entry for each key that `Object.keys` gives for the object, in that order. */
+  rules: CompiledValidatorRule[];
+};
+
+/**
+ * One key of a validator object: the value of the definition, or the expression of a value that
+ * is exactly one `{{ }}`. A result of the expression that is `null` or `undefined` leaves the key
+ * out of the computed validator.
+ */
+export type CompiledValidatorRule =
+  | { key: string; value: unknown }
+  | { key: string; expression: CompiledExpression };
 
 /** A translation config of the definition. */
 export type CompiledTranslation = {

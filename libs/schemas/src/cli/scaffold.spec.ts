@@ -152,6 +152,34 @@ describe('the scaffolded tree in Ajv', () => {
     firstChildOf(form)['props'] = { notAProp: true };
     expect(validate?.(form)).toBe(false);
   });
+
+  it('accepts a rule of a validator object that is exactly one {{ }}', () => {
+    const form = readExampleForm();
+    firstChildOf(form)['validator'] = {
+      type: 'string',
+      required: '{{ $form.isCompany }}',
+      minLength: '{{ $meta.codeLength }}',
+      format: '{{ $meta.codeFormat }}',
+      messages: '{{ $meta.codeMessages }}',
+    };
+    const valid = validate?.(form);
+    expect(valid, JSON.stringify(validate?.errors, null, 2)).toBe(true);
+  });
+
+  it('rejects another text with {{ }} as a rule of a validator object that is no free text', () => {
+    const form = readExampleForm();
+    firstChildOf(form)['validator'] = {
+      type: 'string',
+      minLength: 'At least {{ $meta.codeLength }}',
+    };
+    expect(validate?.(form)).toBe(false);
+  });
+
+  it('rejects a text that is exactly one {{ }} as the type of a validator object', () => {
+    const form = readExampleForm();
+    firstChildOf(form)['validator'] = { type: '{{ $meta.type }}' };
+    expect(validate?.(form)).toBe(false);
+  });
 });
 
 describe('the editor bundle', () => {

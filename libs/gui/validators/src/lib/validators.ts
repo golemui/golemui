@@ -199,11 +199,19 @@ export const initValidators =
     }
   };
 
+/**
+ * A rule with the value `null` is no rule, as a rule that the validator does not have. A
+ * validator that a `{{ }}` gives has `null` for a limit that the form data does not have.
+ */
+function hasValue<Value>(value: Value | null | undefined): value is Value {
+  return value !== undefined && value !== null;
+}
+
 function resolveMessage(
-  message: Localizable | undefined,
+  message: Localizable | null | undefined,
   localization: I18nTranslator | undefined,
 ): string | undefined {
-  if (message === undefined) {
+  if (!hasValue(message)) {
     return undefined;
   }
   if (typeof message === 'string') {
@@ -267,12 +275,12 @@ function fromStringValidator(v: StringValidator, localization?: I18nTranslator) 
       schema = schema.check(refine((val) => enum_.includes(val), msg ? { error: msg } : undefined));
     }
 
-    if (v.const !== undefined) {
+    if (hasValue(v.const)) {
       const msg = resolveMessage(v.messages?.['const'], localization);
       schema = schema.check(refine((val) => val === v.const, msg ? { error: msg } : undefined));
     }
 
-    if (v.format !== undefined) {
+    if (hasValue(v.format)) {
       if (stringFormatKeys.includes(v.format)) {
         const msg = resolveMessage(v.messages?.['format'], localization);
         schema = schema.check(
@@ -331,31 +339,31 @@ function fromNumberValidator(v: NumberValidator, localization?: I18nTranslator) 
       schema = schema.check(int());
     }
 
-    if (v.minimum !== undefined) {
+    if (hasValue(v.minimum)) {
       const msg = resolveMessage(v.messages?.['minimum'], localization);
       const t = v.minimum;
       schema = schema.check(msg ? refine((n) => n >= t, { error: msg }) : minimum(t));
     }
 
-    if (v.maximum !== undefined) {
+    if (hasValue(v.maximum)) {
       const msg = resolveMessage(v.messages?.['maximum'], localization);
       const t = v.maximum;
       schema = schema.check(msg ? refine((n) => n <= t, { error: msg }) : maximum(t));
     }
 
-    if (v.exclusiveMinimum !== undefined) {
+    if (hasValue(v.exclusiveMinimum)) {
       const msg = resolveMessage(v.messages?.['exclusiveMinimum'], localization);
       const t = v.exclusiveMinimum;
       schema = schema.check(refine((n) => n > t, msg ? { error: msg } : undefined));
     }
 
-    if (v.exclusiveMaximum !== undefined) {
+    if (hasValue(v.exclusiveMaximum)) {
       const msg = resolveMessage(v.messages?.['exclusiveMaximum'], localization);
       const t = v.exclusiveMaximum;
       schema = schema.check(refine((n) => n < t, msg ? { error: msg } : undefined));
     }
 
-    if (v.multipleOf !== undefined) {
+    if (hasValue(v.multipleOf)) {
       const msg = resolveMessage(v.messages?.['multipleOf'], localization);
       const t = v.multipleOf;
       schema = schema.check(
@@ -369,7 +377,7 @@ function fromNumberValidator(v: NumberValidator, localization?: I18nTranslator) 
       schema = schema.check(refine((val) => enum_.includes(val), msg ? { error: msg } : undefined));
     }
 
-    if (v.const !== undefined) {
+    if (hasValue(v.const)) {
       const msg = resolveMessage(v.messages?.['const'], localization);
       schema = schema.check(refine((val) => val === v.const, msg ? { error: msg } : undefined));
     }
@@ -383,7 +391,7 @@ function fromBooleanValidator(v: BooleanValidator, localization?: I18nTranslator
     const invalidMsg = resolveMessage(v.messages?.['invalid'], localization);
     let schema = invalidMsg ? boolean(invalidMsg) : boolean();
 
-    if (v.const !== undefined) {
+    if (hasValue(v.const)) {
       const msg = resolveMessage(v.messages?.['const'], localization);
       schema = schema.check(refine((val) => val === v.const, msg ? { error: msg } : undefined));
     }

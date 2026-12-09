@@ -14,19 +14,47 @@
           "const": "string"
         },
         "required": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "Makes the field mandatory - validation fails if the value is empty or absent"
         },
         "minLength": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "Minimum number of characters the string must contain"
         },
         "maxLength": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "Maximum number of characters the string may contain"
         },
         "exactLength": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "Exact number of characters the string must contain, such as a one-time code's digits"
         },
         "pattern": {
@@ -34,70 +62,91 @@
           "description": "A regular expression pattern the value must match"
         },
         "format": {
-          "type": "string",
-          "description": "A named format the string must conform to (e.g. `email`, `url`, `date`, `uuid`)",
-          "enum": [
-            "email",
-            "hostname",
-            "ipv4",
-            "ipv6",
-            "url",
-            "uuid",
-            "date",
-            "time",
-            "date-time",
-            "duration"
-          ]
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "email",
+                "hostname",
+                "ipv4",
+                "ipv6",
+                "url",
+                "uuid",
+                "date",
+                "time",
+                "date-time",
+                "duration"
+              ]
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
+          "description": "A named format the string must conform to (e.g. `email`, `url`, `date`, `uuid`)"
         },
         "const": {
           "description": "The string must equal exactly this value"
         },
         "enum": {
-          "type": "array",
+          "anyOf": [
+            {
+              "type": "array"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "The string must be one of these allowed values"
         },
         "messages": {
-          "type": "object",
-          "description": "Custom error messages that override the default text for each constraint violation",
-          "properties": {
-            "invalid": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value fails general type validation"
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "invalid": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value fails general type validation"
+                },
+                "required": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when a required field is empty"
+                },
+                "minLength": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value is shorter than `minLength`"
+                },
+                "maxLength": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value is longer than `maxLength`"
+                },
+                "exactLength": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value is not exactly `exactLength` characters long"
+                },
+                "pattern": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value does not match the `pattern` regex"
+                },
+                "format": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value does not conform to the specified `format`"
+                },
+                "enum": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value is not in the `enum` list"
+                },
+                "const": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value does not equal `const`"
+                }
+              },
+              "additionalProperties": false
             },
-            "required": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when a required field is empty"
-            },
-            "minLength": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value is shorter than `minLength`"
-            },
-            "maxLength": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value is longer than `maxLength`"
-            },
-            "exactLength": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value is not exactly `exactLength` characters long"
-            },
-            "pattern": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value does not match the `pattern` regex"
-            },
-            "format": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value does not conform to the specified `format`"
-            },
-            "enum": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value is not in the `enum` list"
-            },
-            "const": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value does not equal `const`"
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
             }
-          },
-          "additionalProperties": false
+          ],
+          "description": "Custom error messages that override the default text for each constraint violation"
         }
       },
       "required": ["type"],
@@ -111,74 +160,130 @@
           "enum": ["number", "integer"]
         },
         "required": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "Makes the field mandatory - validation fails if the value is absent"
         },
         "minimum": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "The value must be greater than or equal to this number (inclusive)"
         },
         "maximum": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "The value must be less than or equal to this number (inclusive)"
         },
         "exclusiveMinimum": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "The value must be strictly greater than this number (exclusive)"
         },
         "exclusiveMaximum": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "The value must be strictly less than this number (exclusive)"
         },
         "multipleOf": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "The value must be a multiple of this number"
         },
         "const": {
           "description": "The value must equal exactly this number"
         },
         "enum": {
-          "type": "array",
+          "anyOf": [
+            {
+              "type": "array"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "The value must be one of these allowed numbers"
         },
         "messages": {
-          "type": "object",
-          "description": "Custom error messages that override the default text for each constraint violation",
-          "properties": {
-            "invalid": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value fails general type validation"
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "invalid": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value fails general type validation"
+                },
+                "minimum": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value is below `minimum`"
+                },
+                "maximum": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value exceeds `maximum`"
+                },
+                "exclusiveMinimum": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value is not strictly above `exclusiveMinimum`"
+                },
+                "exclusiveMaximum": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value is not strictly below `exclusiveMaximum`"
+                },
+                "multipleOf": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value is not a multiple of `multipleOf`"
+                },
+                "enum": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value is not in the `enum` list"
+                },
+                "const": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value does not equal `const`"
+                }
+              },
+              "additionalProperties": false
             },
-            "minimum": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value is below `minimum`"
-            },
-            "maximum": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value exceeds `maximum`"
-            },
-            "exclusiveMinimum": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value is not strictly above `exclusiveMinimum`"
-            },
-            "exclusiveMaximum": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value is not strictly below `exclusiveMaximum`"
-            },
-            "multipleOf": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value is not a multiple of `multipleOf`"
-            },
-            "enum": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value is not in the `enum` list"
-            },
-            "const": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value does not equal `const`"
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
             }
-          },
-          "additionalProperties": false
+          ],
+          "description": "Custom error messages that override the default text for each constraint violation"
         }
       },
       "required": ["type"],
@@ -191,26 +296,40 @@
           "const": "boolean"
         },
         "required": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "Makes the field mandatory - validation fails if the value is absent or false (e.g. an unchecked required checkbox)"
         },
         "const": {
           "description": "The value must equal exactly this boolean (e.g. `true` to require acceptance)"
         },
         "messages": {
-          "type": "object",
-          "description": "Custom error messages that override the default text for each constraint violation",
-          "properties": {
-            "invalid": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value fails general type validation"
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "invalid": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value fails general type validation"
+                },
+                "const": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value does not equal `const`"
+                }
+              },
+              "additionalProperties": false
             },
-            "const": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value does not equal `const`"
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
             }
-          },
-          "additionalProperties": false
+          ],
+          "description": "Custom error messages that override the default text for each constraint violation"
         }
       },
       "required": ["type"],
@@ -223,43 +342,78 @@
           "const": "array"
         },
         "required": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "Makes the field mandatory - validation fails if the array is empty or absent"
         },
         "minItems": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "The array must contain at least this many items"
         },
         "maxItems": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "The array must contain no more than this many items"
         },
         "uniqueItems": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "When true, all items in the array must be distinct values"
         },
         "messages": {
-          "type": "object",
-          "description": "Custom error messages that override the default text for each constraint violation",
-          "properties": {
-            "invalid": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value fails general type validation"
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "invalid": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value fails general type validation"
+                },
+                "required": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when a required array is empty or absent"
+                },
+                "minItems": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the array has fewer items than `minItems`"
+                },
+                "maxItems": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the array has more items than `maxItems`"
+                }
+              },
+              "additionalProperties": false
             },
-            "required": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when a required array is empty or absent"
-            },
-            "minItems": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the array has fewer items than `minItems`"
-            },
-            "maxItems": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the array has more items than `maxItems`"
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
             }
-          },
-          "additionalProperties": false
+          ],
+          "description": "Custom error messages that override the default text for each constraint violation"
         }
       },
       "required": ["type"],
@@ -273,31 +427,52 @@
           "const": "file"
         },
         "required": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "Makes the field mandatory - validation fails if no file is set"
         },
         "blockPendingUploads": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "When true (the default), validation fails while the file's status is `uploading` or `error`, so an unfinished upload cannot be submitted"
         },
         "messages": {
-          "type": "object",
-          "description": "Custom error messages that override the default text for each constraint violation",
-          "properties": {
-            "invalid": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value is not a file envelope"
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "invalid": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value is not a file envelope"
+                },
+                "required": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when a required field has no file"
+                },
+                "pendingUploads": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown while the file is still uploading or failed to upload"
+                }
+              },
+              "additionalProperties": false
             },
-            "required": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when a required field has no file"
-            },
-            "pendingUploads": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown while the file is still uploading or failed to upload"
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
             }
-          },
-          "additionalProperties": false
+          ],
+          "description": "Custom error messages that override the default text for each constraint violation"
         }
       },
       "required": ["type"],
@@ -311,47 +486,82 @@
           "const": "files"
         },
         "required": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "Makes the field mandatory - validation fails if the array is empty or absent"
         },
         "minItems": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "The array must contain at least this many files"
         },
         "maxItems": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "The array must contain no more than this many files"
         },
         "blockPendingUploads": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "When true (the default), validation fails while any file's status is `uploading` or `error`, so an unfinished upload cannot be submitted"
         },
         "messages": {
-          "type": "object",
-          "description": "Custom error messages that override the default text for each constraint violation",
-          "properties": {
-            "invalid": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value is not an array of file envelopes"
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "invalid": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value is not an array of file envelopes"
+                },
+                "required": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when a required array is empty or absent"
+                },
+                "minItems": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the array has fewer files than `minItems`"
+                },
+                "maxItems": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the array has more files than `maxItems`"
+                },
+                "pendingUploads": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown while any file is still uploading or failed to upload"
+                }
+              },
+              "additionalProperties": false
             },
-            "required": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when a required array is empty or absent"
-            },
-            "minItems": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the array has fewer files than `minItems`"
-            },
-            "maxItems": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the array has more files than `maxItems`"
-            },
-            "pendingUploads": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown while any file is still uploading or failed to upload"
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
             }
-          },
-          "additionalProperties": false
+          ],
+          "description": "Custom error messages that override the default text for each constraint violation"
         }
       },
       "required": ["type"],
@@ -365,23 +575,37 @@
           "const": "range"
         },
         "required": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "Makes the field mandatory - validation fails while there is no range"
         },
         "messages": {
-          "type": "object",
-          "description": "Custom error messages that override the default text for each constraint violation",
-          "properties": {
-            "invalid": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when the value is not a range with both ends set, in order"
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "invalid": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when the value is not a range with both ends set, in order"
+                },
+                "required": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when a required range is absent"
+                }
+              },
+              "additionalProperties": false
             },
-            "required": {
-              "$ref": "#/$defs/localizable",
-              "description": "Shown when a required range is absent"
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
             }
-          },
-          "additionalProperties": false
+          ],
+          "description": "Custom error messages that override the default text for each constraint violation"
         }
       },
       "required": ["type"],
@@ -389,13 +613,20 @@
     },
     "customValidator": {
       "type": "object",
-      "description": "A custom validator that delegates validation to application code. The registered validator function receives these constraint keys and must return a Standard Schema V1-compliant schema object (https://standardschema.dev). Add arbitrary constraint keys alongside `type` - they are passed as-is to the registered validator function.",
+      "description": "A custom validator that delegates validation to application code. The registered validator function receives these constraint keys and must return a Standard Schema V1-compliant schema object (https://standardschema.dev). Add arbitrary constraint keys alongside `type` - they are passed as-is to the registered validator function, except a value that is exactly one `{{ }}` expression: the function gets the result of the expression, and a result that is `null` leaves the key out.",
       "properties": {
         "type": {
           "const": "custom"
         },
         "required": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "./core/common.schema.json#/$defs/oneTemplate"
+            }
+          ],
           "description": "Makes the field mandatory - evaluation is still delegated to the custom validator"
         }
       },
@@ -403,7 +634,7 @@
       "additionalProperties": true
     },
     "validator": {
-      "description": "Validation rules for this field. The `type` discriminant selects the validator: `string`, `number`, `integer`, `boolean`, `array`, `file`, `files`, `range`, or `custom`. A text that is exactly one `{{ }}` expression gives the rules from the form data: its result is a validator object, or `null` for no validation.",
+      "description": "Validation rules for this field. The `type` discriminant selects the validator: `string`, `number`, `integer`, `boolean`, `array`, `file`, `files`, `range`, or `custom`. A text that is exactly one `{{ }}` expression gives the rules from the form data: its result is a validator object, or `null` for no validation. In a validator object, the value of each rule except `type` can also be a text that is exactly one `{{ }}` expression: the rule gets the result of the expression with its type, and a result that is `null` leaves the rule out.",
       "oneOf": [
         {
           "$ref": "#/$defs/stringValidator"

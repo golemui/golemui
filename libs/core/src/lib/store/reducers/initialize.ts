@@ -466,6 +466,12 @@ function collectFromValue(
           collect(param.expression);
         }
       }
+    } else if (next.kind === 'validatorObject') {
+      for (const rule of next.rules) {
+        if ('expression' in rule) {
+          collect(rule.expression);
+        }
+      }
     } else if (next.kind === 'nested') {
       // In reverse order, so that the list gives the entries back in their own order.
       for (let index = next.entries.length - 1; index >= 0; index -= 1) {

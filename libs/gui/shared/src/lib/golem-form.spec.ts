@@ -1,4 +1,4 @@
-import type { DisplayWidget } from '@golemui/core';
+import type { DisplayWidget, InputWidget, OneTemplate } from '@golemui/core';
 import { describe, expect, it } from 'vitest';
 import { golemForm } from './golem-form';
 
@@ -308,6 +308,188 @@ describe('golemForm typed JSON API', () => {
     });
 
     expect(formDef.form.children).toHaveLength(3);
+  });
+
+  it('accepts a text that is exactly one {{ }} as the value of a rule of a validator object', () => {
+    const limitOf = (field: string): OneTemplate => `{{ $form.${field} }}`;
+    const formDef = golemForm().create({
+      states: { vip: '$form.plan === "vip"' },
+      form: [
+        {
+          uid: 'amount',
+          kind: 'input',
+          type: 'textinput',
+          path: 'amount',
+          validator: {
+            type: 'number',
+            minimum: '{{ $form.lowest }}',
+            maximum: limitOf('highest'),
+            exclusiveMaximum: 100,
+            multipleOf: '{{ $meta.step }}',
+            required: '{{ $form.isCompany }}',
+            enum: '{{ $meta.allowedAmounts }}',
+            const: '{{ $meta.onlyAmount }}',
+            messages: '{{ $meta.amountMessages }}',
+          },
+          'validator.vip': { type: 'number', minimum: '{{ $form.vipLowest }}' },
+        },
+        {
+          uid: 'code',
+          kind: 'input',
+          type: 'textinput',
+          path: 'code',
+          validator: {
+            type: 'string',
+            minLength: '{{ $meta.codeLength }}',
+            pattern: '{{ $meta.codePattern }}',
+            format: '{{ $meta.codeFormat }}',
+          },
+        },
+        {
+          uid: 'tags',
+          kind: 'input',
+          type: 'textinput',
+          path: 'tags',
+          validator: {
+            type: 'array',
+            maxItems: '{{ $meta.maxTags }}',
+            uniqueItems: '{{ $meta.uniqueTags }}',
+          },
+        },
+        {
+          uid: 'iban',
+          kind: 'input',
+          type: 'textinput',
+          path: 'iban',
+          validator: {
+            type: 'custom',
+            required: '{{ $form.isCompany }}',
+            iban: '{{ $meta.ibanCountry }}',
+          },
+        },
+      ],
+    });
+
+    expect(formDef.form.children).toHaveLength(4);
+  });
+
+  it('accepts a variable of type string as the validator with a cast to OneTemplate', () => {
+    const rules: string = ['{{', '$meta.rules', '}}'].join(' ');
+    const formDef = golemForm().create({
+      form: [
+        {
+          uid: 'email',
+          kind: 'input',
+          type: 'textinput',
+          path: 'email',
+          validator: rules as OneTemplate,
+        },
+        {
+          uid: 'other',
+          kind: 'input',
+          type: 'textinput',
+          path: 'other',
+          // @ts-expect-error A text of type `string` can be any text, so it needs the cast.
+          validator: rules,
+        },
+      ],
+    });
+
+    expect(formDef.form.children).toHaveLength(2);
+  });
+
+  it('does not compile with another text as the value of a rule, and with {{ }} as the type', () => {
+    const formDef = golemForm().create({
+      states: { vip: '$form.plan === "vip"' },
+      form: [
+        {
+          uid: 'around',
+          kind: 'input',
+          type: 'textinput',
+          path: 'around',
+          validator: {
+            type: 'number',
+            // @ts-expect-error A text around the `{{ }}` gives a text, and `minimum` is a number.
+            minimum: 'At least {{ $form.lowest }}',
+          },
+        },
+        {
+          uid: 'before',
+          kind: 'input',
+          type: 'textinput',
+          path: 'before',
+          validator: {
+            type: 'number',
+            // @ts-expect-error A space before the `{{` makes the value a text.
+            minimum: ' {{ $form.lowest }}',
+          },
+        },
+        {
+          uid: 'type',
+          kind: 'input',
+          type: 'textinput',
+          path: 'type',
+          validator: {
+            // @ts-expect-error The `type` chooses the rules, so it takes no `{{ }}`.
+            type: '{{ $meta.type }}',
+          },
+        },
+        {
+          uid: 'name',
+          kind: 'input',
+          type: 'textinput',
+          path: 'name',
+          validator: {
+            type: 'number',
+            // @ts-expect-error A wrong rule name is an error, also when its value is one `{{ }}`.
+            minimun: '{{ $form.lowest }}',
+          },
+        },
+        {
+          uid: 'format',
+          kind: 'input',
+          type: 'textinput',
+          path: 'format',
+          validator: {
+            type: 'string',
+            // @ts-expect-error A format is one of the fixed names, or a text that is one `{{ }}`.
+            format: 'phone',
+          },
+        },
+        {
+          uid: 'suffix',
+          kind: 'input',
+          type: 'textinput',
+          path: 'suffix',
+          'validator.vip': {
+            type: 'string',
+            // @ts-expect-error A key with a state suffix takes the same values as the validator.
+            minLength: 'long',
+          },
+        },
+      ],
+    });
+
+    expect(formDef.form.children).toHaveLength(6);
+  });
+
+  it('accepts a value of a type parameter as the validator of an input', () => {
+    // Generic code of a widget set gives an input a validator of its own type parameter.
+    const inputOf = <V>(
+      path: string,
+      validator: V,
+    ): InputWidget<string, never, Record<string, unknown>, Record<string, unknown>, V> => ({
+      uid: path,
+      kind: 'input',
+      type: 'textinput',
+      path,
+      validator,
+    });
+
+    expect(inputOf('amount', { type: 'number', minimum: 5 }).validator).toEqual({
+      type: 'number',
+      minimum: 5,
+    });
   });
 
   it('does not compile with a text as the row template of a repeater', () => {

@@ -41,9 +41,10 @@ export const JSON_VALIDATE_FORM_DEFINITION_TOOL = {
     '`{{$meta.y}}`, expressions like `{{$form.count + 1}}`, etc.) in widget props, and bare ' +
     'expressions inside i18n `params` objects, are linted into `interpolationWarnings`. ' +
     'A string that is exactly one `{{ }}`, with no character before or after it, is valid in every prop ' +
-    '(except a repeater `template`) and as `validator`, also where the schema asks for a number, a boolean, ' +
+    '(except a repeater `template`), as `validator` and as a rule of a validator object (except its `type`), ' +
+    'also where the schema asks for a number, a boolean, ' +
     'a list, an object or one of a fixed list of strings: the widget gets the result of the expression with ' +
-    'its type. Any other string with `{{ }}` in such a prop is an error, and its `suggestion` names the cause. ' +
+    'its type. Any other string with `{{ }}` in such a prop or rule is an error, and its `suggestion` names the cause. ' +
     'An expression the form always rejects at runtime (one that writes into the data, calls a ' +
     'function other than `$fn.<name>`, `$log` and the allowed methods, or does not parse) is an ' +
     'error in `errors` instead, with keyword `reactiveExpression` or `stringInterpolation`, and flips `valid` to false.',

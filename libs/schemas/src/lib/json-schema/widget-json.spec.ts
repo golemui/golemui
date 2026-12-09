@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type FormWidgetJson } from './types';
+import { type FormWidgetJson, type WidgetPatch } from './types';
 import {
   applyPatch,
   asWidgetList,
@@ -63,6 +63,31 @@ describe('applyPatch', () => {
     expect(applyPatch(null, { label: 'x' })).toBeNull();
     const widget = input('a');
     expect(applyPatch(widget, undefined)).toBe(widget);
+  });
+
+  it('replaces the validator with a patch validator that is exactly one {{ }}', () => {
+    const widget = input('taxId', { validator: { type: 'string', required: true } });
+    const patch: WidgetPatch = { validator: '{{ $meta.taxIdRules }}' };
+
+    expect(applyPatch(widget, patch)).toEqual(
+      input('taxId', { validator: '{{ $meta.taxIdRules }}' }),
+    );
+  });
+
+  it('replaces the validator with a patch validator whose rule is exactly one {{ }}', () => {
+    const widget = input('amount', { validator: { type: 'number', minimum: 0 } });
+    const patch: WidgetPatch = { validator: { type: 'number', minimum: '{{ $form.lowest }}' } };
+
+    expect(applyPatch(widget, patch)).toEqual(
+      input('amount', { validator: { type: 'number', minimum: '{{ $form.lowest }}' } }),
+    );
+  });
+
+  it('does not compile with another text as the patch validator', () => {
+    // @ts-expect-error A patch validator is an object, or a text that is exactly one `{{ }}`.
+    const patch: WidgetPatch = { validator: 'required' };
+
+    expect(patch.validator).toBe('required');
   });
 });
 

@@ -6,6 +6,7 @@ import {
   type CompiledNestedTranslations,
   type CompiledPropField,
   type CompiledTranslation,
+  type CompiledValidatorObject,
   type CompiledValue,
   type CompiledWidget,
   type ExpressionScope,
@@ -479,6 +480,8 @@ function resolve(value: CompiledValue, computation: Computation): unknown {
       return interpolate(value.parts, computation.scope);
     case 'translation':
       return translate(value, computation);
+    case 'validatorObject':
+      return resultOfValidatorObject(value, computation);
     case 'nested':
       return translateNested(value, computation);
     case 'flag':
@@ -531,6 +534,30 @@ function resultOfWholeValue(expression: CompiledExpression, computation: Computa
     setDataCount,
     result,
   );
+}
+
+/**
+ * Builds the validator object of this computation: the values of the definition, and the result
+ * of each value that is exactly one `{{ }}`. A result that is `null` or `undefined` leaves its
+ * key out, so the validators see no rule. The write of the value keeps the object of before when
+ * the new one is equal to it.
+ */
+function resultOfValidatorObject(
+  value: CompiledValidatorObject,
+  computation: Computation,
+): Record<string, unknown> {
+  const validator: Record<string, unknown> = {};
+  for (const rule of value.rules) {
+    if (!('expression' in rule)) {
+      setOwnKey(validator, rule.key, rule.value);
+      continue;
+    }
+    const result = resultOfWholeValue(rule.expression, computation);
+    if (result !== null && result !== undefined) {
+      setOwnKey(validator, rule.key, result);
+    }
+  }
+  return validator;
 }
 
 function interpolate(

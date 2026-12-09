@@ -40,8 +40,37 @@ type ReactiveWidgetPropertyValue<T> = ReactiveExpression | T;
  * A text that is exactly one `{{ }}`. The form gives the result of its expression with its type.
  * The type does not check that the first `}}` is the end of the text: `'{{ a }}{{ b }}'` has this
  * type, and the form gives a text for it.
+ *
+ * A text that the definition writes needs no cast. A variable of type `string` does.
+ *
+ * @example
+ * ```typescript
+ * const limitOf = (field: string): OneTemplate => `{{ $form.${field} }}`;
+ * const validator = { type: 'number', minimum: limitOf('lowest') } as const;
+ *
+ * const rules: string = readRulesTemplate();
+ * const input = { kind: 'input', type: 'textinput', path: 'email', validator: rules as OneTemplate };
+ * ```
  */
-type OneTemplate = `{{${string}}}`;
+export type OneTemplate = `{{${string}}}`;
+
+/**
+ * A validator object of a form definition. Each optional key also takes a text that is exactly
+ * one `{{ }}`: the form gives the validators the result of its expression, and it leaves the key
+ * out when the result is `null` or `undefined`. The form evaluates these texts only in a plain
+ * object, and a type cannot tell a plain object from an object of a class. A key that the
+ * validator type requires, such as `type`, takes no `{{ }}`, because it cannot be left out. A
+ * validator that is a function, a list or no object keeps its type.
+ */
+type ValidatorWithOneTemplateRules<V> = unknown extends V
+  ? V
+  : V extends (...args: never[]) => unknown
+    ? V
+    : V extends readonly unknown[]
+      ? V
+      : V extends object
+        ? { [K in keyof V]: Record<never, never> extends Pick<V, K> ? V[K] | OneTemplate : V[K] }
+        : V;
 
 /**
  * The shape of a prop whose value is a widget of the form definition, such as the row template of
@@ -153,8 +182,10 @@ export type InputWidget<
     readonly?: boolean | { when: ReactiveExpression };
     on?: On<StateKeys>;
     defaultValue?: T;
-    // A text that is exactly one `{{ }}` gives the validator: the result of its expression.
-    validator?: OneTemplate | V;
+    // A text that is exactly one `{{ }}` gives the validator: the result of its expression. In
+    // a validator that is a plain object, it gives the value of one rule. The union has `V` too:
+    // TypeScript does not resolve the mapped type while `V` is a type parameter.
+    validator?: OneTemplate | V | ValidatorWithOneTemplateRules<V>;
   },
   'disabled' | 'readonly' | 'label' | 'validator' | 'size',
   StateKeys
