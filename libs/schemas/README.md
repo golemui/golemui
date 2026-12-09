@@ -35,6 +35,13 @@ it next to its own shape, and the starter schemas of the `golemui-schemas` comma
 { "anyOf": [{ "type": "number" }, { "$ref": "../core/common.schema.json#/$defs/oneTemplate" }] }
 ```
 
+A rule of a validator object accepts it in the same way, as the starter validators schema shows.
+
+The `pattern` of `oneTemplate` is written for ECMA-262, the dialect that JSON Schema names. A
+JSON Schema validator whose `$` also matches before a line break at the end of the text, as the
+ones of Python and Java do, accepts a line break after the `}}`. The form gives a text for such
+a value.
+
 ## Entry point
 
 The entry point exports the core schema as an object, the builder functions
