@@ -1325,6 +1325,13 @@ describe('the functions that a widget hook returns', () => {
         label: 'Save',
         on: { click: `saved${suffix}` },
       },
+      {
+        uid: 'note',
+        kind: 'display',
+        type: 'text',
+        props: { text: 'Note' },
+        on: { click: `noteClicked${suffix}` },
+      },
     ]);
 
   it('stay the same functions when a new definition gives the widget a new object', async () => {
@@ -1332,16 +1339,19 @@ describe('the functions that a widget hook returns', () => {
     const inputBefore = lastHookOutput<InputHookOutput<string>>('name');
     const layoutBefore = lastHookOutput<LayoutHookOutput>('group');
     const actionBefore = lastHookOutput<ActionHookOutput>('save');
+    const displayBefore = lastHookOutput<DisplayHookOutput>('note');
 
     await replace(formRef, formWithEvents('After'));
 
     const inputAfter = lastHookOutput<InputHookOutput<string>>('name');
     const layoutAfter = lastHookOutput<LayoutHookOutput>('group');
     const actionAfter = lastHookOutput<ActionHookOutput>('save');
+    const displayAfter = lastHookOutput<DisplayHookOutput>('note');
     // Each widget rendered again for its new widget object.
     expect(inputAfter).not.toBe(inputBefore);
     expect(layoutAfter).not.toBe(layoutBefore);
     expect(actionAfter).not.toBe(actionBefore);
+    expect(displayAfter).not.toBe(displayBefore);
     expect(inputAfter.onValueChanged).toBe(inputBefore.onValueChanged);
     expect(inputAfter.onRowRemoved).toBe(inputBefore.onRowRemoved);
     expect(inputAfter.onFilter).toBe(inputBefore.onFilter);
@@ -1351,6 +1361,10 @@ describe('the functions that a widget hook returns', () => {
     expect(actionAfter.onClick).toBe(actionBefore.onClick);
     expect(actionAfter.emitClick).toBe(actionBefore.emitClick);
     expect(actionAfter.onSubmit).toBe(actionBefore.onSubmit);
+    expect(displayBefore.onClick).toBeTypeOf('function');
+    expect(displayBefore.emitClick).toBeTypeOf('function');
+    expect(displayAfter.onClick).toBe(displayBefore.onClick);
+    expect(displayAfter.emitClick).toBe(displayBefore.emitClick);
   });
 
   it('send the event names of the new definition, also when a component kept them from before', async () => {
@@ -1361,6 +1375,7 @@ describe('the functions that a widget hook returns', () => {
     const input = lastHookOutput<InputHookOutput<string>>('name');
     const layout = lastHookOutput<LayoutHookOutput>('group');
     const action = lastHookOutput<ActionHookOutput>('save');
+    const display = lastHookOutput<DisplayHookOutput>('note');
 
     await replace(formRef, formWithEvents('After'));
     await act(async () => {
@@ -1370,6 +1385,8 @@ describe('the functions that a widget hook returns', () => {
       layout.onChange(undefined);
       action.onClick();
       action.emitClick('detail');
+      display.onClick();
+      display.emitClick('detail');
     });
 
     expect(eventNames).toEqual([
@@ -1379,6 +1396,8 @@ describe('the functions that a widget hook returns', () => {
       'groupChangedAfter',
       'savedAfter',
       'savedAfter',
+      'noteClickedAfter',
+      'noteClickedAfter',
     ]);
   });
 
