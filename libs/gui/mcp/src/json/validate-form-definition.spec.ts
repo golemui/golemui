@@ -1891,6 +1891,16 @@ describe('json_validate_form_definition', () => {
         slider({ props: { maximum: '{{ {limit: 10}}} ' } }),
         '/form/0/props/maximum',
       ],
+      [
+        'a prop, with no space after the {{',
+        slider({ props: { maximum: '{{{limit: 10}}}' } }),
+        '/form/0/props/maximum',
+      ],
+      [
+        'a prop, with an object inside an object and a space before the last }}',
+        slider({ props: { maximum: '{{ {range: {limit: 10}} }}' } }),
+        '/form/0/props/maximum',
+      ],
     ])(
       'names the first }} as the cause for one {{ }} whose expression has a }}, in %s',
       (_case, widget, path) => {
@@ -1920,6 +1930,47 @@ describe('json_validate_form_definition', () => {
 
       expect(result.errors[0]?.suggestion).toMatch(BUILD_ONE_TEMPLATE);
     });
+
+    it.each([
+      [
+        'one } too many, in a prop',
+        slider({ props: { maximum: '{{ $form.lowest }}}' } }),
+        '/form/0/props/maximum',
+      ],
+      [
+        'one } too many, as the validator',
+        textInput({ validator: '{{ $meta.rules }}}' }),
+        '/form/0/validator',
+      ],
+      [
+        'one } too many, in a rule of a validator object',
+        textInput({ validator: { type: 'number', minimum: '{{ $form.lowest }}}' } }),
+        '/form/0/validator/minimum',
+      ],
+      [
+        'one }} too many, in a prop',
+        slider({ props: { maximum: '{{ $form.lowest }} }}' } }),
+        '/form/0/props/maximum',
+      ],
+      [
+        'one } too many, where the expression is an object literal',
+        textInput({ validator: "{{ {type: 'string', required: true} }}}" }),
+        '/form/0/validator',
+      ],
+    ])(
+      'gives the suggestion to build one {{ }} for a whole {{ }} and then %s',
+      (_case, widget, path) => {
+        const result = validateWidget(widget);
+        // The expression parses, so the path has only the error of the schema.
+        const errors = result.errors.filter((error) => error.path === path);
+
+        expect(result.valid).toBe(false);
+        expect(errors.length).toBeGreaterThan(0);
+        for (const error of errors) {
+          expect(error.suggestion).toMatch(BUILD_ONE_TEMPLATE);
+        }
+      },
+    );
 
     it('rejects it as the type of a validator object, with no suggestion about the {{ }}', () => {
       const result = validateWidget(textInput({ validator: { type: '{{ $meta.type }}' } }));

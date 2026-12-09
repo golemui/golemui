@@ -64,11 +64,15 @@ function templateSuggestionOf(text: string): string {
   if (isOneTemplate(trimmed)) {
     return SPACE_OUTSIDE_TEMPLATE_SUGGESTION;
   }
-  // One `{{ }}` whose expression has a `}}`, as `{{ {a: 1}}}`: no second `{{` follows.
+  // One `{{ }}` whose expression has a `}}`, as `{{ {a: 1}}}`: no second `{{` follows, and the
+  // expression before the first `}}` has more `{` than `}`. In `{{ a }}}`, a typo, it has no `{`.
+  const firstEnd = trimmed.indexOf('}}');
+  const expression = trimmed.slice(2, firstEnd);
   const hasEarlyEnd =
     trimmed.startsWith('{{') &&
     trimmed.endsWith('}}') &&
-    !trimmed.includes('{{', trimmed.indexOf('}}'));
+    !trimmed.includes('{{', firstEnd) &&
+    expression.split('{').length > expression.split('}').length;
   return hasEarlyEnd ? EARLY_TEMPLATE_END_SUGGESTION : TEXT_OUTSIDE_TEMPLATE_SUGGESTION;
 }
 
