@@ -43,6 +43,11 @@ export type {
   WidgetSetFormInitConfig,
 } from './lib/widget-set-form';
 
+// The bindings show a fallback for a widget with an error, and write its error to the console.
+export { createWidgetErrorLogger } from './lib/store/widget-error-logger';
+export { createWidgetErrorSource, noWidgetErrorSource } from './lib/store/widget-error-source';
+export type { WidgetErrorSource } from './lib/store/widget-error-source';
+
 // Helpers of the bindings, of @golemui/gui-angular and of @golemui/gui-validators.
 export { filterTap } from './lib/utils/array';
 export { assertNoPropCollisions } from './lib/utils/assert-no-prop-collisions';
