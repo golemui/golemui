@@ -42,6 +42,14 @@ export default defineConfig(() => ({
     globals: true,
     environment: 'node',
     include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
+    // Runs `tsc --noEmit` over the spec that checks types. esbuild removes the types, so without
+    // this check that spec asserts nothing about them. The tsconfig of its own keeps the checked
+    // program to that spec and what it imports.
+    typecheck: {
+      enabled: true,
+      include: ['src/public-types.spec.ts'],
+      tsconfig: 'tsconfig.public-types.json',
+    },
     reporters: ['default'],
     coverage: {
       reportsDirectory: '../../coverage/libs/core',
