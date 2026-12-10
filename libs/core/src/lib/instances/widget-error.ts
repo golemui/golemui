@@ -74,8 +74,7 @@ export function failureOfConditions(
   previous: WidgetFailure | undefined,
 ): WidgetFailure {
   const { field, cause } = fieldAndCauseOf(thrown);
-  const code =
-    cause instanceof ExpressionRejectedError ? cause.code : errorCodes.calculateWidgetFlagsError;
+  const code = expressionRejectionCodeOf(cause) ?? errorCodes.calculateWidgetFlagsError;
   const message = `[${code}] ${messageOfThrownValue(cause)}`;
   if (
     previous !== undefined &&
@@ -113,7 +112,7 @@ export function widgetErrorOf(
 ): WidgetError {
   if (
     previous !== undefined &&
-    previous.code === failure.code &&
+    Object.is(previous.code, failure.code) &&
     previous.message === failure.message &&
     previous.field === failure.field &&
     previous.hasGoodUpdate === hasGoodUpdate
@@ -180,15 +179,34 @@ export function widgetErrorsOf(
 }
 
 function fieldAndCauseOf(thrown: unknown): { field: string | undefined; cause: unknown } {
-  return thrown instanceof FailedField
-    ? { field: thrown.field, cause: thrown.cause }
-    : { field: undefined, cause: thrown };
+  try {
+    if (thrown instanceof FailedField) {
+      return { field: thrown.field, cause: thrown.cause };
+    }
+  } catch {
+    // Code outside core can throw a value whose prototype cannot be read.
+  }
+  return { field: undefined, cause: thrown };
+}
+
+export function expressionRejectionCodeOf(cause: unknown): number | undefined {
+  try {
+    return cause instanceof ExpressionRejectedError ? cause.code : undefined;
+  } catch {
+    // Checking the type can throw for a value from the host, such as a revoked proxy.
+    return undefined;
+  }
 }
 
 function numberCodeOf(cause: unknown): number | undefined {
-  if (typeof cause !== 'object' || cause === null) {
+  if ((typeof cause !== 'object' && typeof cause !== 'function') || cause === null) {
     return undefined;
   }
-  const { code } = cause as { code?: unknown };
-  return typeof code === 'number' ? code : undefined;
+  try {
+    const { code } = cause as { code?: unknown };
+    return typeof code === 'number' ? code : undefined;
+  } catch {
+    // A code that cannot be read leaves the error with its default code.
+    return undefined;
+  }
 }

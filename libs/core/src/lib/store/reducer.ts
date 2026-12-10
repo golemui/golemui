@@ -4,6 +4,7 @@ import { type I18nTranslator } from '../i18n';
 import { isTreeBuiltFor } from '../instances/build-instances';
 import { hasWidgetErrorThatBlocksSubmit } from '../instances/errors-of-tree';
 import { instancesByUid } from '../instances/instances-by-uid';
+import { expressionRejectionCodeOf } from '../instances/widget-error';
 import {
   forEachInstance,
   type WidgetInstance,
@@ -19,7 +20,6 @@ import {
   visibleInputPaths,
 } from '../utils/form';
 import { isDevMode } from '../utils/dev-mode';
-import { ExpressionRejectedError } from '../utils/justin';
 import { readMetaScopeRoots } from '../utils/meta-scope-roots';
 import { isInputWidget } from '../form-widget';
 import {
@@ -316,8 +316,7 @@ function makeDerive(
       // The defaults, the build of the instances and the validation variables report the flags
       // code here. The next derive computes every derive code again, so only the name of the code
       // is wrong.
-      const code =
-        err instanceof ExpressionRejectedError ? err.code : errorCodes.calculateWidgetFlagsError;
+      const code = expressionRejectionCodeOf(err) ?? errorCodes.calculateWidgetFlagsError;
       return discardPass({
         status: 'errored',
         code,
@@ -363,9 +362,7 @@ function validateInputsAppearingAfterSubmit(
     ? pathsOfInputsAppearingIn(next, previousInstances, hasNewWidgets)
     : [];
   const hasNewValidation =
-    hasNewDefinition &&
-    next.touched &&
-    hasVisibleInputWithNewValidation(previousInstances, next.instances, next.validations);
+    hasNewDefinition && next.touched && hasVisibleInputWithNewValidation(previousInstances, next);
   if (appearing.length === 0 && !hasNewValidation) {
     return calculateIsFormValid(next);
   }
@@ -420,8 +417,8 @@ function pathsOfInputsAppearingIn(
   }
   const previousByUid = instancesByUid(previousInstances);
   const appearing: DotPath[] = [];
-  forEachInstance(next.instances.root, ({ uid, path, flags }) => {
-    if (path === undefined || flags?.hidden === true || next.touchedControls[path] === true) {
+  forEachInstance(next.instances.root, ({ uid, path, calculated }) => {
+    if (path === undefined || calculated === undefined || next.touchedControls[path] === true) {
       return;
     }
     const previous = previousByUid.get(uid);
@@ -442,19 +439,17 @@ function pathsOfInputsAppearingIn(
 
 /**
  * @param previousInstances - The instances of the definition before.
- * @param nextInstances - The instances that the derive of the new definition gave.
- * @param validations - The validation results of the state, by path.
+ * @param next - The state after deriving the new definition.
  * @returns True when an input that stays visible has another validator or another path, or when
  *   the state keeps a result for a path that another validator gave.
  */
 function hasVisibleInputWithNewValidation(
   previousInstances: WidgetInstanceTree,
-  nextInstances: WidgetInstanceTree,
-  validations: State['validations'],
+  { instances, validations, validatorErrors }: State,
 ): boolean {
   return (
-    hasInputThatStaysWithNewValidation(previousInstances, nextInstances) ||
-    hasResultOfOtherValidator(previousInstances, nextInstances, validations)
+    hasInputThatStaysWithNewValidation(previousInstances, instances) ||
+    hasResultOfOtherValidator(previousInstances, instances, validations, validatorErrors)
   );
 }
 
@@ -498,13 +493,15 @@ function hasResultOfOtherValidator(
   previousInstances: WidgetInstanceTree,
   nextInstances: WidgetInstanceTree,
   validations: State['validations'],
+  validatorErrors: State['validatorErrors'],
 ): boolean {
-  const previousValidators = validatorsOfVisibleInputs(previousInstances);
-  for (const [path, validator] of validatorsOfVisibleInputs(nextInstances)) {
+  const failedPaths = new Set(Object.keys(validatorErrors));
+  const previousValidators = validatorsOfVisibleInputs(previousInstances, failedPaths);
+  for (const [path, validators] of validatorsOfVisibleInputs(nextInstances, failedPaths)) {
     if (
       Object.prototype.hasOwnProperty.call(validations, path) &&
       (!previousValidators.has(path) ||
-        !isSameComputedValue(previousValidators.get(path), validator))
+        !isSameComputedValue(previousValidators.get(path), validators))
     ) {
       return true;
     }
@@ -513,15 +510,23 @@ function hasResultOfOtherValidator(
 }
 
 /**
- * @returns The computed validator of each visible input, by path. For a path with two visible
- *   inputs it is the validator of the last one, which gives the result in `validateAll`.
+ * @returns The validators that can have produced each path's result. The last visible input
+ *   supplies a normal result. Any visible validator at the path could have thrown.
  */
-function validatorsOfVisibleInputs(tree: WidgetInstanceTree): Map<DotPath, unknown> {
-  const validators = new Map<DotPath, unknown>();
+function validatorsOfVisibleInputs(
+  tree: WidgetInstanceTree,
+  failedPaths: ReadonlySet<DotPath>,
+): Map<DotPath, unknown[]> {
+  const validators = new Map<DotPath, unknown[]>();
   forEachInstance(tree.root, ({ calculated }) => {
     const widget = calculated?.current;
     if (widget !== undefined && isInputWidget(widget)) {
-      validators.set(widget.path, widget.validator);
+      const earlier = failedPaths.has(widget.path) ? validators.get(widget.path) : undefined;
+      if (earlier === undefined) {
+        validators.set(widget.path, [widget.validator]);
+      } else {
+        earlier.push(widget.validator);
+      }
     }
   });
   return validators;

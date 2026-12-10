@@ -881,6 +881,59 @@ describe('reducer: the kept result of a value that is exactly one {{ }}', () => 
       expect(callsAfterRepair).toBe(1);
     });
 
+    it('deletes newly kept results when a later row read fails the whole props pass', () => {
+      let rowCanBeRead = true;
+      const person = { name: 'Ada' };
+      const people = [person];
+      Object.defineProperty(people, '0', {
+        get() {
+          if (!rowCanBeRead) {
+            throw new Error('row data unavailable');
+          }
+          return person;
+        },
+      });
+      const functions = {
+        beginPropsPass: (rows: unknown) => {
+          rowCanBeRead = false;
+          return rows;
+        },
+      };
+      const { state, reduce } = start({
+        form: [
+          {
+            ...list({ rows: '{{ $fn.beginPropsPass($meta.rows) }}' }),
+            include: { when: '$form.show === true' },
+          },
+          repeater('people', [textInput('name', { path: 'people.items.name' })]),
+        ],
+        meta: { rows: ['a'] },
+        functions,
+      });
+
+      const failed = reduce(state, setData({ show: true, people }));
+
+      expect(failed.formHealth).toEqual({
+        status: 'errored',
+        code: 12,
+        message: '[12] row data unavailable',
+      });
+      expect(failed.instances).toBe(state.instances);
+      expect(calculatedOf(failed, 'list')).toBeUndefined();
+      const expression = expressionOfProp(failed, 'list', 'rows');
+      expect(
+        keptResultOf(
+          sourceOf(failed, 'list'),
+          expression,
+          expression.reads ?? [],
+          { $fn: functions, $form: failed.data, $meta: failed.meta },
+          'en-US',
+          failed.setLanguageCount,
+          0,
+        ),
+      ).toBe(NO_KEPT_RESULT);
+    });
+
     it('keeps the results of a widget that fails and has a computed widget of before', () => {
       const { functions: countedFunctions, callsOf } = makeCountedFunctions();
       const functions = {

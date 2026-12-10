@@ -41,9 +41,7 @@ export const validateAll =
 
     for (const input of computedInputsOf(state)) {
       const { path } = input;
-      if (failedPaths.has(path)) {
-        continue;
-      }
+      const hasEarlierFailure = failedPaths.has(path);
       let status: ValidationStatus = null;
       if (input.validator) {
         // The cause of before is read only for a validator that fails. A read for each input
@@ -51,7 +49,10 @@ export const validateAll =
         try {
           const schema = validators(input.validator, localization);
           status = messagesOf(schema, get(state.data, path), (reason) => {
-            if (causeBeforeOf(state, path) !== SYNCHRONOUS_VALIDATION_MESSAGE) {
+            if (
+              !hasEarlierFailure &&
+              causeBeforeOf(state, path) !== SYNCHRONOUS_VALIDATION_MESSAGE
+            ) {
               console.error(
                 `[GolemUI] The validator of input "${path}" gave a Promise that was rejected:`,
                 reason,
@@ -59,6 +60,9 @@ export const validateAll =
             }
           });
         } catch (thrown) {
+          if (hasEarlierFailure) {
+            continue;
+          }
           const cause = messageOfThrownValue(thrown);
           failedPaths.add(path);
           validatorErrors[path] = cause;
@@ -70,7 +74,9 @@ export const validateAll =
           }
         }
       }
-      validations[path] = withArrayOfBefore(status, state.validations[path]);
+      if (!hasEarlierFailure) {
+        validations[path] = withArrayOfBefore(status, state.validations[path]);
+      }
     }
 
     const nextValidatorErrors = hasSameEntries(validatorErrors, state.validatorErrors)
@@ -97,7 +103,7 @@ function causeBeforeOf(state: State, path: DotPath): unknown {
 
 /**
  * The computed inputs, in the order of the document. When two inputs have one path, the last one
- * gives the result of that path.
+ * gives the result of that path unless a validator throws.
  */
 function computedInputsOf(state: State): InputWidget<unknown, string>[] {
   const inputs: InputWidget<unknown, string>[] = [];
@@ -122,13 +128,20 @@ function messagesOf(
   onRejection: (reason: unknown) => void,
 ): ValidationStatus {
   const result = schema['~standard'].validate(value);
-  if (result instanceof Promise) {
+  if (isAsyncResult(result)) {
     // The form reads no result of a Promise. Without a handler, a Promise that is rejected gives
     // an unhandled rejection at each validation.
-    result.catch(onRejection);
+    void Promise.resolve(result).catch(onRejection);
     throw new TypeError(SYNCHRONOUS_VALIDATION_MESSAGE);
   }
   return isStandardValidateSuccess(result) ? null : result.issues.map((issue) => issue.message);
+}
+
+function isAsyncResult(
+  result: StandardSchemaV1.Result<unknown> | Promise<StandardSchemaV1.Result<unknown>>,
+): result is Promise<StandardSchemaV1.Result<unknown>> {
+  // A Promise from another realm has a different constructor.
+  return 'then' in result && typeof result.then === 'function';
 }
 
 /**

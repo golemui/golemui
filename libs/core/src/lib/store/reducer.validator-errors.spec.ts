@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
@@ -348,6 +349,50 @@ describe('a validator that throws', () => {
     },
   );
 
+  it('tries each validator even when an earlier input of the same path threw', () => {
+    withoutConsoleLines();
+    const { drive, missingRuleErrors } = makeForm();
+    const twice = [
+      textInput('first', 'iban', { validator: { rule: 'first' } }),
+      textInput('last', 'iban', { validator: { rule: 'last' } }),
+    ];
+
+    const state = drive([init(twice), setData({}), validateAll]);
+
+    expect(missingRuleErrors.map((error) => error.message)).toEqual([
+      notRegistered('first'),
+      notRegistered('last'),
+    ]);
+    expect(state.validations).toEqual({ iban: [FIXED_MESSAGE] });
+    expect(errorsOf(state)).toEqual({
+      first: validatorError('iban', notRegistered('first')),
+      last: validatorError('iban', notRegistered('first')),
+    });
+  });
+
+  it.each(['first', 'last'])(
+    'drops the validator error when the %s input threw and only the other input remains',
+    (failedPosition) => {
+      withoutConsoleLines();
+      const { drive } = makeForm();
+      const broken = textInput('broken', 'iban', { validator: { rule: 'iban' } });
+      const working = textInput('working', 'iban', { validator: { required: true } });
+      const inputs = failedPosition === 'first' ? [broken, working] : [working, broken];
+      const failed = drive([init(inputs), setData({ iban: 'ES00' }), validateAll]);
+      expect(errorsOf(failed)['working']).toEqual(validatorError('iban', notRegistered('iban')));
+
+      const replaced = drive(
+        [{ type: 'REPLACE_DEFINITION', payload: { formDef: { form: [working] } } }],
+        failed,
+      );
+
+      expect(replaced.validatorErrors).toEqual({});
+      expect(replaced.validations).toEqual({ iban: null });
+      expect(errorsOf(replaced)).toEqual({});
+      expect(replaced.isFormValid).toBe(true);
+    },
+  );
+
   describe('in a repeater row', () => {
     const rows = [
       {
@@ -449,6 +494,41 @@ describe('a validator that throws', () => {
     ]);
     // `toEqual` takes two errors with the same message as equal. The line is of the first Promise.
     expect(consoleError.mock.calls[1][1]).toBe(rejections[0]);
+  });
+
+  it('handles a schema result that is a rejected Promise from another realm', async () => {
+    const consoleError = withoutConsoleLines();
+    const reason = new Error('Rejected in the other realm');
+    const promise = runInNewContext('Promise.reject(reason)', { reason }) as Promise<
+      StandardSchemaV1.Result<unknown>
+    >;
+    const reduce = reducer({
+      validators: () => ({
+        '~standard': { version: 1, vendor: 'other-realm', validate: () => promise },
+      }),
+      validateOn: 'eager',
+      localization: {
+        lang: 'en-US',
+        translate: (key) => key,
+        subscribe: () => () => undefined,
+      },
+      functions: {},
+    });
+    const actions = [
+      init([textInput('email', 'email', { validator: { required: true } })]),
+      setData({ email: 'ada@example.com' }),
+      validateAll,
+    ];
+
+    const state = actions.reduce(reduce, createInitialState('en-US'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(state.formHealth).toEqual({ status: 'ok' });
+    expect(state.isFormValid).toBe(false);
+    expect(errorsOf(state)).toEqual({
+      email: validatorError('email', 'Schema validation must be synchronous'),
+    });
+    expect(consoleError.mock.calls[1][1]).toBe(reason);
   });
 
   it('gives the error to the input whose validator throws now, while another input keeps its error', () => {

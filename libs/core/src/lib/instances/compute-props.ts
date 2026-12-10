@@ -265,7 +265,11 @@ function collectedErrorOf(
 ): WidgetError | undefined {
   if (failure !== undefined) {
     // A widget that the result of its own conditions hides still has that result.
-    const error = widgetErrorOf(failure, isHidden || hasComputedWidget, instance.error);
+    const error = widgetErrorOf(
+      failure,
+      isHidden || hasComputedWidget,
+      collector.errorsBefore[instance.uid],
+    );
     collectError(collector, instance.uid, error);
     return error;
   }

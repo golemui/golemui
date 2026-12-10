@@ -6,6 +6,7 @@ import { type I18nTranslator, type TranslationKey } from '../i18n';
 import { instancesByUid } from '../instances/instances-by-uid';
 import { type WidgetFlags } from '../instances/widget-instance';
 import { type ExpressionFunctions } from '../shared';
+import { ExpressionRejectedError } from '../utils/check-expression';
 import { type Action } from './actions';
 import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
@@ -476,6 +477,26 @@ describe('an error of a condition of a widget', () => {
     expect(state.formHealth).toEqual({ status: 'ok' });
     expect(errorsOf(state)['amount']).toMatchObject({ code: 11, message: '[11] null' });
   });
+
+  it('keeps computing other widgets when the thrown value has no readable prototype', () => {
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    const functions = {
+      fail: () => {
+        throw proxy;
+      },
+    };
+    const input = textInput('amount', 'amount', { disabled: { when: '$fn.fail()' } });
+
+    const state = makeForm(functions).drive([
+      init([input, heading('title', 'Order')]),
+      setData({}),
+    ]);
+
+    expect(state.formHealth).toEqual({ status: 'ok' });
+    expect(errorsOf(state)['amount']).toMatchObject({ code: 11, field: 'disabled.when' });
+    expect(propsOf(state, 'title')['text']).toBe('Order');
+  });
 });
 
 describe('a widget below a hidden widget', () => {
@@ -606,6 +627,43 @@ describe('the validity of a form with an error of a widget', () => {
     expect(state.validations).toEqual({ city: ['required'] });
     expect(state.touchedControls).toEqual({ city: true });
     expect(state.isFormValid).toBe(false);
+  });
+
+  it('does not touch an input that appears with an error after a submit', () => {
+    const form = [
+      textInput('amount', 'amount', {
+        include: { when: '$form.show === true' },
+        label: 'Amount {{ $form.a.b }}',
+        ...required,
+      }),
+    ];
+    const submitted = drive([init(form), setData({}), validateAll]);
+
+    const shown = drive([setData({ show: true })], submitted);
+    const recovered = drive([setData({ show: true, a: { b: 1 } })], shown);
+
+    expect(errorsOf(shown)['amount']).toMatchObject({ hasGoodUpdate: false });
+    expect(shown.touchedControls).toEqual({});
+    expect(shown.validations).toEqual({});
+    expect(recovered.touchedControls).toEqual({});
+    expect(recovered.validations).toEqual({});
+    expect(recovered.isFormValid).toBe(true);
+    expect(drive([validateAll], recovered).validations).toEqual({ amount: ['required'] });
+  });
+
+  it('keeps the validation result when an already touched input reappears', () => {
+    const form = [
+      textInput('amount', 'amount', {
+        include: { when: '$form.show === true' },
+        ...required,
+      }),
+    ];
+    const submitted = drive([init(form), setData({ show: true, amount: '5' }), validateAll]);
+
+    const shown = drive([setData({}), setData({ show: true })], submitted);
+
+    expect(shown.touchedControls).toEqual({ amount: true });
+    expect(shown.validations).toEqual({ amount: null });
   });
 
   it('validates an input that has an error and a good update', () => {
@@ -739,6 +797,16 @@ describe('an error of a widget in a language change', () => {
     expect(errorsOf(state)['title']).toMatchObject({ code: 77, message: '[77] no catalog' });
   });
 
+  it('reads a numeric code on a thrown function', () => {
+    const { drive: driveForm, translator } = makeForm();
+    translator.brokenKey = 'title';
+    translator.thrown = Object.assign(() => undefined, { code: 77 });
+
+    const state = driveForm([init(form), setData({})]);
+
+    expect(errorsOf(state)['title']).toMatchObject({ code: 77, field: 'props.text' });
+  });
+
   it('gives code 12 when the code of the thrown value is no number', () => {
     const { drive: driveForm, translator } = makeForm();
     translator.broken = true;
@@ -747,6 +815,40 @@ describe('an error of a widget in a language change', () => {
     const state = driveForm([init(form), setData({})]);
 
     expect(errorsOf(state)['title']).toMatchObject({ code: 12, message: '[12] no file' });
+  });
+
+  it('keeps computing other widgets when reading the thrown code fails', () => {
+    const { drive: driveForm, translator } = makeForm();
+    translator.brokenKey = 'title';
+    translator.thrown = {
+      message: 'no catalog',
+      get code(): number {
+        throw new Error('no code');
+      },
+    };
+
+    const state = driveForm([init(form), setData({})]);
+
+    expect(state.formHealth).toEqual({ status: 'ok' });
+    expect(errorsOf(state)['title']).toEqual({
+      code: 12,
+      message: '[12] no catalog',
+      field: 'props.text',
+      hasGoodUpdate: false,
+    });
+    expect(propsOf(state, 'plain')['text']).toBe('Plain');
+  });
+
+  it('keeps the report while the translator throws the same NaN code', () => {
+    const { drive: driveForm, translator } = makeForm();
+    translator.brokenKey = 'title';
+    translator.thrown = { code: NaN, message: 'no catalog' };
+    const failed = driveForm([init(form), setData({})]);
+
+    const next = driveForm([setData({ city: 'Girona' })], failed);
+
+    expect(errorsOf(failed)['title']).toMatchObject({ code: NaN });
+    expect(errorsOf(next)).toBe(errorsOf(failed));
   });
 
   it('computes a widget again that has an error and no good update', () => {
@@ -790,6 +892,31 @@ describe('an error of a widget in a language change', () => {
 });
 
 describe('a derive that fails as a whole in a form with an error of a widget', () => {
+  it('keeps the rejection code when reading the rows fails the whole derive', () => {
+    const form = [repeater('users', 'users', [])];
+    const previous = drive([init(form), setData({ users: [] })]);
+    const rejected = new ExpressionRejectedError({
+      code: 'EXPRESSION_REJECTED',
+      expression: '$form.users',
+      message: 'Cannot read the rows',
+      failsIn: 'every-policy',
+    });
+    const users = Object.defineProperty([{}], '0', {
+      get() {
+        throw rejected;
+      },
+    });
+
+    const next = drive([setData({ users })], previous);
+
+    expect(next.formHealth).toEqual({
+      status: 'errored',
+      code: 50,
+      message: `[50] ${rejected.message}`,
+    });
+    expect(next.instances).toBe(previous.instances);
+  });
+
   it('sets the form health and keeps the instances and the report of before', () => {
     const form = [
       heading('title', 'Hello {{ $form.user.name }}'),
@@ -863,6 +990,19 @@ describe('the report of the errors of the widgets', () => {
     expect(next.data).toEqual({ city: 'Girona' });
     expect(errorsOf(next)).toBe(errorsOf(failed));
     expect(instanceOf(next, 'title')).toBe(instanceOf(failed, 'title'));
+  });
+
+  it('keeps the report when a changed widget still gives the same error', () => {
+    const failed = drive([init(form), setData({})]);
+
+    const replaced = drive(
+      [replaceWith([heading('title', 'Hi {{ $form.a.b.c }}'), form[1]])],
+      failed,
+    );
+
+    expect(instanceOf(replaced, 'title')?.source).not.toBe(instanceOf(failed, 'title')?.source);
+    expect(errorsOf(replaced)).toBe(errorsOf(failed));
+    expect(instanceOf(replaced, 'title')?.error).toBe(errorsOf(failed)['title']);
   });
 
   it('gets a new entry when the message of the error changes', () => {
