@@ -749,30 +749,50 @@ describe('a call after a new config and before the form starts with it', () => {
   });
 });
 
-describe('the health of a form whose condition fails with the config data', () => {
-  const brokenConditionFormDef = {
+describe('the health of a form whose derive fails with the config data', () => {
+  // The input of the row has a path outside the row, so each derive fails while `broken` has a row.
+  const brokenRepeaterFormDef = {
     form: {
       uid: 'root',
       kind: 'layout',
       type: 'flex',
       children: [
+        { uid: 'firstName', kind: 'input', type: 'textinput', path: 'firstName' },
         {
+          uid: 'broken',
           kind: 'input',
-          type: 'textinput',
-          path: 'firstName',
-          include: { when: '$form.missing.deep === 1' },
+          type: 'repeater',
+          path: 'broken',
+          props: {
+            template: {
+              uid: 'brokenRow',
+              kind: 'layout',
+              type: 'flex',
+              children: [
+                { uid: 'brokenName', kind: 'input', type: 'textinput', path: 'other.items.name' },
+              ],
+            },
+          },
         },
       ],
     },
   };
 
-  it('dispatches the error of the condition as the first event', async () => {
+  it('dispatches the error of the derive as the first event', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const healths = recordEvents<FormHealth>(document.body, 'formHealth');
 
-    await mountForm({ ...buildConfig(), formDef: brokenConditionFormDef });
+    await mountForm({
+      ...buildConfig(),
+      formDef: brokenRepeaterFormDef,
+      data: { broken: [{}] },
+    });
 
-    expect(healths[0]).toMatchObject({ status: 'errored', code: 11 });
+    expect(healths[0]).toEqual({
+      status: 'errored',
+      code: 11,
+      message: '[11] Path "other.items.name" is not inside the repeater row "broken.items".',
+    });
   });
 });
 
