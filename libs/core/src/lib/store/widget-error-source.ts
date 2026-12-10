@@ -43,7 +43,7 @@ export type WidgetErrorSource = {
 export function createWidgetErrorSource(
   store: Pick<FormStore, 'state$' | 'getState'>,
 ): WidgetErrorSource {
-  const listenersByUid = new Map<Uid, Set<() => void>>();
+  const listenersByUid = new Map<Uid, Map<() => void, () => void>>();
   let lastErrors = store.getState().instances.errors;
   let subscription: Subscription | undefined;
 
@@ -56,7 +56,7 @@ export function createWidgetErrorSource(
     // A copy, because a listener can end its subscription or start another one.
     for (const [uid, listeners] of [...listenersByUid]) {
       if (previous[uid] !== errors[uid]) {
-        for (const listener of [...listeners]) {
+        for (const listener of [...listeners.keys()]) {
           listener();
         }
       }
@@ -64,25 +64,27 @@ export function createWidgetErrorSource(
   };
 
   return {
-    get: (uid) => store.getState().instances.errors[uid],
+    get(uid) {
+      const { errors } = store.getState().instances;
+      return Object.prototype.hasOwnProperty.call(errors, uid) ? errors[uid] : undefined;
+    },
     subscribe(uid, listener) {
       let listeners = listenersByUid.get(uid);
       if (listeners === undefined) {
-        listeners = new Set();
+        listeners = new Map();
         listenersByUid.set(uid, listeners);
       }
-      listeners.add(listener);
-      if (subscription === undefined) {
-        // A change that came while the source had no listener is no change for a new listener.
-        lastErrors = store.getState().instances.errors;
-        subscription = store.state$.subscribe((state) =>
-          notifyChangedWidgets(state.instances.errors),
-        );
+      const existing = listeners.get(listener);
+      if (existing !== undefined) {
+        return existing;
       }
-      return () => {
+      const stop = () => {
         const current = listenersByUid.get(uid);
-        current?.delete(listener);
-        if (current?.size === 0) {
+        if (current?.get(listener) !== stop) {
+          return;
+        }
+        current.delete(listener);
+        if (current.size === 0) {
           listenersByUid.delete(uid);
         }
         if (listenersByUid.size === 0) {
@@ -90,6 +92,15 @@ export function createWidgetErrorSource(
           subscription = undefined;
         }
       };
+      listeners.set(listener, stop);
+      if (subscription === undefined) {
+        // A change that came while the source had no listener is no change for a new listener.
+        lastErrors = store.getState().instances.errors;
+        subscription = store.state$.subscribe((state) =>
+          notifyChangedWidgets(state.instances.errors),
+        );
+      }
+      return stop;
     },
   };
 }

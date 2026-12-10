@@ -59,6 +59,7 @@ describe('createWidgetErrorSource', () => {
     expect(source.get('title')).toMatchObject({ code: 40, hasGoodUpdate: true });
     expect(source.get('title')).toBe(store.getState().instances.errors['title']);
     expect(source.get('note')).toBeUndefined();
+    expect(source.get('constructor')).toBeUndefined();
   });
 
   it('calls the listener of a uid when the error of that widget appears, changes or is gone', () => {
@@ -168,6 +169,25 @@ describe('createWidgetErrorSource', () => {
 
     stopNote();
     expect(() => stopNote()).not.toThrow();
+  });
+
+  it('leaves a new subscription active when an old cleanup is called again', () => {
+    const store = makeStore();
+    const source = createWidgetErrorSource(store);
+    const listener = vi.fn();
+    const stop = source.subscribe('title', listener);
+    const stopDuplicate = source.subscribe('title', listener);
+    stop();
+    store.dispatch(setData({ note: { text: 'still here' } }));
+    expect(listener).not.toHaveBeenCalled();
+
+    const stopNew = source.subscribe('title', listener);
+    stop();
+    stopDuplicate();
+    store.dispatch(setData({ user: { name: 'Ada' }, note: { text: 'still here' } }));
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    stopNew();
   });
 
   it('does not report a change that came while it had no listener', () => {
