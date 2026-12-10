@@ -3,9 +3,9 @@ import { compileForm } from '../compile/compile-form';
 import { type CompiledWidget, type ExpressionScope } from '../compile/compiled-form';
 import { formDefDecoder } from '../form';
 import { type ExpressionFunctions } from '../shared';
-import { ExpressionRejectedError } from '../utils/justin';
 import { buildWidgetInstances } from './build-instances';
 import { computeWidgetFlags } from './compute-flags';
+import { type WidgetFailure } from './widget-error';
 import {
   emptyWidgetInstanceTree,
   forEachInstance,
@@ -87,6 +87,10 @@ const instanceOf = (tree: WidgetInstanceTree, uid: string): WidgetInstance => {
 
 const flagsOf = (tree: WidgetInstanceTree, uid: string): WidgetFlags | undefined =>
   instanceOf(tree, uid).flags;
+
+/** What failed in the conditions of an instance. `undefined` when they gave no error. */
+const flagsErrorOf = (tree: WidgetInstanceTree, uid: string): WidgetFailure | undefined =>
+  instanceOf(tree, uid).flagsError;
 
 const heading = (uid: string, more: Record<string, unknown> = {}) => ({
   uid,
@@ -562,7 +566,7 @@ describe('computeWidgetFlags', () => {
       expect(flagsOf(first, 'name')).toEqual({ disabled: false });
     });
 
-    it('keeps the instance of a widget that its own condition hides when the widget above it is hidden too', () => {
+    it('keeps the flags object of a widget that its own condition hides when the widget above it is hidden too', () => {
       const compiledRoot = compile({
         form: [
           layout('card', [heading('title', { include: { when: '$form.showTitle === true' } })], {
@@ -580,7 +584,10 @@ describe('computeWidgetFlags', () => {
       );
 
       expect(flagsOf(second, 'card')).toEqual({ hidden: true });
-      expect(instanceOf(second, 'title')).toBe(instanceOf(first, 'title'));
+      expect(flagsOf(second, 'title')).toBe(flagsOf(first, 'title'));
+      // A widget below a hidden widget keeps no result of its own conditions.
+      expect(instanceOf(first, 'title').ownFlags).toEqual({ hidden: true });
+      expect(instanceOf(second, 'title').ownFlags).toBeUndefined();
     });
 
     it('gives a widget its own flags again when the widget above it is shown again', () => {
@@ -631,7 +638,7 @@ describe('computeWidgetFlags', () => {
   });
 
   describe('a condition that fails', () => {
-    it('throws the error of the first failing condition in the order of the document', () => {
+    it('gives the error of each failing condition to its own widget', () => {
       const compiledRoot = compile({
         form: [
           heading('first', { include: { when: 'true' } }),
@@ -639,13 +646,29 @@ describe('computeWidgetFlags', () => {
           heading('third', { include: { when: '$form.b.afterCard' } }),
         ],
       });
+      const inCardError = {
+        code: 11,
+        message: "[11] Cannot read properties of undefined (reading 'inCard')",
+        field: 'include.when',
+      };
+      const afterCardError = {
+        code: 11,
+        message: "[11] Cannot read properties of undefined (reading 'afterCard')",
+        field: 'include.when',
+      };
 
-      expect(() => flagsFor(compiledRoot, {})).toThrow(
-        "Cannot read properties of undefined (reading 'inCard')",
-      );
-      expect(() => flagsFor(compiledRoot, { a: {} })).toThrow(
-        "Cannot read properties of undefined (reading 'afterCard')",
-      );
+      const withTwoErrors = flagsFor(compiledRoot, {});
+      const withOneError = flagsFor(compiledRoot, { a: {} });
+
+      expect(flagsErrorOf(withTwoErrors, 'first')).toBeUndefined();
+      expect(flagsOf(withTwoErrors, 'first')).toEqual({ hidden: false });
+      expect(flagsErrorOf(withTwoErrors, 'second')).toEqual(inCardError);
+      expect(flagsOf(withTwoErrors, 'second')).toBeUndefined();
+      expect(flagsErrorOf(withTwoErrors, 'third')).toEqual(afterCardError);
+      expect(flagsOf(withTwoErrors, 'third')).toBeUndefined();
+      expect(flagsErrorOf(withOneError, 'second')).toBeUndefined();
+      expect(flagsOf(withOneError, 'second')).toEqual({ hidden: true });
+      expect(flagsErrorOf(withOneError, 'third')).toEqual(afterCardError);
       expect(flagsOf(flagsFor(compiledRoot, { a: {}, b: {} }), 'third')).toEqual({ hidden: true });
     });
 
@@ -673,12 +696,19 @@ describe('computeWidgetFlags', () => {
       expect(evaluated).toEqual(['include', 'exclude', 'disabled', 'readonly']);
     });
 
-    it('throws the error of the expression check for a rejected condition', () => {
+    it('gives the error of the expression check to a rejected condition', () => {
       const compiledRoot = compile({
         form: [heading('title', { include: { when: '$form.tags.pop() === 1' } })],
       });
 
-      expect(() => flagsFor(compiledRoot, { tags: [1] })).toThrow(ExpressionRejectedError);
+      const tree = flagsFor(compiledRoot, { tags: [1] });
+
+      expect(flagsErrorOf(tree, 'title')).toEqual({
+        code: 50,
+        message:
+          '[50] Rejected expression "$form.tags.pop() === 1": [EXPRESSION_REJECTED] The method "pop" changes the array in place, so it writes into the data. Expressions can only read.',
+        field: 'include.when',
+      });
     });
 
     it('quotes a rejected condition of a row as it is written', () => {
@@ -691,9 +721,13 @@ describe('computeWidgetFlags', () => {
       });
 
       expect(flagsFor(compiledRoot, { users: [] }).root).toBeDefined();
-      expect(() => flagsFor(compiledRoot, { users: [{ tags: [1] }] })).toThrow(
-        'Rejected expression "$form.users.items.tags.pop() === 1"',
-      );
+      const withRow = flagsFor(compiledRoot, { users: [{ tags: [1] }] });
+      expect(flagsErrorOf(withRow, 'badge[0]')).toEqual({
+        code: 50,
+        message:
+          '[50] Rejected expression "$form.users.items.tags.pop() === 1": [EXPRESSION_REJECTED] The method "pop" changes the array in place, so it writes into the data. Expressions can only read.',
+        field: 'include.when',
+      });
     });
   });
 

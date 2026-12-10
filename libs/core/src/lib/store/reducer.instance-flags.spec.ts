@@ -193,16 +193,23 @@ describe('reducer: the flags of the widget instances', () => {
     it('keeps the previous flags when the derive fails', () => {
       const before = drive([
         initialize({
-          form: [heading('title', { include: { when: '$form.user.name === "Ada"' } })],
+          form: [
+            heading('title', { include: { when: '$form.user.name === "Ada"' } }),
+            // Fails the whole derive with code 11 while `broken` has a row.
+            repeater('broken', 'broken', [textInput('brokenName', 'other.items.name')]),
+          ],
         }),
-        setData({ user: { name: 'Ada' } }),
+        setData({ user: { name: 'Ada' }, broken: [] }),
       ]);
+      expect(before.formHealth).toEqual({ status: 'ok' });
 
-      const after = drive([setData({})], before);
+      // A derive that succeeds would hide `title` for this name.
+      const after = drive([setData({ user: { name: 'Bo' }, broken: [{}] })], before);
 
       expect(after.formHealth).toMatchObject({
         status: 'errored',
         code: errorCodes.calculateWidgetFlagsError,
+        message: '[11] Path "other.items.name" is not inside the repeater row "broken.items".',
       });
       expect(after.instances).toBe(before.instances);
       expect(flagsOf(after, 'title')).toEqual({ hidden: false });
@@ -271,13 +278,18 @@ describe('reducer: the flags of the widget instances', () => {
 
       const hidden = drive([initialize(form), setData({ showCard: false })]);
       expect(hidden.formHealth).toEqual({ status: 'ok' });
+      expect(hidden.instances.errors).toEqual({});
       expect(flagsOf(hidden, 'title')).toEqual({ hidden: true });
 
       const shown = drive([setData({ showCard: true })], hidden);
-      expect(shown.formHealth).toEqual({
-        status: 'errored',
-        code: errorCodes.calculateWidgetFlagsError,
-        message: "[11] Cannot read properties of undefined (reading 'name')",
+      expect(shown.formHealth).toEqual({ status: 'ok' });
+      expect(shown.instances.errors).toEqual({
+        title: {
+          code: errorCodes.calculateWidgetFlagsError,
+          message: "[11] Cannot read properties of undefined (reading 'name')",
+          field: 'include.when',
+          hasGoodUpdate: false,
+        },
       });
     });
 
@@ -292,16 +304,20 @@ describe('reducer: the flags of the widget instances', () => {
 
       const hidden = drive([initialize(form), setData({ show: false, tags: [1] })]);
       expect(hidden.formHealth).toEqual({ status: 'ok' });
+      expect(hidden.instances.errors).toEqual({});
       expect(flagsOf(hidden, 'inner')).toEqual({ hidden: true });
 
       const shown = drive([setData({ show: true, tags: [1] })], hidden);
-      expect(shown.formHealth).toMatchObject({
-        status: 'errored',
-        code: errorCodes.expressionRejectedError,
+      expect(shown.formHealth).toEqual({ status: 'ok' });
+      expect(shown.instances.errors).toEqual({
+        inner: {
+          code: errorCodes.expressionRejectedError,
+          message:
+            '[50] Rejected expression "$form.tags.pop() === 1": [EXPRESSION_REJECTED] The method "pop" changes the array in place, so it writes into the data. Expressions can only read.',
+          field: 'include.when',
+          hasGoodUpdate: false,
+        },
       });
-      expect((shown.formHealth as { message: string }).message).toContain(
-        '[50] Rejected expression "$form.tags.pop() === 1"',
-      );
     });
   });
 
@@ -365,13 +381,16 @@ describe('reducer: the flags of the widget instances', () => {
         setData({ users: [{ tags: [1] }] }),
       ]);
 
-      expect(state.formHealth).toMatchObject({
-        status: 'errored',
-        code: errorCodes.expressionRejectedError,
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        'badge[0]': {
+          code: errorCodes.expressionRejectedError,
+          message:
+            '[50] Rejected expression "$form.users.items.tags.pop() === 1": [EXPRESSION_REJECTED] The method "pop" changes the array in place, so it writes into the data. Expressions can only read.',
+          field: 'include.when',
+          hasGoodUpdate: false,
+        },
       });
-      expect((state.formHealth as { message: string }).message).toContain(
-        '[50] Rejected expression "$form.users.items.tags.pop() === 1"',
-      );
       expect(state.data).toEqual({ users: [{ tags: [1] }] });
     });
   });

@@ -1,5 +1,5 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
 import { type FormWidget } from '../form-widget';
 import { type I18nParams, type I18nTranslator, type TranslationKey } from '../i18n';
@@ -406,7 +406,8 @@ describe('reducer: a validator object with a rule that is exactly one template',
       expect(reduce(person, validateAllAction).validations['amount']).toBeNull();
     });
 
-    it('gives code 60 for a result of a rule that the validators reject, as for a value of the definition', () => {
+    it('gives the input an error with code 60 for a result of a rule that the validators reject, as for a value of the definition', () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const withPattern = (pattern: string) => amountWith({ type: 'string', pattern });
       const fromTemplate = start({
         form: [withPattern('{{ $form.regex }}')],
@@ -414,12 +415,36 @@ describe('reducer: a validator object with a rule that is exactly one template',
       });
       const fromDefinition = start({ form: [withPattern('[')], data: { amount: 'abc' } });
 
-      const health = fromTemplate.reduce(fromTemplate.state, validateAllAction).formHealth;
+      const validated = fromTemplate.reduce(fromTemplate.state, validateAllAction);
+      const validatedDefinition = fromDefinition.reduce(fromDefinition.state, validateAllAction);
+      consoleError.mockRestore();
 
-      expect(health).toMatchObject({ status: 'errored', code: 60 });
-      expect(health).toEqual(
-        fromDefinition.reduce(fromDefinition.state, validateAllAction).formHealth,
-      );
+      expect(validated.formHealth).toEqual({ status: 'ok' });
+      expect(validated.instances.errors).toMatchObject({
+        amount: { code: 60, field: 'validator', hasGoodUpdate: true },
+      });
+      expect(validated.instances.errors).toEqual(validatedDefinition.instances.errors);
+      expect(validated.validations).toEqual(validatedDefinition.validations);
+    });
+
+    it('validates with the next result of the rule after a result that the validators reject, and removes the error', () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const { state, reduce } = start({
+        form: [textInput('regex'), amountWith({ type: 'string', pattern: '{{ $form.regex }}' })],
+        data: { regex: '^a', amount: 'xyz' },
+      });
+
+      const rejected = keyPress('regex', '[').reduce(reduce, state);
+      const corrected = keyPress('regex', '[x]').reduce(reduce, rejected);
+      consoleError.mockRestore();
+
+      expect(rejected.instances.errors).toMatchObject({
+        amount: { code: 60, field: 'validator', hasGoodUpdate: true },
+      });
+      expect(rejected.validations['amount']).toEqual(['This field cannot be validated']);
+      expect(corrected.instances.errors).toEqual({});
+      expect(validatorOf(corrected)).toStrictEqual({ type: 'string', pattern: '[x]' });
+      expect(corrected.validations['amount']).toBeNull();
     });
   });
 
@@ -529,9 +554,14 @@ describe('reducer: a validator object with a rule that is exactly one template',
     ])('reports %s with code 40 and the expression', (_case, template, expression) => {
       const { state } = start({ form: [amountWith({ type: 'number', minimum: template })] });
 
-      expect(state.formHealth).toMatchObject({ status: 'errored', code: 40 });
-      expect(state.formHealth).toMatchObject({
-        message: expect.stringContaining(`[40] Failed to evaluate '{{${expression}}}': `),
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        amount: {
+          code: 40,
+          message: expect.stringContaining(`[40] Failed to evaluate '{{${expression}}}': `),
+          field: 'validator',
+          hasGoodUpdate: false,
+        },
       });
     });
 
@@ -541,7 +571,10 @@ describe('reducer: a validator object with a rule that is exactly one template',
         data: { limits: [] },
       });
 
-      expect(state.formHealth).toMatchObject({ status: 'errored', code: 50 });
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        amount: expect.objectContaining({ code: 50, field: 'validator', hasGoodUpdate: false }),
+      });
       expect(state.data['limits']).toEqual([]);
     });
 
@@ -556,8 +589,18 @@ describe('reducer: a validator object with a rule that is exactly one template',
 
       const { state, reduce } = start({ form: [amountWith(validator)], validators });
 
-      expect(state.formHealth).toEqual({ status: 'errored', code: 12, message: '[12] no minimum' });
-      expect(reduce(state, validateAllAction).formHealth).toEqual(state.formHealth);
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        amount: {
+          code: 12,
+          message: '[12] no minimum',
+          field: 'validator',
+          hasGoodUpdate: false,
+        },
+      });
+      const validated = reduce(state, validateAllAction);
+      expect(validated.formHealth).toEqual({ status: 'ok' });
+      expect(validated.instances.errors).toEqual(state.instances.errors);
       expect(seen).toEqual([]);
     });
 
@@ -565,11 +608,21 @@ describe('reducer: a validator object with a rule that is exactly one template',
       const { state, reduce } = start({
         form: [amountWith({ type: 'number', minimum: '{{ $form.limits.low }}' })],
       });
-      expect(state.formHealth).toMatchObject({ status: 'errored', code: 40 });
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        amount: {
+          code: 40,
+          message:
+            "[40] Failed to evaluate '{{$form.limits.low}}': Cannot read properties of undefined (reading 'low')",
+          field: 'validator',
+          hasGoodUpdate: false,
+        },
+      });
 
       const next = reduce(state, setData({ limits: { low: 1 } }));
 
       expect(next.formHealth).toEqual({ status: 'ok' });
+      expect(next.instances.errors).toEqual({});
       expect(validatorOf(next)).toStrictEqual({ type: 'number', minimum: 1 });
     });
   });

@@ -788,7 +788,7 @@ describe('reducer: widget props', () => {
       expect(received['empty']).toBeNull();
     });
 
-    it('i18n params: bad expression sets formHealth to errored', () => {
+    it('i18n params: bad expression gives the widget an error', () => {
       const source = {
         kind: 'action',
         uid: 'a',
@@ -798,13 +798,15 @@ describe('reducer: widget props', () => {
 
       const next = run({ form: [source] });
 
-      expect(next.formHealth.status).toBe('errored');
-      if (next.formHealth.status === 'errored') {
-        expect(next.formHealth.code).toBe(40);
-      }
+      expect(next.formHealth).toEqual({ status: 'ok' });
+      expect(next.instances.errors['a']).toMatchObject({
+        code: 40,
+        field: 'label',
+        hasGoodUpdate: false,
+      });
     });
 
-    it('sets formHealth to errored with code 12 when the translator throws a plain error', () => {
+    it('gives the widget an error with code 12 when the translator throws a plain error', () => {
       const translator = makeTranslator(() => {
         throw new Error('boom');
       });
@@ -817,7 +819,10 @@ describe('reducer: widget props', () => {
 
       const next = run({ form: [source] }, translator);
 
-      expect(next.formHealth).toEqual({ status: 'errored', code: 12, message: '[12] boom' });
+      expect(next.formHealth).toEqual({ status: 'ok' });
+      expect(next.instances.errors).toEqual({
+        d: { code: 12, message: '[12] boom', field: 'props.text', hasGoodUpdate: false },
+      });
     });
   });
 
@@ -1431,7 +1436,7 @@ describe('reducer: widget props', () => {
       expect(calculatedOf(next, 'd')?.current?.props?.['text']).toBe('false 0');
     });
 
-    it('sets formHealth to errored on a parse error', () => {
+    it('gives the widget an error on a parse error', () => {
       const source = {
         kind: 'display',
         uid: 'd',
@@ -1440,10 +1445,12 @@ describe('reducer: widget props', () => {
       } satisfies DisplayWidget<string>;
 
       const next = run({ form: [source] });
-      expect(next.formHealth.status).toBe('errored');
-      if (next.formHealth.status === 'errored') {
-        expect(next.formHealth.code).toBe(40);
-      }
+      expect(next.formHealth).toEqual({ status: 'ok' });
+      expect(next.instances.errors['d']).toMatchObject({
+        code: 40,
+        field: 'props.text',
+        hasGoodUpdate: false,
+      });
     });
   });
 
@@ -1611,7 +1618,7 @@ describe('reducer: widget props', () => {
       expect(calculatedOf(next, 'row-total[0]')?.current?.props?.['text']).toBe('Total: 15');
     });
 
-    it('sets formHealth to errored when calling a function the host did not provide', () => {
+    it('gives the widget an error when calling a function the host did not provide', () => {
       const source = {
         kind: 'display',
         uid: 'd',
@@ -1620,10 +1627,12 @@ describe('reducer: widget props', () => {
       } satisfies DisplayWidget<string>;
 
       const next = run({ form: [source] }, makeTranslator(), functions);
-      expect(next.formHealth.status).toBe('errored');
-      if (next.formHealth.status === 'errored') {
-        expect(next.formHealth.code).toBe(40);
-      }
+      expect(next.formHealth).toEqual({ status: 'ok' });
+      expect(next.instances.errors['d']).toMatchObject({
+        code: 40,
+        field: 'props.text',
+        hasGoodUpdate: false,
+      });
     });
   });
 

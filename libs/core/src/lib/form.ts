@@ -89,9 +89,10 @@ export interface FormInitConfig<ComponentType = unknown> {
    * How the form treats an expression that the expression check rejects. Defaults to `'warn'`.
    *
    * An expression that can run code or write into the form data or `$meta` always fails when the
-   * form evaluates it, with an errored `formHealth`. The form does not evaluate the texts of a
-   * hidden widget, or the conditions of a widget below a hidden widget, until that widget is
-   * shown. With `'warn'`, any other issue (a method outside the allowed list, an expression over
+   * form evaluates it. In a widget, that widget gets an error with code 50 and the other widgets
+   * work. In `states`, the form gets an errored `formHealth`. The form does not evaluate the
+   * texts of a hidden widget, or the conditions of a widget below a hidden widget, until that
+   * widget is shown. With `'warn'`, any other issue (a method outside the allowed list, an expression over
    * the size limits) prints one warning in dev mode and the expression runs. With `'strict'`,
    * those issues fail too.
    *
@@ -101,7 +102,7 @@ export interface FormInitConfig<ComponentType = unknown> {
    * names, operators and literals of the function. A text or a list whose content is read counts
    * 1 step for each 1000 characters or items, and more for a search, for a comparison of two
    * texts, for a conversion and for the characters that `trim` removes.
-   * With `'strict'`, an evaluation that passes a limit fails with an errored `formHealth`. With
+   * With `'strict'`, an evaluation that passes a limit fails in the same way. With
    * `'warn'`, it prints one warning in dev mode and runs to the end. The limits do not bound a
    * host function of `functions`.
    */

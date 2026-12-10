@@ -359,17 +359,20 @@ describe('reducer: the computed widgets of the widget instances', () => {
       form: [
         textInput('name', 'name', { label: 'Name' }),
         heading('total', { props: { text: 'Total: {{ $form.order.total }}' } }),
+        // Fails the whole derive with code 11 while `broken` has a row.
+        repeater('broken', 'broken', [textInput('brokenName', 'other.items.name')]),
       ],
     };
 
     it('keeps the previous instances and computed widgets', () => {
       const state = drive([initialize(failingForm), setData({ order: { total: 5 } })]);
 
-      const failed = drive([setData({ name: 'Ada' })], state);
+      const failed = drive([setData({ name: 'Ada', broken: [{}] })], state);
 
-      expect(failed.formHealth).toMatchObject({
+      expect(failed.formHealth).toEqual({
         status: 'errored',
-        code: errorCodes.resolveStringInterpolationError,
+        code: errorCodes.calculateWidgetFlagsError,
+        message: '[11] Path "other.items.name" is not inside the repeater row "broken.items".',
       });
       expect(failed.instances).toBe(state.instances);
       expect(currentOf(failed, 'total')['props'].text).toBe('Total: 5');
@@ -377,7 +380,8 @@ describe('reducer: the computed widgets of the widget instances', () => {
 
     it('computes every widget again in the next derive that succeeds', () => {
       const state = drive([initialize(failingForm), setData({ order: { total: 5 } })]);
-      const failed = drive([setData({ name: 'Ada' })], state);
+      const failed = drive([setData({ name: 'Ada', broken: [{}] })], state);
+      expect(failed.formHealth.status).toBe('errored');
 
       const repaired = drive([setData({ name: 'Ada', order: { total: 7 } })], failed);
 
@@ -393,16 +397,20 @@ describe('reducer: the computed widgets of the widget instances', () => {
         setData({ obj: Object.create(null) }),
       ]);
 
-      expect(failed.formHealth).toEqual({
-        status: 'errored',
-        message:
-          "[40] Failed to evaluate '{{$form.obj}}': Cannot convert object to primitive value",
-        code: errorCodes.resolveStringInterpolationError,
+      expect(failed.formHealth).toEqual({ status: 'ok' });
+      expect(failed.instances.errors).toEqual({
+        greeting: {
+          code: errorCodes.resolveStringInterpolationError,
+          message:
+            "[40] Failed to evaluate '{{$form.obj}}': Cannot convert object to primitive value",
+          field: 'props.text',
+          hasGoodUpdate: false,
+        },
       });
     });
 
     it('shows no computed widget when the first derive of a form fails', () => {
-      const failed = drive([initialize(failingForm), setData({})]);
+      const failed = drive([initialize(failingForm), setData({ broken: [{}] })]);
 
       expect(failed.formHealth.status).toBe('errored');
       expect(instancesOf(failed).every((instance) => instance.calculated === undefined)).toBe(true);
@@ -459,7 +467,7 @@ describe('reducer: the computed widgets of the widget instances', () => {
       expect(spanish.lang).toBe('es');
     });
 
-    it('keeps the previous instances when a translation fails', () => {
+    it('keeps the previous computed widget of the widget whose translation fails', () => {
       const { translator } = createTranslator();
       const reduceWith = createReduce(translator);
       const formDef = {
@@ -473,14 +481,19 @@ describe('reducer: the computed widgets of the widget instances', () => {
 
       const failed = drive([setLanguage('es')], state, reduceWith);
 
-      expect(failed.formHealth).toEqual({
-        status: 'errored',
-        message: '[12] no Spanish text',
-        code: errorCodes.calculateWidgetPropsError,
+      expect(failed.formHealth).toEqual({ status: 'ok' });
+      expect(failed.instances.errors).toEqual({
+        title: {
+          code: errorCodes.calculateWidgetPropsError,
+          message: '[12] no Spanish text',
+          field: 'props.text',
+          hasGoodUpdate: true,
+        },
       });
       expect(failed.lang).toBe('es');
-      expect(failed.instances).toBe(state.instances);
-      expect(currentOf(failed, 'name')['label']).toBe('en-US:name');
+      expect(calculatedOf(failed, 'title')).toBe(calculatedOf(state, 'title'));
+      expect(currentOf(failed, 'title')['props'].text).toBe('en-US:fails in es');
+      expect(currentOf(failed, 'name')['label']).toBe('es:name');
     });
 
     it('gives an errored health and no exception when the validation variables fail', () => {
@@ -591,7 +604,7 @@ describe('reducer: the computed widgets of the widget instances', () => {
       ]);
     });
 
-    it('gives the health of a rejected param inside a translator result on each derive', () => {
+    it('gives the error of a rejected param inside a translator result on each derive', () => {
       // `padEnd` is a method outside the allowed list, so the strict policy rejects the param.
       const reduceWith = reducer({
         validators,
@@ -600,10 +613,13 @@ describe('reducer: the computed widgets of the widget instances', () => {
         functions,
         expressionPolicy: 'strict',
       });
-      const rejectedHealth = {
-        status: 'errored',
-        code: errorCodes.expressionRejectedError,
-        message: expect.stringContaining('Rejected expression "$form.name.padEnd(4, \'-\')"'),
+      const rejectedErrors = {
+        choice: {
+          code: errorCodes.expressionRejectedError,
+          message: expect.stringContaining('Rejected expression "$form.name.padEnd(4, \'-\')"'),
+          field: 'props.options',
+          hasGoodUpdate: false,
+        },
       };
 
       const first = drive(
@@ -613,8 +629,10 @@ describe('reducer: the computed widgets of the widget instances', () => {
       );
       const second = drive([setData({ name: 'Grace' })], first, reduceWith);
 
-      expect(first.formHealth).toEqual(rejectedHealth);
-      expect(second.formHealth).toEqual(rejectedHealth);
+      expect(first.formHealth).toEqual({ status: 'ok' });
+      expect(first.instances.errors).toEqual(rejectedErrors);
+      expect(second.formHealth).toEqual({ status: 'ok' });
+      expect(second.instances.errors).toEqual(rejectedErrors);
     });
 
     it('gives another form the value of a param after a stack overflow in the compile of that param', () => {
@@ -637,7 +655,15 @@ describe('reducer: the computed widgets of the widget instances', () => {
         createReduce(translatorOfOptions('$form.cycleName')),
       );
 
-      expect(failed.formHealth.status).toBe('errored');
+      expect(failed.formHealth).toEqual({ status: 'ok' });
+      expect(failed.instances.errors).toEqual({
+        choice: {
+          code: errorCodes.calculateWidgetPropsError,
+          message: '[12] Maximum call stack size exceeded',
+          field: 'props.options',
+          hasGoodUpdate: false,
+        },
+      });
       expect(state.formHealth).toEqual({ status: 'ok' });
       expect(currentOf(state, 'choice')['props'].options).toEqual([
         { value: 'a', label: 'greeting Ada' },

@@ -51,6 +51,7 @@ export const moveRowState = (
     reportedPaths,
   );
   const validations = renameKeys(state.validations, pathMoves);
+  const validatorErrors = renameKeys(state.validatorErrors, pathMoves);
   const injectedValidations = renameKeys(
     state.injectedValidations,
     issueMoves(pathMoves, reportedPaths),
@@ -65,6 +66,7 @@ export const moveRowState = (
   if (
     touchedControls === state.touchedControls &&
     validations === state.validations &&
+    validatorErrors === state.validatorErrors &&
     injectedValidations === state.injectedValidations &&
     widgetPropOverrides === state.widgetPropOverrides &&
     pendingDefinition === state.pendingDefinition
@@ -76,6 +78,7 @@ export const moveRowState = (
     ...state,
     touchedControls,
     validations,
+    validatorErrors,
     injectedValidations,
     widgetPropOverrides,
   };

@@ -1,55 +1,99 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
-import { errorCodes, errorMessage } from '../../errors';
+import { messageOfThrownValue } from '../../errors';
 import {
   isStandardValidateSuccess,
-  standardValidate,
+  SYNCHRONOUS_VALIDATION_MESSAGE,
   type ValidatorFn,
 } from '../../form-validator';
 import { type InputWidget, isInputWidget } from '../../form-widget';
 import { type I18nTranslator } from '../../i18n';
+import { withValidatorErrors } from '../../instances/errors-of-tree';
 import { forEachInstance } from '../../instances/widget-instance';
-import { type ValidationStatus } from '../../shared';
+import { type DotPath, type ValidationStatus } from '../../shared';
 import { zipEvery } from '../../utils/array';
 import { get } from '../../utils/object';
 import { type State } from '../model';
 
 /**
- * Validates the visible inputs. A validator that throws gives the form health code 60 instead of an
- * exception. That health and its first message stay until the app clears them with
- * `SET_FORM_HEALTH` or `INITIALIZE`.
+ * The validation message of an input whose validator threw. The user sees it at the field. The
+ * cause is in the error of the widget and in the console, not in this text.
+ */
+export const VALIDATOR_FAILED_MESSAGE = 'This field cannot be validated';
+
+/**
+ * Validates the visible inputs. A validator that throws does not stop the validation: its input
+ * gets the message {@link VALIDATOR_FAILED_MESSAGE} and an error with code 60 in the errors of
+ * the widgets, and the other inputs are validated. Each validation runs every validator again,
+ * so the error is gone when the validator works.
  *
  * @param validators - The factory that makes a schema from a widget validator.
  * @param localization - The translator of the validation messages.
  * @returns A function from the state to the state after validation.
  */
-export const validateAll = (validators: ValidatorFn<any>, localization: I18nTranslator) => {
-  const validateInputs = runValidators(validators, localization);
+export const validateAll =
+  (validators: ValidatorFn<any>, localization: I18nTranslator) =>
+  (state: State): State => {
+    const validations: State['validations'] = {};
+    const validatorErrors: State['validatorErrors'] = {};
+    // The failure of one input of a path is the result of that path, also when a later input of
+    // the same path has a validator that works.
+    const failedPaths = new Set<DotPath>();
 
-  return (state: State): State => {
-    if (hasValidationError(state)) {
-      return state;
+    for (const input of computedInputsOf(state)) {
+      const { path } = input;
+      if (failedPaths.has(path)) {
+        continue;
+      }
+      let status: ValidationStatus = null;
+      if (input.validator) {
+        // The cause of before is read only for a validator that fails. A read for each input
+        // costs time in a form with many inputs.
+        try {
+          const schema = validators(input.validator, localization);
+          status = messagesOf(schema, get(state.data, path), (reason) => {
+            if (causeBeforeOf(state, path) !== SYNCHRONOUS_VALIDATION_MESSAGE) {
+              console.error(
+                `[GolemUI] The validator of input "${path}" gave a Promise that was rejected:`,
+                reason,
+              );
+            }
+          });
+        } catch (thrown) {
+          const cause = messageOfThrownValue(thrown);
+          failedPaths.add(path);
+          validatorErrors[path] = cause;
+          status = [VALIDATOR_FAILED_MESSAGE];
+          // The error of the widget has no stack, and this can be a bug in the code of the app.
+          // An error that stays is written one time, not at each validation.
+          if (causeBeforeOf(state, path) !== cause) {
+            console.error(`[GolemUI] The validator of input "${path}" failed:`, thrown);
+          }
+        }
+      }
+      validations[path] = withArrayOfBefore(status, state.validations[path]);
     }
-    try {
-      return validateInputs(state);
-    } catch (error) {
-      const code = errorCodes.validationError;
-      return {
-        ...state,
-        isFormValid: false,
-        formHealth: { status: 'errored', code, message: `[${code}] ${errorMessage(error)}` },
-      };
-    }
+
+    const nextValidatorErrors = hasSameEntries(validatorErrors, state.validatorErrors)
+      ? state.validatorErrors
+      : validatorErrors;
+    const hasValidatorError = failedPaths.size > 0 || Object.keys(state.validatorErrors).length > 0;
+    return {
+      ...state,
+      validations,
+      validatorErrors: nextValidatorErrors,
+      // The errors of the widgets hold the errors of the validators. No computation of the values
+      // follows some validations, so the validation writes them.
+      instances: hasValidatorError
+        ? withValidatorErrors(state.instances, nextValidatorErrors)
+        : state.instances,
+    };
   };
-};
 
-/**
- * Tells if a validator failed in this form and the app has not cleared the health yet.
- *
- * @param state - The form state.
- * @returns True when the form health has code 60.
- */
-export const hasValidationError = ({ formHealth }: State): boolean =>
-  formHealth.status === 'errored' && formHealth.code === errorCodes.validationError;
+/** What the validator of the path threw in the validation before. `undefined` when it worked. */
+function causeBeforeOf(state: State, path: DotPath): unknown {
+  // `unknown`, because a path such as `toString` reads a function that every object has.
+  return state.validatorErrors[path];
+}
 
 /**
  * The computed inputs, in the order of the document. When two inputs have one path, the last one
@@ -65,63 +109,53 @@ function computedInputsOf(state: State): InputWidget<unknown, string>[] {
   return inputs;
 }
 
-const runValidators =
-  (validators: ValidatorFn<any>, localization: I18nTranslator) =>
-  (state: State): State => {
-    const controls = computedInputsOf(state);
+/**
+ * @param schema - The schema of the validator of one input.
+ * @param value - The value of the input.
+ * @param onRejection - Called with the reason when the schema gave a Promise that is rejected.
+ * @returns The messages of the issues of the value, or `null` for a valid value.
+ * @throws What the schema throws, and a `TypeError` for a schema that gives a Promise.
+ */
+function messagesOf(
+  schema: StandardSchemaV1<unknown>,
+  value: unknown,
+  onRejection: (reason: unknown) => void,
+): ValidationStatus {
+  const result = schema['~standard'].validate(value);
+  if (result instanceof Promise) {
+    // The form reads no result of a Promise. Without a handler, a Promise that is rejected gives
+    // an unhandled rejection at each validation.
+    result.catch(onRejection);
+    throw new TypeError(SYNCHRONOUS_VALIDATION_MESSAGE);
+  }
+  return isStandardValidateSuccess(result) ? null : result.issues.map((issue) => issue.message);
+}
 
-    const oldValidations = state.validations;
+/**
+ * @returns The array of before when it has the same messages, so that a reader that compares
+ *   with `===` sees no change. Otherwise `status`.
+ */
+function withArrayOfBefore(
+  status: ValidationStatus,
+  before: ValidationStatus | undefined,
+): ValidationStatus {
+  if (
+    Array.isArray(status) &&
+    Array.isArray(before) &&
+    zipEvery(status, before, (message, messageBefore) => message === messageBefore)
+  ) {
+    return before;
+  }
+  return status;
+}
 
-    return {
-      ...state,
-      validations: controls.reduce(
-        (
-          newValidations: Record<string, ValidationStatus>,
-          control: InputWidget<unknown, string>,
-        ): Record<string, ValidationStatus> => {
-          // By default the widget is valid
-          newValidations[control.path] = null;
-
-          if (control.validator) {
-            try {
-              const schema: StandardSchemaV1<unknown> = validators(control.validator, localization);
-              const controlValue = get(state.data, control.path);
-              const result = standardValidate(
-                schema,
-                controlValue,
-              ) as StandardSchemaV1.Result<unknown>;
-
-              newValidations[control.path] = isStandardValidateSuccess(result)
-                ? null
-                : result.issues.map((issue) => issue.message);
-            } catch (error) {
-              // The health message has no stack, and this can be a bug in the code of the app.
-              console.error(`[GolemUI] The validator of input "${control.path}" failed:`, error);
-              throw new Error(
-                `The validator of input "${control.path}" failed: ${errorMessage(error)}`,
-              );
-            }
-          }
-
-          if (
-            Array.isArray(newValidations[control.path]) &&
-            Array.isArray(oldValidations[control.path])
-          ) {
-            // Check if they are structurally equal, if they are, keep the old string[] ref to avoid change detection
-            if (
-              zipEvery(
-                newValidations[control.path] as string[],
-                oldValidations[control.path] as string[],
-                (a, b) => a === b,
-              )
-            ) {
-              newValidations[control.path] = oldValidations[control.path];
-            }
-          }
-
-          return newValidations;
-        },
-        {} as State['validations'],
-      ),
-    };
-  };
+function hasSameEntries(
+  record: Readonly<Record<DotPath, string>>,
+  other: Readonly<Record<DotPath, string>>,
+): boolean {
+  const paths = Object.keys(record);
+  return (
+    paths.length === Object.keys(other).length &&
+    paths.every((path) => record[path] === other[path])
+  );
+}

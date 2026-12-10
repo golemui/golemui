@@ -206,21 +206,29 @@ describe('reducer: the names of the props', () => {
   it.each(['constructor', 'prototype'])('reports code 12 for a prop named %s', (name) => {
     const next = run({ form: [heading('title', { [name]: 'x' })] });
 
-    expect(next.formHealth).toEqual({
-      status: 'errored',
-      code: 12,
-      message: `[12] Path "props.${name}" has the segment "${name}". A path cannot contain the segments __proto__, constructor or prototype.`,
+    expect(next.formHealth).toEqual({ status: 'ok' });
+    expect(next.instances.errors).toEqual({
+      title: {
+        code: 12,
+        message: `[12] Path "props.${name}" has the segment "${name}". A path cannot contain the segments __proto__, constructor or prototype.`,
+        field: `props.${name}`,
+        hasGoodUpdate: false,
+      },
     });
-    expect(calculatedByUid(next)).toEqual({});
+    // `#0` is the root layout of the form. The heading with the error has no computed widget.
+    expect(Object.keys(calculatedByUid(next))).toEqual(['#0']);
   });
 
   it.each(['constructor', 'prototype'])(
     'reports code 12 on every derive while an override named %s stays',
     (name) => {
-      const expectedHealth = {
-        status: 'errored',
-        code: 12,
-        message: `[12] Path "props.${name}" has the segment "${name}". A path cannot contain the segments __proto__, constructor or prototype.`,
+      const expectedErrors = {
+        title: {
+          code: 12,
+          message: `[12] Path "props.${name}" has the segment "${name}". A path cannot contain the segments __proto__, constructor or prototype.`,
+          field: `props.${name}`,
+          hasGoodUpdate: true,
+        },
       };
       const { state, reduce } = start({ form: [heading('title', { text: 'Title' })] });
       expect(state.formHealth).toEqual({ status: 'ok' });
@@ -228,8 +236,10 @@ describe('reducer: the names of the props', () => {
       const overridden = reduce(state, overrideProp('title', name, 'x'));
       const next = reduce(overridden, setData({ other: 1 }));
 
-      expect(overridden.formHealth).toEqual(expectedHealth);
-      expect(next.formHealth).toEqual(expectedHealth);
+      expect(overridden.formHealth).toEqual({ status: 'ok' });
+      expect(overridden.instances.errors).toEqual(expectedErrors);
+      expect(next.formHealth).toEqual({ status: 'ok' });
+      expect(next.instances.errors).toEqual(expectedErrors);
       expect(next.widgetPropOverrides).toEqual({ title: { [name]: 'x' } });
     },
   );
@@ -477,11 +487,15 @@ describe('reducer: the errors of the props', () => {
       form: [heading('title', { text: { key: 'greeting', params: { p: '$form.a.b' } } })],
     });
 
-    expect(next.formHealth).toEqual({
-      status: 'errored',
-      code: 40,
-      message:
-        "[40] Failed to evaluate i18n param '$form.a.b': Cannot read properties of undefined (reading 'b')",
+    expect(next.formHealth).toEqual({ status: 'ok' });
+    expect(next.instances.errors).toEqual({
+      title: {
+        code: 40,
+        message:
+          "[40] Failed to evaluate i18n param '$form.a.b': Cannot read properties of undefined (reading 'b')",
+        field: 'props.text',
+        hasGoodUpdate: false,
+      },
     });
   });
 
@@ -490,16 +504,20 @@ describe('reducer: the errors of the props', () => {
       form: [{ uid: 'save', kind: 'action', type: 'button', label: '{{ $form.x = 1 }}' }],
     });
 
-    expect(next.formHealth).toEqual({
-      status: 'errored',
-      code: 50,
-      message:
-        '[50] Rejected expression "$form.x = 1": [EXPRESSION_REJECTED] The assignment "=" writes into the data. Expressions can only read.',
+    expect(next.formHealth).toEqual({ status: 'ok' });
+    expect(next.instances.errors).toEqual({
+      save: {
+        code: 50,
+        message:
+          '[50] Rejected expression "$form.x = 1": [EXPRESSION_REJECTED] The assignment "=" writes into the data. Expressions can only read.',
+        field: 'label',
+        hasGoodUpdate: false,
+      },
     });
     expect(next.data).toEqual({});
   });
 
-  it('keeps the code of an error that the translator throws, and computes nothing on the next SET_DATA', () => {
+  it('keeps the code of an error that the translator throws, and computes the widget again on the next SET_DATA', () => {
     let translatorBroken = false;
     const translator = makeTranslator((key) => {
       if (translatorBroken) {
@@ -521,25 +539,40 @@ describe('reducer: the errors of the props', () => {
     translatorBroken = false;
     const next = reduce(failed, setData({ n: 3 }));
 
-    const expectedHealth = { status: 'errored', code: 77, message: '[77] no catalog' };
-    expect(failed.formHealth).toEqual(expectedHealth);
-    // The translator works again, but the derive does not run while the code 77 stays.
-    expect(next.formHealth).toEqual(expectedHealth);
+    expect(failed.formHealth).toEqual({ status: 'ok' });
+    expect(failed.instances.errors).toEqual({
+      title: { code: 77, message: '[77] no catalog', field: 'props.text', hasGoodUpdate: true },
+    });
+    expect(calculatedOf(failed, 'title')).toBe(calculatedOf(good, 'title'));
+    // The error of one widget does not stop the derive, so the next SET_DATA computes the widget.
+    expect(next.formHealth).toEqual({ status: 'ok' });
+    expect(next.instances.errors).toEqual({});
     expect(next.data).toEqual({ n: 3 });
-    expect(next.instances).toBe(good.instances);
-    expect(propsOf(next, 'title')['count']).toBe(1);
+    expect(propsOf(next, 'title')).toEqual({ text: 'T:title', count: 3 });
   });
 
-  it('reports the error of the first failing widget in the order of the form', () => {
+  it('reports the error of each failing widget in the order of the form', () => {
     const next = run({
       form: [heading('b', { text: '{{ $form.b.x }}' }), heading('a', { text: '{{ $form.a.x }}' })],
     });
 
-    expect(next.formHealth).toEqual({
-      status: 'errored',
-      code: 40,
-      message: readOfUndefinedMessage('$form.b.x', 'x'),
+    expect(next.formHealth).toEqual({ status: 'ok' });
+    expect(next.instances.errors).toEqual({
+      b: {
+        code: 40,
+        message: readOfUndefinedMessage('$form.b.x', 'x'),
+        field: 'props.text',
+        hasGoodUpdate: false,
+      },
+      a: {
+        code: 40,
+        message: readOfUndefinedMessage('$form.a.x', 'x'),
+        field: 'props.text',
+        hasGoodUpdate: false,
+      },
     });
+    // `toEqual` does not compare the order of the keys.
+    expect(Object.keys(next.instances.errors)).toEqual(['b', 'a']);
   });
 
   it('reports the error of the label before the error of a prop of the same widget', () => {
@@ -555,10 +588,14 @@ describe('reducer: the errors of the props', () => {
       ],
     });
 
-    expect(next.formHealth).toEqual({
-      status: 'errored',
-      code: 40,
-      message: readOfUndefinedMessage('$form.l.x', 'x'),
+    expect(next.formHealth).toEqual({ status: 'ok' });
+    expect(next.instances.errors).toEqual({
+      save: {
+        code: 40,
+        message: readOfUndefinedMessage('$form.l.x', 'x'),
+        field: 'label',
+        hasGoodUpdate: false,
+      },
     });
   });
 });

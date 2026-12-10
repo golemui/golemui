@@ -4,6 +4,7 @@ import { type CompiledForm, type CompiledWidget } from '../compile/compiled-form
 import { formDefDecoder } from '../form';
 import { type FormWidget } from '../form-widget';
 import { buildWidgetInstances } from './build-instances';
+import { NO_WIDGET_ERRORS } from './widget-error';
 import {
   emptyWidgetInstanceTree,
   forEachInstance,
@@ -106,7 +107,10 @@ const withResultsOfADerive = (tree: WidgetInstanceTree): WidgetInstanceTree => {
     children: listWithResults(instance.children),
     rows: listWithResults(instance.rows),
   });
-  return { root: tree.root === undefined ? undefined : withResults(tree.root) };
+  return {
+    root: tree.root === undefined ? undefined : withResults(tree.root),
+    errors: NO_WIDGET_ERRORS,
+  };
 };
 
 const textInput = (uid: string, path: string, more: Record<string, unknown> = {}) => ({

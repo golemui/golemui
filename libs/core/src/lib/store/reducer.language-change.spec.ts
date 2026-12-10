@@ -43,14 +43,19 @@ const calculatedByUid = (state: State) => {
 
 /**
  * A translator whose language can change. A translation is `<language>:<key>`. While `broken` is
- * true, every translation throws an `Error` without a code.
+ * true, every translation throws an `Error` without a code. While `brokenLang` is true, the read
+ * of `lang` throws, which no widget causes.
  */
 const makeTranslator = () => {
   let lang = 'en-US';
   const translator = {
     broken: false,
+    brokenLang: false,
     keys: [] as TranslationKey[],
     get lang() {
+      if (translator.brokenLang) {
+        throw new Error('no language');
+      }
       return lang;
     },
     setLang(nextLang: string) {
@@ -155,6 +160,42 @@ describe('reducer: SET_LANGUAGE', () => {
     expect(textOf(next, 'title')).toBe('es-ES:title');
   });
 
+  it('keeps a health that the app set when the props of the language change fail as a whole', () => {
+    const { reduce, translator, changeLanguage } = makeForm();
+    const appHealth = { status: 'errored' as const, code: 30, message: '[30] no widget' };
+    const errored = [
+      init([translatedTitle]),
+      setData({}),
+      { type: 'SET_FORM_HEALTH', payload: { formHealth: appHealth } } satisfies Action,
+    ].reduce(reduce, createInitialState('en-US'));
+
+    translator.brokenLang = true;
+    const next = changeLanguage(errored, 'es-ES');
+
+    expect(next.formHealth).toEqual(appHealth);
+    expect(next.lang).toBe('es-ES');
+    expect(textOf(next, 'title')).toBe('en-US:title');
+  });
+
+  it('gives the health an error with code 12 when the props of the language change fail as a whole on a healthy form', () => {
+    const { reduce, translator, changeLanguage } = makeForm();
+    const healthy = [init([translatedTitle]), setData({})].reduce(
+      reduce,
+      createInitialState('en-US'),
+    );
+
+    translator.brokenLang = true;
+    const next = changeLanguage(healthy, 'es-ES');
+
+    expect(next.formHealth).toEqual({
+      status: 'errored',
+      code: 12,
+      message: '[12] no language',
+    });
+    expect(next.instances.errors).toEqual({});
+    expect(textOf(next, 'title')).toBe('en-US:title');
+  });
+
   it('keeps the new language and the previous widgets when the translator throws on a healthy form', () => {
     const { reduce, translator, changeLanguage } = makeForm();
     const healthy = [init([translatedTitle]), setData({})].reduce(
@@ -166,12 +207,23 @@ describe('reducer: SET_LANGUAGE', () => {
     translator.broken = true;
     const next = changeLanguage(healthy, 'es-ES');
 
-    expect(next.formHealth).toEqual({ status: 'errored', code: 12, message: '[12] no catalog' });
+    expect(next.formHealth).toEqual({ status: 'ok' });
+    expect(next.instances.errors).toEqual({
+      title: { code: 12, message: '[12] no catalog', field: 'props.text', hasGoodUpdate: true },
+    });
     expect(next.lang).toBe('es-ES');
-    expect(next.instances).toBe(healthy.instances);
+    // The instance of the title holds the error, so the tree is a new object. Every computed
+    // widget is the object of before.
+    const calculatedBefore = calculatedByUid(healthy);
+    const calculatedAfter = calculatedByUid(next);
+    expect(Object.keys(calculatedAfter)).toEqual(Object.keys(calculatedBefore));
+    for (const uid of Object.keys(calculatedBefore)) {
+      expect(calculatedAfter[uid]).toBe(calculatedBefore[uid]);
+    }
+    expect(textOf(next, 'title')).toBe('en-US:title');
   });
 
-  it('keeps the health with code 40 of a failed derive when the props of the language change compute', () => {
+  it('keeps the health with code 11 of a failed derive when the props of the language change compute', () => {
     const { reduce, changeLanguage } = makeForm();
     const users = {
       uid: 'users',
@@ -184,12 +236,7 @@ describe('reducer: SET_LANGUAGE', () => {
           kind: 'layout',
           type: 'flex',
           children: [
-            {
-              uid: 'userName',
-              kind: 'display',
-              type: 'heading',
-              props: { text: '{{ $item.profile.name }}' },
-            },
+            { uid: 'userName', kind: 'input', type: 'textinput', path: 'people.items.name' },
           ],
         },
       },
@@ -199,13 +246,12 @@ describe('reducer: SET_LANGUAGE', () => {
       createInitialState('en-US'),
     );
     expect(healthy.formHealth).toEqual({ status: 'ok' });
-    // The new row has no profile, so its text cannot be computed.
+    // The path of the input of the new row is outside the row, so the whole derive fails.
     const failed = reduce(healthy, setData({ users: [{}] }));
     const failedHealth = {
       status: 'errored',
-      code: 40,
-      message:
-        "[40] Failed to evaluate '{{$item.profile.name}}': Cannot read properties of undefined (reading 'name')",
+      code: 11,
+      message: '[11] Path "people.items.name" is not inside the repeater row "users.items".',
     };
     expect(failed.formHealth).toEqual(failedHealth);
 

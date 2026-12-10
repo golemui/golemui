@@ -21,6 +21,7 @@ export const dropRemovedWidgetEntries = (state: State): State => {
   const widgetPropOverrides = keepLiveKeys(state.widgetPropOverrides, (uid) => liveUids.has(uid));
   const touchedControls = keepLiveKeys(state.touchedControls, (path) => livePaths.has(path));
   const validations = keepLiveKeys(state.validations, (path) => livePaths.has(path));
+  const validatorErrors = keepLiveKeys(state.validatorErrors, (path) => livePaths.has(path));
   const injectedValidations = keepLiveKeys(state.injectedValidations, (path) =>
     livePaths.has(path),
   );
@@ -32,6 +33,7 @@ export const dropRemovedWidgetEntries = (state: State): State => {
     widgetPropOverrides === state.widgetPropOverrides &&
     touchedControls === state.touchedControls &&
     validations === state.validations &&
+    validatorErrors === state.validatorErrors &&
     injectedValidations === state.injectedValidations &&
     widgetReportedIssuePaths === state.widgetReportedIssuePaths
   ) {
@@ -43,6 +45,7 @@ export const dropRemovedWidgetEntries = (state: State): State => {
     widgetPropOverrides,
     touchedControls,
     validations,
+    validatorErrors,
     injectedValidations,
     widgetReportedIssuePaths,
   };

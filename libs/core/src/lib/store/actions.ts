@@ -37,11 +37,12 @@ export type INITIALIZE = {
  *   form keeps the definition that it has. The next definition that can be used clears that
  *   error. Until then no change of the data is computed, as with a code that `SET_FORM_HEALTH`
  *   set.
- * - The new definition changes the form only when the form can compute its widgets. Until then
- *   it waits, and the form stays as it is: its widgets, its data, its prop overrides and what the
- *   user did. Nothing is removed. While the widgets cannot be computed, the form health has the
- *   error. Each later action that runs the derive computes the definition again, for example a
- *   change of the data.
+ * - The new definition changes the form only when its derive works. An error of one widget does
+ *   not stop the derive: the form shows the definition, and that widget has an error. While the
+ *   derive fails as a whole (for example for a row input with a path outside its row), the
+ *   definition waits, and the form stays as it is: its widgets, its data, its prop overrides and
+ *   what the user did. Nothing is removed. The form health has the error in that time. Each later
+ *   action that runs the derive computes the definition again, for example a change of the data.
  * - When the form computes a definition that waited, it removes the values of the inputs that the
  *   definition does not have. That includes a value that `SET_WIDGET_DATA` wrote in that time,
  *   such as a text that the user typed into an input of before. A value that `SET_DATA` set in
@@ -53,10 +54,10 @@ export type INITIALIZE = {
  *   reports with `rowChange` is no change of the other rows: their values are still values of that
  *   data. This holds only for a list inside lists and plain objects.
  * - The form computes a new definition without the values of the inputs that it removes. An
- *   expression of the definition that needs such a value fails, and the definition waits. A
- *   `SET_DATA` with the value then makes the definition computable.
- * - A health error of another kind stays: a widget that could not be loaded, a validator that
- *   failed, a code that `SET_FORM_HEALTH` set. While the form has such an error, a definition
+ *   expression of the definition that needs such a value fails, and its widget has an error until
+ *   a `SET_DATA` sets the value.
+ * - A health error of another kind stays: a widget that could not be loaded, a code that
+ *   `SET_FORM_HEALTH` set. While the form has such an error, a definition
  *   that cannot be used changes nothing, and a definition that can be used waits. The form
  *   computes it when `SET_FORM_HEALTH` clears the error. The form health keeps its error in that
  *   time, so a definition that cannot be used is reported with a `console.error` only.

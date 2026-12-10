@@ -4,6 +4,7 @@ import {
   type ExpressionScope,
 } from '../compile/compiled-form';
 import { scopeOfRow } from './row-scope';
+import { FailedField, failureOfConditions, type WidgetFailure } from './widget-error';
 import {
   previousIfSameInstances,
   type WidgetFlags,
@@ -25,6 +26,10 @@ type FlagsContext = {
  * A widget gets a flag for each condition that it has. A widget below a hidden widget is hidden
  * too. Its own conditions are not evaluated, so it has no other flag.
  *
+ * A condition that throws is an error of its widget alone. The widget keeps the result of its
+ * conditions of before (`ownFlags`), or has no flags when it has no such result, and its
+ * `flagsError` says what failed. Every other widget gets its flags.
+ *
  * @param tree - The widget instances, with the flags of the computation before.
  * @param compiledRoot - The compiled root layout that the tree was built from.
  * @param data - The form data. A row reads its `$item` from it.
@@ -33,7 +38,6 @@ type FlagsContext = {
  * @returns The tree with the flags. An instance whose flags have the same values, and that has
  *   no changed instance below it, is the previous object. So a computation that changes no flag
  *   returns `tree` itself.
- * @throws The error of the first condition that fails, in the order of the document.
  *
  * @example
  * ```ts
@@ -53,7 +57,7 @@ export function computeWidgetFlags(
     return tree;
   }
   const root = withFlags(tree.root, compiledRoot, scope, false, { data, activeStates });
-  return root === tree.root ? tree : { root };
+  return root === tree.root ? tree : { root, errors: tree.errors };
 }
 
 /**
@@ -67,9 +71,21 @@ function withFlags(
   isBelowHidden: boolean,
   context: FlagsContext,
 ): WidgetInstance {
-  const flags = isBelowHidden
-    ? flagsBelowHiddenWidget(instance.flags)
-    : flagsOfConditions(widget.conditions, scope, context.activeStates, instance.flags);
+  let flags: WidgetFlags | undefined;
+  let ownFlags: WidgetFlags | undefined;
+  let flagsError: WidgetFailure | undefined;
+  if (isBelowHidden) {
+    // No condition is evaluated here, so the widget keeps no result of its own conditions.
+    flags = flagsBelowHiddenWidget(instance.flags);
+  } else {
+    try {
+      ownFlags = flagsOfConditions(widget.conditions, scope, context.activeStates, instance.flags);
+    } catch (thrown) {
+      ownFlags = instance.ownFlags;
+      flagsError = failureOfConditions(thrown, instance.flagsError);
+    }
+    flags = ownFlags;
+  }
   const isHidden = isBelowHidden || flags?.hidden === true;
 
   // Most widgets have no children, and this check is faster than a `map` of an empty list.
@@ -87,10 +103,16 @@ function withFlags(
     rowsWithFlags(instance, widget, scope, isHidden, context),
   );
 
-  if (flags === instance.flags && children === instance.children && rows === instance.rows) {
+  if (
+    flags === instance.flags &&
+    ownFlags === instance.ownFlags &&
+    flagsError === instance.flagsError &&
+    children === instance.children &&
+    rows === instance.rows
+  ) {
     return instance;
   }
-  return { ...instance, flags, children, rows };
+  return { ...instance, flags, ownFlags, flagsError, children, rows };
 }
 
 /**
@@ -129,6 +151,7 @@ function rowsWithFlags(
  *
  * @param previous - The flags of the computation before.
  * @returns `undefined` for a widget with no condition, and `previous` when no flag changed.
+ * @throws A `FailedField` with the name of the condition that threw, and with what it threw.
  */
 function flagsOfConditions(
   conditions: CompiledConditions,
@@ -148,24 +171,33 @@ function flagsOfConditions(
   }
 
   const flags: WidgetFlags = {};
-  if (include !== undefined) {
-    flags.hidden =
-      'in' in include
-        ? !include.in.some((stateName) => activeStates.has(stateName))
-        : include.when.evaluate(scope) !== true;
-  }
-  // A widget with `include` and `exclude` follows `exclude` alone.
-  if (exclude !== undefined) {
-    flags.hidden =
-      'from' in exclude
-        ? exclude.from.some((stateName) => activeStates.has(stateName))
-        : exclude.when.evaluate(scope) === true;
-  }
-  if (disabled !== undefined) {
-    flags.disabled = disabled.evaluate(scope) === true;
-  }
-  if (readonly !== undefined) {
-    flags.readonly = readonly.evaluate(scope) === true;
+  // The condition in evaluation, for the error of a condition that throws.
+  let field = 'include.when';
+  try {
+    if (include !== undefined) {
+      flags.hidden =
+        'in' in include
+          ? !include.in.some((stateName) => activeStates.has(stateName))
+          : include.when.evaluate(scope) !== true;
+    }
+    // A widget with `include` and `exclude` follows `exclude` alone.
+    if (exclude !== undefined) {
+      field = 'exclude.when';
+      flags.hidden =
+        'from' in exclude
+          ? exclude.from.some((stateName) => activeStates.has(stateName))
+          : exclude.when.evaluate(scope) === true;
+    }
+    if (disabled !== undefined) {
+      field = 'disabled.when';
+      flags.disabled = disabled.evaluate(scope) === true;
+    }
+    if (readonly !== undefined) {
+      field = 'readonly.when';
+      flags.readonly = readonly.evaluate(scope) === true;
+    }
+  } catch (thrown) {
+    throw new FailedField(field, thrown);
   }
 
   const isSameAsPrevious =

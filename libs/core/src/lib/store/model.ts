@@ -31,7 +31,7 @@ export type State = {
 
   /**
    * A definition that `REPLACE_DEFINITION` accepted and that the form does not show yet: its
-   * widgets cannot be computed, or the form has a health error that stops the derive.
+   * derive fails as a whole, or the form has a health error that stops the derive.
    * `formDef`, `compiled` and `instances` stay those of the definition that the form shows. The
    * next derive that succeeds computes this definition, and it then becomes the definition of
    * the form. `undefined` when no definition waits. The form health is errored while a
@@ -66,6 +66,14 @@ export type State = {
   validations: Record<DotPath, ValidationStatus>;
 
   /**
+   * The message of what the validator of an input threw in the last validation, by the path of
+   * the input. Such an input has an error with code 60 in `instances.errors` while it is visible.
+   * Each validation writes this record again, so an entry stays until a validation in which the
+   * validator of its path does not throw.
+   */
+  validatorErrors: Record<DotPath, string>;
+
+  /**
    * Tracks controls that have been _touched_ hence can display validation errors.
    */
   touchedControls: Record<DotPath, boolean>;
@@ -85,8 +93,10 @@ export type State = {
   widgetReportedIssuePaths: Record<DotPath, true>;
 
   /**
-   * Calculated on each derive and on each injected issue. It reads `validations` and
-   * `injectedValidations`, and only the paths of visible inputs count.
+   * Calculated on each derive, on each injected issue and on each language change. It reads
+   * `validations` and `injectedValidations`, and only the paths of visible inputs count. It is
+   * also `false` while a widget has an error and no computed widget, and that widget is an input
+   * or has a visible input below it.
    */
   isFormValid: boolean;
 
@@ -187,6 +197,7 @@ export const createInitialState = (lang: string): State => ({
   instances: emptyWidgetInstanceTree(),
   currentStates: [],
   validations: {},
+  validatorErrors: {},
   touchedControls: {},
   injectedValidations: {},
   widgetReportedIssuePaths: {},

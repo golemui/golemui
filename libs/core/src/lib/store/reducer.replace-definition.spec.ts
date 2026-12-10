@@ -156,8 +156,13 @@ const repeater = (uid: string, rowWidgets: Record<string, any>[], path: string =
   props: { template: { uid: `${uid}Row`, kind: 'layout', type: 'flex', children: rowWidgets } },
 });
 
-/** A heading whose text cannot be computed while the data has no `missing` object. */
-const headingThatFails = heading('greeting', { props: { text: 'Hi {{$form.missing.deep}}' } });
+/**
+ * A repeater whose row input has a path outside the row. The whole derive fails with code 11
+ * while the list `broken` has a row, and works again when the list has no row.
+ */
+const repeaterThatFails = repeater('broken', [
+  { ...textInput('brokenName'), path: 'other.items.name' },
+]);
 
 /** Two headings with a click name. The click name of `title` is the argument. */
 const twoHeadings = (titleClick: unknown) => ({
@@ -825,11 +830,15 @@ describe('reducer: REPLACE_DEFINITION', () => {
       const reduce = makeReducer();
       const nameInput = { ...textInput('name'), path: 'users.items.name' };
       const ageInput = { ...textInput('age'), path: 'users.items.age' };
+      // Only the derive writes the default row, and a failed derive keeps the data of before. So
+      // the instances of the form can be built for its data while its derive fails.
+      const brokenWithDefaultRow = { ...repeaterThatFails, defaultValue: [{}] };
       const failed = drive(
         [
-          init({ form: [repeater('users', [nameInput, ageInput]), headingThatFails] }),
-          setData({ missing: { deep: 1 }, users: [{ name: 'Ada', age: 36 }] }),
-          // The data has no `missing` object any more, so this derive fails and builds no row.
+          init({ form: [repeater('users', [nameInput, ageInput]), brokenWithDefaultRow] }),
+          setData({ users: [{ name: 'Ada', age: 36 }], broken: [] }),
+          // The data has no list `broken` any more, so the default value gives it a row. This
+          // derive fails and builds no row.
           setData({
             users: [
               { name: 'Ada', age: 36 },
@@ -921,41 +930,42 @@ describe('reducer: REPLACE_DEFINITION', () => {
       const reduce = makeReducer();
       const before = drive([
         init({ form: [textInput('name'), textInput('phone')] }),
-        setData({ name: 'Ada', phone: '555' }),
+        setData({ name: 'Ada', phone: '555', broken: [{}] }),
       ]);
 
-      const errored = reduce(before, replaceWith({ form: [textInput('name'), headingThatFails] }));
+      const errored = reduce(before, replaceWith({ form: [textInput('name'), repeaterThatFails] }));
       expect(errored.formHealth).toMatchObject({
         status: 'errored',
-        code: errorCodes.resolveStringInterpolationError,
+        code: errorCodes.calculateWidgetFlagsError,
       });
       expect(errored.data).toBe(before.data);
       expect(widgetViewModel(errored, 'phone').value).toBe('555');
 
       // The next change of the data computes the new definition.
-      const recovered = reduce(errored, setWidgetData('missing', { deep: 1 }));
+      const recovered = reduce(errored, setWidgetData('broken', []));
       expect(recovered.formHealth).toEqual({ status: 'ok' });
-      expect(recovered.data).toEqual({ name: 'Ada', missing: { deep: 1 } });
-      expect(propsOf(recovered, 'greeting')['text']).toBe('Hi 1');
+      expect(recovered.data).toEqual({ name: 'Ada', broken: [] });
+      expect(instanceUidsOf(recovered)).toEqual(['#0', 'name', 'broken']);
+      expect(widgetViewModel(recovered, 'broken').value).toEqual([]);
     });
 
     it('deletes the value that the user wrote into a removed input while the new definition waited', () => {
       const reduce = makeReducer();
       const before = drive([
         init({ form: [textInput('name'), textInput('phone')] }),
-        setData({ name: 'Ada', phone: '555' }),
+        setData({ name: 'Ada', phone: '555', broken: [{}] }),
       ]);
-      const errored = reduce(before, replaceWith({ form: [textInput('name'), headingThatFails] }));
+      const errored = reduce(before, replaceWith({ form: [textInput('name'), repeaterThatFails] }));
 
       // The input `phone` of the definition before is still on the screen.
       const written = reduce(errored, setWidgetData('phone', '777'));
       expect(written.formHealth.status).toBe('errored');
-      expect(written.data).toEqual({ name: 'Ada', phone: '777' });
+      expect(written.data).toEqual({ name: 'Ada', phone: '777', broken: [{}] });
 
-      const recovered = reduce(written, setWidgetData('missing', { deep: 1 }));
+      const recovered = reduce(written, setWidgetData('broken', []));
       expect(recovered.formHealth).toEqual({ status: 'ok' });
-      expect(recovered.data).toEqual({ name: 'Ada', missing: { deep: 1 } });
-      expect(pruneHiddenData(recovered)).toEqual({ name: 'Ada', missing: { deep: 1 } });
+      expect(recovered.data).toEqual({ name: 'Ada', broken: [] });
+      expect(pruneHiddenData(recovered)).toEqual({ name: 'Ada', broken: [] });
     });
 
     it('deletes no value for a definition that was never computed, when a newer definition replaces it', () => {
@@ -963,18 +973,18 @@ describe('reducer: REPLACE_DEFINITION', () => {
       // The data has a value that no input of the form has.
       const before = drive([
         init({ form: [textInput('name')] }),
-        setData({ name: 'Ada', phone: '555' }),
+        setData({ name: 'Ada', phone: '555', broken: [{}] }),
       ]);
       const errored = reduce(
         before,
-        replaceWith({ form: [textInput('name'), textInput('phone'), headingThatFails] }),
+        replaceWith({ form: [textInput('name'), textInput('phone'), repeaterThatFails] }),
       );
       expect(errored.formHealth.status).toBe('errored');
 
       const after = reduce(errored, replaceWith({ form: [textInput('name'), textInput('email')] }));
 
       expect(after.formHealth).toEqual({ status: 'ok' });
-      expect(after.data).toEqual({ name: 'Ada', phone: '555', email: undefined });
+      expect(after.data).toEqual({ name: 'Ada', phone: '555', broken: [{}], email: undefined });
       expect(instanceUidsOf(after)).toEqual(['#0', 'name', 'email']);
     });
 
@@ -1032,7 +1042,14 @@ describe('reducer: REPLACE_DEFINITION', () => {
 
     it('keeps a value of that data at the path of an input that the new definition does not have', () => {
       const reduce = makeReducer();
-      const waiting = drive([...showNameAndPhone, replaceWith(withoutPhone)], reduce);
+      const waiting = drive(
+        [
+          ...showNameAndPhone,
+          setWidgetData('broken', [{}]),
+          replaceWith({ form: [...withoutPhone.form, repeaterThatFails] }),
+        ],
+        reduce,
+      );
       expect(waiting.formHealth.status).toBe('errored');
 
       const after = reduce(waiting, setData(record));
@@ -1045,12 +1062,17 @@ describe('reducer: REPLACE_DEFINITION', () => {
     });
 
     it('gives the data of the same actions with a definition that did not wait', () => {
-      const waited = drive([...showNameAndPhone, replaceWith(withoutPhone), setData(record)]);
-      // The data has `contact` before the definition comes, so the definition does not wait.
+      const withoutPhoneThatCanFail = { form: [...withoutPhone.form, repeaterThatFails] };
+      const waited = drive([
+        ...showNameAndPhone,
+        setWidgetData('broken', [{}]),
+        replaceWith(withoutPhoneThatCanFail),
+        setData(record),
+      ]);
+      // The data has no row in `broken` when the definition comes, so the definition does not wait.
       const didNotWait = drive([
         ...showNameAndPhone,
-        setWidgetData('contact', { name: 'Ada' }),
-        replaceWith(withoutPhone),
+        replaceWith(withoutPhoneThatCanFail),
         setData(record),
       ]);
 
@@ -1085,26 +1107,26 @@ describe('reducer: REPLACE_DEFINITION', () => {
       const waiting = drive(
         [
           init({ form: [repeater('items', [title, note])] }),
-          setData({ items: [{ title: 'a', note: 'old' }] }),
-          replaceWith({ form: [repeater('items', [{ ...title }]), contactLine] }),
+          setData({ items: [{ title: 'a', note: 'old' }], broken: [{}] }),
+          replaceWith({ form: [repeater('items', [{ ...title }]), repeaterThatFails] }),
         ],
         reduce,
       );
       expect(waiting.formHealth.status).toBe('errored');
 
-      const after = reduce(waiting, setData({ items: rows, contact: { name: 'Ada' } }));
+      const after = reduce(waiting, setData({ items: rows }));
 
       expect(after.formHealth).toEqual({ status: 'ok' });
       expect(instanceOf(after, 'note[0]')).toBeUndefined();
       expect(after.data['items']).toEqual(rows);
     });
 
-    it('computes a definition that reads the value of an input that it removes, when SET_DATA sets that value again', () => {
+    it('shows a definition that reads the value of an input that it removes, and gives the widget that reads it an error', () => {
       const reduce = makeReducer();
       const statusLine = heading('statusLine', {
         props: { text: 'Status: {{$form.order.status}}' },
       });
-      const waiting = drive(
+      const replaced = drive(
         [
           init({ form: [{ ...textInput('status'), path: 'order.status' }] }),
           setData({ order: { status: 'draft' } }),
@@ -1112,26 +1134,24 @@ describe('reducer: REPLACE_DEFINITION', () => {
         ],
         reduce,
       );
-      // The definition is computed without the value of the input that it removes.
-      expect(waiting.formHealth).toMatchObject({
-        status: 'errored',
-        code: errorCodes.resolveStringInterpolationError,
+      // The definition is computed without the value of the input that it removes. The error of
+      // one widget does not make the definition wait.
+      expect(replaced.formHealth).toEqual({ status: 'ok' });
+      expect(replaced.pendingDefinition).toBeUndefined();
+      expect(replaced.data).toEqual({});
+      expect(replaced.instances.errors).toEqual({
+        statusLine: {
+          code: errorCodes.resolveStringInterpolationError,
+          message:
+            "[40] Failed to evaluate '{{$form.order.status}}': Cannot read properties of undefined (reading 'status')",
+          field: 'props.text',
+          hasGoodUpdate: false,
+        },
       });
-      expect(waiting.data).toEqual({ order: { status: 'draft' } });
 
-      // A value that a widget writes is a value of the input of before, so no other action
-      // computes the definition.
-      const written = [
-        setWidgetData('order.status', 'sent'),
-        replaceWith({ form: [statusLine] }),
-        setHealth({ status: 'ok' }),
-      ].reduce(reduce, waiting);
-      expect(written.formHealth.status).toBe('errored');
-      expect(written.data).toEqual({ order: { status: 'sent' } });
+      const after = reduce(replaced, setData({ order: { status: 'approved' } }));
 
-      const after = reduce(written, setData({ order: { status: 'approved' } }));
-
-      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect(after.instances.errors).toEqual({});
       expect(after.data).toEqual({ order: { status: 'approved' } });
       expect(propsOf(after, 'statusLine')['text']).toBe('Status: approved');
     });
@@ -1192,16 +1212,20 @@ describe('reducer: REPLACE_DEFINITION', () => {
 
     it('keeps the value of a removed input that SET_DATA sent again', () => {
       const reduce = makeReducer();
-      const waiting = drive([...showNameAndPhone, replaceWith(withoutPhone)], reduce);
-
-      // The host reads the data of the form, adds what the definition needs, and sends it back.
-      const after = reduce(
-        waiting,
-        setData({ ...pruneHiddenData(waiting), contact: { name: 'Ada' } }),
+      const waiting = drive(
+        [
+          ...showNameAndPhone,
+          setWidgetData('broken', [{}]),
+          replaceWith({ form: [...withoutPhone.form, repeaterThatFails] }),
+        ],
+        reduce,
       );
 
+      // The host reads the data of the form, changes what the definition needs, and sends it back.
+      const after = reduce(waiting, setData({ ...pruneHiddenData(waiting), broken: [] }));
+
       expect(after.formHealth).toEqual({ status: 'ok' });
-      expect(after.data).toEqual({ name: 'Ada', phone: '555', contact: { name: 'Ada' } });
+      expect(after.data).toEqual({ name: 'Ada', phone: '555', broken: [] });
     });
 
     it('compares a value with the data of the last SET_DATA', () => {
@@ -1912,7 +1936,7 @@ describe('reducer: REPLACE_DEFINITION', () => {
       const reduce = makeReducer();
       const before = drive([
         init({ form: [textInput('name'), textInput('email', required)] }),
-        setData({}),
+        setData({ broken: [{}] }),
         blur('name', 'name'),
         blur('email', 'email'),
       ]);
@@ -1923,13 +1947,13 @@ describe('reducer: REPLACE_DEFINITION', () => {
       const errored = reduce(
         before,
         replaceWith({
-          form: [textInput('name', required), textInput('email'), headingThatFails],
+          form: [textInput('name', required), textInput('email'), repeaterThatFails],
         }),
       );
       expect(errored.formHealth.status).toBe('errored');
       expect(errored.validations).toBe(before.validations);
 
-      const recovered = reduce(errored, setWidgetData('missing', { deep: 1 }));
+      const recovered = reduce(errored, setWidgetData('broken', []));
 
       expect(recovered.formHealth).toEqual({ status: 'ok' });
       expect(shownErrors(recovered, 'name')).toEqual(['required']);
@@ -1962,11 +1986,11 @@ describe('reducer: REPLACE_DEFINITION', () => {
 
     it('validates with the validators of the new definition when a submit attempt came while it waited', () => {
       const reduce = makeReducer();
-      const before = drive([init({ form: [textInput('name')] }), setData({})]);
+      const before = drive([init({ form: [textInput('name')] }), setData({ broken: [{}] })]);
       const errored = reduce(
         before,
         replaceWith({
-          form: [textInput('name', required), textInput('email', required), headingThatFails],
+          form: [textInput('name', required), textInput('email', required), repeaterThatFails],
         }),
       );
 
@@ -1975,11 +1999,15 @@ describe('reducer: REPLACE_DEFINITION', () => {
       expect(submitted.formHealth.status).toBe('errored');
       expect(submitted.validations).toEqual({ name: null });
 
-      const recovered = reduce(submitted, setWidgetData('missing', { deep: 1 }));
+      const recovered = reduce(submitted, setWidgetData('broken', []));
 
       expect(recovered.formHealth).toEqual({ status: 'ok' });
-      expect(recovered.validations).toEqual({ name: ['required'], email: ['required'] });
-      expect(recovered.touchedControls).toEqual({ name: true, email: true });
+      expect(recovered.validations).toEqual({
+        name: ['required'],
+        email: ['required'],
+        broken: null,
+      });
+      expect(recovered.touchedControls).toEqual({ name: true, email: true, broken: true });
       expect(recovered.isFormValid).toBe(false);
     });
 
@@ -2714,22 +2742,22 @@ describe('reducer: REPLACE_DEFINITION', () => {
 
     it('reports a derive error of the new definition, keeps the user state and the widgets of before, and recovers with the next definition', () => {
       const reduce = makeReducer();
-      const before = makeBefore();
+      const before = reduce(makeBefore(), setWidgetData('broken', [{}]));
 
-      const errored = reduce(before, replaceWith({ form: [textInput('name'), headingThatFails] }));
+      const errored = reduce(before, replaceWith({ form: [textInput('name'), repeaterThatFails] }));
       expect(errored.formHealth).toMatchObject({
         status: 'errored',
-        code: errorCodes.resolveStringInterpolationError,
+        code: errorCodes.calculateWidgetFlagsError,
       });
       expect(errored.data['name']).toBe('Ada');
       expect(errored.touchedControls).toEqual({ name: true });
-      expect(waitingUidsOf(errored)).toEqual(['#0', 'name', 'greeting']);
+      expect(waitingUidsOf(errored)).toEqual(['#0', 'name', 'broken', 'brokenRow', 'brokenName']);
       expect(errored.instances).toBe(before.instances);
 
       const after = reduce(errored, replaceWith({ form: [textInput('name'), textInput('email')] }));
       expect(after.formHealth).toEqual({ status: 'ok' });
       expect(after.pendingDefinition).toBeUndefined();
-      expect(instanceOf(after, 'greeting')).toBeUndefined();
+      expect(instanceOf(after, 'broken')).toBeUndefined();
       expect(inputOf(after, 'name').path).toBe('name');
       expect(inputOf(after, 'email').path).toBe('email');
     });
@@ -2739,7 +2767,7 @@ describe('reducer: REPLACE_DEFINITION', () => {
       const before = drive(
         [
           init({ form: [textInput('name', required), textInput('phone')] }),
-          setData({ phone: '555' }),
+          setData({ phone: '555', broken: [{}] }),
           blur('name', 'name'),
           injectIssues('phone', ['Not reachable']),
           overrideProp('phone', 'hint', 'loaded'),
@@ -2747,13 +2775,13 @@ describe('reducer: REPLACE_DEFINITION', () => {
         reduce,
       );
 
-      const errored = reduce(before, replaceWith({ form: [textInput('name'), headingThatFails] }));
+      const errored = reduce(before, replaceWith({ form: [textInput('name'), repeaterThatFails] }));
 
       expect(errored.formHealth).toMatchObject({
         status: 'errored',
-        code: errorCodes.resolveStringInterpolationError,
+        code: errorCodes.calculateWidgetFlagsError,
       });
-      expect(waitingUidsOf(errored)).toEqual(['#0', 'name', 'greeting']);
+      expect(waitingUidsOf(errored)).toEqual(['#0', 'name', 'broken', 'brokenRow', 'brokenName']);
       expect({ ...errored, formHealth: before.formHealth, pendingDefinition: undefined }).toEqual(
         before,
       );
@@ -2773,13 +2801,13 @@ describe('reducer: REPLACE_DEFINITION', () => {
       const before = drive(
         [
           init(makeForm()),
-          setData({ name: 'Ada', phone: '555' }),
+          setData({ name: 'Ada', phone: '555', broken: [{}] }),
           blur('name', 'name'),
           overrideProp('phone', 'hint', 'loaded'),
         ],
         reduce,
       );
-      const errored = reduce(before, replaceWith({ form: [textInput('name'), headingThatFails] }));
+      const errored = reduce(before, replaceWith({ form: [textInput('name'), repeaterThatFails] }));
       expect(errored.formHealth.status).toBe('errored');
 
       const after = reduce(errored, replaceWith(makeForm()));
@@ -2804,7 +2832,7 @@ describe('reducer: REPLACE_DEFINITION', () => {
         drive(
           [
             init(first),
-            setData({ email: 'ada@example.com' }),
+            setData({ email: 'ada@example.com', broken: [{}] }),
             blur('email', 'email'),
             overrideProp('city', 'options', ['From the server']),
           ],
@@ -2815,13 +2843,13 @@ describe('reducer: REPLACE_DEFINITION', () => {
       const direct = reduce(makeBefore(reduce), replaceWith(third));
       const errored = reduce(
         makeBefore(reduce),
-        replaceWith({ form: [textInput('name'), headingThatFails] }),
+        replaceWith({ form: [textInput('name'), repeaterThatFails] }),
       );
       expect(errored.formHealth.status).toBe('errored');
       const through = reduce(errored, replaceWith(third));
 
       expect(through.formHealth).toEqual({ status: 'ok' });
-      expect(through.data).toEqual({ email: 'ada@example.com' });
+      expect(through.data).toEqual({ email: 'ada@example.com', broken: [{}] });
       expect(through.widgetPropOverrides).toEqual({});
       expect(propsOf(through, 'city')['options']).toEqual(['Olot', 'Ripoll']);
       expect(through.touchedControls).toEqual({ email: true });
@@ -2835,10 +2863,10 @@ describe('reducer: REPLACE_DEFINITION', () => {
 
     it('keeps the definition that waits when the next definition cannot be used', () => {
       const reduce = makeReducer();
-      const errored = reduce(
-        makeBefore(),
-        replaceWith({ form: [textInput('name'), headingThatFails] }),
-      );
+      const errored = [
+        setWidgetData('broken', [{}]),
+        replaceWith({ form: [textInput('name'), repeaterThatFails] }),
+      ].reduce(reduce, makeBefore());
 
       const rejected = reduce(errored, replaceWith('{ not json'));
 
@@ -2847,7 +2875,7 @@ describe('reducer: REPLACE_DEFINITION', () => {
         code: errorCodes.initializeParseError,
       });
       expect(rejected.pendingDefinition).toBe(errored.pendingDefinition);
-      expect(waitingUidsOf(rejected)).toEqual(['#0', 'name', 'greeting']);
+      expect(waitingUidsOf(rejected)).toEqual(['#0', 'name', 'broken', 'brokenRow', 'brokenName']);
     });
 
     it('prints nothing for a definition that cannot be used when the form health reports it', () => {
@@ -2868,12 +2896,12 @@ describe('reducer: REPLACE_DEFINITION', () => {
       });
       const before = drive([
         init({ form: makeRoot('first', [textInput('name')]) }),
-        setData({ name: 'Ada' }),
+        setData({ name: 'Ada', broken: [{}] }),
       ]);
 
       const errored = makeReducer()(
         before,
-        replaceWith({ form: makeRoot('second', [textInput('name'), headingThatFails]) }),
+        replaceWith({ form: makeRoot('second', [textInput('name'), repeaterThatFails]) }),
       );
 
       expect(errored.formHealth.status).toBe('errored');
@@ -2886,10 +2914,10 @@ describe('reducer: REPLACE_DEFINITION', () => {
       const reduce = makeReducer();
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const select = { ...textInput('city', { props: { options: [] } }), type: 'select' };
-      const errored = reduce(
-        makeBefore(),
-        replaceWith({ form: [textInput('name'), select, headingThatFails] }),
-      );
+      const errored = [
+        setWidgetData('broken', [{}]),
+        replaceWith({ form: [textInput('name'), select, repeaterThatFails] }),
+      ].reduce(reduce, makeBefore());
 
       const overridden = reduce(errored, overrideProp('city', 'options', ['Vic', 'Olot']));
 
@@ -2905,15 +2933,15 @@ describe('reducer: REPLACE_DEFINITION', () => {
       });
       const errored = drive([
         init({ form: [city(['Vic']), textInput('name')] }),
-        setData({ name: 'Ada' }),
-        replaceWith({ form: [city(['Loading']), textInput('name'), headingThatFails] }),
+        setData({ name: 'Ada', broken: [{}] }),
+        replaceWith({ form: [city(['Loading']), textInput('name'), repeaterThatFails] }),
       ]);
       const overridden = [
         overrideProp('city', 'options', ['From the server']),
         overrideProp('city', 'placeholder', 'Your city'),
       ].reduce(reduce, errored);
 
-      const computed = reduce(overridden, setWidgetData('missing', { deep: 1 }));
+      const computed = reduce(overridden, setWidgetData('broken', []));
 
       expect(overridden.widgetPropOverrides).toEqual({
         city: { options: ['From the server'], placeholder: 'Your city' },
@@ -2932,14 +2960,14 @@ describe('reducer: REPLACE_DEFINITION', () => {
         init({
           form: [textInput('name', { label: 'Name' }), textInput('email', { label: 'Email' })],
         }),
-        setData({ name: 'Ada', email: 'ada@example.com' }),
+        setData({ name: 'Ada', email: 'ada@example.com', broken: [{}] }),
       ]);
 
       const errored = reduce(
         before,
         replaceWith({
           form: [
-            headingThatFails,
+            repeaterThatFails,
             textInput('email', { label: 'Email' }),
             textInput('name', { label: 'Full name' }),
           ],
@@ -2948,10 +2976,10 @@ describe('reducer: REPLACE_DEFINITION', () => {
       expect(errored.formHealth.status).toBe('errored');
       expect(inputOf(errored, 'name').label).toBe('Name');
 
-      const recovered = reduce(errored, setWidgetData('missing', { deep: 1 }));
+      const recovered = reduce(errored, setWidgetData('broken', []));
 
       expect(recovered.formHealth).toEqual({ status: 'ok' });
-      expect(instanceUidsOf(recovered)).toEqual(['#0', 'greeting', 'email', 'name']);
+      expect(instanceUidsOf(recovered)).toEqual(['#0', 'broken', 'email', 'name']);
       expect(inputOf(recovered, 'name').label).toBe('Full name');
       expect(inputOf(recovered, 'email').label).toBe('Email');
       expect(instanceOf(recovered, 'email')).toBe(instanceOf(before, 'email'));
@@ -2962,18 +2990,18 @@ describe('reducer: REPLACE_DEFINITION', () => {
       const reduce = makeReducer();
       const before = drive([
         init({ form: [textInput('name', required)] }),
-        setData({}),
+        setData({ broken: [{}] }),
         blur('name', 'name'),
       ]);
       expect(before.isFormValid).toBe(false);
 
-      // The new definition has no input, and its derive fails.
-      const errored = reduce(before, replaceWith({ form: [headingThatFails] }));
+      // The new definition has no input with a validator, and its derive fails.
+      const errored = reduce(before, replaceWith({ form: [repeaterThatFails] }));
       expect(errored.formHealth.status).toBe('errored');
       expect(errored.validations).toEqual({ name: ['required'] });
       expect(errored.isFormValid).toBe(false);
 
-      const recovered = reduce(errored, setWidgetData('missing', { deep: 1 }));
+      const recovered = reduce(errored, setWidgetData('broken', []));
       expect(recovered.validations).toEqual({});
       expect(recovered.isFormValid).toBe(true);
     });
@@ -3075,14 +3103,14 @@ describe('reducer: REPLACE_DEFINITION', () => {
 
     it('starts again without the definition that waited', () => {
       const reduce = makeReducer();
-      const errored = reduce(
-        makeBefore(),
-        replaceWith({ form: [textInput('name'), headingThatFails] }),
-      );
+      const errored = [
+        setWidgetData('broken', [{}]),
+        replaceWith({ form: [textInput('name'), repeaterThatFails] }),
+      ].reduce(reduce, makeBefore());
       expect(errored.pendingDefinition).toBeDefined();
 
       const started = reduce(errored, init({ form: [textInput('email')] }));
-      const after = reduce(started, setData({ missing: { deep: 1 } }));
+      const after = reduce(started, setData({ broken: [] }));
 
       expect(started.pendingDefinition).toBeUndefined();
       expect(instanceUidsOf(after)).toEqual(['#0', 'email']);
@@ -3319,7 +3347,7 @@ describe('reducer: REPLACE_DEFINITION', () => {
         reduce,
       );
       // The widgets have other places than in the definition before.
-      const movedForm = [textInput('name', required), headingThatFails, title];
+      const movedForm = [textInput('name', required), repeaterThatFails, title];
       return { reduce, changeLanguage, before, movedForm };
     };
 
@@ -3327,7 +3355,10 @@ describe('reducer: REPLACE_DEFINITION', () => {
       const { reduce, changeLanguage, before, movedForm } = makeForm();
       expect(propsOf(before, 'title')['text']).toBe('en-US:title');
       expect(before.validations).toEqual({ name: ['en-US:required'] });
-      const errored = reduce(before, replaceWith({ form: movedForm }));
+      const errored = [setWidgetData('broken', [{}]), replaceWith({ form: movedForm })].reduce(
+        reduce,
+        before,
+      );
       expect(errored.formHealth.status).toBe('errored');
 
       const translated = changeLanguage(errored, 'es-ES');
@@ -3338,9 +3369,9 @@ describe('reducer: REPLACE_DEFINITION', () => {
       expect(propsOf(translated, 'title')['text']).toBe('es-ES:title');
       expect(translated.validations).toEqual({ name: ['es-ES:required'] });
 
-      const recovered = reduce(translated, setWidgetData('missing', { deep: 1 }));
+      const recovered = reduce(translated, setWidgetData('broken', []));
       expect(recovered.formHealth).toEqual({ status: 'ok' });
-      expect(instanceUidsOf(recovered)).toEqual(['#0', 'name', 'greeting', 'title']);
+      expect(instanceUidsOf(recovered)).toEqual(['#0', 'name', 'broken', 'title']);
       expect(propsOf(recovered, 'title')['text']).toBe('es-ES:title');
     });
 
@@ -3350,7 +3381,7 @@ describe('reducer: REPLACE_DEFINITION', () => {
       const stopped = reduce(before, setHealth(hostHealth));
       const waiting = reduce(
         stopped,
-        replaceWith({ form: movedForm.filter((widget) => widget !== headingThatFails) }),
+        replaceWith({ form: movedForm.filter((widget) => widget !== repeaterThatFails) }),
       );
       expect(waiting.instances).toBe(before.instances);
 

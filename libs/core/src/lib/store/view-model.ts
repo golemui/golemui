@@ -1,6 +1,7 @@
 import { distinctUntilChanged, map, type Observable } from 'rxjs';
 import { type FormWidget, isLayoutWidget } from '../form-widget';
 import { instancesByUid } from '../instances/instances-by-uid';
+import { NO_WIDGET_ERRORS, type WidgetError } from '../instances/widget-error';
 import {
   innermostRowIndex,
   type WidgetInstance,
@@ -24,9 +25,18 @@ export type WidgetViewModel<T = unknown> = {
 
   /**
    * The fully calculated widget (`calculated.current` of the widget instance of the uid),
-   * `undefined` while the widget is hidden or absent from the current derive.
+   * `undefined` while the widget is hidden or absent from the current derive. Also `undefined`
+   * for a widget with an error that was never computed without one.
    */
   widget: FormWidget<string> | undefined;
+
+  /**
+   * The error of the widget: a condition, a value or the validator of the widget threw.
+   * `undefined` for a widget without an error. It is the same object while its values are the
+   * same. While its `hasGoodUpdate` is false, `widget` is `undefined`, and a binding shows a
+   * fallback in the place of the widget.
+   */
+  widgetError: WidgetError | undefined;
 
   /**
    * A layout widget's visible children, with repeater row indexes already applied to each child's
@@ -180,6 +190,7 @@ type Slices = [
   formInvalid: boolean,
   hidden: boolean,
   rowInstances: readonly WidgetInstance[] | undefined,
+  widgetError: WidgetError | undefined,
 ];
 
 const NO_CHILDREN: FormWidget<string>[] = [];
@@ -189,6 +200,7 @@ const NO_ERRORS: string[] = [];
 /** @param instance - The instance of the widget. `undefined` for a uid that the tree has not. */
 function collectSlices(state: State, instance: WidgetInstance | undefined): Slices {
   const path = instance?.path;
+  const { errors } = state.instances;
   return [
     instance?.calculated,
     state.lang,
@@ -199,6 +211,8 @@ function collectSlices(state: State, instance: WidgetInstance | undefined): Slic
     state.touched && !state.isFormValid,
     instance?.flags?.hidden === true,
     instance?.rows,
+    // Most forms have no error, and then no widget reads the errors.
+    instance === undefined || errors === NO_WIDGET_ERRORS ? undefined : errors[instance.uid],
   ];
 }
 
@@ -236,6 +250,7 @@ function buildViewModel(uid: Uid, slices: Slices, cached: CacheEntry | undefined
     formInvalid,
     hidden,
     rowInstances,
+    widgetError,
   ] = slices;
 
   const derivedChanged = cached === undefined || !Object.is(cached.slices[0], derived);
@@ -251,6 +266,7 @@ function buildViewModel(uid: Uid, slices: Slices, cached: CacheEntry | undefined
   return {
     uid,
     widget: current,
+    widgetError,
     // The same computed widget gives the same list, so this needs no cache.
     children: childrenOf(current),
     rows:

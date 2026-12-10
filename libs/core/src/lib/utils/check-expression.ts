@@ -51,7 +51,8 @@ export type ExpressionIssue = {
 /**
  * Thrown when an expression fails with the policy of the form: at the compile when the
  * expression check rejects it, and by an evaluation that passes a run limit with the `strict`
- * policy. The derive turns it into an errored `formHealth` with the `code` of this error.
+ * policy. The derive turns it into an error of its widget with the `code` of this error. For an
+ * expression of `states` it turns it into an errored `formHealth` with that code.
  */
 export class ExpressionRejectedError extends Error {
   readonly code = errorCodes.expressionRejectedError;

@@ -1,7 +1,8 @@
-import { errorCodes } from '../errors';
+import { errorCodes, messageOfThrownValue } from '../errors';
 import { type ValidatorFn } from '../form-validator';
 import { type I18nTranslator } from '../i18n';
 import { isTreeBuiltFor } from '../instances/build-instances';
+import { hasWidgetErrorThatBlocksSubmit } from '../instances/errors-of-tree';
 import { instancesByUid } from '../instances/instances-by-uid';
 import {
   forEachInstance,
@@ -34,7 +35,6 @@ import {
   calculateWidgetFlags,
   calculateWidgetProps,
   dropRemovedWidgetEntries,
-  hasValidationError,
   initialize,
   initializeWithConfigError,
   injectValidationIssues,
@@ -146,10 +146,11 @@ export const reducer = ({
         // derive. It translates the validation messages, then it resolves the translated props.
         const translated = translateValidationMessages(setLanguage(state, action), validate);
         const next = applyWidgetPropsAgain(translated);
-        // A failed props pass must not replace a health that only the app can clear.
-        return erroredOutsideDerive(translated)
-          ? { ...next, formHealth: translated.formHealth }
-          : next;
+        // A translation that throws, or that works again, can change which widgets stop the
+        // submit. A failed props pass must not replace a health that only the app can clear.
+        return calculateIsFormValid(
+          erroredOutsideDerive(translated) ? { ...next, formHealth: translated.formHealth } : next,
+        );
       }
 
       case 'OVERRIDE_WIDGET_PROP': {
@@ -159,16 +160,21 @@ export const reducer = ({
           return state;
         }
         const next = deriveAndValidateAppearingInputs(overridden);
+        if (!overrideTargetsTouchedInput(next, action)) {
+          return next;
+        }
         // A data write does not re-validate a touched input, so its validation can be stale here.
-        return overrideTargetsTouchedInput(next, action) ? validate(next) : next;
+        const validated = validate(next);
+        // A validator that throws, or that works again, changes if the form can submit.
+        return validated.validatorErrors === next.validatorErrors
+          ? validated
+          : calculateIsFormValid(validated);
       }
 
       case 'SET_FORM_HEALTH': {
         const next = setFormHealth(state, action);
-        // The failed validator stopped the derive, so data written since then is not computed.
-        // The error of before can also have stopped the derive of a definition that waits.
-        const hasStoppedDerive = hasValidationError(state) || state.pendingDefinition !== undefined;
-        return hasStoppedDerive && next.formHealth.status === 'ok'
+        // The error of before can have stopped the derive of a definition that waits.
+        return state.pendingDefinition !== undefined && next.formHealth.status === 'ok'
           ? deriveAndValidateAppearingInputs(next)
           : next;
       }
@@ -204,15 +210,15 @@ export const reducer = ({
 /**
  * Error codes the derive itself produces. A form errored with one of them is computed again on the
  * next derive, so it recovers as soon as the data allows. Any other code (decode errors, a widget
- * that could not be loaded, a failing validator) freezes the derive until `SET_FORM_HEALTH` or
- * `INITIALIZE` clears it. `REPLACE_DEFINITION` clears only a decode error.
+ * that could not be loaded, a code that the host set) freezes the derive until `SET_FORM_HEALTH`
+ * or `INITIALIZE` clears it. `REPLACE_DEFINITION` clears only a decode error.
  */
 const deriveOwnedErrorCodes = new Set<number>([
   errorCodes.calculateCurrentStateError,
   errorCodes.calculateWidgetFlagsError,
   errorCodes.calculateWidgetPropsError,
   errorCodes.resolveStringInterpolationError,
-  // A rejected expression inside a repeater row goes away with the row.
+  // An expression of `states` that passes a run limit can work with other data.
   errorCodes.expressionRejectedError,
 ]);
 
@@ -240,8 +246,7 @@ const definitionErrorCodes = new Set<number>([
 
 /**
  * True for a health error that `REPLACE_DEFINITION` does not clear: a widget that could not be
- * loaded, a validator that failed, and every code that the host set. Only the host knows when
- * such an error is over.
+ * loaded, and every code that the host set. Only the host knows when such an error is over.
  */
 const hasHealthThatNewDefinitionKeeps = (state: State): boolean =>
   state.formHealth.status === 'errored' &&
@@ -307,15 +312,16 @@ function makeDerive(
       next = applyWidgetProps(next, validationVariables);
       return next.formHealth.status === 'ok' ? next : discardPass(next.formHealth);
     } catch (err) {
-      // This catch covers every pass, so defaults, the build of the instances and validation
-      // variables report the flags code too. All four derive codes self-heal identically, so only
-      // the label is off.
+      // The flags walk catches the conditions of each widget, so they do not reach this catch.
+      // The defaults, the build of the instances and the validation variables report the flags
+      // code here. The next derive computes every derive code again, so only the name of the code
+      // is wrong.
       const code =
         err instanceof ExpressionRejectedError ? err.code : errorCodes.calculateWidgetFlagsError;
       return discardPass({
         status: 'errored',
         code,
-        message: `[${code}] ${(err as Error).message}`,
+        message: `[${code}] ${messageOfThrownValue(err)}`,
       });
     }
   };
@@ -550,31 +556,56 @@ function touchAllInputs(state: State): State {
  * Writes the validation messages of the inputs that have an error again, in the current language.
  * The validators translate their messages when they run. An input without an error keeps its
  * result, so a language change never creates an error or changes which inputs are valid.
+ *
+ * The one exception is a validator that throws. A path whose validator threw before, or throws in
+ * this validation, gets the result of this validation, because that result is no translation of
+ * the result before.
  */
 function translateValidationMessages(state: State, validate: (state: State) => State): State {
-  const failingPaths = Object.keys(state.validations).filter(
-    (path) => state.validations[path] !== null,
-  );
-  if (failingPaths.length === 0) {
+  const hasMessages = Object.values(state.validations).some((status) => status !== null);
+  if (!hasMessages) {
     return state;
   }
 
   const validated = validate(state);
-  if (validated.formHealth !== state.formHealth) {
-    // A validator failed. The health and `isFormValid` are the result of that failure.
-    return validated;
-  }
-
   const validations = { ...state.validations };
-  for (const path of failingPaths) {
-    // A hidden input has no new result, and an input that is valid now keeps its old entry until
-    // the next validation. In both cases the language change does not decide the result.
+  const validatorErrors = { ...state.validatorErrors };
+  let hasNewValidatorErrors = false;
+  // A hidden input is not validated, so it has no new result and keeps its entries.
+  for (const path of Object.keys(validated.validations)) {
     const messages = validated.validations[path];
-    if (messages !== null && messages !== undefined) {
+    const cause = validatorCauseOf(validated, path);
+    const causeBefore = validatorCauseOf(state, path);
+    if (cause !== undefined || causeBefore !== undefined) {
+      validations[path] = messages;
+      if (cause !== causeBefore) {
+        hasNewValidatorErrors = true;
+        if (cause === undefined) {
+          delete validatorErrors[path];
+        } else {
+          validatorErrors[path] = cause;
+        }
+      }
+    } else if (messages !== null && Array.isArray(state.validations[path])) {
+      // An input that is valid now keeps its old entry until the next validation, so the
+      // language change does not decide the result.
       validations[path] = messages;
     }
   }
-  return { ...state, validations };
+  // The computation of the values that follows a language change gives each of these errors to
+  // its widget.
+  return hasNewValidatorErrors
+    ? { ...state, validations, validatorErrors }
+    : { ...state, validations };
+}
+
+/**
+ * @returns The message of what the validator of the path threw in the last validation of the
+ *   state, or `undefined`. A path such as `toString` reads a function that every object has.
+ */
+function validatorCauseOf(state: State, path: DotPath): string | undefined {
+  const cause: unknown = state.validatorErrors[path];
+  return typeof cause === 'string' ? cause : undefined;
 }
 
 function shouldValidate(
@@ -607,8 +638,7 @@ function overrideTargetsTouchedInput(state: State, action: OVERRIDE_WIDGET_PROP)
 
 // TODO: dedupe this. we already have $formIsInvalid (although it doesnt take into account injected validations)
 function calculateIsFormValid(state: State): State {
-  // A validator that failed gives no result for its input, so the form must not submit.
-  if (hasValidationError(state)) {
+  if (hasWidgetErrorThatBlocksSubmit(state.instances)) {
     return { ...state, isFormValid: false };
   }
 

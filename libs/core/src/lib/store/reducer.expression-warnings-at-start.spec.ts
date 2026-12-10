@@ -369,7 +369,7 @@ describe('reducer: expression warnings when the form starts', () => {
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
-  it('starts a form whose prop value has a cycle, and its first derive fails', () => {
+  it('starts a form whose prop value has a cycle, and its first derive gives the widget an error', () => {
     enableDevMode();
     const root: Record<string, unknown> = { name: 'root' };
     root['children'] = [{ parent: root }];
@@ -382,10 +382,14 @@ describe('reducer: expression warnings when the form starts', () => {
     }
     const derived = drive([initialize(formDef), setData({})]);
 
-    expect(derived.formHealth).toEqual({
-      status: 'errored',
-      message: '[12] Maximum call stack size exceeded',
-      code: errorCodes.calculateWidgetPropsError,
+    expect(derived.formHealth).toEqual({ status: 'ok' });
+    expect(derived.instances.errors).toEqual({
+      tree: {
+        message: '[12] Maximum call stack size exceeded',
+        code: errorCodes.calculateWidgetPropsError,
+        field: 'props.nodes',
+        hasGoodUpdate: false,
+      },
     });
   });
 });

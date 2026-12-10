@@ -175,33 +175,23 @@ const makeRowScopeFormDef = () => ({
 });
 
 /**
- * A repeater whose row prop throws when the row has no `name`. Adding such a row fails the props
- * pass, and the errored state then carries a `users` array with more rows than its instances.
+ * A repeater whose row input has a path outside the row. While `broken` has a row, the whole
+ * derive fails with code 11, and the errored state then carries the new `data` with the instances
+ * of the derive before.
  */
-const makeThrowingRowPropFormDef = () => ({
-  form: [
-    {
-      uid: 'users',
-      kind: 'input',
-      type: 'repeater',
-      path: 'users',
-      props: {
-        template: {
-          uid: 'usersRow',
-          kind: 'layout',
-          type: 'flex',
-          children: [
-            {
-              uid: 'greeting',
-              kind: 'display',
-              type: 'heading',
-              props: { text: 'Hi {{$item.name.toUpperCase()}}' },
-            },
-          ],
-        },
-      },
+const makeRepeaterWithWrongRowPath = () => ({
+  uid: 'broken',
+  kind: 'input',
+  type: 'repeater',
+  path: 'broken',
+  props: {
+    template: {
+      uid: 'brokenRow',
+      kind: 'layout',
+      type: 'flex',
+      children: [{ uid: 'brokenName', kind: 'input', type: 'textinput', path: 'other.items.name' }],
     },
-  ],
+  },
 });
 
 /** A repeater inside a repeater template, so row index chains can be asserted. */
@@ -424,11 +414,14 @@ describe('widgetViewModel', () => {
     // off every entry, so an `undefined` entry crashes the binding.
     it('skips the rows an errored derive never resolved', () => {
       const reduce = makeReducer();
-      const ok = drive([init(makeThrowingRowPropFormDef()), setData({ users: [{ name: 'Ada' }] })]);
+      const formDef = {
+        form: [makeRepeaterWithWrongRowPath(), ...makeBaseFormDef().form.slice(1)],
+      };
+      const ok = drive([init(formDef), setData({ users: [{ name: 'Ada' }] })]);
       expect(ok.formHealth).toEqual({ status: 'ok' });
       expect(uidsOf(widgetViewModel(ok, 'users').rows)).toEqual(['usersRow[0]']);
 
-      const errored = reduce(ok, setData({ users: [{ name: 'Ada' }, {}] }));
+      const errored = reduce(ok, setData({ users: [{ name: 'Ada' }, {}], broken: [{}] }));
 
       expect(errored.formHealth.status).toBe('errored');
       expect(errored.data['users']).toHaveLength(2);
@@ -699,34 +692,22 @@ describe('createWidgetViewModelReader', () => {
   it('lists every row after the form recovers from an errored derive', () => {
     const reduce = makeReducer();
     const formDef = {
-      form: [
-        { uid: 'title', kind: 'input', type: 'textinput', path: 'config.title' },
-        {
-          uid: 'banner',
-          kind: 'display',
-          type: 'heading',
-          props: { text: '{{ $form.config.title.toUpperCase() }}' },
-        },
-        ...makeBaseFormDef().form.slice(1),
-      ],
+      form: [makeRepeaterWithWrongRowPath(), ...makeBaseFormDef().form.slice(1)],
     };
-    const ok = drive([
-      init(formDef),
-      setData({ config: { title: 'a' }, users: [{ name: 'Ada' }] }),
-    ]);
+    const ok = drive([init(formDef), setData({ users: [{ name: 'Ada' }] })]);
     const read = createWidgetViewModelReader();
     expect(uidsOf(read(ok, 'users').rows)).toEqual(['usersRow[0]']);
 
-    // A number has no `toUpperCase`, so this derive fails. Each row has a name, so the derive that
-    // recovers writes no default value into the array.
+    // The row of `broken` fails this derive. Each row has a name, so the derive that recovers
+    // writes no default value into the array.
     const errored = reduce(
       ok,
-      setData({ config: { title: 5 }, users: [{ name: 'Ada' }, { name: 'Bob' }] }),
+      setData({ users: [{ name: 'Ada' }, { name: 'Bob' }], broken: [{}] }),
     );
     expect(errored.formHealth.status).toBe('errored');
     expect(uidsOf(read(errored, 'users').rows)).toEqual(['usersRow[0]']);
 
-    const recovered = reduce(errored, setWidgetData('config.title', 'b'));
+    const recovered = reduce(errored, setWidgetData('broken', []));
 
     expect(recovered.formHealth).toEqual({ status: 'ok' });
     // The array of the rows and the computed widget of the repeater are the objects of before.
@@ -794,8 +775,9 @@ describe('createWidgetViewModelReader', () => {
 
     const hidden = reduce(shown, setWidgetData('showUsers', 'no'));
 
-    // Only the computed widget of the repeater changed: the hidden rows keep their instances.
-    expect(instanceOf(hidden, 'users')?.rows).toBe(instanceOf(shown, 'users')?.rows);
+    // Each row was hidden before by its own condition, so it keeps its flags object.
+    expect(instanceOf(hidden, 'usersRow[0]')?.flags).toBe(instanceOf(shown, 'usersRow[0]')?.flags);
+    expect(instanceOf(hidden, 'usersRow[1]')?.flags).toBe(instanceOf(shown, 'usersRow[1]')?.flags);
     expect(hidden.data['users']).toBe(shown.data['users']);
     expect(read(hidden, 'users').rows).toEqual([]);
   });
@@ -803,25 +785,13 @@ describe('createWidgetViewModelReader', () => {
   it('lists only the rows that the value has after an errored derive removed one', () => {
     const reduce = makeReducer();
     const formDef = {
-      form: [
-        { uid: 'title', kind: 'input', type: 'textinput', path: 'config.title' },
-        {
-          uid: 'banner',
-          kind: 'display',
-          type: 'heading',
-          props: { text: '{{ $form.config.title.toUpperCase() }}' },
-        },
-        ...makeBaseFormDef().form.slice(1),
-      ],
+      form: [makeRepeaterWithWrongRowPath(), ...makeBaseFormDef().form.slice(1)],
     };
-    const ok = drive([
-      init(formDef),
-      setData({ config: { title: 'a' }, users: [{ name: 'Ada' }, { name: 'Bob' }] }),
-    ]);
+    const ok = drive([init(formDef), setData({ users: [{ name: 'Ada' }, { name: 'Bob' }] })]);
     const read = createWidgetViewModelReader();
     expect(uidsOf(read(ok, 'users').rows)).toEqual(['usersRow[0]', 'usersRow[1]']);
 
-    const errored = reduce(ok, setData({ config: { title: 5 }, users: [{ name: 'Ada' }] }));
+    const errored = reduce(ok, setData({ users: [{ name: 'Ada' }], broken: [{}] }));
 
     expect(errored.formHealth.status).toBe('errored');
     // The failed derive keeps the instances of the derive before, with two rows.
@@ -832,23 +802,11 @@ describe('createWidgetViewModelReader', () => {
   it('lists no rows when an errored derive wrote a text at the path of a repeater with rows', () => {
     const reduce = makeReducer();
     const formDef = {
-      form: [
-        { uid: 'title', kind: 'input', type: 'textinput', path: 'config.title' },
-        {
-          uid: 'banner',
-          kind: 'display',
-          type: 'heading',
-          props: { text: '{{ $form.config.title.toUpperCase() }}' },
-        },
-        ...makeBaseFormDef().form.slice(1),
-      ],
+      form: [makeRepeaterWithWrongRowPath(), ...makeBaseFormDef().form.slice(1)],
     };
-    const ok = drive([
-      init(formDef),
-      setData({ config: { title: 'a' }, users: [{ name: 'Ada' }] }),
-    ]);
+    const ok = drive([init(formDef), setData({ users: [{ name: 'Ada' }] })]);
 
-    const errored = reduce(ok, setData({ config: { title: 5 }, users: 'none' }));
+    const errored = reduce(ok, setData({ users: 'none', broken: [{}] }));
 
     expect(errored.formHealth.status).toBe('errored');
     expect(instanceOf(errored, 'users')?.rows).toHaveLength(1);
