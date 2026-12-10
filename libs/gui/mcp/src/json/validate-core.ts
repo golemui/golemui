@@ -42,8 +42,8 @@ export function runValidation(input: ValidateInput, validators: ValidatorLookup)
     }),
   );
 
-  // The form rejects these expressions at runtime with an errored formHealth, so they are hard
-  // errors here, after the schema errors.
+  // The form rejects these expressions at runtime, so they are hard errors here, after the
+  // schema errors.
   for (const finding of expressionFindings.filter((f) => f.failsAtRuntime === true)) {
     errors.push({
       path: finding.path,
