@@ -1802,12 +1802,28 @@ export const runRepeaterComponentTests = (baseMountFn: MountComponentFn) => {
           formDef: defineForm({
             form: [
               { uid: 'title', kind: 'input', type: 'textinput', path: 'config.title' },
+              // The input of its row has a path outside the row, so each derive fails while it
+              // has a row. It has the path of the title, so a text in the title gives it no row.
               {
-                uid: 'banner',
-                kind: 'display',
-                type: 'alert',
-                props: { text: '{{ $form.config.title.toUpperCase() }}' },
-              },
+                uid: 'broken',
+                kind: 'input',
+                type: 'repeater',
+                path: 'config.title',
+                props: {
+                  template: {
+                    kind: 'layout',
+                    type: 'grid',
+                    children: [
+                      {
+                        uid: 'brokenName',
+                        kind: 'input',
+                        type: 'textinput',
+                        path: 'other.items.name',
+                      },
+                    ],
+                  },
+                },
+              } as FormWidget<string>,
               {
                 uid: 'users',
                 kind: 'input',
@@ -1831,11 +1847,14 @@ export const runRepeaterComponentTests = (baseMountFn: MountComponentFn) => {
         });
         cy.get('[data-cy="name[0]_textinput"]').should('have.value', 'Ada');
 
-        // A number has no `toUpperCase`, so this derive fails and the new row gets no widgets.
+        // A row at the path of the title fails this derive, and the new row gets no widgets.
         cy.then(() =>
-          handle.setData({ config: { title: 5 }, users: [{ name: 'Ada' }, { name: 'Bob' }] }),
+          handle.setData({ config: { title: [{}] }, users: [{ name: 'Ada' }, { name: 'Bob' }] }),
         );
-        cy.get('.gui-form-health-error').should('exist');
+        cy.get('.gui-form-health-error').should(
+          'contain.text',
+          '[11] Path "other.items.name" is not inside the repeater row "config.title.items".',
+        );
         cy.get('[data-cy="name[1]_textinput"]').should('not.exist');
 
         // The title is text again, so the derive succeeds. The array of the rows is the array of

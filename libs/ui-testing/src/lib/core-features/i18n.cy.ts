@@ -235,7 +235,7 @@ export const runI18nTests = (baseMountFn: MountComponentFn) => {
       );
     });
 
-    it('should emit formHealth error when an i18n param expression is invalid', () => {
+    it('should keep the form health ok and show the other widgets when an i18n param expression is invalid', () => {
       mountFn({
         localization: i18nTranslator,
         formDef: defineForm({
@@ -251,14 +251,28 @@ export const runI18nTests = (baseMountFn: MountComponentFn) => {
                 },
               },
             },
+            {
+              uid: 'nameLabel',
+              kind: 'display',
+              type: 'alert',
+              props: { text: { key: 'user.name.label' } },
+            },
           ],
         }),
       });
 
-      cy.get('@formHealth').should('have.been.calledWithMatch', {
-        status: 'errored',
-        code: 40,
-      });
+      cy.get(`[id="${testDomId('nameLabel')}"]`).should(
+        'contain.text',
+        'Translated User Name Label',
+      );
+      // The widget with the error has no computed values. React and Vue render it without values.
+      // Lit and Angular render it with the values of the definition, here a translation object.
+      cy.get(`[id="${testDomId('greeting')}"]`)
+        .invoke('text')
+        .should('be.oneOf', ['', '[object Object]']);
+      cy.get('.gui-form-health-error').should('not.exist');
+      cy.get('@formHealth').should('have.been.calledWith', { status: 'ok' });
+      cy.get('@formHealth').should('not.have.been.calledWithMatch', { status: 'errored' });
     });
   });
 

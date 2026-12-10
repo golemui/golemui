@@ -530,8 +530,9 @@ export const runStringInterpolationTests = (baseMountFn: MountComponentFn) => {
         cy.get('.gui-alert [role="alert"]').contains('Role: VIP');
       });
 
-      it('should emit formHealth error when a template expression is invalid', () => {
+      it('should keep the form health ok and show the other widgets when a template expression is invalid', () => {
         mountFn({
+          data: { count: 4 },
           formDef: defineForm({
             form: [
               {
@@ -540,14 +541,25 @@ export const runStringInterpolationTests = (baseMountFn: MountComponentFn) => {
                 type: 'alert',
                 props: { text: '{{$form..broken}}' },
               },
+              {
+                uid: 'next',
+                kind: 'display',
+                type: 'alert',
+                props: { text: 'Next: {{$form.count + 1}}' },
+              },
             ],
           }),
         });
 
-        cy.get('@formHealth').should('have.been.calledWithMatch', {
-          status: 'errored',
-          code: 40,
-        });
+        cy.get(`[id="${testDomId('next')}"]`).should('contain.text', 'Next: 5');
+        // The widget with the error has no computed values. React and Vue render it without
+        // values. Lit and Angular render it with the values of the definition.
+        cy.get(`[id="${testDomId('result')}"]`)
+          .invoke('text')
+          .should('be.oneOf', ['', '{{$form..broken}}']);
+        cy.get('.gui-form-health-error').should('not.exist');
+        cy.get('@formHealth').should('have.been.calledWith', { status: 'ok' });
+        cy.get('@formHealth').should('not.have.been.calledWithMatch', { status: 'errored' });
       });
     });
 
