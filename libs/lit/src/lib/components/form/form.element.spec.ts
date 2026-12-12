@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { type Action, type FormHealth, identityTranslator } from '@golemui/core';
+import { type Action, type FormHealth, identityTranslator, type WidgetErrors } from '@golemui/core';
 import { safeDefine } from '@golemui/lit-utils';
 import { html, nothing } from 'lit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -437,6 +437,122 @@ describe('the health of a form with an invalid definition', () => {
 
     expect(healths).toEqual([{ status: 'ok' }]);
     expect(form.querySelector('.gui-form-health-error')).toBeNull();
+  });
+});
+
+describe('a form whose widget has a condition that fails with the data of the config', () => {
+  it('dispatches ok as the first health, and the error of the widget in the first widgetErrors event', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const healths = recordEvents<FormHealth>(document.body, 'formHealth');
+    const reports = recordEvents<WidgetErrors>(document.body, 'widgetErrors');
+
+    await mountForm({
+      ...buildConfig(),
+      formDef: {
+        form: {
+          uid: 'root',
+          kind: 'layout',
+          type: 'flex',
+          children: [
+            {
+              uid: 'name',
+              kind: 'input',
+              type: 'textinput',
+              path: 'name',
+              include: { when: '$form.missing.deep === 1' },
+            },
+          ],
+        },
+      },
+      data: { other: 1 },
+    });
+
+    expect(healths[0]).toEqual({ status: 'ok' });
+    expect(healths.filter((health) => health.status === 'errored')).toEqual([]);
+    expect(reports[0]).toEqual({
+      name: expect.objectContaining({ code: 11, field: 'include.when', hasGoodUpdate: false }),
+    });
+  });
+});
+
+describe('the widgetErrors event', () => {
+  const totalFormDef = {
+    form: {
+      uid: 'root',
+      kind: 'layout',
+      type: 'flex',
+      children: [
+        {
+          uid: 'total',
+          kind: 'display',
+          type: 'text',
+          props: { text: 'Total: {{ $form.price.toFixed(2) }}' },
+        },
+      ],
+    },
+  };
+
+  const widgetErrorLines = (consoleError: { mock: { calls: unknown[][] } }) =>
+    consoleError.mock.calls
+      .map((call) => call[0])
+      .filter((first) => typeof first === 'string' && first.startsWith('[GolemUI] The widget '));
+
+  it('sends the empty report of a form without an error', async () => {
+    const reports = recordEvents<WidgetErrors>(document.body, 'widgetErrors');
+
+    await mountForm();
+
+    expect(reports).toEqual([{}]);
+  });
+
+  it('sends each new report and writes one console line for each new error', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const reports = recordEvents<WidgetErrors>(document.body, 'widgetErrors');
+
+    const form = await mountForm({ ...buildConfig(), formDef: totalFormDef, data: {} });
+    form.requestUpdate();
+    await form.updateComplete;
+    form.setData({ price: 2 });
+
+    expect(reports.map((report) => Object.keys(report))).toEqual([['total'], []]);
+    expect(widgetErrorLines(consoleError)).toEqual([
+      expect.stringMatching(/^\[GolemUI\] The widget "total" failed: \[40\] /),
+    ]);
+  });
+
+  it('sends the report of the new store after a new config', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const form = await mountForm({ ...buildConfig(), formDef: totalFormDef, data: {} });
+    const reports = recordEvents<WidgetErrors>(form, 'widgetErrors');
+
+    setConfig(form, buildConfig());
+    await form.updateComplete;
+    form.context.store.dispatch({ type: 'SET_DATA', payload: { data: { firstName: 'Bob' } } });
+
+    expect(reports).toEqual([{}]);
+  });
+
+  it('sends no event and writes no console line for a change of the store of the config before', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const form = await mountForm({ ...buildConfig(), formDef: totalFormDef, data: { price: 2 } });
+    const storeBefore = form.context.store;
+    const reports = recordEvents<WidgetErrors>(form, 'widgetErrors');
+
+    setConfig(form, buildConfig());
+    await form.updateComplete;
+    storeBefore.dispatch({ type: 'SET_DATA', payload: { data: {} } });
+
+    expect(storeBefore.getState().instances.errors).toHaveProperty('total');
+    expect(reports).toEqual([{}]);
+    expect(widgetErrorLines(consoleError)).toEqual([]);
+  });
+
+  it('does not take the widgetErrorFallback from an HTML attribute', () => {
+    const form = createFormWithoutMounting();
+
+    form.setAttribute('widgeterrorfallback', 'text');
+
+    expect(form.widgetErrorFallback).toBeUndefined();
   });
 });
 

@@ -10,6 +10,7 @@ import type { Type } from '../../utils/type';
 import type { FormElement as CoreFormElement } from './form.element';
 import './form.element';
 import type { FormHealthBoundary } from './form-health-boundary';
+import type { WidgetErrorFallback } from '../widget/widget-error-fallback';
 import { type KeptFormCall, lastKeptData } from './kept-calls';
 
 /**
@@ -23,6 +24,11 @@ export interface WidgetSetFormElement<
   autocomplete: string | undefined;
   /** Wraps the form and renders the error UI for an errored FormHealth. Defaults to a red banner. */
   formHealthBoundary?: FormHealthBoundary;
+  /**
+   * Renders the content in the place of a widget that has an error and no computed values.
+   * Defaults to a red box with the type, the uid and the error message of the widget.
+   */
+  widgetErrorFallback?: WidgetErrorFallback;
   /**
    * Returns a copy of the form data, as a form event would carry it now: without the values of
    * hidden inputs. Before the form has started, it returns the data the form will start with.
@@ -71,6 +77,7 @@ export function createFormComponent<
       config: { attribute: false },
       autocomplete: { type: String },
       formHealthBoundary: { attribute: false },
+      widgetErrorFallback: { attribute: false },
     };
 
     // Reactive properties are declared in `static properties` above. These
@@ -79,6 +86,7 @@ export function createFormComponent<
     declare config: TConfig;
     declare autocomplete: string | undefined;
     declare formHealthBoundary: FormHealthBoundary | undefined;
+    declare widgetErrorFallback: WidgetErrorFallback | undefined;
 
     // The core form gets a config only in a render: the first one, or the next one after a new
     // config. A call before that render waits in this list, in call order, so it reaches the core
@@ -237,6 +245,7 @@ export function createFormComponent<
           .validators=${validators}
           .autocomplete=${this.autocomplete}
           .formHealthBoundary=${this.formHealthBoundary}
+          .widgetErrorFallback=${this.widgetErrorFallback}
         ></gui-core-form>
       `;
     }

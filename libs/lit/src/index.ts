@@ -16,6 +16,7 @@ export {
   type FormHealthBoundaryParams,
 } from './lib/components/form/form-health-boundary';
 export type { LitItemRenderer } from './lib/components/item-renderers/item-renderer';
+export type { WidgetErrorFallback } from './lib/components/widget/widget-error-fallback';
 export { WidgetElement } from './lib/components/widget/widget-element';
 export { formContext, LitFormContext } from './lib/context/form.context';
 export { resumeServerRenderedForm } from './lib/ssr/resume';

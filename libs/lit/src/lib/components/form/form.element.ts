@@ -5,13 +5,15 @@ import {
   type FormSubmitEvent,
   type State,
   type ValidatorFn,
+  type WidgetErrors,
   type WidgetLoaders,
   type WithWidget,
   formEventNames,
   formHealth,
   getDirectionFromLanguage,
+  widgetErrors,
 } from '@golemui/core';
-import { cloneObject, shortUUID } from '@golemui/core/internals';
+import { cloneObject, createWidgetErrorLogger, shortUUID } from '@golemui/core/internals';
 import { provide } from '@lit/context';
 import { html, LitElement, nothing, notEqual, type PropertyDeclaration } from 'lit';
 import { property, state } from 'lit/decorators.js';
@@ -19,9 +21,11 @@ import { keyed } from 'lit/directives/keyed.js';
 import { when } from 'lit/directives/when.js';
 import { type Subscription } from 'rxjs';
 import { formContext, LitFormContext } from '../../context/form.context';
+import { widgetErrorFallbackContext } from '../../context/widget-error-fallback.context';
 import { safeDefine } from '@golemui/lit-utils';
 import { unsubscribeAll } from '../../utils/subscriptions';
 import '../widget/widget-element';
+import type { WidgetErrorFallback } from '../widget/widget-error-fallback';
 import { defaultFormHealthBoundary, type FormHealthBoundary } from './form-health-boundary';
 import { type KeptFormCall, lastKeptData } from './kept-calls';
 
@@ -34,6 +38,13 @@ export class FormElement extends LitElement {
   @property({ type: String }) autocomplete: string | undefined = undefined;
   /** Wraps the form and renders the error UI for an errored {@link FormHealth}. Defaults to {@link defaultFormHealthBoundary} (a red banner). */
   @property({ attribute: false }) formHealthBoundary?: FormHealthBoundary;
+  /**
+   * Renders the content in the place of a widget that has an error and no computed values.
+   * Defaults to a red box with the type, the uid and the error message of the widget.
+   */
+  @provide({ context: widgetErrorFallbackContext })
+  @property({ attribute: false })
+  widgetErrorFallback?: WidgetErrorFallback;
 
   @state() direction: 'ltr' | 'rtl' = 'ltr';
   @state() health: FormHealth = { status: 'ok' };
@@ -48,6 +59,7 @@ export class FormElement extends LitElement {
   // store, so a removed form and its store are garbage collected together.
   private stateSub: Subscription | undefined;
   private healthSub: Subscription | undefined;
+  private widgetErrorsSub: Subscription | undefined;
   // Lit still updates a detached element, so a new config can arrive while it is detached.
   private detached = false;
   // Keys the widget tree. Every initialization bumps it, so the whole tree is destroyed
@@ -77,6 +89,7 @@ export class FormElement extends LitElement {
   static FORM_SUBMIT_EVENT = formEventNames.submit;
   static FORM_HEALTH_EVENT = formEventNames.health;
   static FORM_EVENT = formEventNames.event;
+  static WIDGET_ERRORS_EVENT = formEventNames.widgetErrors;
 
   override connectedCallback() {
     super.connectedCallback();
@@ -184,6 +197,8 @@ export class FormElement extends LitElement {
     this.unsubscribeI18n();
     this.stateSub?.unsubscribe();
     this.healthSub?.unsubscribe();
+    this.widgetErrorsSub?.unsubscribe();
+    this.widgetErrorsSub = undefined;
     this.storeGeneration += 1;
 
     this.context.initialize(
@@ -248,6 +263,7 @@ export class FormElement extends LitElement {
           }),
         );
       });
+      this.subscribeToWidgetErrors();
 
       this.dispatchCallsBeforeStart();
     }
@@ -256,6 +272,24 @@ export class FormElement extends LitElement {
     if (!this.detached) {
       this.subscribeToLanguage();
     }
+  }
+
+  // The report of the started form first, also when it is empty, then each new report. A server
+  // render has no listener, so it sends nothing and writes nothing to the console.
+  private subscribeToWidgetErrors() {
+    if (typeof document === 'undefined') {
+      return;
+    }
+    const logWidgetErrors = createWidgetErrorLogger();
+    this.widgetErrorsSub = widgetErrors(this.context.store.state$).subscribe((report) => {
+      logWidgetErrors(report);
+      this.dispatchEvent(
+        new CustomEvent<WidgetErrors>(FormElement.WIDGET_ERRORS_EVENT, {
+          detail: report,
+          bubbles: true,
+        }),
+      );
+    });
   }
 
   // Runs after the first health event, so a kept call never comes before that event. The form

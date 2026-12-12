@@ -175,6 +175,66 @@ describe('server rendering with only the reserved loaders', () => {
   });
 });
 
+describe('server rendering a widget with an error and no computed values', () => {
+  // Another loader function than the stub text widget, so it is preloaded on its own.
+  const alertLoaders = {
+    ...stubWidgetLoaders,
+    alert: async () => stubWidgetLoaders.text(),
+  };
+
+  beforeAll(async () => {
+    await preloadFormWidgets({ widgetLoaders: alertLoaders as any });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('renders the default fallback, sends no widgetErrors event and writes no console line', async () => {
+    const dispatched: Event[] = [];
+    vi.spyOn(FormElement.prototype, 'dispatchEvent').mockImplementation((event: Event) => {
+      dispatched.push(event);
+      return true;
+    });
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const markup = await renderForm({
+      config: {
+        formName: 'fallback-form',
+        formDef: {
+          form: {
+            uid: 'root',
+            kind: 'layout',
+            type: 'flex',
+            children: [
+              {
+                uid: 'total',
+                kind: 'display',
+                type: 'alert',
+                props: { text: 'Total: {{ $form.price.toFixed(2) }}' },
+              },
+            ],
+          },
+        },
+        widgetLoaders: alertLoaders as any,
+      },
+      validators: noopValidators,
+    });
+
+    expect(markup).toContain('gui-widget-error');
+    expect(markup).toContain('alert[total]');
+    expect(markup).toContain('[40] Failed to evaluate');
+    expect(markup).not.toContain('<gui-stub-text');
+    expect(
+      dispatched.filter((event) => event.type === FormElement.WIDGET_ERRORS_EVENT),
+    ).toEqual([]);
+    const widgetErrorLines = consoleError.mock.calls.filter(
+      ([first]) => typeof first === 'string' && first.startsWith('[GolemUI] The widget'),
+    );
+    expect(widgetErrorLines).toEqual([]);
+  });
+});
+
 describe('server rendering the form health', () => {
   const buildDuplicateUidConfig = () => ({
     ...buildConfig(),

@@ -18,6 +18,7 @@ import type { Type } from '../../utils/type';
 import { createFormComponent, type WidgetSetFormElement } from './createFormComponent';
 import type { FormElement } from './form.element';
 import type { FormHealthBoundary } from './form-health-boundary';
+import type { WidgetErrorFallback } from '../widget/widget-error-fallback';
 
 const WidgetSetForm = createFormComponent<any>({
   widgetLoaders: stubWidgetLoaders as Record<string, () => Promise<Type<WithWidget>>>,
@@ -449,5 +450,51 @@ describe('a form element built by createFormComponent', () => {
     const section = wrapper.querySelector('section.custom-boundary');
     expect(section?.getAttribute('data-status')).toBe('ok');
     expect(section?.querySelector('form input')?.id).toBe('firstName');
+  });
+
+  it('passes a widgetErrorFallback set after the first render to gui-core-form, which renders the fallback through it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const wrapper = document.createElement(
+      'create-form-component-spec-form',
+    ) as WidgetSetFormElement;
+    wrapper.config = {
+      formDef: {
+        form: {
+          uid: 'root',
+          kind: 'layout',
+          type: 'flex',
+          children: [
+            {
+              uid: 'total',
+              kind: 'display',
+              type: 'text',
+              props: { text: 'Total: {{ $form.price.toFixed(2) }}' },
+            },
+          ],
+        },
+      },
+      data: {},
+    };
+    document.body.append(wrapper);
+    await afterLitRenderSchedule();
+    expect(wrapper.querySelector('.gui-widget-error')).not.toBeNull();
+
+    const fallback: WidgetErrorFallback = (_error, widget) =>
+      html`<p class="custom-fallback">${widget.uid}</p>`;
+    wrapper.widgetErrorFallback = fallback;
+    await afterLitRenderSchedule();
+
+    const coreForm = wrapper.querySelector('gui-core-form') as FormElement;
+    expect(coreForm.widgetErrorFallback).toBe(fallback);
+    expect(wrapper.querySelector('.custom-fallback')?.textContent).toBe('total');
+    expect(wrapper.querySelector('.gui-widget-error')).toBeNull();
+  });
+
+  it('does not take the widgetErrorFallback from an HTML attribute', () => {
+    const wrapper = createWrapper();
+
+    wrapper.setAttribute('widgeterrorfallback', 'text');
+
+    expect(wrapper.widgetErrorFallback).toBeUndefined();
   });
 });

@@ -3,16 +3,28 @@ import {
   type FormHealth,
   type FormSubmitEvent,
   preloadFormWidgets,
+  type WidgetErrors,
   type WidgetLoaders,
   type WithWidget,
 } from '@golemui/core';
 import { type Dependencies, type GuiFormInitConfig } from '@golemui/gui-shared';
-import { type Type } from '@golemui/lit';
-import { afterTwoFrames, type FormHandle, type MountOptions } from '@golemui/ui-testing';
+import { type Type, type WidgetErrorFallback } from '@golemui/lit';
+import {
+  afterTwoFrames,
+  CUSTOM_WIDGET_ERROR_CLASS,
+  customWidgetErrorContent,
+  type FormHandle,
+  type MountOptions,
+} from '@golemui/ui-testing';
 import { html } from 'lit';
 import '../../src/lib/components/form.element';
 import { widgetLoaders } from '../../src/lib/widget.loaders';
 import { customItemRenderer } from '../components/custom-item-renderer/custom-item-renderer';
+
+const customWidgetErrorFallback: WidgetErrorFallback = (error, widget) => {
+  const { code, text } = customWidgetErrorContent(error, widget.uid as string);
+  return html`<div class=${CUSTOM_WIDGET_ERROR_CLASS} data-code=${code}>${text}</div>`;
+};
 
 export const mountFramework = (options: MountOptions) => {
   const customWidgetLoaders: WidgetLoaders<Type<WithWidget>> = options.withCustomComponent
@@ -32,10 +44,15 @@ export const mountFramework = (options: MountOptions) => {
   const onFormEvent = options.formEvent ?? cy.spy().as('formEvent');
   const onFormHealth = options.formHealth ?? cy.spy().as('formHealth');
   const onFormSubmit = options.formSubmit ?? cy.spy().as('formSubmit');
+  const onWidgetErrors = options.widgetErrors ?? cy.spy().as('widgetErrors');
 
   const handleFormEvent = (e: CustomEvent<FormEvent>) => onFormEvent(e.detail);
   const handleFormHealth = (e: CustomEvent<FormHealth>) => onFormHealth(e.detail);
   const handleFormSubmit = (e: CustomEvent<FormSubmitEvent>) => onFormSubmit(e.detail);
+  const handleWidgetErrors = (e: CustomEvent<WidgetErrors>) => onWidgetErrors(e.detail);
+  const widgetErrorFallback = options.withCustomWidgetErrorFallback
+    ? customWidgetErrorFallback
+    : undefined;
 
   const config: GuiFormInitConfig = {
     formDef: options.formDef,
@@ -64,18 +81,22 @@ export const mountFramework = (options: MountOptions) => {
     html`<gui-form
         .config=${config}
         .autocomplete=${options.autocomplete}
+        .widgetErrorFallback=${widgetErrorFallback}
         @formEvent=${handleFormEvent}
         @formHealth=${handleFormHealth}
         @formSubmit=${handleFormSubmit}
+        @widgetErrors=${handleWidgetErrors}
       ></gui-form>
       ${(options.extraForms ?? []).map(
         (extra) =>
           html`<gui-form
             .config=${{ ...config, formName: extra.formName }}
             .autocomplete=${options.autocomplete}
+            .widgetErrorFallback=${widgetErrorFallback}
             @formEvent=${handleFormEvent}
             @formHealth=${handleFormHealth}
             @formSubmit=${(e: CustomEvent<FormSubmitEvent>) => extra.formSubmit?.(e.detail)}
+            @widgetErrors=${handleWidgetErrors}
           ></gui-form>`,
       )}`,
   ).then(() => {
