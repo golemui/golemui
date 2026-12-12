@@ -6,6 +6,7 @@ import {
   type FormHealth,
   type FormSubmitEvent,
   preloadFormWidgets,
+  type WidgetErrors,
   type WidgetLoaders,
   type WithWidget,
 } from '@golemui/core';
@@ -15,6 +16,7 @@ import { createOutputSpy, mount } from 'cypress/angular';
 import { FormComponent } from '../../src/lib/components/form/form.component';
 import { widgetLoaders } from '../../src/lib/widget.loaders';
 import { CustomItemRendererComponent } from '../components/custom-item-renderer/custom-item-renderer.component';
+import { CustomWidgetErrorFallbackComponent } from '../components/custom-widget-error-fallback/custom-widget-error-fallback.component';
 
 export const mountFramework = (options: MountOptions) => {
   const customWidgetLoaders: WidgetLoaders<Type<WithWidget>> = options.withCustomComponent
@@ -49,6 +51,20 @@ export const mountFramework = (options: MountOptions) => {
   } else {
     formHealthOutput = createOutputSpy('formHealth');
   }
+
+  let widgetErrorsOutput;
+  const onWidgetErrors = options.widgetErrors;
+  if (onWidgetErrors) {
+    const emitter = new EventEmitter<WidgetErrors>();
+    emitter.subscribe((report) => onWidgetErrors(report));
+    widgetErrorsOutput = emitter;
+  } else {
+    widgetErrorsOutput = createOutputSpy('widgetErrors');
+  }
+
+  const widgetErrorFallback = options.withCustomWidgetErrorFallback
+    ? CustomWidgetErrorFallbackComponent
+    : undefined;
 
   let formSubmitOutput;
   if (options.formSubmit) {
@@ -87,11 +103,14 @@ export const mountFramework = (options: MountOptions) => {
   if (options.extraForms?.length) {
     // Several forms side by side, from a host template. `onFormReady` is not supported here.
     mount(
-      `<gui-form [config]="config" [autocomplete]="autocomplete" (formEvent)="formEvent.emit($event)"
-          (formHealth)="formHealth.emit($event)" (formSubmit)="formSubmit.emit($event)"></gui-form>
+      `<gui-form [config]="config" [autocomplete]="autocomplete"
+          [widgetErrorFallback]="widgetErrorFallback" (formEvent)="formEvent.emit($event)"
+          (formHealth)="formHealth.emit($event)" (widgetErrors)="widgetErrors.emit($event)"
+          (formSubmit)="formSubmit.emit($event)"></gui-form>
         @for (extra of extraForms; track $index) {
           <gui-form [config]="extra.config" [autocomplete]="autocomplete"
-            (formEvent)="formEvent.emit($event)" (formHealth)="formHealth.emit($event)"
+            [widgetErrorFallback]="widgetErrorFallback" (formEvent)="formEvent.emit($event)"
+            (formHealth)="formHealth.emit($event)" (widgetErrors)="widgetErrors.emit($event)"
             (formSubmit)="extra.formSubmit?.($event)"></gui-form>
         }`,
       {
@@ -100,7 +119,9 @@ export const mountFramework = (options: MountOptions) => {
         componentProperties: {
           config,
           autocomplete: options.autocomplete,
+          widgetErrorFallback,
           formHealth: formHealthOutput,
+          widgetErrors: widgetErrorsOutput,
           formEvent: formEventOutput,
           formSubmit: formSubmitOutput,
           extraForms: options.extraForms.map((extra) => ({
@@ -119,7 +140,9 @@ export const mountFramework = (options: MountOptions) => {
     componentProperties: {
       config,
       autocomplete: options.autocomplete,
+      widgetErrorFallback,
       formHealth: formHealthOutput,
+      widgetErrors: widgetErrorsOutput,
       formEvent: formEventOutput,
       formSubmit: formSubmitOutput,
     },

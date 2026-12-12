@@ -1,4 +1,4 @@
-import { CommonModule } from '@angular/common';
+import { CommonModule, isPlatformServer } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -9,6 +9,7 @@ import {
   type OnDestroy,
   type OnInit,
   output,
+  PLATFORM_ID,
   signal,
   type Type,
 } from '@angular/core';
@@ -22,12 +23,15 @@ import {
   type FormSubmitEvent,
   getDirectionFromLanguage,
   type ValidatorFn,
+  type WidgetErrors,
+  widgetErrors as widgetErrorsOfStore,
   type WithWidget,
 } from '@golemui/core';
-import { cloneObject, shortUUID } from '@golemui/core/internals';
-import { Observable, share, switchMap, tap } from 'rxjs';
+import { cloneObject, createWidgetErrorLogger, shortUUID } from '@golemui/core/internals';
+import { Observable, share, type Subscription, switchMap, tap } from 'rxjs';
 import { AngularFormContext } from '../../context/form.context';
 import { WidgetDirective } from '../../directives/widget.directive';
+import { type WidgetErrorFallback } from '../widget-error-fallback/widget-error-fallback.component';
 import { DefaultFormHealthBoundaryComponent } from './default-form-health-boundary.component';
 
 /** A call of the form API that waits for the start of the form, kept as the action it dispatches. */
@@ -60,6 +64,12 @@ export class FormCoreComponent implements OnInit, OnDestroy {
   protected effectiveHealthBoundary = computed(
     () => this.formHealthBoundary() ?? DefaultFormHealthBoundaryComponent,
   );
+  /**
+   * The component that the form shows in the place of a widget with an error and no computed
+   * values. The form sets its inputs `error` and `widget`. Defaults to a red box with the type,
+   * the uid and the message.
+   */
+  widgetErrorFallback = input<WidgetErrorFallback | undefined>(undefined);
   protected direction = signal<'ltr' | 'rtl'>('ltr');
   protected health = signal<FormHealth>({ status: 'ok' });
 
@@ -67,12 +77,18 @@ export class FormCoreComponent implements OnInit, OnDestroy {
   protected formHealth = output<FormHealth>();
   protected formEvent = output<FormEvent>();
   protected formSubmit = output<FormSubmitEvent>();
+  /**
+   * The errors of the single widgets: the report of the started form first, also when it is
+   * empty, then each new report. Not sent during a server render.
+   */
+  protected widgetErrors = output<WidgetErrors>();
 
   // INJECTS
   protected context: AngularFormContext<Type<WithWidget>> = inject(AngularFormContext);
 
   // PRIVATE
   private destroyRef = inject(DestroyRef);
+  private platformId = inject(PLATFORM_ID);
   private unsubscribeI18n: () => void = () => undefined;
   protected readonly _defaultFormName = shortUUID();
   // Keys the widget tree in the template. Every initialization bumps it, so the whole tree
@@ -147,6 +163,11 @@ export class FormCoreComponent implements OnInit, OnDestroy {
     share(),
   );
 
+  constructor() {
+    // The fallback of each widget reads the input through the context.
+    this.context.widgetErrorFallback = this.widgetErrorFallback;
+  }
+
   ngOnInit(): void {
     // Resubscribe to the new store `formHealth` whenever config changes
     this.config$
@@ -170,8 +191,23 @@ export class FormCoreComponent implements OnInit, OnDestroy {
   private healthOfStartedForm(): Observable<FormHealth> {
     return new Observable<FormHealth>((subscriber) => {
       const subscription = formHealth(this.context.store.state$).subscribe(subscriber);
+      // Before the kept calls, so that the first report is the report of the started form.
+      subscription.add(this.sendWidgetErrors());
       this.dispatchCallsBeforeStart();
       return subscription;
+    });
+  }
+
+  // Sends each report of the errors of the widgets to the host and writes it to the console. One
+  // logger for each start of the form. Nothing during a server render.
+  private sendWidgetErrors(): Subscription | undefined {
+    if (isPlatformServer(this.platformId)) {
+      return undefined;
+    }
+    const logWidgetErrors = createWidgetErrorLogger();
+    return widgetErrorsOfStore(this.context.store.state$).subscribe((report) => {
+      logWidgetErrors(report);
+      this.widgetErrors.emit(report);
     });
   }
 

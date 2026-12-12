@@ -16,6 +16,7 @@ import type {
   InputWidget,
   LayoutWidget,
   ValidatorFn,
+  WidgetErrors,
   WithWidget,
 } from '@golemui/core';
 import { ActionWidgetAdapter } from './adapters/action-widget-adapter.service';
@@ -177,6 +178,8 @@ export const stubWidgetLoaders = {
   repeater: async (): Promise<Type<WithWidget>> => StubRepeaterComponent,
   button: async (): Promise<Type<WithWidget>> => StubButtonComponent,
   text: async (): Promise<Type<WithWidget>> => StubTextComponent,
+  // The type of the widgets with an error in the specs, so a fallback names `alert[<uid>]`.
+  alert: async (): Promise<Type<WithWidget>> => StubTextComponent,
 };
 
 /** Accepts everything. The specs assert on markup, not on validation. */
@@ -366,4 +369,45 @@ export class SsrDuplicateUidHostComponent {
   onFormHealth(health: FormHealth) {
     recordedFormHealth.push(health);
   }
+}
+
+/** Reports the widget errors host received. Specs reset it with `recordedWidgetErrors.length = 0`. */
+export const recordedWidgetErrors: WidgetErrors[] = [];
+
+/**
+ * A form without data whose alert reads `$form.price.toFixed(2)`, so the alert has an error and
+ * no computed values. It records the reports of the widget errors.
+ */
+@Component({
+  standalone: true,
+  selector: 'gui-ssr-host',
+  imports: [FormCoreComponent],
+  template: `<gui-core-form
+    [config]="config"
+    [validators]="validators"
+    (widgetErrors)="recordedWidgetErrors.push($event)"
+  />`,
+})
+export class SsrWidgetErrorHostComponent {
+  config: FormInitConfig<Type<WithWidget>> = {
+    formDef: {
+      form: {
+        uid: 'root',
+        kind: 'layout',
+        type: 'flex',
+        children: [
+          {
+            uid: 'total',
+            kind: 'display',
+            type: 'alert',
+            props: { text: 'Total: {{ $form.price.toFixed(2) }}' },
+          },
+        ],
+      },
+    },
+    formName: 'ssr-spec-form',
+    widgetLoaders: stubWidgetLoaders,
+  };
+  validators = noopValidators;
+  protected recordedWidgetErrors = recordedWidgetErrors;
 }

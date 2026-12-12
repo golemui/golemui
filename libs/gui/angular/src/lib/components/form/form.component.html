@@ -2,7 +2,9 @@
   [config]="config()"
   [autocomplete]="autocomplete()"
   [formHealthBoundary]="formHealthBoundary()"
+  [widgetErrorFallback]="widgetErrorFallback()"
   (formHealth)="formHealth.emit($event)"
+  (widgetErrors)="widgetErrors.emit($event)"
   (formEvent)="formEvent.emit($event)"
   (formSubmit)="formSubmit.emit($event)"
 ></gui-widget-set-form>

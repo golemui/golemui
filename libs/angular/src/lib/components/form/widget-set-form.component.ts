@@ -16,6 +16,7 @@ import {
   type FormHealth,
   type FormInitConfig,
   type FormSubmitEvent,
+  type WidgetErrors,
   type WithWidget,
 } from '@golemui/core';
 import {
@@ -24,6 +25,7 @@ import {
   type WidgetSetDefinition,
   type WidgetSetFormInitConfig,
 } from '@golemui/core/internals';
+import { type WidgetErrorFallback } from '../widget-error-fallback/widget-error-fallback.component';
 import { FormCoreComponent } from './form.component';
 
 /**
@@ -74,6 +76,11 @@ export class WidgetSetFormComponent implements AfterViewInit {
   autocomplete = input<string | undefined>(undefined);
   /** Wraps the form and renders the error UI for an errored FormHealth. Defaults to a red banner. */
   formHealthBoundary = input<Type<unknown> | undefined>(undefined);
+  /**
+   * The component that the form shows in the place of a widget with an error and no computed
+   * values. Defaults to a red box with the type, the uid and the message.
+   */
+  widgetErrorFallback = input<WidgetErrorFallback | undefined>(undefined);
 
   private widgetSet = inject(GOLEMUI_WIDGET_SET);
   private coreForm = viewChild(FormCoreComponent);
@@ -99,6 +106,8 @@ export class WidgetSetFormComponent implements AfterViewInit {
   formHealth = output<FormHealth>();
   formEvent = output<FormEvent>();
   formSubmit = output<FormSubmitEvent>();
+  /** The errors of the single widgets: the report of the started form first, then each new report. */
+  widgetErrors = output<WidgetErrors>();
 
   protected onCoreFormEvent(event: FormEvent): void {
     this.formEvent.emit(event);
