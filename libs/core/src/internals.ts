@@ -48,6 +48,7 @@ export type {
 } from './lib/widget-set-form';
 
 // The bindings show a fallback for a widget with an error, and write its error to the console.
+export { errorOfWidgetError } from './lib/store/widget-error-as-error';
 export { createWidgetErrorLogger } from './lib/store/widget-error-logger';
 export { createWidgetErrorSource, noWidgetErrorSource } from './lib/store/widget-error-source';
 export type { WidgetErrorSource } from './lib/store/widget-error-source';
