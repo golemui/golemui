@@ -1761,14 +1761,26 @@ read of the store. The form component shows a fallback in the place of a widget 
 below it. The form component sends the event `widgetErrors` with the report: the report of the
 started form first, then each new report.
 
+- The default fallback is the box of a component that throws while it renders: an element
+  `<div class="gui-widget-error" role="alert">` with the text `Component <type>[<uid>] failed
+  with:` and the message of the error. The prop `widgetErrorFallback` of the form replaces it. It
+  gets an `Error` and the widget. For an error of a widget, `error.cause` is the `WidgetError`.
+  In React and Vue, the same prop also replaces the box of a component that throws while it
+  renders, and then `error` is the thrown error.
+- Each new or changed entry of the report writes one line with `console.error`:
+  `[GolemUI] The widget "<uid>" failed: <message>`. A render of the host with the same config
+  sends no event and writes no line again.
+- A server render shows the fallback, sends no `widgetErrors` event and writes no line.
+- A widget type that fails to load is not an error of one widget: the form health is code 30.
+  When the form health goes back to `ok`, the form loads that type again one time. Only a change
+  to `ok` after the failure counts: an app that sets the health to `ok` in its `formHealth`
+  listener of the failure gets the load at its next change to `ok`.
+
 - Scenario: the app of rule 45 sends each error of a widget to its error service, and the user
   sees a box in the place of the heading that the form cannot compute.
 - Example: the form of rule 45 with the data `{}` -> a fallback in the place of the heading, and
   one `widgetErrors` event with the report of rule 45.
-- Status: not yet. The form components show no fallback and send no `widgetErrors` event. A
-  widget with an error and no computed values renders without values in React and Vue, and with
-  the values of its definition (for example the text `Hello {{ $form.user.name }}`) in Lit and
-  Angular.
+- Status: follows.
 
 ## Rules for form authors
 
