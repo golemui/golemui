@@ -240,14 +240,18 @@ describe('reducer: the results of the flag conditions', () => {
 
       const state = run(formDef, {}, failingFunctions);
 
-      expect(state.formHealth).toEqual({
-        status: 'errored',
-        code: 11,
-        message: '[11] include failed',
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        name: {
+          code: 11,
+          message: '[11] include failed',
+          field: 'include.when',
+          hasGoodUpdate: false,
+        },
       });
     });
 
-    it('reports the error of the first widget in document order when two conditions throw', () => {
+    it('reports the errors of the two widgets in document order when two conditions throw', () => {
       // The uids are in the reverse order of the alphabet.
       const formDef = {
         form: [
@@ -258,11 +262,22 @@ describe('reducer: the results of the flag conditions', () => {
 
       const state = run(formDef, {}, failingFunctions);
 
-      expect(state.formHealth).toEqual({
-        status: 'errored',
-        code: 11,
-        message: '[11] zeta failed',
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        zeta: {
+          code: 11,
+          message: '[11] zeta failed',
+          field: 'include.when',
+          hasGoodUpdate: false,
+        },
+        alpha: {
+          code: 11,
+          message: '[11] alpha failed',
+          field: 'include.when',
+          hasGoodUpdate: false,
+        },
       });
+      expect(Object.keys(state.instances.errors)).toEqual(['zeta', 'alpha']);
     });
 
     it('reports the error of a row widget before the error of a widget after the repeater', () => {
@@ -277,11 +292,22 @@ describe('reducer: the results of the flag conditions', () => {
 
       const state = run(formDef, { users: [{}] }, failingFunctions);
 
-      expect(state.formHealth).toEqual({
-        status: 'errored',
-        code: 11,
-        message: '[11] row 0 failed',
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        'rowNote[0]': {
+          code: 11,
+          message: '[11] row 0 failed',
+          field: 'include.when',
+          hasGoodUpdate: false,
+        },
+        after: {
+          code: 11,
+          message: '[11] after failed',
+          field: 'include.when',
+          hasGoodUpdate: false,
+        },
       });
+      expect(Object.keys(state.instances.errors)).toEqual(['rowNote[0]', 'after']);
     });
   });
 
@@ -606,10 +632,14 @@ describe('reducer: the results of the flag conditions', () => {
 
       const state = run(formDef, { users: [{ active: true }] });
 
-      expect(state.formHealth).toEqual({
-        status: 'errored',
-        code: 11,
-        message: "[11] Cannot read properties of undefined (reading 'active')",
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        summary: {
+          code: 11,
+          message: "[11] Cannot read properties of undefined (reading 'active')",
+          field: 'include.when',
+          hasGoodUpdate: false,
+        },
       });
     });
   });

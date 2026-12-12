@@ -173,41 +173,59 @@ describe('reducer: expressions', () => {
         heading('title', { include: { when: '$form..x' } }),
         11,
         `[11] Unexpected token at 1:6\n$form.${ERROR_POSITION_MARK}.x`,
+        'include.when',
       ],
       [
         'a {{ }} template',
         heading('title', { props: { text: 'Value: {{ $form..x }}' } }),
         40,
         `[40] Failed to evaluate '{{$form..x}}': Unexpected token at 1:6\n$form.${ERROR_POSITION_MARK}.x`,
+        'props.text',
       ],
-    ])('reports the parse error of %s with the line and column', (_site, widget, code, message) => {
-      const next = run({ form: [widget] });
+    ])(
+      'reports the parse error of %s with the line and column',
+      (_site, widget, code, message, field) => {
+        const next = run({ form: [widget] });
 
-      expect(next.formHealth).toEqual({ status: 'errored', code, message });
-    });
+        expect(next.formHealth).toEqual({ status: 'ok' });
+        expect(next.instances.errors).toEqual({
+          title: { code, message, field, hasGoodUpdate: false },
+        });
+      },
+    );
 
     it.each([
-      ['()', heading('title', { include: { when: '()' } }), 11, '[11] Empty ()'],
-      ['$form[]', heading('title', { include: { when: '$form[]' } }), 11, '[11] Missing index'],
+      ['()', heading('title', { include: { when: '()' } }), 11, '[11] Empty ()', 'include.when'],
+      [
+        '$form[]',
+        heading('title', { include: { when: '$form[]' } }),
+        11,
+        '[11] Missing index',
+        'include.when',
+      ],
       [
         '$fn.f(1,,2)',
         heading('title', { props: { text: '{{ $fn.f(1,,2) }}' } }),
         40,
         "[40] Failed to evaluate '{{$fn.f(1,,2)}}': Empty argument",
+        'props.text',
       ],
     ])(
       'reports the compile error of %s, which the security check accepts',
-      (_text, widget, code, message) => {
+      (_text, widget, code, message, field) => {
         for (const expressionPolicy of BOTH_POLICIES) {
           const next = run({ form: [widget], expressionPolicy });
 
-          expect(next.formHealth).toEqual({ status: 'errored', code, message });
+          expect(next.formHealth).toEqual({ status: 'ok' });
+          expect(next.instances.errors).toEqual({
+            title: { code, message, field, hasGoodUpdate: false },
+          });
         }
       },
     );
 
     it('reports the error of a condition when a template of the same form is rejected', () => {
-      // The template widget comes first, so the order of the widgets does not decide the error.
+      // The template widget comes first, and its error does not hide the error of the condition.
       const next = run({
         form: [
           heading('greeting', { props: { text: '{{ $form.tags.pop() }}' } }),
@@ -216,10 +234,21 @@ describe('reducer: expressions', () => {
         data: { tags: ['a'] },
       });
 
-      expect(next.formHealth).toEqual({
-        status: 'errored',
-        code: 11,
-        message: "[11] Cannot read properties of undefined (reading 'deep')",
+      expect(next.formHealth).toEqual({ status: 'ok' });
+      expect(next.instances.errors).toEqual({
+        greeting: {
+          code: 50,
+          message:
+            '[50] Rejected expression "$form.tags.pop()": [EXPRESSION_REJECTED] The method "pop" changes the array in place, so it writes into the data. Expressions can only read.',
+          field: 'props.text',
+          hasGoodUpdate: false,
+        },
+        gate: {
+          code: 11,
+          message: "[11] Cannot read properties of undefined (reading 'deep')",
+          field: 'include.when',
+          hasGoodUpdate: false,
+        },
       });
     });
   });
@@ -284,10 +313,14 @@ describe('reducer: expressions', () => {
           expressionPolicy,
         });
 
-        expect(next.formHealth).toEqual({
-          status: 'errored',
-          code: 50,
-          message: `[50] Rejected expression "${text}": [EXPRESSION_REJECTED] ${issueMessage}`,
+        expect(next.formHealth).toEqual({ status: 'ok' });
+        expect(next.instances.errors).toEqual({
+          title: {
+            code: 50,
+            message: `[50] Rejected expression "${text}": [EXPRESSION_REJECTED] ${issueMessage}`,
+            field: 'include.when',
+            hasGoodUpdate: false,
+          },
         });
         expect(next.data).toEqual(makeData());
       }
@@ -305,10 +338,14 @@ describe('reducer: expressions', () => {
             expressionPolicy,
           });
 
-          expect(next.formHealth).toEqual({
-            status: 'errored',
-            code: 50,
-            message: `[50] Rejected expression "${expression}": [EXPRESSION_REJECTED] The arrow parameter "${name}" has the name of a scope value and would hide it.`,
+          expect(next.formHealth).toEqual({ status: 'ok' });
+          expect(next.instances.errors).toEqual({
+            title: {
+              code: 50,
+              message: `[50] Rejected expression "${expression}": [EXPRESSION_REJECTED] The arrow parameter "${name}" has the name of a scope value and would hide it.`,
+              field: 'props.text',
+              hasGoodUpdate: false,
+            },
           });
         }
       },
@@ -320,11 +357,15 @@ describe('reducer: expressions', () => {
         data: { tags: ['a'] },
       });
 
-      expect(next.formHealth).toEqual({
-        status: 'errored',
-        code: 50,
-        message:
-          '[50] Rejected expression "  $form.tags.pop()  ": [EXPRESSION_REJECTED] The method "pop" changes the array in place, so it writes into the data. Expressions can only read.',
+      expect(next.formHealth).toEqual({ status: 'ok' });
+      expect(next.instances.errors).toEqual({
+        title: {
+          code: 50,
+          message:
+            '[50] Rejected expression "  $form.tags.pop()  ": [EXPRESSION_REJECTED] The method "pop" changes the array in place, so it writes into the data. Expressions can only read.',
+          field: 'include.when',
+          hasGoodUpdate: false,
+        },
       });
     });
   });

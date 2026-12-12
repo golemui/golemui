@@ -103,6 +103,72 @@ export type WidgetUidEntry = {
 };
 
 /**
+ * Registers definition uids in document order. A row instance appends one array index for
+ * each enclosing repeater. Two distinct base uids therefore overlap only when the longer
+ * already ends in some of the indexes the shorter one would append.
+ */
+export function createUidCollisionChecker<T>() {
+  const entries: { widget: T; uid: string; depth: number }[] = [];
+  const literalOwners = new Map<string, number>();
+  // By repeater depth: the first owner of each definition uid. One map for each depth means
+  // that a definition load builds no key text for each widget.
+  const ownersByDepth: Map<string, number>[] = [];
+  // By repeater depth: each uid that remains when row indexes are removed from a longer uid.
+  const shortenedOwnersByDepth: Map<string, number>[] = [];
+  return (uid: string, depth: number, widget: T): { first: T; uid: string } | undefined => {
+    const position = entries.length;
+    entries.push({ uid, depth, widget });
+    let first = literalOwners.get(uid);
+    if (first === undefined) {
+      first = position;
+      literalOwners.set(uid, position);
+    }
+    first = Math.min(first, shortenedOwnersByDepth[depth]?.get(uid) ?? position);
+    rememberFirstOwner(ownersByDepth, depth, uid, position);
+    let base = uid;
+    let indexes = depth;
+    // Most uids do not end in "]", and this test costs less than the regular expression.
+    while (base.endsWith(']')) {
+      // Row indexes are canonical array indexes, from 0 through 2^32 - 2.
+      const suffix = /\[(0|[1-9]\d{0,9})\]$/.exec(base);
+      if (suffix === null || Number(suffix[1]) >= 0xffffffff) {
+        break;
+      }
+      base = base.slice(0, suffix.index);
+      indexes++;
+      first = Math.min(first, ownersByDepth[indexes]?.get(base) ?? position);
+      rememberFirstOwner(shortenedOwnersByDepth, indexes, base, position);
+    }
+    if (first === position) {
+      return undefined;
+    }
+    const previous = entries[first];
+    const longer = previous.uid.length > uid.length ? previous : entries[position];
+    return {
+      first: previous.widget,
+      uid: previous.uid === uid ? uid : longer.uid + '[0]'.repeat(longer.depth),
+    };
+  };
+}
+
+/** Keeps the earliest position of `uid` in the map of `depth`. */
+function rememberFirstOwner(
+  ownersByDepth: Map<string, number>[],
+  depth: number,
+  uid: string,
+  position: number,
+): void {
+  let owners = ownersByDepth[depth];
+  if (owners === undefined) {
+    owners = new Map();
+    ownersByDepth[depth] = owners;
+  }
+  if (!owners.has(uid)) {
+    owners.set(uid, position);
+  }
+}
+
+/**
  * Lists the uid that the form gives each widget of a JSON form definition: the written `uid`,
  * else {@link derivedInputUid} for an input, else the position uid. It skips a chunk reference,
  * because its widgets are not in the definition, and `props["template.<state>"]`, because the

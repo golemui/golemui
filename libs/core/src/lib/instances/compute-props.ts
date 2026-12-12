@@ -14,6 +14,7 @@ import {
 import { errorCodes, errorMessage } from '../errors';
 import { type FormWidget, isLayoutWidget } from '../form-widget';
 import { type I18nParams, type I18nTranslator } from '../i18n';
+import { type DotPath, type Uid } from '../shared';
 import { type DerivedWidget } from '../store/model';
 import { isSameComputedValue } from '../store/reducers/utils';
 import { type ExpressionPolicy } from '../utils/check-expression';
@@ -21,6 +22,16 @@ import { ExpressionRejectedError } from '../utils/justin';
 import { forbiddenPathSegmentIssue, get, set, setOwnKey } from '../utils/object';
 import { forgetKeptResults, keepResult, keptResultOf, NO_KEPT_RESULT } from './kept-results';
 import { scopeOfRow } from './row-scope';
+import {
+  FailedField,
+  failureOfValues,
+  validatorErrorOf,
+  type WidgetError,
+  widgetErrorOf,
+  type WidgetErrors,
+  widgetErrorsOf,
+  type WidgetFailure,
+} from './widget-error';
 import {
   forEachInstance,
   previousIfSameInstances,
@@ -63,9 +74,29 @@ export type ComputeWidgetsContext = {
   /**
    * True for a language change. Then only the widgets that are computed already are computed
    * again, and a widget that was not computed stays so. Every value that is exactly one `{{ }}`
-   * is evaluated again, because a host function can read the language.
+   * is evaluated again, because a host function can read the language. A widget with an error
+   * counts as computed, so a language change computes its values again.
    */
   onlyComputedWidgets: boolean;
+  /**
+   * The message of what the validator of an input threw in the last validation, by the path of
+   * the input. Each visible input with such a path gets an error in the errors of the tree,
+   * unless it has an error of its conditions or of its values. Defaults to none.
+   */
+  validatorErrors?: Readonly<Record<DotPath, string>>;
+};
+
+/**
+ * The errors that one computation of all widgets collects. It is an object of its own, so the
+ * computation of each widget gets the context object of the caller, and no copy of it.
+ */
+type ErrorCollector = {
+  /** The errors of the tree before. An error with the same values keeps its object. */
+  errorsBefore: WidgetErrors;
+  /** The errors that the computation found so far, in the order of the document. */
+  errors: Record<Uid, WidgetError> | undefined;
+  /** `validatorErrors` when it has an entry. Most forms have none, and then no input reads it. */
+  validatorCauses: Readonly<Record<DotPath, string>> | undefined;
 };
 
 /**
@@ -73,6 +104,11 @@ export type ComputeWidgetsContext = {
  * states, with each text with `{{ }}` evaluated and each translation config translated.
  *
  * A hidden widget is not computed, and it loses its previous computed widget.
+ *
+ * A value that throws is an error of its widget alone. The widget keeps its previous computed
+ * widget, or has none when it was never computed without an error, and its `error` says what
+ * failed. A widget whose conditions failed gets that error, and it is not computed while it has
+ * no result of its conditions. Every other widget is computed.
  *
  * The result of a value that is exactly one `{{ }}` is kept for the next computation. The
  * expression is evaluated again only when a value that it reads is another one (`Object.is`),
@@ -84,9 +120,9 @@ export type ComputeWidgetsContext = {
  * @param compiledRoot - The compiled root layout that the tree was built from.
  * @param scope - The values that an expression reads outside a repeater row, for example `$form`.
  * @param context - The data, the active states, the translator and the prop overrides.
- * @returns The tree with the computed widgets. An instance whose computed widget did not change,
- *   and that has no changed instance below it, is the previous object.
- * @throws The error of the first value that fails, in the order of the document.
+ * @returns The tree with the computed widgets and with the errors of the widgets. An instance
+ *   whose computed widget and error did not change, and that has no changed instance below it,
+ *   is the previous object.
  *
  * @example
  * ```ts
@@ -103,8 +139,18 @@ export function computeWidgets(
   if (tree.root === undefined || compiledRoot === undefined) {
     return tree;
   }
-  const root = withComputedWidget(tree.root, compiledRoot, scope, context, false);
-  return root === tree.root ? tree : { root };
+  const { validatorErrors } = context;
+  const collector: ErrorCollector = {
+    errorsBefore: tree.errors,
+    errors: undefined,
+    validatorCauses:
+      validatorErrors !== undefined && Object.keys(validatorErrors).length > 0
+        ? validatorErrors
+        : undefined,
+  };
+  const root = withComputedWidget(tree.root, compiledRoot, scope, context, collector, false);
+  const errors = widgetErrorsOf(collector.errors, tree.errors);
+  return root === tree.root && errors === tree.errors ? tree : { root, errors };
 }
 
 /**
@@ -127,14 +173,42 @@ function withComputedWidget(
   widget: CompiledWidget,
   scope: ExpressionScope,
   context: ComputeWidgetsContext,
+  collector: ErrorCollector,
   isBelowHidden: boolean,
 ): WidgetInstance {
-  if (context.onlyComputedWidgets && instance.calculated === undefined) {
-    // No instance below one that is not computed is computed.
+  if (
+    context.onlyComputedWidgets &&
+    instance.calculated === undefined &&
+    instance.error === undefined
+  ) {
+    // The instance is hidden, or no derive computed it. Nothing below it is computed.
     return instance;
   }
   const isHidden = isBelowHidden || instance.flags?.hidden === true;
-  const calculated = isHidden ? undefined : computeWidget(instance, widget, scope, context);
+  let failure = instance.flagsError;
+  let calculated: DerivedWidget<FormWidget<string>> | undefined;
+  // A widget whose conditions failed and that has no result of them has no known flags, so it
+  // gets no values.
+  if (!isHidden && (failure === undefined || instance.ownFlags !== undefined)) {
+    try {
+      calculated = computeWidget(instance, widget, scope, context);
+    } catch (thrown) {
+      calculated = lastValuesWithCurrentChildren(instance);
+      failure ??= failureOfValues(thrown);
+      if (calculated === undefined) {
+        // The computation kept results before it threw. A widget without a computed widget
+        // never has kept results.
+        forgetKeptResults(instance.source);
+      }
+    }
+  }
+  // Most widgets have no failure, and most forms have no validator that threw. The code of the
+  // other case is in a function of its own. Inside this function it made a key press in a form
+  // of 300 widgets 2 to 6 percent slower in a measurement.
+  const error =
+    failure === undefined && collector.validatorCauses === undefined
+      ? undefined
+      : collectedErrorOf(instance, failure, isHidden, calculated !== undefined, collector);
 
   // Most widgets have no children, and this check is faster than a `map` of an empty list.
   const children =
@@ -143,16 +217,24 @@ function withComputedWidget(
       : previousIfSameInstances(
           instance.children,
           instance.children.map((child, position) =>
-            withComputedWidget(child, widget.children[position], scope, context, isHidden),
+            withComputedWidget(
+              child,
+              widget.children[position],
+              scope,
+              context,
+              collector,
+              isHidden,
+            ),
           ),
         );
   const rows = previousIfSameInstances(
     instance.rows,
-    rowsWithComputedWidgets(instance, widget, scope, context, isHidden),
+    rowsWithComputedWidgets(instance, widget, scope, context, collector, isHidden),
   );
 
   if (
     calculated === instance.calculated &&
+    error === instance.error &&
     children === instance.children &&
     rows === instance.rows
   ) {
@@ -162,7 +244,51 @@ function withComputedWidget(
     // The widget is hidden now. Its results must not use memory while it is hidden.
     forgetKeptResults(instance.source);
   }
-  return { ...instance, calculated, children, rows };
+  return { ...instance, calculated, error, children, rows };
+}
+
+/**
+ * Writes the error of one widget into the collector. The call is before the visit of the widgets
+ * below it, so that the errors are in the order of the document.
+ *
+ * @param failure - What failed in the conditions or in the values of the widget, if anything.
+ * @param hasComputedWidget - True when the widget has a computed widget after this visit.
+ * @returns The error of the conditions or of the values. `undefined` for a widget without one,
+ *   also when its validator threw: that error is only in the collector.
+ */
+function collectedErrorOf(
+  instance: WidgetInstance,
+  failure: WidgetFailure | undefined,
+  isHidden: boolean,
+  hasComputedWidget: boolean,
+  collector: ErrorCollector,
+): WidgetError | undefined {
+  if (failure !== undefined) {
+    // A widget that the result of its own conditions hides still has that result.
+    const error = widgetErrorOf(
+      failure,
+      isHidden || hasComputedWidget,
+      collector.errorsBefore[instance.uid],
+    );
+    collectError(collector, instance.uid, error);
+    return error;
+  }
+  if (collector.validatorCauses !== undefined && !isHidden) {
+    const validatorError = validatorErrorOf(
+      instance.path,
+      collector.validatorCauses,
+      collector.errorsBefore[instance.uid],
+    );
+    if (validatorError !== undefined) {
+      collectError(collector, instance.uid, validatorError);
+    }
+  }
+  return undefined;
+}
+
+function collectError(collector: ErrorCollector, uid: Uid, error: WidgetError): void {
+  collector.errors ??= {};
+  collector.errors[uid] = error;
 }
 
 function rowsWithComputedWidgets(
@@ -170,6 +296,7 @@ function rowsWithComputedWidgets(
   widget: CompiledWidget,
   scope: ExpressionScope,
   context: ComputeWidgetsContext,
+  collector: ErrorCollector,
   isHidden: boolean,
 ): readonly WidgetInstance[] {
   const rowLayout = widget.repeater?.rowLayout;
@@ -179,7 +306,7 @@ function rowsWithComputedWidgets(
   return repeater.rows.map((row) => {
     // Nothing is evaluated in the rows of a hidden repeater, so they need no scope of their own.
     const scopeOfWidgets = isHidden ? scope : scopeOfRow(scope, row, context.data);
-    return withComputedWidget(row, rowLayout, scopeOfWidgets, context, isHidden);
+    return withComputedWidget(row, rowLayout, scopeOfWidgets, context, collector, isHidden);
   });
 }
 
@@ -203,6 +330,8 @@ type Computation = {
 /**
  * @returns The previous computed widget when no value changed, so that a widget that did not
  *   change keeps its object. Else a new one.
+ * @throws A `FailedField` with the name of the field or of the prop whose value threw, and with
+ *   what it threw.
  */
 function computeWidget(
   instance: WidgetInstance,
@@ -224,9 +353,16 @@ function computeWidget(
   writeValue(computation, current, previous, 'uid', source.uid);
   writeValue(computation, current, previous, 'type', source.type);
   writeValue(computation, current, previous, 'kind', source.kind);
-  for (const field of widget.coreFields) {
-    const value = resolve(pickCandidate(field, context.activeStates).value, computation);
-    writeValue(computation, current, previous, field.key, value);
+  // The field in computation, for the error of a value that throws.
+  let fieldName = '';
+  try {
+    for (const field of widget.coreFields) {
+      fieldName = field.key;
+      const value = resolve(pickCandidate(field, context.activeStates).value, computation);
+      writeValue(computation, current, previous, field.key, value);
+    }
+  } catch (thrown) {
+    throw new FailedField(fieldName, thrown);
   }
   computeProps(computation, widget.propFields);
   computeEvents(computation, widget.onFields);
@@ -283,25 +419,33 @@ function computeProps(computation: Computation, fields: CompiledPropField[]): vo
   const { instance, context, current, previous } = computation;
   const overrides: Values | undefined = context.overrides[instance.uid];
 
-  if (overrides === undefined) {
-    for (const field of fields) {
-      writeProp(computation, field.key, resolveProp(field, computation), field.nameError);
-    }
-  } else {
-    for (const name of propNamesWithOverrides(instance.source, overrides)) {
-      const field = fields.find((candidate) => candidate.key === name);
-      // The value of the definition is resolved also when an override replaces it, so an error
-      // of that value is still reported.
-      let value =
-        field === undefined
-          ? definitionValueOutsideFields(instance.source, name)
-          : resolveProp(field, computation);
-      const override = overrides[name];
-      if (override !== undefined) {
-        value = override;
+  // The prop in computation, for the error of a value that throws.
+  let propName = '';
+  try {
+    if (overrides === undefined) {
+      for (const field of fields) {
+        propName = field.key;
+        writeProp(computation, field.key, resolveProp(field, computation), field.nameError);
       }
-      writeProp(computation, name, value, errorOfPropName(name));
+    } else {
+      for (const name of propNamesWithOverrides(instance.source, overrides)) {
+        propName = name;
+        const field = fields.find((candidate) => candidate.key === name);
+        // The value of the definition is resolved also when an override replaces it, so an error
+        // of that value is still reported.
+        let value =
+          field === undefined
+            ? definitionValueOutsideFields(instance.source, name)
+            : resolveProp(field, computation);
+        const override = overrides[name];
+        if (override !== undefined) {
+          value = override;
+        }
+        writeProp(computation, name, value, errorOfPropName(name));
+      }
     }
+  } catch (thrown) {
+    throw new FailedField(`props.${propName}`, thrown);
   }
 
   // No write sees a prop that only a removed override had set, so the previous widget would stay.
@@ -412,6 +556,7 @@ function computeEvents(computation: Computation, fields: CompiledField[]): void 
   const events: Values = {};
   computation.current['on'] = events;
   const previousEvents = computation.previous['on'] as Values | undefined;
+  // The decoder has read each event name, so no value of this loop throws.
   for (const field of fields) {
     const value = resolve(
       pickCandidate(field, computation.context.activeStates).value,
@@ -430,17 +575,32 @@ function computeEvents(computation: Computation, fields: CompiledField[]): void 
 function computeChildren(computation: Computation): void {
   const { instance, current, previous } = computation;
   const previousChildren = previous['children'] as FormWidget<string>[] | undefined;
-  if (
-    previousChildren !== undefined &&
-    holdsVisibleChildSources(previousChildren, instance.children)
-  ) {
-    current['children'] = previousChildren;
-    return;
+  const children = visibleChildSources(instance.children, previousChildren);
+  current['children'] = children;
+  if (children !== previousChildren) {
+    computation.hasChanged = true;
   }
-  current['children'] = instance.children
-    .filter((child) => child.flags?.hidden !== true)
-    .map((child) => child.source);
-  computation.hasChanged = true;
+}
+
+/** A layout keeps its last successful props while its child visibility continues to update. */
+function lastValuesWithCurrentChildren(instance: WidgetInstance): WidgetInstance['calculated'] {
+  const calculated = instance.calculated;
+  if (calculated === undefined || !isLayoutWidget(calculated.current)) {
+    return calculated;
+  }
+  const children = visibleChildSources(instance.children, calculated.current.children);
+  return children === calculated.current.children
+    ? calculated
+    : { source: calculated.source, current: { ...calculated.current, children } };
+}
+
+function visibleChildSources(
+  instances: readonly WidgetInstance[],
+  previous: FormWidget<string>[] | undefined,
+): FormWidget<string>[] {
+  return previous !== undefined && holdsVisibleChildSources(previous, instances)
+    ? previous
+    : instances.filter((child) => child.flags?.hidden !== true).map((child) => child.source);
 }
 
 /** Compares by identity and builds no list, because it runs for every layout on every derive. */

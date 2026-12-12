@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
 import { type ActionWidget, type FormWidget, type InputWidget } from '../form-widget';
 import { instancesByUid } from '../instances/instances-by-uid';
@@ -825,6 +825,52 @@ describe('FormContext.emitEvent', () => {
 });
 
 describe('FormContext.emitSubmitEvent', () => {
+  it('blocks submission from a definition with a duplicate uid', () => {
+    const { context } = createForm({ form: [button('same', {}), button('same', {})] }, {});
+    const send = vi.fn();
+    context.submit$.subscribe(send);
+    context.emitSubmitEvent();
+    expect(context.store.getState().formHealth).toMatchObject({ code: 21 });
+    expect(context.store.getState().isFormValid).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+    context.store.dispatch({ type: 'SET_FORM_HEALTH', payload: { formHealth: { status: 'ok' } } });
+    context.emitSubmitEvent();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    'rejects an overlapping row uid and recovers with a valid replacement (host clears health: %s)',
+    (clearHealth) => {
+      const good = makeUsersFormDef();
+      const { context } = createForm(good, { users: [] });
+      const before = context.store.getState();
+      const send = vi.fn();
+      context.submit$.subscribe(send);
+      const replacement = makeUsersFormDef([button('a-b', {})]);
+      context.store.dispatch({
+        type: 'REPLACE_DEFINITION',
+        payload: {
+          formDef: { form: [{ kind: 'input', type: 'b[0]', path: 'a' }, ...replacement.form] },
+        },
+      });
+      expect(context.store.getState().formHealth).toMatchObject({ code: 21 });
+      expect(context.store.getState().instances).toBe(before.instances);
+      expect(context.store.getState().isFormValid).toBe(false);
+      context.emitSubmitEvent();
+      expect(send).not.toHaveBeenCalled();
+      if (clearHealth) {
+        context.store.dispatch({
+          type: 'SET_FORM_HEALTH',
+          payload: { formHealth: { status: 'ok' } },
+        });
+      }
+      context.store.dispatch({ type: 'REPLACE_DEFINITION', payload: { formDef: good } });
+      expect(context.store.getState().isFormValid).toBe(true);
+      context.emitSubmitEvent();
+      expect(send).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('should not add a widget or a row key to the submit event', () => {
     const { context } = createForm(makeUsersFormDef(), threeUsers());
     const submitEvents: FormSubmitEvent[] = [];
@@ -883,13 +929,20 @@ describe('FormContext.emitSubmitEvent', () => {
       const failingValidators: ValidatorFn<{ required?: boolean }> = () => {
         throw new Error('Unknown custom rule');
       };
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const { context: failingContext } = createForm(formDef, { name: 'Ada' }, failingValidators);
       const failingSubmits = collectSubmits(failingContext);
 
       expect(() => failingContext.emitSubmitEvent()).not.toThrow();
+      consoleError.mockRestore();
 
+      // The input whose validator threw is not valid, and the health of the form stays ok.
       expect(failingSubmits).toEqual([]);
-      expect(failingContext.store.getState().formHealth).toMatchObject({ code: 60 });
+      const failedState = failingContext.store.getState();
+      expect(failedState.formHealth).toEqual({ status: 'ok' });
+      expect(failedState.instances.errors).toMatchObject({
+        name: { code: 60, field: 'validator' },
+      });
 
       const { context } = createForm(formDef, { name: 'Ada' }, requiredValidators);
       const submitEvents = collectSubmits(context);
@@ -897,6 +950,99 @@ describe('FormContext.emitSubmitEvent', () => {
       context.emitSubmitEvent();
 
       expect(submitEvents).toHaveLength(1);
+    });
+
+    it('sends no submit event while an input has an error and no computed values, and sends one when it is computed', () => {
+      const formWithRule = {
+        form: [
+          {
+            uid: 'amount',
+            kind: 'input',
+            type: 'textinput',
+            path: 'amount',
+            disabled: { when: '$form.rules.locked' },
+          },
+        ],
+      };
+      // The data has no `rules`, so the condition throws and the input was never computed.
+      const { context } = createForm(formWithRule, { amount: 5 }, requiredValidators);
+      const submitEvents = collectSubmits(context);
+
+      context.emitSubmitEvent();
+
+      const blocked = context.store.getState();
+      expect(submitEvents).toEqual([]);
+      expect(blocked.formHealth).toEqual({ status: 'ok' });
+      expect(blocked.isFormValid).toBe(false);
+      expect(blocked.instances.errors).toMatchObject({
+        amount: { code: 11, field: 'disabled.when', hasGoodUpdate: false },
+      });
+
+      context.store.dispatch({
+        type: 'SET_DATA',
+        payload: { data: { amount: 5, rules: { locked: false } } },
+      });
+      context.emitSubmitEvent();
+
+      expect(context.store.getState().instances.errors).toEqual({});
+      expect(submitEvents).toHaveLength(1);
+      expect(submitEvents[0].data).toEqual({ amount: 5, rules: { locked: false } });
+    });
+
+    it('keeps a submit button with a $formIsInvalid condition enabled while an input has an error and no computed values, and sends no submit event', () => {
+      const formWithButton = {
+        form: [
+          {
+            uid: 'amount',
+            kind: 'input',
+            type: 'textinput',
+            path: 'amount',
+            disabled: { when: '$form.rules.locked' },
+            validator: { required: true },
+          },
+          {
+            uid: 'send',
+            kind: 'action',
+            type: 'button',
+            actionType: 'submit',
+            disabled: { when: '$formIsInvalid' },
+          },
+        ],
+      };
+      const { context } = createForm(formWithButton, {}, requiredValidators);
+      const submitEvents = collectSubmits(context);
+
+      context.emitSubmitEvent();
+
+      const state = context.store.getState();
+      // `$formIsInvalid` reads the validation messages, and such an input has none.
+      expect(state.isFormValid).toBe(false);
+      expect(instancesByUid(state.instances).get('send')?.flags).toEqual({ disabled: false });
+      expect(submitEvents).toEqual([]);
+    });
+
+    it('sends a submit event while a display widget has an error and no computed values', () => {
+      const formWithHeading = {
+        form: [
+          {
+            uid: 'title',
+            kind: 'display',
+            type: 'heading',
+            props: { text: 'Hello {{ $form.user.name }}' },
+          },
+          { uid: 'amount', kind: 'input', type: 'textinput', path: 'amount' },
+        ],
+      };
+      const { context } = createForm(formWithHeading, { amount: 5 }, requiredValidators);
+      const submitEvents = collectSubmits(context);
+
+      context.emitSubmitEvent();
+
+      expect(context.store.getState().instances.errors).toMatchObject({
+        title: { code: 40, field: 'props.text', hasGoodUpdate: false },
+      });
+      expect(submitEvents).toHaveLength(1);
+      expect(submitEvents[0].data).toEqual({ amount: 5 });
     });
 
     it('removes the value of a hidden input from the submitted data', () => {
@@ -1029,10 +1175,10 @@ describe('FormContext.initialize', () => {
   it('fails a method outside the allowed list with the strict expression policy', () => {
     const state = stateWithPolicy('strict');
 
-    expect(state.formHealth.status).toBe('errored');
-    if (state.formHealth.status === 'errored') {
-      expect(state.formHealth.code).toBe(50);
-    }
+    expect(state.formHealth).toEqual({ status: 'ok' });
+    expect(state.instances.errors).toEqual({
+      title: expect.objectContaining({ code: 50, field: 'include.when', hasGoodUpdate: false }),
+    });
   });
 
   describe('metaScopeRoots', () => {

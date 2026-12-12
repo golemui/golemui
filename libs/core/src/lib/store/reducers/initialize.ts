@@ -16,6 +16,7 @@ import { buildWidgetInstances } from '../../instances/build-instances';
 import { type ExpressionPolicy } from '../../utils/check-expression';
 import { isDevMode } from '../../utils/dev-mode';
 import { isRepeaterWidget } from '../../utils/repeater';
+import { createUidCollisionChecker } from '../../utils/widget-uid';
 import type { INITIALIZE } from '../actions';
 import { createInitialState, type FormHealth, type State } from '../model';
 
@@ -71,6 +72,9 @@ export const initialize = (
     compiled,
     instances,
     formHealth,
+    ...(formHealth.status === 'ok'
+      ? {}
+      : ({ definitionHasDuplicateUids: true, isFormValid: false } as const)),
   };
 };
 
@@ -166,9 +170,7 @@ export function decodeDefinition(formDef: string | Record<string, any>): Decoded
  */
 export function repeatedUidHealth(formDef: Form<string>): FormHealth | undefined {
   const repeatedUid = findRepeatedUid(formDef.form);
-  return repeatedUid === undefined
-    ? undefined
-    : uidCollisionError(repeatedUid.existingWidget, repeatedUid.newWidget);
+  return repeatedUid === undefined ? undefined : uidCollisionError(repeatedUid);
 }
 
 /**
@@ -253,7 +255,11 @@ function detectDoubleWrappedForm(formDef: unknown): FormHealth | null {
 }
 
 /** Two widgets of a form definition with one uid, the earlier one first. */
-type RepeatedUid = { existingWidget: FormWidget<string>; newWidget: FormWidget<string> };
+type RepeatedUid = {
+  uid: string;
+  existingWidget: FormWidget<string>;
+  newWidget: FormWidget<string>;
+};
 
 /**
  * Finds the first widget whose uid an earlier widget has, anywhere in the definition, also in the
@@ -264,37 +270,35 @@ type RepeatedUid = { existingWidget: FormWidget<string>; newWidget: FormWidget<s
  * @returns The two widgets, or `undefined` when no uid repeats.
  */
 function findRepeatedUid(root: FormWidget<string>): RepeatedUid | undefined {
-  const widgetsByUid = new Map<string, FormWidget<string>>();
-  const visit = (widget: FormWidget<string>): RepeatedUid | undefined => {
-    const uid = widget.uid as string;
-    const existingWidget = widgetsByUid.get(uid);
-    if (existingWidget !== undefined) {
-      return { existingWidget, newWidget: widget };
+  const register = createUidCollisionChecker<FormWidget<string>>();
+  const visit = (widget: FormWidget<string>, depth: number): RepeatedUid | undefined => {
+    const collision = register(widget.uid as string, depth, widget);
+    if (collision !== undefined) {
+      return { uid: collision.uid, existingWidget: collision.first, newWidget: widget };
     }
-    widgetsByUid.set(uid, widget);
     if (isLayoutWidget(widget)) {
       for (const child of widget.children) {
-        const repeated = visit(child);
+        const repeated = visit(child, depth);
         if (repeated !== undefined) {
           return repeated;
         }
       }
     }
     if (isInputWidget(widget) && isRepeaterWidget(widget)) {
-      return visit(widget.props.template);
+      return visit(widget.props.template, depth + 1);
     }
     return undefined;
   };
-  return visit(root);
+  return visit(root, 0);
 }
 
 /** Errored FormHealth for two widgets sharing a UID. */
-function uidCollisionError(
-  existingWidget: FormWidget<string>,
-  newWidget: FormWidget<string>,
-): FormHealth {
+function uidCollisionError({ uid, existingWidget, newWidget }: RepeatedUid): FormHealth {
   const getPath = (f: FormWidget<string>) => (isInputWidget(f) ? ` at "${f.path}"` : '');
-  const message = `Duplicate UID "${newWidget.uid}": Assigned to widget "${existingWidget.type}"${getPath(existingWidget)} and "${newWidget.type}"${getPath(newWidget)}.`;
+  let message = `Duplicate UID "${uid}": Assigned to widget "${existingWidget.type}"${getPath(existingWidget)} and "${newWidget.type}"${getPath(newWidget)}.`;
+  if (existingWidget.uid !== newWidget.uid) {
+    message += ` The definition uids "${existingWidget.uid}" and "${newWidget.uid}" can produce the same row uid. Give one widget a unique written uid.`;
+  }
   return erroredHealth(errorCodes.initializeUidCollisionError, message);
 }
 

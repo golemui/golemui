@@ -86,6 +86,11 @@ const setMeta = (meta: Record<string, unknown>): Action => ({
   payload: { meta },
 });
 
+const setWidgetData = (path: string, data: unknown): Action => ({
+  type: 'SET_WIDGET_DATA',
+  payload: { path, data },
+});
+
 const replaceWith = (formDef: Record<string, unknown>): Action => ({
   type: 'REPLACE_DEFINITION',
   payload: { formDef },
@@ -626,34 +631,25 @@ describe('reducer: the kept result of a value that is exactly one {{ }}', () => 
     });
 
     it('evaluates a value that reads $item again after a SET_DATA whose computation failed before the row', () => {
-      let isBroken = false;
-      const data = { search: '', people: [{ tags: ['a'] }] };
+      const data = { search: '', people: [{ tags: ['a'] }], broken: [] as unknown[] };
       const { state, reduce } = start({
         form: [
           textInput('search'),
-          list({ rows: '{{ $fn.risky($form.search) }}' }),
+          // Fails the whole computation with code 11 while `broken` has a row.
+          repeater('broken', [textInput('brokenName', { path: 'other.items.name' })]),
           repeater('people', [tagCount]),
         ],
         data,
-        functions: {
-          summary,
-          risky: (search: unknown) => {
-            if (isBroken) {
-              throw new Error('the function failed');
-            }
-            return search;
-          },
-        },
+        functions: { summary },
       });
 
-      // The computation of this SET_DATA stops at the widget `list`, before the row.
+      // The row of `broken` stops the computation of this SET_DATA before the row of `people`.
       data.people[0].tags.push('b');
-      isBroken = true;
+      data.broken.push({});
       const failed = reduce(state, setData(data));
       expect(failed.formHealth.status).toBe('errored');
 
-      isBroken = false;
-      const repaired = keyPress('search', 'q').reduce(reduce, failed);
+      const repaired = reduce(failed, setWidgetData('broken', []));
 
       expect(repaired.formHealth.status).toBe('ok');
       expect(propsOf(repaired, 'count[0]')).toEqual(propsWithTwoTags);
@@ -736,16 +732,26 @@ describe('reducer: the kept result of a value that is exactly one {{ }}', () => 
 
       isBroken = true;
       const failed = reduce(state, setMeta({ rows: ['a', 'b'] }));
-      expect(failed.formHealth.status).toBe('errored');
+      expect(failed.formHealth).toEqual({ status: 'ok' });
+      expect(failed.instances.errors).toEqual({
+        list: {
+          code: 40,
+          message: "[40] Failed to evaluate '{{$fn.risky($meta.rows)}}': the function failed",
+          field: 'props.rows',
+          hasGoodUpdate: true,
+        },
+      });
 
       const callsBeforeRepair = calls;
       const stillFailed = keyPress('search', 'a').reduce(reduce, failed);
-      expect(stillFailed.formHealth.status).toBe('errored');
+      expect(stillFailed.formHealth).toEqual({ status: 'ok' });
+      expect(stillFailed.instances.errors).toEqual(failed.instances.errors);
       expect(calls).toBeGreaterThan(callsBeforeRepair);
 
       isBroken = false;
       const repaired = keyPress('search', 'ab').reduce(reduce, stillFailed);
       expect(repaired.formHealth.status).toBe('ok');
+      expect(repaired.instances.errors).toEqual({});
       expect(propsOf(repaired, 'list')['rows']).toEqual(['a', 'b']);
 
       const callsAfterRepair = calls;
@@ -758,12 +764,15 @@ describe('reducer: the kept result of a value that is exactly one {{ }}', () => 
         form: [textInput('search'), list({ rows: '{{ $form.tags.pop() }}' })],
         data: { tags: ['a'] },
       });
-      expect(state.formHealth.status).toBe('errored');
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        list: expect.objectContaining({ code: 50, field: 'props.rows', hasGoodUpdate: false }),
+      });
 
       const after = keyPress('search', 'a').reduce(reduce, state);
 
-      expect(after.formHealth.status).toBe('errored');
-      expect(after.formHealth).toEqual(state.formHealth);
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect(after.instances.errors).toEqual(state.instances.errors);
     });
   });
 
@@ -828,61 +837,135 @@ describe('reducer: the kept result of a value that is exactly one {{ }}', () => 
       expect(calls).toBe(1);
     });
 
-    it('deletes the result that a failed computation kept for a widget that stays hidden', () => {
+    it('deletes the results that a failed computation kept for a widget that has no computed widget', () => {
       const { functions: countedFunctions, callsOf } = makeCountedFunctions();
       const functions = {
         ...countedFunctions,
-        /** Throws for the argument `true`. */
-        failFor: (shouldFail: unknown) => {
-          if (shouldFail === true) {
+        /** Throws unless its argument is `true`. */
+        doneWhen: (canRun: unknown) => {
+          if (canRun !== true) {
             throw new Error('the function failed');
           }
-          return [];
+          return 'done';
         },
       };
-      const { state, reduce } = start({
+      // Each computation of the list keeps the result of `rows`, then `text` throws.
+      const { state: failed, reduce } = start({
         form: [
-          list({ rows: '{{ $fn.copy($meta.rows) }}' }),
-          {
-            uid: 'shown',
-            kind: 'display',
-            type: 'list',
-            include: { when: '$form.show === true' },
-            props: { rows: '{{ $fn.same($form.show) }}' },
-          },
-          {
-            uid: 'last',
-            kind: 'display',
-            type: 'list',
-            props: { rows: '{{ $fn.failFor($form.fail) }}' },
-          },
+          list({ rows: '{{ $fn.same($meta.rows) }}', text: '{{ $fn.doneWhen($form.canRun) }}' }),
         ],
+        data: { canRun: false },
         meta: { rows: ['a'] },
         functions,
       });
-
-      // The computation shows `shown` and keeps its result, then `last` throws. The form keeps
-      // the widgets of before, where `shown` has no computed widget.
-      const failed = reduce(state, setData({ show: true, fail: true }));
-      const expression = expressionOfProp(failed, 'shown', 'rows');
-      const keptForShown = keptResultOf(
-        sourceOf(failed, 'shown'),
+      const expression = expressionOfProp(failed, 'list', 'rows');
+      const keptForRows = keptResultOf(
+        sourceOf(failed, 'list'),
         expression,
         expression.reads ?? [],
-        { $fn: functions, $form: failed.data },
+        { $fn: functions, $form: failed.data, $meta: failed.meta },
         'en-US',
         failed.setLanguageCount,
         0,
       );
       const callsAfterRepair = callsOf(() => {
-        reduce(failed, setData({ show: false, fail: false }));
+        reduce(failed, setData({ canRun: true }));
       });
 
-      expect(failed.formHealth.status).toBe('errored');
-      expect(calculatedOf(failed, 'shown')).toBeUndefined();
-      expect(keptForShown).toBe(NO_KEPT_RESULT);
-      // The list has a computed widget in the state of the error, so its result stays.
-      expect(callsAfterRepair).toBe(0);
+      expect(failed.instances.errors).toEqual({
+        list: expect.objectContaining({ code: 40, field: 'props.text', hasGoodUpdate: false }),
+      });
+      expect(calculatedOf(failed, 'list')).toBeUndefined();
+      expect(keptForRows).toBe(NO_KEPT_RESULT);
+      // The list has no kept result, so the repair evaluates `rows` again.
+      expect(callsAfterRepair).toBe(1);
+    });
+
+    it('deletes newly kept results when a later row read fails the whole props pass', () => {
+      let rowCanBeRead = true;
+      const person = { name: 'Ada' };
+      const people = [person];
+      Object.defineProperty(people, '0', {
+        get() {
+          if (!rowCanBeRead) {
+            throw new Error('row data unavailable');
+          }
+          return person;
+        },
+      });
+      const functions = {
+        beginPropsPass: (rows: unknown) => {
+          rowCanBeRead = false;
+          return rows;
+        },
+      };
+      const { state, reduce } = start({
+        form: [
+          {
+            ...list({ rows: '{{ $fn.beginPropsPass($meta.rows) }}' }),
+            include: { when: '$form.show === true' },
+          },
+          repeater('people', [textInput('name', { path: 'people.items.name' })]),
+        ],
+        meta: { rows: ['a'] },
+        functions,
+      });
+
+      const failed = reduce(state, setData({ show: true, people }));
+
+      expect(failed.formHealth).toEqual({
+        status: 'errored',
+        code: 12,
+        message: '[12] row data unavailable',
+      });
+      expect(failed.instances).toBe(state.instances);
+      expect(calculatedOf(failed, 'list')).toBeUndefined();
+      const expression = expressionOfProp(failed, 'list', 'rows');
+      expect(
+        keptResultOf(
+          sourceOf(failed, 'list'),
+          expression,
+          expression.reads ?? [],
+          { $fn: functions, $form: failed.data, $meta: failed.meta },
+          'en-US',
+          failed.setLanguageCount,
+          0,
+        ),
+      ).toBe(NO_KEPT_RESULT);
+    });
+
+    it('keeps the results of a widget that fails and has a computed widget of before', () => {
+      const { functions: countedFunctions, callsOf } = makeCountedFunctions();
+      const functions = {
+        ...countedFunctions,
+        /** Throws unless its argument is `true`. */
+        doneWhen: (canRun: unknown) => {
+          if (canRun !== true) {
+            throw new Error('the function failed');
+          }
+          return 'done';
+        },
+      };
+      const { state, reduce } = start({
+        form: [
+          list({ rows: '{{ $fn.same($meta.rows) }}', text: '{{ $fn.doneWhen($form.canRun) }}' }),
+        ],
+        data: { canRun: true },
+        meta: { rows: ['a'] },
+        functions,
+      });
+      let failed = state;
+
+      const calls = callsOf(() => {
+        failed = reduce(state, setData({ canRun: false }));
+        reduce(failed, setData({ canRun: true }));
+      });
+
+      expect(failed.instances.errors).toEqual({
+        list: expect.objectContaining({ code: 40, field: 'props.text', hasGoodUpdate: true }),
+      });
+      // `rows` reads no value that changed, so no computation evaluates it again.
+      expect(calls).toBe(0);
     });
   });
 
@@ -1142,43 +1225,37 @@ describe('reducer: the kept result of a value that is exactly one {{ }}', () => 
       expect(calls).toBe(callsAfterChange);
     });
 
-    it('uses no result of the language of before after a language change that failed', () => {
+    it('uses no result of the language of before for a widget that failed in the language change', () => {
       const translator = makeTranslator();
       let isBroken = false;
       const { state, reduce } = start({
-        form: [
-          textInput('search'),
-          {
-            uid: 'first',
-            kind: 'display',
-            type: 'list',
-            props: { rows: '{{ $fn.risky($meta.rows) }}' },
-          },
-          list({ text: '{{ $fn.greet($meta.name) }}' }),
-        ],
-        meta: { rows: ['a'], name: 'Ada' },
+        form: [textInput('search'), list({ text: '{{ $fn.greet($meta.name) }}' })],
+        meta: { name: 'Ada' },
         translator,
         functions: {
-          risky: (rows: unknown) => {
+          greet: (name: string) => {
             if (isBroken) {
               throw new Error('the function failed');
             }
-            return rows;
+            return translator.lang === 'es-ES' ? `Hola ${name}` : `Hello ${name}`;
           },
-          greet: (name: string) => (translator.lang === 'es-ES' ? `Hola ${name}` : `Hello ${name}`),
         },
       });
+      expect(propsOf(state, 'list')['text']).toBe('Hello Ada');
 
-      // The computation of the language change stops at the widget `first`, before the list.
+      // The list fails in the language change, so it keeps its text of the language before.
       translator.setLang('es-ES');
       isBroken = true;
       const failed = reduce(state, setLanguage('es-ES'));
-      expect(failed.formHealth.status).toBe('errored');
+      expect(failed.instances.errors).toEqual({
+        list: expect.objectContaining({ code: 40, field: 'props.text', hasGoodUpdate: true }),
+      });
+      expect(propsOf(failed, 'list')['text']).toBe('Hello Ada');
 
       isBroken = false;
       const repaired = keyPress('search', 'a').reduce(reduce, failed);
 
-      expect(repaired.formHealth.status).toBe('ok');
+      expect(repaired.instances.errors).toEqual({});
       expect(propsOf(repaired, 'list')['text']).toBe('Hola Ada');
     });
 
@@ -1286,44 +1363,38 @@ describe('reducer: the kept result of a value that is exactly one {{ }}', () => 
         expect(propsOf(vipAgain, 'list')['text']).toBe(vipTextAfter);
       });
 
-      it('evaluates a widget after the widget that threw at the notification again', () => {
+      it('evaluates a widget that threw at the notification again', () => {
         const app = { lang: 'en-US', version: 1 };
+        const greet = makeGreet(app);
         let isBroken = false;
         const { state, reduce } = start({
-          form: [
-            textInput('search'),
-            {
-              uid: 'first',
-              kind: 'display',
-              type: 'list',
-              props: { rows: '{{ $fn.risky($meta.rows) }}' },
-            },
-            list({ text: '{{ $fn.greet($meta.name, false) }}' }),
-          ],
-          meta: { rows: ['a'], name: 'Ada' },
+          form: [textInput('search'), list({ text: '{{ $fn.greet($meta.name, false) }}' })],
+          meta: { name: 'Ada' },
           functions: {
-            risky: (rows: unknown) => {
+            greet: (name: string, isVip: boolean) => {
               if (isBroken) {
                 throw new Error('the function failed');
               }
-              return rows;
+              return greet(name, isVip);
             },
-            greet: makeGreet(app),
           },
         });
         expect(propsOf(state, 'list')['text']).toBe('Hello Ada v1');
 
-        // The computation of the notification stops at the widget `first`, before the list.
+        // The list fails at the notification, so it keeps its text of before.
         app.lang = appAfter.lang;
         app.version = appAfter.version;
         isBroken = true;
         const failed = reduce(state, setLanguage(appAfter.lang));
-        expect(failed.formHealth.status).toBe('errored');
+        expect(failed.instances.errors).toEqual({
+          list: expect.objectContaining({ code: 40, field: 'props.text', hasGoodUpdate: true }),
+        });
+        expect(propsOf(failed, 'list')['text']).toBe('Hello Ada v1');
 
         isBroken = false;
         const repaired = keyPress('search', 'a').reduce(reduce, failed);
 
-        expect(repaired.formHealth.status).toBe('ok');
+        expect(repaired.instances.errors).toEqual({});
         expect(propsOf(repaired, 'list')['text']).toBe(textAfter);
       });
     });

@@ -1,6 +1,12 @@
 import { type FormWidget } from '../form-widget';
 import { type DotPath, type Uid } from '../shared';
 import { type DerivedWidget } from '../store/model';
+import {
+  NO_WIDGET_ERRORS,
+  type WidgetError,
+  type WidgetErrors,
+  type WidgetFailure,
+} from './widget-error';
 
 /**
  * What the conditions of a widget give. A flag has a key only when the widget has that
@@ -47,23 +53,51 @@ export type WidgetInstance = {
    */
   rows: readonly WidgetInstance[];
   /**
-   * The flags of the last derive that succeeded. `undefined` for a widget with no condition
-   * that is not below a hidden widget, and for an instance that no derive has computed yet.
+   * The flags that the form uses for the widget: its `ownFlags`, or the flags of a widget below
+   * a hidden widget. A widget whose conditions throw keeps the flags of its `ownFlags`, so they
+   * can be older than the last derive. `undefined` for a widget with no condition that is not
+   * below a hidden widget, and for an instance that no derive has computed yet. Also `undefined`
+   * for a widget whose conditions throw and that has no `ownFlags`.
    */
   flags: WidgetFlags | undefined;
   /**
-   * The computed widget of the last derive or language change that succeeded: every field and
-   * prop has its value for the active states, each text with `{{ }}` is evaluated, and each
-   * translation config is translated. `undefined` while the widget is hidden, and for an
-   * instance that no derive has computed yet.
+   * The result of the conditions of the widget in the last derive that evaluated all of them
+   * without an error. A widget whose conditions throw keeps it. `undefined` for a widget with no
+   * condition, and for a widget below a hidden widget, whose conditions are not evaluated.
+   */
+  ownFlags: WidgetFlags | undefined;
+  /**
+   * What failed in the conditions of the widget in the last derive. `undefined` when they were
+   * evaluated without an error, and for a widget below a hidden widget.
+   */
+  flagsError: WidgetFailure | undefined;
+  /**
+   * The computed widget of the last derive or language change that computed it without an
+   * error: every field and prop has its value for the active states, each text with `{{ }}` is
+   * evaluated, and each translation config is translated. A widget whose values throw keeps it.
+   * `undefined` while the widget is hidden, for an instance that no derive has computed yet, and
+   * for a widget with an error that was never computed without one.
    */
   calculated: DerivedWidget<FormWidget<string>> | undefined;
+  /**
+   * The error of the conditions or of the values of the widget, written by the computation of
+   * the values. The error of the conditions comes first. It is the same object while its values
+   * are the same. `undefined` for a widget without such an error, and for a widget below a
+   * hidden widget.
+   */
+  error: WidgetError | undefined;
 };
 
 /** The widget instances of a form, as a tree below the root layout. */
 export type WidgetInstanceTree = {
   /** The instance of the root layout. `undefined` when the form has no usable definition. */
   root: WidgetInstance | undefined;
+  /**
+   * The error of each widget that has one, by uid, in the order of the document: the `error` of
+   * each instance, and the error of each visible input whose validator threw. It is the same
+   * object while no entry changed.
+   */
+  errors: WidgetErrors;
 };
 
 /**
@@ -71,7 +105,7 @@ export type WidgetInstanceTree = {
  *   no instance.
  */
 export function emptyWidgetInstanceTree(): WidgetInstanceTree {
-  return { root: undefined };
+  return { root: undefined, errors: NO_WIDGET_ERRORS };
 }
 
 /**

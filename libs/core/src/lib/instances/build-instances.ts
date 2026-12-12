@@ -5,6 +5,7 @@ import { get } from '../utils/object';
 import { toRepeaterItemUid } from '../utils/repeater';
 import { instancesByUid } from './instances-by-uid';
 import {
+  emptyWidgetInstanceTree,
   hasSameInstances,
   innermostRowIndex,
   previousIfSameInstances,
@@ -63,7 +64,7 @@ export function buildWidgetInstances(
   older: WidgetInstanceTree = previous,
 ): WidgetInstanceTree {
   if (compiledRoot === undefined) {
-    return previous.root === undefined ? previous : { root: undefined };
+    return previous.root === undefined ? previous : emptyWidgetInstanceTree();
   }
   const previousRoot = previous.root;
   if (previousRoot !== undefined && !isBuiltFrom(previousRoot, compiledRoot)) {
@@ -74,7 +75,7 @@ export function buildWidgetInstances(
       undefined,
       instancesByUid(previous),
     );
-    return { root };
+    return { root, errors: previous.errors };
   }
   // A tree of another definition has the instances of other widgets at the same places.
   const olderRoot =
@@ -90,7 +91,8 @@ export function buildWidgetInstances(
   if (root === previousRoot) {
     return previous;
   }
-  return root === older.root ? older : { root };
+  // The computation of the values writes the errors of this tree.
+  return root === older.root ? older : { root, errors: previous.errors };
 }
 
 /**
@@ -282,7 +284,10 @@ function createInstance(
     children: NO_INSTANCES,
     rows: NO_INSTANCES,
     flags: undefined,
+    ownFlags: undefined,
+    flagsError: undefined,
     calculated: undefined,
+    error: undefined,
   };
 }
 
@@ -307,7 +312,7 @@ function pathOfInstance(
 }
 
 /** The widget of a row layout as one row has it: with the uid and the path of that row. */
-function sourceInRow(
+export function sourceInRow(
   source: FormWidget<string>,
   uid: Uid,
   path: DotPath | undefined,

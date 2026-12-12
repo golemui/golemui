@@ -259,9 +259,8 @@ from there. An exception instead stops the whole app or the framework render.
 
 - Example: a JSON form uses the custom rule `{ "type": "custom", "iban": true }`, and the app
   forgot to register `iban` in `customValidators`. Or a registered rule returns a schema with an
-  async check, for example a server call. -> code 60 with the path of the input when the form
-  validates. The form does not submit. The error stays and the form stops updating until the app
-  calls `setHealth` or sends a new config. `setHealth({ status: 'ok' })` computes the form again.
+  async check, for example a server call. -> no exception and no form health error. The input
+  gets an error with code 60 when the form validates (rule 50), and the form does not submit.
 - Status: follows.
 
 ### 9. Duplicate uids give error code 21, also inside a repeater template
@@ -309,6 +308,12 @@ another repeater.
 
 - The message names the first uid that repeats in the order of the document: a widget, then its
   children, then the row layout of a repeater.
+- Initialization and definition replacement also check the possible instance uids of empty and
+  nested repeaters. For example, an input at `a` with type `b[3]` gets the uid `a-b[3]`.
+  A widget named `a-b` in a repeater would have that uid in row 3. Core reports code 21 with
+  both widgets and MCP reports `duplicateUid`. Give either widget a unique written uid.
+  A generated uid ending in brackets is valid when every possible instance uid is unique.
+- A rejected duplicate uid blocks submission until the host supplies a usable definition.
 - Status: follows.
 
 ### 10. A definition error is the first form health value
@@ -343,6 +348,12 @@ method `injectValidationIssues`) is an exception: `isFormValid` counts it, but `
 and `$errors` do not. For example, the server rejects the email and the app injects the issue ->
 the email input shows the issue and `isFormValid` is false, but a submit button with
 `disabled: { when: '$formIsInvalid' }` stays enabled.
+
+A widget with an error and no computed values (rule 49) is a second exception: `isFormValid` is
+false while such a widget is an input or has a visible input below it, but `$formIsInvalid` and
+`$errors` do not see it. They come from the validation messages of the visible inputs, and an
+input without computed values is not validated, so it has no message. So a submit button with
+`disabled: { when: '$formIsInvalid' }` stays enabled, and a press on it sends no submit event.
 
 ### 11. A hidden input never makes the form invalid
 
@@ -574,6 +585,10 @@ with the repeater controls, the state moves with its row.
   name is still read-only and still shows the error. A new row added later is not read-only.
 - `setData` with a new array is different. The form cannot know which new row was which old row,
   so the state stays at the positions.
+- When a control removes a row, each survivor keeps its own last computed widget, conditions
+  and cached expression results, including those in nested rows. Uids and paths use the new
+  position. Expressions reading `$index` see the new index. A survivor whose greeting never
+  computed successfully still has no greeting after moving into the removed row's position.
 - An error that a widget reports itself stays at its position: a rejected date such as 02/31/2026,
   a date out of bounds, a value that matches no option. A rejected date is text inside the web
   component, and that text stays at the position, so the error stays next to it.
@@ -990,9 +1005,11 @@ did.
   has an error that only the app clears (rule 33), that error stays the form health, and only a
   `console.error` reports a definition that cannot be used.
 
-The new definition changes the form only when the form can compute its widgets. Until then it
-waits: the form keeps its widgets and its data, and the form health is errored. A newer definition
-takes the place of a definition that waits.
+The new definition changes the form only when the form can compute it. An error of one widget
+(rule 45) does not stop that: the form shows the definition, and that widget has an error. A
+definition whose computation fails as a whole (rule 51) waits: the form keeps its widgets and its
+data, and the form health is errored. A newer definition takes the place of a definition that
+waits.
 
 - Scenario: an agent builds a form in steps. The user types into the first input while the agent
   adds the next one.
@@ -1008,9 +1025,14 @@ takes the place of a definition that waits.
   caret at the same place, and the form shows `vat` too.
 
 - Example, a text that the form cannot compute yet: the new definition has an input with the label
-  `"Phone of {{ $form.contact.name }}"`, and the data has no `contact` -> the form reports code 40
-  and shows the inputs of before with their values. When `setData` brings a record with
-  `contact.name`, the form shows the new definition.
+  `"Phone of {{ $form.contact.name }}"`, and the data has no `contact` -> the form shows the new
+  definition, the form health stays `ok`, and that input has an error with code 40 and no
+  computed values (rule 45). When `setData` brings a record with `contact.name`, the input shows
+  with its label.
+- Example, a definition that waits: the new definition has a repeater `items` whose row input has
+  the path `other.items.name`, which is outside the row, and the data has one row in `items` ->
+  the form reports code 11 and shows the inputs of before with their values. When `setData` sets
+  `items` to an empty list, the form shows the new definition.
 - Example, a definition that comes while the form is frozen (rule 33):
 
   ```ts
@@ -1051,7 +1073,7 @@ takes the place of a definition that waits.
   definition of the agent. A `setHealth({ status: 'ok' })` call before it in that effect does not
   change this result. The form shows the `formDef` of the config, and its widgets send their
   `load` events, when the definition waits (after a `setHealth` call with an error until
-  `{ status: 'ok' }`, or for a text that the form cannot compute yet) and when the form cannot
+  `{ status: 'ok' }`, or for a repeater row that the form cannot build) and when the form cannot
   use the definition (rule 8).
 
   The effect also runs at the first mount, after the form has rendered the `formDef` of the first
@@ -1170,8 +1192,9 @@ row. The submit event has no `widget`.
 
 One evaluation of an expression has two limits: 1000000 steps, and 10000000 built characters,
 list items and object keys. With `expressionPolicy: 'strict'`, an evaluation that passes a limit
-stops, and the form reports error code 50. With the default policy `'warn'`, the form prints one
-warning in dev mode and the expression runs to the end. An expression with `'warn'` that runs
+stops, and its widget gets an error with code 50 (rule 45). For an expression of `states`, the
+form health gets that code. With the default policy `'warn'`, the form prints one warning in dev
+mode and the expression runs to the end. An expression with `'warn'` that runs
 inside an evaluation of an expression with `'strict'` has no count.
 
 A call counts 1 step. Each call of an arrow function counts 1 step, and 1 more for each 8 units
@@ -1221,7 +1244,7 @@ places, and a widget that reads each place reads the list each time.
   }
   ```
 
-  -> with `expressionPolicy: 'strict'` and 200 rows, the form health is errored with code 50, and
+  -> with `expressionPolicy: 'strict'` and 200 rows, the heading has an error with code 50, and
   its message names `EXPRESSION_TOO_MANY_STEPS`. With 20 rows the innermost function runs 8000
   times, and the heading shows `20`.
 
@@ -1277,7 +1300,8 @@ writes it. A space or a line break outside the `{{ }}` is other text.
 An expression starts at `{{` and ends at the first `}}` after it. So an expression cannot hold
 `}}`. Two closing braces of the expression need a space between them, for example the braces of
 an object inside an object. A closing brace at the end of the expression needs a space before the
-`}}`: `"{{ {a: 1}}}"` ends its expression at the first `}}`, and the form reports code 40.
+`}}`: `"{{ {a: 1}}}"` ends its expression at the first `}}`, and its widget gets an error with
+code 40.
 
 The `label` of an input and of an action is always a text. A prop named `label`, such as the
 label of a progress, is a prop, and it keeps the type. A `defaultValue`, an event name of `on`, a
@@ -1310,11 +1334,11 @@ the widget set, and not in a required key such as `type`. The form itself evalua
 of the first level, also the `type`.
 
 The validators of the host get the object of a `validator` that is one `{{ }}` as it is. An
-object that they reject gives code 60, as a validator of the definition does (rule 8). The form
-then stops updating until the app calls `setHealth` or sends a new config, also when the data
-that gave the object changes.
+object that they reject gives the input an error with code 60, as a validator of the definition
+does (rule 50). The next validation uses the object that the data gives then.
 
-The same is true for the result of a rule: a result that the validators reject gives code 60.
+The same is true for the result of a rule: a result that the validators reject gives the input
+an error with code 60.
 The validators of `@golemui/gui-validators` read a rule with the value `null` as no rule, and a
 message with the value `null` as no message of the app. So a validator from one `{{ }}` can hold
 a limit that the data does not have. A custom rule of the host gets the `null`.
@@ -1355,21 +1379,21 @@ a limit that the data does not have. A custom rule of the host gets the `null`.
   to remove the space.
 - Example: `"{{ { a: { b: 1 } } }}"` -> the object `{ a: { b: 1 } }`. The text
   `"{{ {a: {b: 1}} }}"` ends its expression at the first `}}`, so the expression is `{a: {b: 1`,
-  and the form reports code 40.
+  and its widget gets an error with code 40.
 - Example: an input with `"label": "{{ $form.count }}"` and a count of 0 -> the label is the text
   `0`. A progress has its label in the props: `"props": { "label": "{{ $form.count }}" }` -> the
   prop is the number `0`.
 - Example: `"validator": "{{ { type: 'string', pattern: $form.regex } }}"`, and the user types
-  `[` into the input `regex`. `[` is no pattern, so the validators throw -> code 60 with the path
-  of the input. The user types `[x]`, which is a pattern, and the form stays stopped.
-  `setHealth({ status: 'ok' })` computes the form again, and the next validation uses the new
-  pattern.
+  `[` into the input `regex`. `[` is no pattern, so the validators throw -> the input gets an
+  error with code 60 and the validation message `This field cannot be validated` (rule 50), and
+  the other widgets work. The user types `[x]`, which is a pattern -> the next validation uses
+  the new pattern, and the error is gone.
 - Example: the same input with `"validator": { "type": "string", "pattern": "{{ $form.regex }}" }`
-  -> the same results: code 60 after `[`, and the new pattern after `setHealth`.
+  -> the same results: the error with code 60 after `[`, and the new pattern after `[x]`.
 - Example: an app writes the definition as an object, and a getter of a rule of a validator
   object throws. The form reads the values of the first level of a validator object when it
-  compiles the definition -> the form does not throw. It reports form health code 12 with the
-  text of the error.
+  compiles the definition -> the form does not throw. The input gets an error with code 12 and
+  the text of the error (rule 45).
 - Status: follows.
 
 ### 43. A value that is exactly one `{{ }}` is evaluated again only when a value that it reads changes
@@ -1484,9 +1508,271 @@ validates the form, also with `validateOn: 'eager'`. The GolemUI display widgets
 
 - Status: follows.
 
+## Errors of one widget
+
+An expression of one widget can fail while the rest of the form works, for example a text that
+reads a field that the server did not send. Such a failure belongs to the widget. It must not
+stop the other widgets, and the app must get a report that names the widget.
+
+### 45. An expression that fails gives its widget an error, and the other widgets work
+
+A widget has values (its `label`, its props and its validator object) and conditions (`include`,
+`exclude`, `disabled`, `readonly`). When the computation of one of them throws, the form health
+stays `ok`. The widget gets an error, and the form computes every other widget.
+
+The form has one report with the errors of its widgets: an object with one key for each widget
+with an error, by uid, in the order of the document. A form without an error has an empty
+object. In `@golemui/core` the selector `widgetErrors` gives the report, and the view model of a
+widget has its entry as `widgetError`. An entry has four fields:
+
+- `code`: 11 for a condition that throws. 40 for a `{{ }}` or a param of a translation config
+  that throws or cannot be parsed. 50 for an expression that the form rejects (the expression
+  check and rule 40). 60 for a validator that throws (rule 50). 12 for another failure of a
+  value, for example a translator that throws. When that other failure throws a value with a
+  `code` that is a number, the error has that number.
+- `message`: the code in square brackets and the text of the failure.
+- `field`: the value or the condition that failed, for example `label`, `props.text`,
+  `validator` or `include.when`.
+- `hasGoodUpdate`: false when the widget is visible and the form has no computed values for it
+  (rules 46 and 47). True in every other case.
+
+The report is the same object while no entry changed, and an entry is the same object while its
+fields are the same. The app clears nothing: an error leaves the report when the computation
+works again, when the widget is removed, or when a widget above it becomes hidden.
+
+- Scenario: an order form has a heading that greets the user by name. The server sends a record
+  without the `user` object. The user must still fill in and submit the order.
+- Example:
+
+  ```json
+  {
+    "form": [
+      {
+        "uid": "title",
+        "kind": "display",
+        "type": "heading",
+        "props": { "text": "Hello {{ $form.user.name }}" }
+      },
+      { "uid": "amount", "kind": "input", "type": "numberinput", "path": "amount" }
+    ]
+  }
+  ```
+
+  with the data `{}` -> the form health is `{ status: 'ok' }`, the input `amount` works, and the
+  report is:
+
+  ```ts
+  {
+    title: {
+      code: 40,
+      message:
+        "[40] Failed to evaluate '{{$form.user.name}}': Cannot read properties of undefined (reading 'name')",
+      field: 'props.text',
+      hasGoodUpdate: false,
+    },
+  }
+  ```
+
+- Example: a repeater `users` whose row has a heading `greeting` with the text
+  `"Hi {{ $item.name.first }}"`, and the data `{ users: [{ name: { first: 'Ada' } }, {}] }` ->
+  `greeting[0]` shows `Hi Ada`, and the report has an error with code 40 for `greeting[1]`.
+- Example: an expression that the form rejects, in the row of a repeater with no rows -> no
+  error. The first row gives the error with code 50 to the widget of that row.
+- Status: follows.
+
+### 46. A widget with an error keeps the values of its last computation without an error
+
+A widget that the form computed before keeps its computed values while one of its values fails,
+so the user sees the widget as it was. Its error has `hasGoodUpdate: true`. With
+`hasGoodUpdate: false` the form has no computation of the widget without an error, so it has no
+values to show for it.
+
+A layout with a previous result keeps its last good title and other values. Its children follow
+current visibility. A required input revealed while the layout's title fails appears in the
+layout and participates in touching, validation and submission. Hiding it removes it from the
+rendered children and from data pruned of hidden inputs.
+
+A language change computes the values of the widgets again and evaluates no condition. So a
+widget with an error of a value is computed again, and a widget with an error of a condition
+keeps that error. A widget that fails for the new language keeps its texts of the language
+before.
+
+- Scenario: a heading shows the name of the customer. The app loads another record, and the
+  record has no customer for a moment.
+- Example: the form of rule 45 with the data `{ user: { name: 'Ada' } }` shows `Hello Ada`. Then
+  `setData({})` -> the heading still shows `Hello Ada`, and its error has `hasGoodUpdate: true`.
+  When the data has `user.name` again, the heading shows the new name and the error is gone.
+- Example: a translator throws for one key in Spanish, and the app changes the language from
+  English to Spanish -> the widget with that key keeps its English text and gets an error with
+  code 12. Every other widget shows its Spanish text.
+- Status: follows.
+
+### 47. A condition that fails keeps the last result of the conditions of its widget
+
+The conditions of a widget (`include`, `exclude`, `disabled`, `readonly`) give one result. When
+one of them throws, the widget keeps the result of the last computation in which none of them
+threw: a disabled input stays disabled, and a widget that its own condition hid stays hidden.
+Its error has `hasGoodUpdate: true`. The form still computes the values of such a widget with
+each change, so it shows its current label and uses its current validator object.
+
+A widget with no such result has no flags, and the form computes no values for it
+(`hasGoodUpdate: false`). It counts as visible, so its value stays in the data that `getData()`
+and the form events give.
+
+When a condition and a value of one widget fail in the same computation, the report has the
+error of the condition.
+
+- Scenario: an amount input is locked by a rule that the server sends with the record. A later
+  record comes without the rules.
+- Example: an input `amount` with `"disabled": { "when": "$form.rules.locked" }` and the data
+  `{ rules: { locked: true } }` is disabled. Then `setData({})` -> the input stays disabled, and
+  its error has code 11, `field: 'disabled.when'`, `hasGoodUpdate: true` and the message
+  `[11] Cannot read properties of undefined (reading 'locked')`.
+- Example: the same form starts with the data `{}` -> `amount` has no computed values, and its
+  error has `hasGoodUpdate: false`.
+- Status: follows.
+
+### 48. A widget below a hidden widget has no error
+
+The form evaluates no condition and no value of a widget while a widget above it is hidden. So
+such a widget has no error, and an error that it had leaves the report when a widget above it
+becomes hidden. It also keeps no result of its own conditions for the time when the widget
+above it shows again.
+
+- Scenario: a payment form has a section for bank transfers, which the user opens with a
+  checkbox. The IBAN input of the section has a rule from the server.
+- Example:
+
+  ```json
+  {
+    "form": [
+      {
+        "uid": "box",
+        "kind": "layout",
+        "type": "flex",
+        "include": { "when": "$form.show === true" },
+        "children": [
+          {
+            "uid": "iban",
+            "kind": "input",
+            "type": "textinput",
+            "path": "iban",
+            "include": { "when": "$form.rules.visible" }
+          }
+        ]
+      }
+    ]
+  }
+  ```
+
+  with the data `{ show: false }` -> `box` is hidden, the condition of `iban` is not evaluated,
+  and the report is empty.
+
+- Example: the same form with the data `{ show: true, rules: { visible: true } }`, then
+  `{ show: false, rules: { visible: true } }`, then `{ show: true }` -> `box` shows, and `iban`
+  has an error with code 11, `field: 'include.when'` and `hasGoodUpdate: false`. The result of
+  the first data is not used for the third data.
+- Status: follows.
+
+### 49. A widget with an error and no computed values blocks the submit
+
+The user cannot see or change an input that has no computed values, so the form must not submit
+without it. `isFormValid` is false while a widget with `hasGoodUpdate: false` is an input, or has
+a visible input below it at any depth. The form then sends no submit event. Such an input is not
+validated, and a submit attempt does not mark it as touched. A display widget or an action in
+that state never makes the form invalid.
+
+An input with an error and `hasGoodUpdate: true` is validated as before, with the validator
+object of its computed values. For an error of a value these are the values of its last
+computation without an error (rule 46). For an error of a condition they are the current values
+(rule 47).
+
+`$formIsInvalid` and `$errors` do not see a widget that blocks the submit (see the section
+"Validation").
+
+- Scenario: the required amount input of an order form has a `disabled` rule that reads a record
+  of the server, and the record did not come.
+- Example: the input `amount` of rule 47 has a `required` validator, and the form starts with the
+  data `{}`. The user presses the submit button -> no submit event, `isFormValid` is false, and
+  `amount` gets no validation message.
+- Status: follows.
+
+### 50. A validator that throws gives its input an error with code 60 and a fixed message
+
+A validator can throw, for example for a custom rule that the app did not register, for a
+pattern that is no regular expression, or for a schema with an async check. This is an error of
+that input. The form health stays `ok`, the other inputs are validated, and the form goes on
+updating.
+
+- The report has the error of the input: code 60, `field: 'validator'`, `hasGoodUpdate: true`,
+  and the message `[60] The validator of input "<path>" failed:` with the text of the cause.
+- The input gets the validation message `This field cannot be validated`, and shows it as it
+  shows every other message. It is the validation result of the path, so `isFormValid`,
+  `$formIsInvalid` and `$errors` see it, and the form does not submit while the input is
+  visible. The text is fixed English.
+- Each validation runs the validator again. When it works, the error and the message are gone.
+  The app clears nothing.
+- The form writes the cause to the console one time for each new cause, not at each validation.
+- A schema that returns a Promise or thenable gives the cause `Schema validation must be synchronous`.
+  This also applies to nested GUI custom rules and Promises from another JavaScript realm.
+  The form observes the rejection immediately and logs its original reason once per input path
+  while the cause persists. A changed reason or a new failure after recovery gets a new log entry.
+- When an override of a touched input changes a validation message, states, conditions,
+  computed values and final validity see the changed validation in the same dispatch. This
+  applies to ordinary validation messages and thrown validators, including recovery.
+- An error of a condition or of a value of the same input comes first in the report. A hidden
+  input has no error of its validator.
+- A language change validates the inputs that have a message again. For an input whose
+  validator threw before or throws now, the result of that validation replaces the result of
+  before.
+
+- Scenario: a payment form uses a custom rule for the IBAN. A new build of the app does not
+  register the rule. The user must still see the form, and the developer must see which input
+  failed.
+- Example: an input `iban` with `"validator": { "type": "custom", "iban": true }`, and the app
+  did not register `iban` in `customValidators`. The user presses the submit button -> no submit
+  event, the form health is `{ status: 'ok' }`, the input shows
+  `This field cannot be validated`, every other input shows its own result, and the report has
+  `iban` with code 60 and the message `[60] The validator of input "iban" failed:` with the
+  cause.
+- Status: follows.
+
+### 51. A failure that belongs to no widget still stops the whole form
+
+Some failures belong to no widget. They give a form health error: the form keeps the widgets
+and the report of before, and computes everything again with the next change.
+
+- A `states` expression that the form rejects: code 50.
+- An input in the row of a repeater whose `path` is outside the row, while the repeater has a
+  row: code 11.
+
+- Scenario: an agent writes a repeater, and gives the input of its row the path of another list.
+- Example: a repeater `items` whose row input has the path `other.items.name`, and the data
+  `{ items: [{}] }` -> the form health is errored with code 11 and the message
+  `[11] Path "other.items.name" is not inside the repeater row "items.items".` With the data
+  `{ items: [] }` the form health is `ok`.
+- Status: follows.
+
+### 52. The form component shows a fallback for a widget with no computed values, and sends `widgetErrors`
+
+The user must see that a part of the form is missing, and the app must get the report without a
+read of the store. The form component shows a fallback in the place of a widget whose error has
+`hasGoodUpdate: false`. A layout or a repeater in that state shows one fallback for all that is
+below it. The form component sends the event `widgetErrors` with the report: the report of the
+started form first, then each new report.
+
+- Scenario: the app of rule 45 sends each error of a widget to its error service, and the user
+  sees a box in the place of the heading that the form cannot compute.
+- Example: the form of rule 45 with the data `{}` -> a fallback in the place of the heading, and
+  one `widgetErrors` event with the report of rule 45.
+- Status: not yet. The form components show no fallback and send no `widgetErrors` event. A
+  widget with an error and no computed values renders without values in React and Vue, and with
+  the values of its definition (for example the text `Hello {{ $form.user.name }}`) in Lit and
+  Angular.
+
 ## Rules for form authors
 
-### 45. Menu item values are unique
+### 53. Menu item values are unique
 
 Two items with the same `value` in one menu are not supported. The form does not check it, and
 the items can render or select wrong.
@@ -1496,7 +1782,7 @@ the items can render or select wrong.
 - Example: `items: [{ label: 'Edit', value: 'edit' }, { label: 'Rename', value: 'edit' }]` -> not
   supported. Use a unique value for each item.
 
-### 46. A custom widget type has a hyphen
+### 54. A custom widget type has a hyphen
 
 The widget types without a hyphen are reserved for GolemUI. A custom widget, registered with
 `customWidgetLoaders` or in a widget set of its own, has a type with a hyphen, as a custom element

@@ -31,13 +31,16 @@ export type State = {
 
   /**
    * A definition that `REPLACE_DEFINITION` accepted and that the form does not show yet: its
-   * widgets cannot be computed, or the form has a health error that stops the derive.
+   * derive fails as a whole, or the form has a health error that stops the derive.
    * `formDef`, `compiled` and `instances` stay those of the definition that the form shows. The
    * next derive that succeeds computes this definition, and it then becomes the definition of
    * the form. `undefined` when no definition waits. The form health is errored while a
    * definition waits.
    */
   pendingDefinition?: PendingDefinition;
+
+  /** A duplicate uid prevents submission until the host supplies a usable definition. */
+  definitionHasDuplicateUids?: boolean;
 
   /**
    * One instance for each widget that exists for the current data: the widgets outside a
@@ -50,6 +53,9 @@ export type State = {
    * the process, so a write into one of them changes every form.
    */
   instances: WidgetInstanceTree;
+
+  /** Instance history after control removals, until a successful derive publishes the new rows. */
+  pendingRowInstances?: WidgetInstanceTree;
 
   /**
    * List of states computed for the current form state.
@@ -64,6 +70,14 @@ export type State = {
    * not be mutated directly.
    */
   validations: Record<DotPath, ValidationStatus>;
+
+  /**
+   * The message of what the validator of an input threw in the last validation, by the path of
+   * the input. Such an input has an error with code 60 in `instances.errors` while it is visible.
+   * Each validation writes this record again, so an entry stays until a validation in which the
+   * validator of its path does not throw.
+   */
+  validatorErrors: Record<DotPath, string>;
 
   /**
    * Tracks controls that have been _touched_ hence can display validation errors.
@@ -85,8 +99,10 @@ export type State = {
   widgetReportedIssuePaths: Record<DotPath, true>;
 
   /**
-   * Calculated on each derive and on each injected issue. It reads `validations` and
-   * `injectedValidations`, and only the paths of visible inputs count.
+   * Calculated on each derive, on each injected issue and on each language change. It reads
+   * `validations` and `injectedValidations`, and only the paths of visible inputs count. It is
+   * also `false` while a widget has an error and no computed widget, and that widget is an input
+   * or has a visible input below it.
    */
   isFormValid: boolean;
 
@@ -187,6 +203,7 @@ export const createInitialState = (lang: string): State => ({
   instances: emptyWidgetInstanceTree(),
   currentStates: [],
   validations: {},
+  validatorErrors: {},
   touchedControls: {},
   injectedValidations: {},
   widgetReportedIssuePaths: {},

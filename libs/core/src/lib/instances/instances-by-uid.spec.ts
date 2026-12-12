@@ -8,6 +8,7 @@ import { createInitialState, type State } from '../store/model';
 import { reducer } from '../store/reducer';
 import { buildWidgetInstances } from './build-instances';
 import { instancesByUid } from './instances-by-uid';
+import { NO_WIDGET_ERRORS } from './widget-error';
 import { emptyWidgetInstanceTree, forEachInstance, type WidgetInstance } from './widget-instance';
 
 /**
@@ -117,7 +118,9 @@ describe('instancesByUid', () => {
     const state = drive([init([textInput('email', 'email')]), setData({})]);
 
     expect(instancesByUid(state.instances)).toBe(instancesByUid(state.instances));
-    expect(instancesByUid({ root: state.instances.root })).toBe(instancesByUid(state.instances));
+    expect(instancesByUid({ root: state.instances.root, errors: NO_WIDGET_ERRORS })).toBe(
+      instancesByUid(state.instances),
+    );
   });
 
   it('gives the instances of the new tree after a derive that changed one', () => {

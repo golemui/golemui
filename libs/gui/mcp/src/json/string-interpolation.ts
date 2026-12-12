@@ -7,8 +7,8 @@ export type InterpolationFinding = {
   message: string;
   suggestion?: string;
   /**
-   * True when the form rejects the expression with every `expressionPolicy` and reports an
-   * errored `formHealth`. The tools report these findings as blocking errors.
+   * True when the form rejects the expression with every `expressionPolicy`, and its widget
+   * gets an error. The tools report these findings as blocking errors.
    */
   failsAtRuntime?: boolean;
 };

@@ -25,3 +25,27 @@ export const errorCodes = {
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+/**
+ * Gives a text for a value that the computation of a form threw. Code outside core, such as a
+ * function of the host or a translator, can throw a value of any type.
+ *
+ * @param thrown - The thrown value.
+ * @returns The `message` of an object that has a text there, otherwise the value as a string.
+ *   It never throws.
+ */
+export function messageOfThrownValue(thrown: unknown): string {
+  try {
+    if (typeof thrown === 'object' && thrown !== null) {
+      const { message } = thrown as { message?: unknown };
+      if (typeof message === 'string') {
+        return message;
+      }
+    }
+    return String(thrown);
+  } catch {
+    // The read of `message` can throw, and an object without a prototype has no conversion to
+    // a string.
+    return 'A value that has no text';
+  }
+}

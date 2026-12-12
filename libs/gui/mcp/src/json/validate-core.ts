@@ -6,8 +6,6 @@ import {
 } from '../shared/lint/reactive-expressions';
 import { lintBooleanValidators } from '../shared/lint/boolean-validator';
 import { lintStringInterpolations, type InterpolationFinding } from './string-interpolation';
-import { findRepeatedUids } from './repeated-uids';
-import { findInvalidWrittenUids } from './written-uids';
 
 export type ValidateInput = {
   formDefinition: unknown;
@@ -25,7 +23,11 @@ export type ValidateResult = {
  * The validation shared by the synchronous and the lazy entries: the schema errors of the walk,
  * then the lints the schema cannot express. Only where the validators come from differs.
  */
-export function runValidation(input: ValidateInput, validators: ValidatorLookup): ValidateResult {
+export function runValidation(
+  input: ValidateInput,
+  validators: ValidatorLookup,
+  uidErrors: FormattedError[],
+): ValidateResult {
   const { errors, warnings } = collectFormErrors(input.formDefinition, validators);
   const expressionFindings = lintReactiveExpressions(input.formDefinition);
   const interpolationFindings = lintStringInterpolations(input.formDefinition);
@@ -42,8 +44,8 @@ export function runValidation(input: ValidateInput, validators: ValidatorLookup)
     }),
   );
 
-  // The form rejects these expressions at runtime with an errored formHealth, so they are hard
-  // errors here, after the schema errors.
+  // The form rejects these expressions at runtime, so they are hard errors here, after the
+  // schema errors.
   for (const finding of expressionFindings.filter((f) => f.failsAtRuntime === true)) {
     errors.push({
       path: finding.path,
@@ -62,11 +64,7 @@ export function runValidation(input: ValidateInput, validators: ValidatorLookup)
       params: { expression: finding.slot },
     });
   }
-  // The decoder of the form rejects these written uids. The schema of a uid accepts any text.
-  errors.push(...findInvalidWrittenUids(input.formDefinition));
-  // The form keeps the state of a widget under its uid, so a repeated uid breaks it. The schema
-  // cannot express this.
-  errors.push(...findRepeatedUids(input.formDefinition));
+  errors.push(...uidErrors);
 
   // `valid` follows hard errors only — custom-widget warnings don't fail validation.
   return {

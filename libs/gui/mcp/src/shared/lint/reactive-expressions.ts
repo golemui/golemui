@@ -10,8 +10,9 @@ export type ExpressionFinding = {
   message: string;
   suggestion?: string;
   /**
-   * True when the form rejects the expression with every `expressionPolicy` and reports an
-   * errored `formHealth`. The tools report these findings as blocking errors.
+   * True when the form rejects the expression with every `expressionPolicy`. Its widget gets an
+   * error, and an expression of `states` gives an errored `formHealth`. The tools report these
+   * findings as blocking errors.
    */
   failsAtRuntime?: boolean;
 };
@@ -57,7 +58,7 @@ function runtimeSuggestion(issue: ExpressionIssue): string {
       ? `Use one of the allowed methods (${callableMethods}) or a host function called with \`$fn.<name>(...)\`. ${policies}`
       : `Change the expression as the message says. ${policies}`;
   }
-  return `The form rejects this expression and reports an errored \`formHealth\`. Expressions only read data. They can call \`$fn.<name>(...)\`, \`$log(...)\` and these methods: ${callableMethods}.`;
+  return `The form rejects this expression at runtime: its widget fails with error code 50, and in \`states\` the form reports an errored \`formHealth\`. Expressions only read data. They can call \`$fn.<name>(...)\`, \`$log(...)\` and these methods: ${callableMethods}.`;
 }
 
 /**

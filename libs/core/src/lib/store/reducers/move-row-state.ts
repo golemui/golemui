@@ -1,7 +1,12 @@
+import { isLayoutWidget } from '../../form-widget';
+import { sourceInRow } from '../../instances/build-instances';
+import { copyKeptResults } from '../../instances/kept-results';
 import {
   forEachInstance,
   innermostRowIndex,
+  previousIfSameInstances,
   type WidgetInstance,
+  type WidgetInstanceTree,
 } from '../../instances/widget-instance';
 import { type DotPath, type Uid } from '../../shared';
 import { copyOnWriteSet, isPlainObject, setOwnKey } from '../../utils/object';
@@ -41,7 +46,8 @@ export const moveRowState = (
   if (rowChange.type !== 'removed' || !Number.isInteger(rowChange.index) || rowChange.index < 0) {
     return state;
   }
-  const { uidMoves, pathMoves } = collectKeyMoves(state, repeaterPath, rowChange.index);
+  const before = state.pendingRowInstances ?? state.instances;
+  const { tree, uidMoves, pathMoves } = removeRow(before, repeaterPath, rowChange.index);
 
   const reportedPaths = new Set(Object.keys(state.widgetReportedIssuePaths));
 
@@ -51,6 +57,7 @@ export const moveRowState = (
     reportedPaths,
   );
   const validations = renameKeys(state.validations, pathMoves);
+  const validatorErrors = renameKeys(state.validatorErrors, pathMoves);
   const injectedValidations = renameKeys(
     state.injectedValidations,
     issueMoves(pathMoves, reportedPaths),
@@ -63,8 +70,10 @@ export const moveRowState = (
   );
 
   if (
+    tree === before &&
     touchedControls === state.touchedControls &&
     validations === state.validations &&
+    validatorErrors === state.validatorErrors &&
     injectedValidations === state.injectedValidations &&
     widgetPropOverrides === state.widgetPropOverrides &&
     pendingDefinition === state.pendingDefinition
@@ -76,9 +85,13 @@ export const moveRowState = (
     ...state,
     touchedControls,
     validations,
+    validatorErrors,
     injectedValidations,
     widgetPropOverrides,
   };
+  if (tree !== before) {
+    moved.pendingRowInstances = tree;
+  }
   // Written only when it changed: a state in which no definition waited has no key for one.
   if (pendingDefinition !== state.pendingDefinition) {
     moved.pendingDefinition = pendingDefinition;
@@ -147,57 +160,83 @@ type KeyMoves = Map<string, string | undefined>;
  * The keys of every widget below the rows of each repeater instance at the path. Two repeaters can
  * have one path, and a repeater inside a row has one instance for each row around it.
  */
-function collectKeyMoves(
-  state: State,
+function removeRow(
+  before: WidgetInstanceTree,
   repeaterPath: DotPath,
   removedIndex: number,
-): { uidMoves: KeyMoves; pathMoves: KeyMoves } {
+): { tree: WidgetInstanceTree; uidMoves: KeyMoves; pathMoves: KeyMoves } {
   const uidMoves: KeyMoves = new Map();
   const pathMoves: KeyMoves = new Map();
-
-  forEachInstance(state.instances.root, (repeater) => {
-    if (repeater.path !== repeaterPath) {
-      return;
-    }
-    // The index of a row of this repeater is at this level of the indexes of each widget below it.
-    const level = repeater.rowIndexes.length;
-    for (const row of repeater.rows) {
-      const index = innermostRowIndex(row);
-      if (index < removedIndex) {
-        continue;
+  function shiftRow(row: WidgetInstance, level: number, index: number): WidgetInstance {
+    const previousPath = row.itemPath as DotPath;
+    const movePath = (path: DotPath) =>
+      `${repeaterPath}.${index}${path.slice(previousPath.length)}`;
+    function shift(widget: WidgetInstance): WidgetInstance {
+      const rowIndexes = [...widget.rowIndexes];
+      rowIndexes[level] = index;
+      const oldSuffix = toRepeaterItemUid('' as Uid, widget.rowIndexes);
+      const uid = toRepeaterItemUid(widget.uid.slice(0, -oldSuffix.length) as Uid, rowIndexes);
+      uidMoves.set(widget.uid, uid);
+      const path = widget.path === undefined ? undefined : movePath(widget.path);
+      if (widget.path !== undefined) {
+        pathMoves.set(widget.path, path);
       }
-      // A row layout always has the path of its row.
-      const itemPath = row.itemPath as DotPath;
-      forEachInstance(row, (widget) => {
-        if (index === removedIndex) {
-          uidMoves.set(widget.uid, undefined);
-          if (widget.path !== undefined) {
-            pathMoves.set(widget.path, undefined);
-          }
-          return;
+      const source = sourceInRow(widget.source, uid, path);
+      copyKeptResults(widget.source, source);
+      const children = widget.children.length ? widget.children.map(shift) : widget.children;
+      const rows = widget.rows.length ? widget.rows.map(shift) : widget.rows;
+      let calculated = widget.calculated;
+      if (calculated !== undefined) {
+        const current = sourceInRow(calculated.current, uid, path);
+        if (isLayoutWidget(current)) {
+          current.children = children
+            .filter((child) => child.flags?.hidden !== true)
+            .map((child) => child.source);
         }
-        const newIndex = index - 1;
-        uidMoves.set(widget.uid, uidAtRowIndex(widget, level, newIndex));
-        if (widget.path !== undefined) {
-          pathMoves.set(
-            widget.path,
-            `${repeaterPath}.${newIndex}${widget.path.slice(itemPath.length)}`,
-          );
-        }
-      });
+        calculated = { source, current };
+      }
+      return {
+        ...widget,
+        uid,
+        path,
+        source,
+        calculated,
+        children,
+        rows,
+        rowIndexes,
+        itemPath: movePath(widget.itemPath as DotPath),
+      };
     }
-  });
-
-  return { uidMoves, pathMoves };
-}
-
-/** `name[1]` -> `name[0]`. The uid of the template can have brackets, so only its end changes. */
-function uidAtRowIndex(widget: WidgetInstance, level: number, newIndex: number): string {
-  const indexSuffix = toRepeaterItemUid('' as Uid, widget.rowIndexes);
-  const templateUid = widget.uid.slice(0, widget.uid.length - indexSuffix.length);
-  const indexes = [...widget.rowIndexes];
-  indexes[level] = newIndex;
-  return toRepeaterItemUid(templateUid as Uid, indexes);
+    return shift(row);
+  }
+  function visit(widget: WidgetInstance): WidgetInstance {
+    const children = previousIfSameInstances(widget.children, widget.children.map(visit));
+    const builtRows: WidgetInstance[] = [];
+    for (const row of widget.rows) {
+      const index = innermostRowIndex(row);
+      if (widget.path !== repeaterPath) {
+        builtRows.push(visit(row));
+      } else if (index < removedIndex) {
+        builtRows.push(row);
+      } else if (index === removedIndex) {
+        forEachInstance(row, (removed) => {
+          uidMoves.set(removed.uid, undefined);
+          if (removed.path !== undefined) {
+            pathMoves.set(removed.path, undefined);
+          }
+        });
+      } else {
+        builtRows.push(shiftRow(row, widget.rowIndexes.length, index - 1));
+      }
+    }
+    const rows = previousIfSameInstances(widget.rows, builtRows);
+    return children === widget.children && rows === widget.rows
+      ? widget
+      : { ...widget, children, rows };
+  }
+  const root = before.root === undefined ? undefined : visit(before.root);
+  const tree = root === before.root ? before : { ...before, root };
+  return { tree, uidMoves, pathMoves };
 }
 
 /** A reported issue stays at its path, and an issue that would move onto that path is deleted. */

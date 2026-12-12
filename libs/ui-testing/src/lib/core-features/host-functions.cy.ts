@@ -356,7 +356,7 @@ export const runHostFunctionsComponentTests = (baseMountFn: MountComponentFn) =>
     });
 
     describe('error path', () => {
-      it('should emit formHealth error when calling a $fn name the host did not provide', () => {
+      it('should keep the form health ok and show the other widgets when calling a $fn name the host did not provide', () => {
         mountFn({
           functions: hostFunctions,
           data: { name: 'jane' },
@@ -368,17 +368,28 @@ export const runHostFunctionsComponentTests = (baseMountFn: MountComponentFn) =>
                 type: 'alert',
                 props: { text: '{{$fn.missing($form.name)}}' },
               },
+              {
+                uid: 'greeting',
+                kind: 'display',
+                type: 'alert',
+                props: { text: 'Name: {{$fn.upper($form.name)}}' },
+              },
             ],
           }),
         });
 
-        cy.get('@formHealth').should('have.been.calledWithMatch', {
-          status: 'errored',
-          code: 40,
-        });
+        cy.get(`[id="${testDomId('greeting')}"]`).should('contain.text', 'Name: JANE');
+        // The widget with the error has no computed values. React and Vue render it without
+        // values. Lit and Angular render it with the values of the definition.
+        cy.get(`[id="${testDomId('broken-display')}"]`)
+          .invoke('text')
+          .should('be.oneOf', ['', '{{$fn.missing($form.name)}}']);
+        cy.get('.gui-form-health-error').should('not.exist');
+        cy.get('@formHealth').should('have.been.calledWith', { status: 'ok' });
+        cy.get('@formHealth').should('not.have.been.calledWithMatch', { status: 'errored' });
       });
 
-      it('should emit formHealth error when no functions were configured at all', () => {
+      it('should keep the form health ok and show the other widgets when no functions were configured at all', () => {
         mountFn({
           data: { name: 'jane' },
           formDef: defineForm({
@@ -389,14 +400,25 @@ export const runHostFunctionsComponentTests = (baseMountFn: MountComponentFn) =>
                 type: 'alert',
                 props: { text: '{{$fn.upper($form.name)}}' },
               },
+              {
+                uid: 'greeting',
+                kind: 'display',
+                type: 'alert',
+                props: { text: 'Name: {{$form.name}}' },
+              },
             ],
           }),
         });
 
-        cy.get('@formHealth').should('have.been.calledWithMatch', {
-          status: 'errored',
-          code: 40,
-        });
+        cy.get(`[id="${testDomId('greeting')}"]`).should('contain.text', 'Name: jane');
+        // The widget with the error has no computed values. React and Vue render it without
+        // values. Lit and Angular render it with the values of the definition.
+        cy.get(`[id="${testDomId('broken-display')}"]`)
+          .invoke('text')
+          .should('be.oneOf', ['', '{{$fn.upper($form.name)}}']);
+        cy.get('.gui-form-health-error').should('not.exist');
+        cy.get('@formHealth').should('have.been.calledWith', { status: 'ok' });
+        cy.get('@formHealth').should('not.have.been.calledWithMatch', { status: 'errored' });
       });
     });
   });

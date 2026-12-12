@@ -632,9 +632,9 @@ const REACTIVE_SCOPE_CONCEPT: GetConceptResult = {
         'Use `$fn` to keep complex derivations (totals, currency conversion, formatting) out of the ' +
         'expression string and inside typed, testable host code. ' +
         'The MCP tool has no knowledge of which function names the host supplies. ' +
-        'Calling a name the host did not provide throws at evaluation time: template slots surface a ' +
-        'form-health error, `when` conditions in flags propagate the error, and `states` treat the ' +
-        'expression as `false`. ' +
+        'Calling a name the host did not provide throws at evaluation time: a template slot or a ' +
+        '`when` condition gives its widget an error while the other widgets work, and `states` ' +
+        'treat the expression as `false`. ' +
         'Host functions MUST be pure: derive the result only from the arguments, no side effects. ' +
         'The form keeps the result of a value that is exactly one `{{}}` slot, and evaluates the slot ' +
         'again only when a value that it reads changes. So a function that reads the clock or a ' +

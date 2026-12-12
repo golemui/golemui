@@ -186,7 +186,7 @@ const exampleForms = readdirSync(GOLDENS_DIRECTORY)
 
 describe('reducer: the widget instances', () => {
   it('has no instance before a form definition', () => {
-    expect(createInitialState('en-US').instances).toEqual({ root: undefined });
+    expect(createInitialState('en-US').instances).toEqual({ root: undefined, errors: {} });
   });
 
   it('has the instances of the widgets outside a repeater after INITIALIZE', () => {

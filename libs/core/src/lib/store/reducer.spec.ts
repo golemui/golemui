@@ -216,6 +216,22 @@ const childUidsOf = (state: State, uid: string): (string | undefined)[] =>
     (child) => child.uid as string | undefined,
   );
 
+/** Fails the whole derive with code 11 while `broken` has a row. */
+const repeaterWithWrongRowPath = {
+  uid: 'broken',
+  kind: 'input',
+  type: 'repeater',
+  path: 'broken',
+  props: {
+    template: {
+      uid: 'brokenRow',
+      kind: 'layout',
+      type: 'flex',
+      children: [{ uid: 'brokenName', kind: 'input', type: 'textinput', path: 'other.items.name' }],
+    },
+  },
+};
+
 // -----------------------------------------------------------------------------
 // Fixtures
 //
@@ -603,8 +619,8 @@ const makeSubmitRevealFormDef = () => ({
 });
 
 /**
- * An interpolation that reads through a missing object. It throws while resolving props, which is
- * how a test drives the form into an errored `formHealth`.
+ * An interpolation that reads through a missing object. It throws while resolving props, which
+ * gives the widget `oops` an error.
  */
 const makeBrokenInterpolationFormDef = () => ({
   states: { adult: '$form.age >= 18' },
@@ -614,7 +630,7 @@ const makeBrokenInterpolationFormDef = () => ({
   ],
 });
 
-/** A `when` condition that reads through a missing object, so the flags pass throws. */
+/** A `when` condition that reads through a missing object, so the condition of `gate` throws. */
 const makeBrokenWhenFormDef = () => ({
   form: [
     {
@@ -628,35 +644,13 @@ const makeBrokenWhenFormDef = () => ({
 });
 
 /**
- * A repeater whose row template interpolates a host function that does not exist. With no rows
- * the props pass has nothing to resolve, so the first derive succeeds and adding a row throws a
- * code 40 while the rows are being resolved.
+ * A heading and a repeater whose row input has a path outside the row. With no rows the first
+ * derive succeeds, and adding a row fails the whole derive with code 11.
  */
-const makeBrokenRowPropFormDef = () => ({
+const makeWrongRowPathFormDef = () => ({
   form: [
     { uid: 'title', kind: 'display', type: 'heading', props: { text: 'Users' } },
-    {
-      uid: 'users',
-      kind: 'input',
-      type: 'repeater',
-      path: 'users',
-      props: {
-        template: {
-          uid: 'usersRow',
-          kind: 'layout',
-          type: 'flex',
-          children: [
-            {
-              uid: 'greeting',
-              kind: 'display',
-              type: 'heading',
-              props: { text: 'Hi {{$fn.missing()}}' },
-            },
-            { uid: 'name', kind: 'input', type: 'textinput', path: 'users.items.name' },
-          ],
-        },
-      },
-    },
+    repeaterWithWrongRowPath,
   ],
 });
 
@@ -1255,10 +1249,14 @@ describe('reducer end-to-end', () => {
       const reduce = makeReducer();
       const state = reduce(noRows, setData({ users: [{ name: 'Ada' }] }));
 
-      expect(state.formHealth).toMatchObject({
-        status: 'errored',
-        code: 40,
-        message: expect.stringContaining("'{{$form.users.items.name}}'"),
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        'title[0]': {
+          code: 40,
+          message: expect.stringContaining("'{{$form.users.items.name}}'"),
+          field: 'props.text',
+          hasGoodUpdate: false,
+        },
       });
     });
   });
@@ -1653,7 +1651,7 @@ describe('reducer end-to-end', () => {
       expect(state.isFormValid).toBe(true);
     });
 
-    it('stays invalid after a failed validator when the issues are cleared', () => {
+    it('stays invalid after a validator that throws when the issues are cleared', () => {
       const failingValidators: ValidatorFn<any> = () => {
         throw new Error('broken validator');
       };
@@ -1672,7 +1670,8 @@ describe('reducer end-to-end', () => {
       );
       consoleError.mockRestore();
 
-      expect(state.formHealth).toMatchObject({ code: errorCodes.validationError });
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.validations['firstName']).toEqual(['This field cannot be validated']);
       expect(state.isFormValid).toBe(false);
     });
   });
@@ -1944,31 +1943,40 @@ describe('reducer end-to-end', () => {
   // ---------------------------------------------------------------------------
 
   describe('form health', () => {
-    it('reports an errored form when a prop interpolation throws, and publishes no widgets', () => {
+    it('reports the error of the widget when a prop interpolation throws, and publishes the other widgets', () => {
       const state = drive([init(makeBrokenInterpolationFormDef()), setData({ age: 21 })]);
 
-      expect(state.formHealth).toEqual({
-        status: 'errored',
-        message:
-          "[40] Failed to evaluate '{{$form.missing.deep}}': Cannot read properties of undefined (reading 'deep')",
-        code: 40,
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        oops: {
+          code: 40,
+          message:
+            "[40] Failed to evaluate '{{$form.missing.deep}}': Cannot read properties of undefined (reading 'deep')",
+          field: 'props.text',
+          hasGoodUpdate: false,
+        },
       });
 
-      // The failed derive publishes nothing, so this first one leaves the form with no widgets
-      // and no states rather than with the placeholder entries the props pass was filling.
-      expect(state.currentStates).toEqual([]);
-      expect(calculatedByUid(state)).toEqual({});
+      // The widget with the error has no computed widget. The states and the other widgets are
+      // computed.
+      expect(state.currentStates).toEqual(['adult']);
+      expect(Object.keys(calculatedByUid(state))).toEqual(['#0', 'fine']);
+      expect(propsOf(state, 'fine')['text']).toBe('plain');
       expect(state.data).toEqual({ age: 21 });
     });
 
     it('recovers from an interpolation error as soon as the data computes again', () => {
       const errored = drive([init(makeBrokenInterpolationFormDef()), setData({ age: 21 })]);
-      expect(errored.formHealth.status).toBe('errored');
+      expect(errored.formHealth).toEqual({ status: 'ok' });
+      expect(errored.instances.errors).toEqual({
+        oops: expect.objectContaining({ code: 40, field: 'props.text', hasGoodUpdate: false }),
+      });
 
       const reduce = makeReducer();
       const state = reduce(errored, setData({ age: 10, missing: { deep: 'there' } }));
 
       expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({});
       expect(propsOf(state, 'oops')['text']).toBe('Hi there');
       expect(propsOf(state, 'fine')['text']).toBe('plain');
       // The states are computed again too, they are not frozen at the errored values.
@@ -1984,17 +1992,24 @@ describe('reducer end-to-end', () => {
       const reduce = makeReducer();
       const errored = reduce(ok, setData({}));
 
-      expect(errored.formHealth.status).toBe('errored');
-      if (errored.formHealth.status === 'errored') {
-        expect(errored.formHealth.code).toBe(11);
-        expect(errored.formHealth.message.startsWith('[11] ')).toBe(true);
-      }
-      // The data change is applied, nothing computed from it is.
+      expect(errored.formHealth).toEqual({ status: 'ok' });
+      expect(errored.instances.errors).toEqual({
+        gate: {
+          code: 11,
+          message: "[11] Cannot read properties of undefined (reading 'deep')",
+          field: 'include.when',
+          hasGoodUpdate: true,
+        },
+      });
+      // The data change is applied. Each widget keeps its result of before.
       expect(errored.data).toEqual({});
-      expect(errored.instances).toBe(ok.instances);
+      expect(flagsOf(errored, 'gate')).toBe(flagsOf(ok, 'gate'));
+      expect(calculatedOf(errored, 'gate')).toBe(calculatedOf(ok, 'gate'));
+      expect(instanceOf(errored, 'fine')).toBe(instanceOf(ok, 'fine'));
 
       const healed = reduce(errored, setData({ missing: { deep: 2 } }));
       expect(healed.formHealth).toEqual({ status: 'ok' });
+      expect(healed.instances.errors).toEqual({});
       expect(flagsOf(healed, 'gate')).toEqual({ hidden: true });
     });
 
@@ -2034,7 +2049,10 @@ describe('reducer end-to-end', () => {
     });
 
     it('SET_FORM_HEALTH sets the status without running any stage', () => {
-      const errored = drive([init(makeBrokenInterpolationFormDef()), setData({})]);
+      const errored = drive([
+        init({ form: [repeaterWithWrongRowPath] }),
+        setData({ broken: [{}] }),
+      ]);
       expect(errored.formHealth.status).toBe('errored');
 
       const reduce = makeReducer();
@@ -2075,16 +2093,21 @@ describe('reducer end-to-end', () => {
         (current, action) => reduce(current, action),
         createInitialState('en-US'),
       );
-      expect(errored.formHealth).toEqual({
-        status: 'errored',
-        message: '[12] no catalog',
-        code: 12,
+      expect(errored.formHealth).toEqual({ status: 'ok' });
+      expect(errored.instances.errors).toEqual({
+        status: {
+          code: 12,
+          message: '[12] no catalog',
+          field: 'props.text',
+          hasGoodUpdate: false,
+        },
       });
 
       translatorBroken = false;
       const healed = reduce(errored, setData({}));
 
       expect(healed.formHealth).toEqual({ status: 'ok' });
+      expect(healed.instances.errors).toEqual({});
       expect(propsOf(healed, 'status')['text']).toBe('translated:status');
     });
 
@@ -2098,19 +2121,19 @@ describe('reducer end-to-end', () => {
             path: 'nickname',
             defaultValue: 'x',
           },
-          { uid: 'oops', kind: 'display', type: 'heading', props: { text: '{{ $form.a.b }}' } },
+          repeaterWithWrongRowPath,
         ],
       };
-      const errored = drive([init(formDef), setData({})]);
+      const errored = drive([init(formDef), setData({ broken: [{}] })]);
 
-      expect(errored.formHealth).toMatchObject({ status: 'errored', code: 40 });
-      expect(errored.data).toEqual({});
+      expect(errored.formHealth).toMatchObject({ status: 'errored', code: 11 });
+      expect(errored.data).toEqual({ broken: [{}] });
 
       const reduce = makeReducer();
-      const healed = reduce(errored, setData({ a: { b: 1 } }));
+      const healed = reduce(errored, setData({ broken: [] }));
 
       expect(healed.formHealth).toEqual({ status: 'ok' });
-      expect(healed.data).toEqual({ a: { b: 1 }, nickname: 'x' });
+      expect(healed.data).toEqual({ broken: [], nickname: 'x' });
     });
 
     it('renders no rows and stays ok for a repeater under a null parent', () => {
@@ -2954,34 +2977,22 @@ describe('reducer end-to-end', () => {
     it('touches an input that a failing derive reveals only after the next good derive', () => {
       const formDef = {
         ...makeGatedInputFormDef(),
-        form: [
-          ...makeGatedInputFormDef().form,
-          {
-            uid: 'oops',
-            kind: 'display',
-            type: 'heading',
-            props: { text: '{{$form.missing.deep}}' },
-          },
-        ],
+        form: [...makeGatedInputFormDef().form, repeaterWithWrongRowPath],
       };
-      const validated = drive([
-        init(formDef),
-        setData({ age: 10, missing: { deep: 1 } }),
-        validateAllAction,
-      ]);
+      const validated = drive([init(formDef), setData({ age: 10 }), validateAllAction]);
       expect(validated.allControlsValidated).toBe(true);
 
       const reduce = makeReducer();
-      const errored = reduce(validated, setData({ age: 21 }));
+      const errored = reduce(validated, setData({ age: 21, broken: [{}] }));
 
-      expect(errored.formHealth).toMatchObject({ status: 'errored', code: 40 });
-      expect(errored.touchedControls).toEqual({});
+      expect(errored.formHealth).toMatchObject({ status: 'errored', code: 11 });
+      expect(errored.touchedControls).toEqual({ broken: true });
       expect(errored.validations['secret']).toBeUndefined();
 
-      const healed = reduce(errored, setData({ age: 21, missing: { deep: 1 } }));
+      const healed = reduce(errored, setData({ age: 21, broken: [] }));
 
       expect(healed.formHealth).toEqual({ status: 'ok' });
-      expect(healed.touchedControls).toEqual({ secret: true });
+      expect(healed.touchedControls).toEqual({ broken: true, secret: true });
       expect(healed.validations['secret']).toEqual(['required']);
       expect(healed.isFormValid).toBe(false);
     });
@@ -3526,58 +3537,50 @@ describe('reducer end-to-end', () => {
   // `fillCalculatedWidgets` seeds new entries with an empty `current`, and a state carrying
   // those placeholders renders widgets with no type and no props.
   describe('a derive-owned error discards the whole pass', () => {
-    it('publishes no half-computed widgets when the props pass fails on a new row', () => {
-      const ok = drive([init(makeBrokenRowPropFormDef()), setData({ users: [] })]);
+    it('publishes no half-computed widgets when the derive fails on a new row', () => {
+      const ok = drive([init(makeWrongRowPathFormDef()), setData({ broken: [] })]);
       expect(ok.formHealth).toEqual({ status: 'ok' });
 
       const reduce = makeReducer();
-      const errored = reduce(ok, setData({ users: [{ name: 'Ada' }] }));
+      const errored = reduce(ok, setData({ broken: [{ name: 'Ada' }] }));
 
       expect(errored.formHealth.status).toBe('errored');
       if (errored.formHealth.status === 'errored') {
-        expect(errored.formHealth.code).toBe(40);
+        expect(errored.formHealth.code).toBe(11);
       }
       // The data change is stored, nothing computed from it is.
-      expect(errored.data).toEqual({ users: [{ name: 'Ada' }] });
+      expect(errored.data).toEqual({ broken: [{ name: 'Ada' }] });
       expect(errored.instances).toBe(ok.instances);
       // No entry for the row the failed pass was resolving, and no empty placeholder anywhere.
-      expect(calculatedOf(errored, 'greeting[0]')).toBeUndefined();
+      expect(calculatedOf(errored, 'brokenName[0]')).toBeUndefined();
       const currents = Object.values(calculatedByUid(errored)).map((entry) => entry.current);
       expect(currents.every((current) => Object.keys(current).length > 0)).toBe(true);
     });
 
-    it('recovers the row on the next derive once the props resolve', () => {
+    it('recovers on the next derive once the data has no row', () => {
       const errored = drive([
-        init(makeBrokenRowPropFormDef()),
-        setData({ users: [] }),
-        setData({ users: [{ name: 'Ada' }] }),
+        init(makeWrongRowPathFormDef()),
+        setData({ broken: [] }),
+        setData({ broken: [{ name: 'Ada' }] }),
       ]);
       expect(errored.formHealth.status).toBe('errored');
 
       const reduce = makeReducer();
-      const healed = reduce(errored, setData({ users: [] }));
+      const healed = reduce(errored, setData({ broken: [] }));
 
       expect(healed.formHealth).toEqual({ status: 'ok' });
-      expect(calculatedOf(healed, 'greeting[0]')).toBeUndefined();
+      expect(calculatedOf(healed, 'brokenName[0]')).toBeUndefined();
       expect(propsOf(healed, 'title')['text']).toBe('Users');
     });
 
     it('keeps the entries of a removed row when the pass fails, and drops them in the next good derive', () => {
       const formDef = {
         ...makeBaseFormDef(),
-        form: [
-          ...makeBaseFormDef().form,
-          {
-            uid: 'oops',
-            kind: 'display',
-            type: 'heading',
-            props: { text: '{{$form.missing.deep}}' },
-          },
-        ],
+        form: [...makeBaseFormDef().form, repeaterWithWrongRowPath],
       };
       const twoRows = drive([
         init(formDef),
-        setData({ missing: { deep: 1 }, users: [{}, {}] }),
+        setData({ users: [{}, {}] }),
         validateAllAction,
         {
           type: 'OVERRIDE_WIDGET_PROP',
@@ -3589,15 +3592,15 @@ describe('reducer end-to-end', () => {
       expect(twoRows.widgetPropOverrides['name[1]']).toEqual({ placeholder: 'Second' });
 
       const reduce = makeReducer();
-      const errored = reduce(twoRows, setData({ users: [{}] }));
+      const errored = reduce(twoRows, setData({ users: [{}], broken: [{}] }));
 
-      expect(errored.formHealth).toMatchObject({ status: 'errored', code: 40 });
+      expect(errored.formHealth).toMatchObject({ status: 'errored', code: 11 });
       expect(errored.touchedControls['users.1.name']).toBe(true);
       expect(errored.widgetPropOverrides['name[1]']).toEqual({ placeholder: 'Second' });
       expect(errored.validations).toHaveProperty('users.1.name');
       expect(calculatedByUid(errored)).toHaveProperty('name[1]');
 
-      const healed = reduce(errored, setData({ missing: { deep: 1 }, users: [{}] }));
+      const healed = reduce(errored, setData({ users: [{}] }));
 
       expect(healed.formHealth).toEqual({ status: 'ok' });
       expect(healed.touchedControls).not.toHaveProperty('users.1.name');
@@ -3800,19 +3803,30 @@ describe('reducer end-to-end', () => {
         setData({ name: 'Ada' }),
       ]);
 
-      expect(state.formHealth).toEqual({
-        status: 'errored',
-        code: 50,
-        message: `[50] Rejected expression "${injection}": [EXPRESSION_REJECTED] The assignment "=" writes into the data. Expressions can only read.`,
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        title: {
+          code: 50,
+          message: `[50] Rejected expression "${injection}": [EXPRESSION_REJECTED] The assignment "=" writes into the data. Expressions can only read.`,
+          field: 'props.text',
+          hasGoodUpdate: false,
+        },
       });
       expect(state.data).toEqual({ name: 'Ada' });
     });
 
     it.each([
-      ['a {{ }} interpolation', heading({ props: { text: "Hi {{ $form.injected = 'yes' }}" } })],
+      [
+        'a {{ }} interpolation',
+        heading({ props: { text: "Hi {{ $form.injected = 'yes' }}" } }),
+        'title',
+        'props.text',
+      ],
       [
         'an include.when rule',
         heading({ include: { when: "($form.injected = 'yes') === 'yes'" } }),
+        'title',
+        'include.when',
       ],
       [
         'a disabled.when rule',
@@ -3823,14 +3837,16 @@ describe('reducer end-to-end', () => {
           path: 'name',
           disabled: { when: '$form.tags.push(1) > 0' },
         },
+        'name',
+        'disabled.when',
       ],
-    ])('fails %s that writes into the data', (_site, widget) => {
+    ])('fails %s that writes into the data', (_site, widget, uid, field) => {
       const state = drive([init({ form: [widget] }), setData({ name: 'Ada', tags: [] })]);
 
-      expect(state.formHealth.status).toBe('errored');
-      if (state.formHealth.status === 'errored') {
-        expect(state.formHealth.code).toBe(50);
-      }
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        [uid]: expect.objectContaining({ code: 50, field, hasGoodUpdate: false }),
+      });
       expect(state.data).toEqual({ name: 'Ada', tags: [] });
     });
 
@@ -3855,11 +3871,15 @@ describe('reducer end-to-end', () => {
         setData({}),
       ]);
 
-      expect(state.formHealth.status).toBe('errored');
-      if (state.formHealth.status === 'errored') {
-        expect(state.formHealth.code).toBe(50);
-        expect(state.formHealth.message).toContain('Rejected call');
-      }
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        title: {
+          code: 50,
+          message: expect.stringContaining('Rejected call'),
+          field: 'props.text',
+          hasGoodUpdate: false,
+        },
+      });
     });
 
     it('runs a method outside the allowed list with the warn policy and fails it with strict', () => {
@@ -3871,11 +3891,15 @@ describe('reducer end-to-end', () => {
       expect(flagsOf(warned, 'title')).toEqual({ hidden: false });
 
       const strict = driveWithPolicy('strict', [init(formDef), setData({ name: 'Ada' })]);
-      expect(strict.formHealth.status).toBe('errored');
-      if (strict.formHealth.status === 'errored') {
-        expect(strict.formHealth.code).toBe(50);
-        expect(strict.formHealth.message).toContain('"startsWith"');
-      }
+      expect(strict.formHealth).toEqual({ status: 'ok' });
+      expect(strict.instances.errors).toEqual({
+        title: {
+          code: 50,
+          message: expect.stringContaining('"startsWith"'),
+          field: 'include.when',
+          hasGoodUpdate: false,
+        },
+      });
     });
 
     it('recovers when the repeater row that holds a rejected expression is removed', () => {
@@ -3898,12 +3922,20 @@ describe('reducer end-to-end', () => {
         ],
       };
       const errored = drive([init(formDef), setData({ users: [{ tags: ['a'] }] })]);
-      expect(errored.formHealth.status).toBe('errored');
+      expect(errored.formHealth).toEqual({ status: 'ok' });
+      expect(errored.instances.errors).toEqual({
+        'rowTitle[0]': expect.objectContaining({
+          code: 50,
+          field: 'props.text',
+          hasGoodUpdate: false,
+        }),
+      });
       expect(errored.data).toEqual({ users: [{ tags: ['a'] }] });
 
       const reduce = makeReducer();
       const healed = reduce(errored, setData({ users: [] }));
       expect(healed.formHealth).toEqual({ status: 'ok' });
+      expect(healed.instances.errors).toEqual({});
     });
 
     describe('size limits', () => {
@@ -3932,12 +3964,16 @@ describe('reducer end-to-end', () => {
         (limit, expression) => {
           const state = driveWithPolicy('strict', [init(showWhen(expression)), setData({ a: 1 })]);
 
-          expect(state.formHealth.status).toBe('errored');
-          if (state.formHealth.status === 'errored') {
-            expect(state.formHealth.code).toBe(50);
-            expect(state.formHealth.message).toContain('[EXPRESSION_TOO_LARGE]');
-            expect(state.formHealth.message).toContain(limit);
-          }
+          expect(state.formHealth).toEqual({ status: 'ok' });
+          expect(state.instances.errors).toEqual({
+            title: {
+              code: 50,
+              message: expect.stringContaining('[EXPRESSION_TOO_LARGE]'),
+              field: 'include.when',
+              hasGoodUpdate: false,
+            },
+          });
+          expect(state.instances.errors['title'].message).toContain(limit);
         },
       );
 
@@ -3990,52 +4026,69 @@ describe('reducer end-to-end', () => {
         right: 'a'.repeat(1_000_000),
         half: 'a'.repeat(6_000_000),
       };
-      /** The places of an expression in a form, each with the text that its error quotes. */
-      const sites = (expression: string): [string, Record<string, unknown>, string][] => [
+      /**
+       * The places of an expression in a form, each with the text that its error quotes and the
+       * field of the widget that gets the error. A states expression has no such field, because
+       * it fails the whole derive.
+       */
+      const sites = (
+        expression: string,
+      ): [string, Record<string, unknown>, string, string | undefined][] => [
         [
           'an include.when rule',
           { form: [heading({ include: { when: expression } })] },
           expression,
+          'include.when',
         ],
         [
           'a {{ }} interpolation',
           { form: [heading({ props: { text: `{{ ${expression} }}` } })] },
           expression,
+          'props.text',
         ],
         // The form puts a states expression in parentheses.
         [
           'a states expression',
           { states: { busy: expression }, form: [heading({})] },
           `(${expression})`,
+          undefined,
         ],
       ];
 
       it.each(sites(tooManySteps))(
         'fails %s that needs too many steps with the strict policy',
-        (_site, formDef, quoted) => {
+        (_site, formDef, quoted, field) => {
           const state = driveWithPolicy('strict', [init(formDef), setData(data)]);
+          const message = expect.stringContaining(
+            `Rejected expression "${quoted}": [EXPRESSION_TOO_MANY_STEPS] The evaluation used more than 1000000 steps.`,
+          );
 
-          expect(state.formHealth.status).toBe('errored');
-          if (state.formHealth.status === 'errored') {
-            expect(state.formHealth.code).toBe(50);
-            expect(state.formHealth.message).toContain(
-              `Rejected expression "${quoted}": [EXPRESSION_TOO_MANY_STEPS] The evaluation used more than 1000000 steps.`,
-            );
+          if (field === undefined) {
+            expect(state.formHealth).toEqual({ status: 'errored', code: 50, message });
+          } else {
+            expect(state.formHealth).toEqual({ status: 'ok' });
+            expect(state.instances.errors).toEqual({
+              title: { code: 50, message, field, hasGoodUpdate: false },
+            });
           }
         },
       );
 
       it.each(sites(buildsTooMuch))(
         'fails %s that builds too much with the strict policy',
-        (_site, formDef, quoted) => {
+        (_site, formDef, quoted, field) => {
           const state = driveWithPolicy('strict', [init(formDef), setData(data)]);
+          const message = expect.stringContaining(
+            `Rejected expression "${quoted}": [EXPRESSION_BUILDS_TOO_MUCH] The evaluation built more than 10000000 characters`,
+          );
 
-          expect(state.formHealth.status).toBe('errored');
-          if (state.formHealth.status === 'errored') {
-            expect(state.formHealth.code).toBe(50);
-            expect(state.formHealth.message).toContain(
-              `Rejected expression "${quoted}": [EXPRESSION_BUILDS_TOO_MUCH] The evaluation built more than 10000000 characters`,
-            );
+          if (field === undefined) {
+            expect(state.formHealth).toEqual({ status: 'errored', code: 50, message });
+          } else {
+            expect(state.formHealth).toEqual({ status: 'ok' });
+            expect(state.instances.errors).toEqual({
+              title: { code: 50, message, field, hasGoodUpdate: false },
+            });
           }
         },
       );
@@ -4090,7 +4143,14 @@ describe('reducer end-to-end', () => {
       it('recovers when the data changes and the evaluation is within the limits again', () => {
         const formDef = { form: [heading({ include: { when: tooManySteps } })] };
         const errored = driveWithPolicy('strict', [init(formDef), setData(data)]);
-        expect(errored.formHealth.status).toBe('errored');
+        expect(errored.formHealth).toEqual({ status: 'ok' });
+        expect(errored.instances.errors).toEqual({
+          title: expect.objectContaining({
+            code: 50,
+            field: 'include.when',
+            hasGoodUpdate: false,
+          }),
+        });
 
         const recovered = driveWithPolicy('strict', [
           init(formDef),
@@ -4099,6 +4159,7 @@ describe('reducer end-to-end', () => {
         ]);
 
         expect(recovered.formHealth).toEqual({ status: 'ok' });
+        expect(recovered.instances.errors).toEqual({});
         expect(flagsOf(recovered, 'title')).toEqual({ hidden: false });
       });
     });
@@ -4141,10 +4202,10 @@ describe('reducer end-to-end', () => {
         setData({}),
       ]);
 
-      expect(state.formHealth.status).toBe('errored');
-      if (state.formHealth.status === 'errored') {
-        expect(state.formHealth.code).toBe(40);
-      }
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        title: expect.objectContaining({ code: 40, field: 'props.text', hasGoodUpdate: false }),
+      });
     });
 
     it('fails with code 11 for an include.when rule that reads an unknown root', () => {
@@ -4153,10 +4214,10 @@ describe('reducer end-to-end', () => {
         setData({}),
       ]);
 
-      expect(state.formHealth.status).toBe('errored');
-      if (state.formHealth.status === 'errored') {
-        expect(state.formHealth.code).toBe(11);
-      }
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        title: expect.objectContaining({ code: 11, field: 'include.when', hasGoodUpdate: false }),
+      });
     });
   });
 
@@ -4402,10 +4463,10 @@ describe('reducer end-to-end', () => {
           setData({}),
         ]);
 
-        expect(state.formHealth.status).toBe('errored');
-        if (state.formHealth.status === 'errored') {
-          expect(state.formHealth.code).toBe(40);
-        }
+        expect(state.formHealth).toEqual({ status: 'ok' });
+        expect(state.instances.errors).toEqual({
+          title: expect.objectContaining({ code: 40, field: 'props.text', hasGoodUpdate: false }),
+        });
       });
 
       it('fails with code 11 for an include.when rule that reads a property of the name', () => {
@@ -4414,10 +4475,10 @@ describe('reducer end-to-end', () => {
           setData({}),
         ]);
 
-        expect(state.formHealth.status).toBe('errored');
-        if (state.formHealth.status === 'errored') {
-          expect(state.formHealth.code).toBe(11);
-        }
+        expect(state.formHealth).toEqual({ status: 'ok' });
+        expect(state.instances.errors).toEqual({
+          title: expect.objectContaining({ code: 11, field: 'include.when', hasGoodUpdate: false }),
+        });
       });
 
       it('gives the name the type undefined', () => {
@@ -4529,10 +4590,10 @@ describe('reducer end-to-end', () => {
         setData({}),
       ]);
 
-      expect(state.formHealth.status).toBe('errored');
-      if (state.formHealth.status === 'errored') {
-        expect(state.formHealth.code).toBe(50);
-      }
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        title: expect.objectContaining({ code: 50, field: 'props.text', hasGoodUpdate: false }),
+      });
     });
 
     it('ignores a change of the list after the reducer is created', () => {
@@ -5524,35 +5585,43 @@ describe('reducer end-to-end', () => {
       payload: { reason: 'blur', path: 'email', uid: 'email' },
     };
 
+    /** The error that the form reports for an input whose validator threw. */
+    const validatorErrorOf = (path: string, cause: string) => ({
+      code: errorCodes.validationError,
+      message: `[60] The validator of input "${path}" failed: ${cause}`,
+      field: 'validator',
+      hasGoodUpdate: true,
+    });
+    /** The messages that the field of such an input shows. */
+    const cannotBeValidated = ['This field cannot be validated'];
+
     it.each([
       ['the validators factory throws', validatorsThrowing, 'Unknown custom rule "iban"'],
       ['a schema is async', asyncValidators, 'Schema validation must be synchronous'],
-    ])('gives code 60 with the input path on submit when %s', (_case, failing, reason) => {
+    ])('gives the input an error with code 60 on submit when %s', (_case, failing, reason) => {
       const state = drive(
         [init({ form: [emailInput] }), setData({ email: 'a@b.c' }), validateAllAction],
         'eager',
         failing,
       );
 
-      expect(state.formHealth).toMatchObject({
-        status: 'errored',
-        code: errorCodes.validationError,
-      });
-      const { message } = state.formHealth as { message: string };
-      expect(message).toContain('[60]');
-      expect(message).toContain('"email"');
-      expect(message).toContain(reason);
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({ email: validatorErrorOf('email', reason) });
+      expect(state.validations).toEqual({ email: cannotBeValidated });
       expect(state.isFormValid).toBe(false);
     });
 
-    it('gives code 60 on a blur', () => {
+    it('gives the input an error with code 60 on a blur', () => {
       const state = drive(
         [init({ form: [emailInput] }), setData({ email: 'a@b.c' }), blurAction],
         'eager',
         validatorsThrowing,
       );
 
-      expect(state.formHealth).toMatchObject({ code: errorCodes.validationError });
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        email: validatorErrorOf('email', 'Unknown custom rule "iban"'),
+      });
       expect(state.isFormValid).toBe(false);
     });
 
@@ -5586,11 +5655,18 @@ describe('reducer end-to-end', () => {
         returnsNoResult,
       );
 
-      expect(state.formHealth).toMatchObject({ code: errorCodes.validationError });
-      expect((state.formHealth as { message: string }).message).toContain('"email"');
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        email: {
+          code: errorCodes.validationError,
+          message: expect.stringContaining('[60] The validator of input "email" failed: '),
+          field: 'validator',
+          hasGoodUpdate: true,
+        },
+      });
     });
 
-    it('sets isFormValid to false when a validator fails after a prop override', () => {
+    it('sets isFormValid to false when a validator throws after a prop override', () => {
       let isBroken = false;
       const reduce = makeReducer('eager', (validator, localization) => {
         if (isBroken) {
@@ -5611,11 +5687,12 @@ describe('reducer end-to-end', () => {
         payload: { path: 'email', prop: 'placeholder', value: 'Your email' },
       });
 
-      expect(state.formHealth).toMatchObject({ code: errorCodes.validationError });
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({ email: validatorErrorOf('email', 'broken') });
       expect(state.isFormValid).toBe(false);
     });
 
-    it('computes the data written after the failure when the app clears the health', () => {
+    it('computes the data written after a validator threw, and the host clears nothing', () => {
       let isBroken = true;
       const reduce = makeReducer('eager', (validator, localization) => {
         if (isBroken) {
@@ -5632,20 +5709,18 @@ describe('reducer end-to-end', () => {
         setData({ email: 'a@b.c', more: true }),
         validateAllAction,
       ].reduce(reduce, createInitialState('en-US'));
+      expect(flagsOf(failed, 'name')?.hidden).not.toBe(true);
+      expect(failed.isFormValid).toBe(false);
+
       const afterTyping = reduce(failed, setWidgetData('more', false));
-      expect(flagsOf(afterTyping, 'name')?.hidden).not.toBe(true);
+
+      expect(afterTyping.formHealth).toEqual({ status: 'ok' });
+      expect(flagsOf(afterTyping, 'name')?.hidden).toBe(true);
 
       isBroken = false;
-      const cleared = reduce(afterTyping, {
-        type: 'SET_FORM_HEALTH',
-        payload: { formHealth: { status: 'ok' } },
-      });
+      const validated = reduce(afterTyping, validateAllAction);
 
-      expect(flagsOf(cleared, 'name')?.hidden).toBe(true);
-      expect(cleared.isFormValid).toBe(true);
-
-      const validated = reduce(cleared, validateAllAction);
-
+      expect(validated.instances.errors).toEqual({});
       expect(validated.validations).not.toHaveProperty('name');
       expect(validated.isFormValid).toBe(true);
     });
@@ -5660,57 +5735,62 @@ describe('reducer end-to-end', () => {
         throwsText,
       );
 
-      expect((state.formHealth as { message: string }).message).toContain('not an error object');
+      expect(state.instances.errors).toEqual({
+        email: validatorErrorOf('email', 'not an error object'),
+      });
     });
 
-    it('names the first failing input and keeps the first message', () => {
-      let calls = 0;
-      const failsOnlyTheFirstTime: ValidatorFn<any> = (validator, localization) => {
-        calls += 1;
-        if (calls === 2) {
-          throw new Error('the first failure');
+    it('gives an error only to the input whose validator threw, and validates the other input', () => {
+      const ibanInput = {
+        uid: 'iban',
+        kind: 'input',
+        type: 'text',
+        path: 'iban',
+        validator: { required: true, iban: true },
+      };
+      const failsForIban: ValidatorFn<any> = (validator, localization) => {
+        if (validator.iban === true) {
+          throw new Error('Unknown custom rule "iban"');
         }
         return (validators as ValidatorFn<any>)(validator, localization);
       };
-      const reduce = makeReducer('eager', failsOnlyTheFirstTime);
-      const actions: Action[] = [
-        init({ form: [nameInput, emailInput] }),
-        setData({ name: 'Ada', email: 'a@b.c' }),
-        validateAllAction,
-      ];
-      const failed = actions.reduce(reduce, createInitialState('en-US'));
 
-      expect((failed.formHealth as { message: string }).message).toContain('"email"');
-      expect((failed.formHealth as { message: string }).message).toContain('the first failure');
+      const state = drive(
+        [init({ form: [ibanInput, nameInput] }), setData({ iban: 'ES00' }), validateAllAction],
+        'eager',
+        failsForIban,
+      );
 
-      // The validator now works, but the health stays until the app clears it.
-      const validatedAgain = reduce(failed, validateAllAction);
-
-      expect(validatedAgain.formHealth).toBe(failed.formHealth);
-      expect(validatedAgain.isFormValid).toBe(false);
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        iban: validatorErrorOf('iban', 'Unknown custom rule "iban"'),
+      });
+      expect(state.validations).toEqual({ iban: cannotBeValidated, name: ['required'] });
     });
 
-    it('stops the derive after the failure', () => {
+    it('computes the next derive after a validator threw', () => {
       const reduce = makeReducer('eager', validatorsThrowing);
-      const stateExpressionForm = {
+      const formWithCondition = {
         form: [
           emailInput,
           { uid: 'info', kind: 'display', type: 'text', include: { when: '$form.email === "x"' } },
         ],
       };
       const failed = [
-        init(stateExpressionForm),
+        init(formWithCondition),
         setData({ email: 'a@b.c' }),
         validateAllAction,
       ].reduce(reduce, createInitialState('en-US'));
+      expect(flagsOf(failed, 'info')?.hidden).toBe(true);
+
       const afterTyping = reduce(failed, setWidgetData('email', 'x'));
 
       expect(afterTyping.data).toEqual({ email: 'x' });
-      expect(afterTyping.instances).toBe(failed.instances);
-      expect(afterTyping.formHealth).toBe(failed.formHealth);
+      expect(afterTyping.formHealth).toEqual({ status: 'ok' });
+      expect(flagsOf(afterTyping, 'info')?.hidden).not.toBe(true);
     });
 
-    it('validates again after the app clears the health', () => {
+    it('runs the validator again at the next validation, and the host clears nothing', () => {
       let isBroken = true;
       const failsWhileBroken: ValidatorFn<any> = (validator, localization) => {
         if (isBroken) {
@@ -5724,20 +5804,19 @@ describe('reducer end-to-end', () => {
         setData({ email: 'a@b.c' }),
         validateAllAction,
       ].reduce(reduce, createInitialState('en-US'));
+      expect(failed.instances.errors).toEqual({ email: validatorErrorOf('email', 'broken') });
       expect(failed.isFormValid).toBe(false);
 
       isBroken = false;
-      const cleared = reduce(failed, {
-        type: 'SET_FORM_HEALTH',
-        payload: { formHealth: { status: 'ok' } },
-      });
-      const validated = reduce(cleared, validateAllAction);
+      const validated = reduce(failed, validateAllAction);
 
       expect(validated.formHealth).toEqual({ status: 'ok' });
+      expect(validated.instances.errors).toEqual({});
+      expect(validated.validations).toEqual({ email: null });
       expect(validated.isFormValid).toBe(true);
     });
 
-    it('gives code 60 for a validator of a template that the validators reject, also after the data is good again', () => {
+    it('gives the input an error with code 60 for a validator of a template that the validators reject, until the data is good again', () => {
       // `new RegExp` throws for a text that is no pattern.
       const validatorsWithPattern: ValidatorFn<any> = (validator) => {
         const pattern = new RegExp(validator.pattern);
@@ -5785,28 +5864,28 @@ describe('reducer end-to-end', () => {
 
       const failed = typeInto(valid, 'regex', '[');
 
-      expect(failed.formHealth).toMatchObject({ code: errorCodes.validationError });
-      const { message } = failed.formHealth as { message: string };
-      expect(message).toContain('"code"');
-      expect(message).toContain('Invalid regular expression');
+      expect(failed.formHealth).toEqual({ status: 'ok' });
+      expect(failed.instances.errors).toEqual({
+        code: {
+          code: errorCodes.validationError,
+          message: expect.stringContaining('Invalid regular expression'),
+          field: 'validator',
+          hasGoodUpdate: true,
+        },
+      });
+      expect(failed.validations['code']).toEqual(cannotBeValidated);
       expect(failed.isFormValid).toBe(false);
       expect(propsOf(failed, 'shown')['text']).toBe('Pattern: [');
 
-      // `[x]` is a pattern, and the form stays stopped: no derive computes the new validator.
+      // `[x]` is a pattern. The next derive computes the new validator, and the next validation
+      // runs it.
       const typedMore = typeInto(failed, 'regex', '[x]');
 
-      expect(typedMore.formHealth).toBe(failed.formHealth);
-      expect(typedMore.data['regex']).toBe('[x]');
-      expect(propsOf(typedMore, 'shown')['text']).toBe('Pattern: [');
-
-      const cleared = reduce(typedMore, {
-        type: 'SET_FORM_HEALTH',
-        payload: { formHealth: { status: 'ok' } },
-      });
-
-      expect(cleared.formHealth).toEqual({ status: 'ok' });
-      expect(propsOf(cleared, 'shown')['text']).toBe('Pattern: [x]');
-      expect(typeInto(cleared, 'code', 'xyz').validations['code']).toBeNull();
+      expect(typedMore.formHealth).toEqual({ status: 'ok' });
+      expect(typedMore.instances.errors).toEqual({});
+      expect(propsOf(typedMore, 'shown')['text']).toBe('Pattern: [x]');
+      expect(typedMore.validations['code']).toBeNull();
+      expect(typedMore.isFormValid).toBe(true);
     });
 
     it('keeps health ok and the form valid when the validators work', () => {
@@ -5857,7 +5936,7 @@ describe('reducer end-to-end', () => {
       );
     });
 
-    it('errors the props pass for a prop named __proto__', () => {
+    it('gives an error to the widget for a prop named __proto__', () => {
       // JSON.parse keeps `__proto__` as an own key, so the props pass reads it as a prop name.
       // Without the guard, its write replaced the prototype of the resolved props object.
       const formDef = JSON.parse(
@@ -5866,12 +5945,15 @@ describe('reducer end-to-end', () => {
 
       const state = drive([init(formDef), setData({})]);
 
-      expect(state.formHealth).toMatchObject({ status: 'errored', code: 12 });
-      if (state.formHealth.status === 'errored') {
-        expect(state.formHealth.message).toContain(
-          'Path "props.__proto__" has the segment "__proto__"',
-        );
-      }
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        title: {
+          code: 12,
+          message: expect.stringContaining('Path "props.__proto__" has the segment "__proto__"'),
+          field: 'props.__proto__',
+          hasGoodUpdate: false,
+        },
+      });
     });
 
     it('throws from SET_WIDGET_DATA for a forbidden path and leaves Object.prototype unchanged', () => {
@@ -6223,25 +6305,32 @@ describe('reducer end-to-end', () => {
       expect(validated.validations).toEqual({ email: [requiredMessage['es-ES']] });
     });
 
-    it('gives the form health code 60 when a validator fails on the language change', () => {
+    it('gives the input an error with code 60 when its validator throws on the language change', () => {
       const { reduce, changeLanguage } = makeForm();
       const shown = [init(formDef), setData({}), blur('email', 'email')].reduce(
         reduce,
         createInitialState('en-US'),
       );
       expect(shown.formHealth).toEqual({ status: 'ok' });
+      expect(shown.instances.errors).toEqual({});
 
       validatorsBroken = true;
       const failed = changeLanguage(shown, 'es-ES');
 
-      expect(failed.formHealth).toMatchObject({
-        status: 'errored',
-        code: errorCodes.validationError,
+      expect(failed.formHealth).toEqual({ status: 'ok' });
+      expect(failed.instances.errors).toEqual({
+        email: {
+          code: errorCodes.validationError,
+          message: '[60] The validator of input "email" failed: the validator failed',
+          field: 'validator',
+          hasGoodUpdate: true,
+        },
       });
+      expect(failed.validations).toEqual({ email: ['This field cannot be validated'] });
       expect(failed.isFormValid).toBe(false);
     });
 
-    it('keeps the health of a failed validator when the props pass fails on the language change', () => {
+    it('keeps the error of a validator that throws when a widget fails on the language change', () => {
       let functionBroken = false;
       const translator = makeTranslator();
       const reduce = reducer({
@@ -6270,13 +6359,22 @@ describe('reducer end-to-end', () => {
       ].reduce(reduce, createInitialState('en-US'));
       validatorsBroken = true;
       const failed = reduce(failedValidator, validateAllAction);
-      expect(failed.formHealth).toMatchObject({ code: errorCodes.validationError });
+      expect(Object.keys(failed.instances.errors)).toEqual(['email']);
 
       functionBroken = true;
       translator.setLang('es-ES');
       const after = reduce(failed, { type: 'SET_LANGUAGE', payload: { lang: 'es-ES' } });
 
-      expect(after.formHealth).toBe(failed.formHealth);
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect(Object.keys(after.instances.errors)).toEqual(['email', 'title']);
+      expect(after.instances.errors).toMatchObject({
+        email: { code: errorCodes.validationError, field: 'validator', hasGoodUpdate: true },
+        title: {
+          code: errorCodes.resolveStringInterpolationError,
+          field: 'props.text',
+          hasGoodUpdate: true,
+        },
+      });
       expect(after.isFormValid).toBe(false);
     });
   });

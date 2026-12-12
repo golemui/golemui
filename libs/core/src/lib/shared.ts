@@ -156,6 +156,7 @@ export const formEventNames = {
   submit: 'formSubmit',
   health: 'formHealth',
   event: 'formEvent',
+  widgetErrors: 'widgetErrors',
 } as const;
 
 /**

@@ -162,6 +162,17 @@ export function forgetKeptResults(source: FormWidget<string>): void {
   keptResultsBySource.delete(source);
 }
 
+/** Rebase a surviving row's cache without sharing mutable entries with the previous state. */
+export function copyKeptResults(before: FormWidget<string>, after: FormWidget<string>): void {
+  const kept = keptResultsBySource.get(before);
+  if (kept !== undefined) {
+    keptResultsBySource.set(
+      after,
+      kept.map((entry) => ({ ...entry })),
+    );
+  }
+}
+
 /** A widget has few values that are exactly one `{{ }}`, so a loop finds the result fastest. */
 function findKeptResult(
   source: FormWidget<string>,

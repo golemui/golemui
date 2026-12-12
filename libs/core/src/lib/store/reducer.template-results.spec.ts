@@ -246,9 +246,29 @@ describe('reducer: the result of a template', () => {
       const { state } = start({ form: [list({ nested: '{{ {a: {b: 1}} }}' })] });
 
       // The template ends at the first `}}`, so its expression is `{a: {b: 1`.
-      expect(state.formHealth).toMatchObject({ status: 'errored', code: 40 });
-      expect(state.formHealth).toMatchObject({
-        message: expect.stringContaining("Failed to evaluate '{{{a: {b: 1}}'"),
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        list: {
+          code: 40,
+          message: expect.stringContaining("Failed to evaluate '{{{a: {b: 1}}'"),
+          field: 'props.nested',
+          hasGoodUpdate: false,
+        },
+      });
+    });
+
+    it('reports an object without a space between its closing brace and the end of the template', () => {
+      const { state } = start({ form: [list({ plain: '{{ {a: 1}}}' })] });
+
+      // The template ends at the first `}}`, so its expression is `{a: 1`.
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        list: {
+          code: 40,
+          message: expect.stringContaining("Failed to evaluate '{{{a: 1}}'"),
+          field: 'props.plain',
+          hasGoodUpdate: false,
+        },
       });
     });
 
@@ -433,9 +453,14 @@ describe('reducer: the result of a template', () => {
     ])('reports %s with code 40 and the expression', (_case, template, expression) => {
       const { state } = start({ form: [list({ rows: template })] });
 
-      expect(state.formHealth).toMatchObject({ status: 'errored', code: 40 });
-      expect(state.formHealth).toMatchObject({
-        message: expect.stringContaining(`[40] Failed to evaluate '{{${expression}}}': `),
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        list: {
+          code: 40,
+          message: expect.stringContaining(`[40] Failed to evaluate '{{${expression}}}': `),
+          field: 'props.rows',
+          hasGoodUpdate: false,
+        },
       });
     });
 
@@ -445,17 +470,30 @@ describe('reducer: the result of a template', () => {
         data: { items: [] },
       });
 
-      expect(state.formHealth).toMatchObject({ status: 'errored', code: 50 });
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        list: expect.objectContaining({ code: 50, field: 'props.rows', hasGoodUpdate: false }),
+      });
       expect(state.data['items']).toEqual([]);
     });
 
     it('computes the form again when the data lets the expression run', () => {
       const { state, reduce } = start({ form: [list({ rows: '{{ $form.a.b }}' })] });
-      expect(state.formHealth).toMatchObject({ status: 'errored', code: 40 });
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        list: {
+          code: 40,
+          message:
+            "[40] Failed to evaluate '{{$form.a.b}}': Cannot read properties of undefined (reading 'b')",
+          field: 'props.rows',
+          hasGoodUpdate: false,
+        },
+      });
 
       const next = reduce(state, setData({ a: { b: [1] } }));
 
       expect(next.formHealth).toEqual({ status: 'ok' });
+      expect(next.instances.errors).toEqual({});
       expect(propsOf(next, 'list')['rows']).toEqual([1]);
     });
   });
@@ -484,7 +522,16 @@ describe('reducer: the result of a template', () => {
 
       const failed = reduce(overridden, setData({}));
 
-      expect(failed.formHealth).toMatchObject({ status: 'errored', code: 40 });
+      expect(failed.formHealth).toEqual({ status: 'ok' });
+      expect(failed.instances.errors).toEqual({
+        list: {
+          code: 40,
+          message:
+            "[40] Failed to evaluate '{{$form.items.length}}': Cannot read properties of undefined (reading 'length')",
+          field: 'props.count',
+          hasGoodUpdate: true,
+        },
+      });
     });
   });
 
@@ -686,9 +733,14 @@ describe('reducer: the result of a template', () => {
 
       const { state } = start({ form: [heading], expressionPolicy: 'strict' });
 
-      expect(state.formHealth).toMatchObject({ status: 'errored', code: 50 });
-      expect(state.formHealth).toMatchObject({
-        message: expect.stringContaining('[EXPRESSION_TOO_MANY_STEPS]'),
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.instances.errors).toEqual({
+        title: {
+          code: 50,
+          message: expect.stringContaining('[EXPRESSION_TOO_MANY_STEPS]'),
+          field: 'props.text',
+          hasGoodUpdate: false,
+        },
       });
     });
 

@@ -9,11 +9,11 @@ import {
 import { formDefDecoder } from '../form';
 import { type I18nTranslator } from '../i18n';
 import { type ExpressionFunctions } from '../shared';
-import { ExpressionRejectedError } from '../utils/justin';
 import { buildWidgetInstances } from './build-instances';
 import { computeWidgetFlags } from './compute-flags';
 import { computeWidgets } from './compute-props';
 import { keptResultOf, NO_KEPT_RESULT } from './kept-results';
+import { NO_WIDGET_ERRORS } from './widget-error';
 import {
   emptyWidgetInstanceTree,
   forEachInstance,
@@ -210,15 +210,9 @@ const repeater = (
   ...more,
 });
 
-/** The error that a function throws, or `undefined`. */
-const errorOf = (run: () => unknown): (Error & { code?: number }) | undefined => {
-  try {
-    run();
-    return undefined;
-  } catch (error) {
-    return error as Error & { code?: number };
-  }
-};
+/** The message of a `{{ }}` that reads a property of `undefined`. */
+const cannotRead = (expression: string, property: string) =>
+  `[40] Failed to evaluate '{{${expression}}}': Cannot read properties of undefined (reading '${property}')`;
 
 // -----------------------------------------------------------------------------
 // Tests
@@ -627,6 +621,7 @@ describe('computeWidgets', () => {
       const box = root.children[0];
       const tree: WidgetInstanceTree = {
         root: { ...root, children: [{ ...box, flags: { hidden: true } }] },
+        errors: NO_WIDGET_ERRORS,
       };
 
       const computed = computeTree(tree, compiledRoot, {});
@@ -819,13 +814,18 @@ describe('computeWidgets', () => {
         { missing: { value: 1 } },
         { translator: translatorOf(translate), overrides: { title: { text: 'Other' } } },
       );
-      const error = errorOf(() =>
-        computeFor(compiledRoot, {}, { overrides: { title: { hint: 'Other' } } }),
-      );
+      const withHint = computeFor(compiledRoot, {}, { overrides: { title: { hint: 'Other' } } });
 
       expect(currentOf(withText, 'title')['props'].text).toBe('Other');
       expect(translate).toHaveBeenCalledTimes(1);
-      expect(error?.code).toBe(40);
+      expect(withHint.errors).toEqual({
+        title: {
+          code: 40,
+          message: cannotRead('$form.missing.value', 'value'),
+          field: 'props.hint',
+          hasGoodUpdate: false,
+        },
+      });
     });
 
     it('adds a prop that only the override has, after the props of the definition', () => {
@@ -894,12 +894,17 @@ describe('computeWidgets', () => {
     it.each(['__proto__', 'constructor', 'prototype'])('with the name %s is an error', (name) => {
       const overrides = { title: JSON.parse(`{ "${name}": "x" }`) as Record<string, unknown> };
 
-      const error = errorOf(() => computeFor(titleForm(), {}, { overrides }));
+      const tree = computeFor(titleForm(), {}, { overrides });
 
-      expect(error?.message).toBe(
-        `Path "props.${name}" has the segment "${name}". A path cannot contain the segments __proto__, constructor or prototype.`,
-      );
-      expect(error?.code).toBeUndefined();
+      // The thrown error has no code, so the error of the widget has code 12.
+      expect(tree.errors).toEqual({
+        title: {
+          code: 12,
+          message: `[12] Path "props.${name}" has the segment "${name}". A path cannot contain the segments __proto__, constructor or prototype.`,
+          field: `props.${name}`,
+          hasGoodUpdate: false,
+        },
+      });
     });
 
     it('reads a name that only it has from the props of the definition, also a member that every object has', () => {
@@ -940,13 +945,25 @@ describe('computeWidgets', () => {
           form: [heading('title', { props: propsOf('{{ $form.missing.value }}') })],
         });
 
-        const nameError = errorOf(() => computeFor(withValidFirst, {}));
-        const firstError = errorOf(() => computeFor(withFailingFirst, {}));
+        const withNameError = computeFor(withValidFirst, {});
+        const withFirstError = computeFor(withFailingFirst, {});
 
-        expect(nameError?.message).toBe(
-          `Path "props.${name}" has the segment "${name}". A path cannot contain the segments __proto__, constructor or prototype.`,
-        );
-        expect(firstError?.code).toBe(40);
+        expect(withNameError.errors).toEqual({
+          title: {
+            code: 12,
+            message: `[12] Path "props.${name}" has the segment "${name}". A path cannot contain the segments __proto__, constructor or prototype.`,
+            field: `props.${name}`,
+            hasGoodUpdate: false,
+          },
+        });
+        expect(withFirstError.errors).toEqual({
+          title: {
+            code: 40,
+            message: cannotRead('$form.missing.value', 'value'),
+            field: 'props.first',
+            hasGoodUpdate: false,
+          },
+        });
       },
     );
 
@@ -1494,16 +1511,25 @@ describe('computeWidgets', () => {
       const data = { rows: ['a'] };
       const { source } = instanceOf(instancesWithFlags(compiledRoot, data), 'list');
       const expression = expressionOfRows(compiledRoot);
+      const rejectedError = {
+        list: {
+          code: 50,
+          message:
+            '[50] Rejected expression "$form.rows.pop()": [EXPRESSION_REJECTED] The method "pop" changes the array in place, so it writes into the data. Expressions can only read.',
+          field: 'props.rows',
+          hasGoodUpdate: false,
+        },
+      };
 
-      expect(() => computeFor(compiledRoot, data)).toThrow(ExpressionRejectedError);
-      expect(() => computeFor(compiledRoot, data)).toThrow(ExpressionRejectedError);
+      expect(computeFor(compiledRoot, data).errors).toEqual(rejectedError);
+      expect(computeFor(compiledRoot, data).errors).toEqual(rejectedError);
       expect(data.rows).toEqual(['a']);
       expect(
         keptResultOf(source, expression, expression.reads ?? [], scopeFor(data, {}), 'en-US', 0, 0),
       ).toBe(NO_KEPT_RESULT);
     });
 
-    it('uses a result that it kept in a computation that the error of a later widget stopped', () => {
+    it('uses a result that it kept in a computation in which a later widget failed', () => {
       const compiledRoot = compile({
         form: [
           {
@@ -1534,9 +1560,14 @@ describe('computeWidgets', () => {
       const first = computeFor(compiledRoot, { rows: ['a'] }, { functions });
       const nextData = { rows: ['b'] };
       lastRowsFails = true;
-      expect(() => computeTree(first, compiledRoot, nextData, { functions })).toThrow(
-        'The host function failed',
-      );
+      expect(computeTree(first, compiledRoot, nextData, { functions }).errors).toEqual({
+        last: {
+          code: 40,
+          message: "[40] Failed to evaluate '{{$fn.lastRows($form)}}': The host function failed",
+          field: 'props.rows',
+          hasGoodUpdate: true,
+        },
+      });
       lastRowsFails = false;
 
       // The tree is the tree of before the failed computation: its widget has the rows of before.
@@ -1632,13 +1663,16 @@ describe('computeWidgets', () => {
         form: [heading('title', { props: { text: 'a {{  $form.missing.value  }} b' } })],
       });
 
-      const error = errorOf(() => computeFor(compiledRoot, {}));
+      const tree = computeFor(compiledRoot, {});
 
-      expect(error?.name).toBe('StringInterpolationError');
-      expect(error?.code).toBe(40);
-      expect(error?.message).toBe(
-        "Failed to evaluate '{{$form.missing.value}}': Cannot read properties of undefined (reading 'value')",
-      );
+      expect(tree.errors).toEqual({
+        title: {
+          code: 40,
+          message: cannotRead('$form.missing.value', 'value'),
+          field: 'props.text',
+          hasGoodUpdate: false,
+        },
+      });
     });
 
     it('of a param of a translation has the code 40 and names the param', () => {
@@ -1650,13 +1684,17 @@ describe('computeWidgets', () => {
         ],
       });
 
-      const error = errorOf(() => computeFor(compiledRoot, {}));
+      const tree = computeFor(compiledRoot, {});
 
-      expect(error?.name).toBe('StringInterpolationError');
-      expect(error?.code).toBe(40);
-      expect(error?.message).toBe(
-        "Failed to evaluate i18n param '$form.missing.value': Cannot read properties of undefined (reading 'value')",
-      );
+      expect(tree.errors).toEqual({
+        title: {
+          code: 40,
+          message:
+            "[40] Failed to evaluate i18n param '$form.missing.value': Cannot read properties of undefined (reading 'value')",
+          field: 'props.text',
+          hasGoodUpdate: false,
+        },
+      });
     });
 
     it.each([
@@ -1665,13 +1703,20 @@ describe('computeWidgets', () => {
     ])('of a rejected expression in %s is the error of the rejection', (_place, props) => {
       const compiledRoot = compile({ form: [heading('title', { props })] });
 
-      const error = errorOf(() => computeFor(compiledRoot, {}));
+      const tree = computeFor(compiledRoot, {});
 
-      expect(error).toBeInstanceOf(ExpressionRejectedError);
-      expect(error?.code).toBe(50);
+      expect(tree.errors).toEqual({
+        title: {
+          code: 50,
+          message:
+            '[50] Rejected expression "$form.name = 1": [EXPRESSION_REJECTED] The assignment "=" writes into the data. Expressions can only read.',
+          field: 'props.text',
+          hasGoodUpdate: false,
+        },
+      });
     });
 
-    it('of the translator is thrown as it is', () => {
+    it('of the translator is reported with its own message', () => {
       const failure = new Error('the translator failed');
       const translator = translatorOf(() => {
         throw failure;
@@ -1680,10 +1725,19 @@ describe('computeWidgets', () => {
         form: [heading('title', { props: { text: { key: 'k' } } })],
       });
 
-      expect(errorOf(() => computeFor(compiledRoot, {}, { translator }))).toBe(failure);
+      const tree = computeFor(compiledRoot, {}, { translator });
+
+      expect(tree.errors).toEqual({
+        title: {
+          code: 12,
+          message: '[12] the translator failed',
+          field: 'props.text',
+          hasGoodUpdate: false,
+        },
+      });
     });
 
-    it('of a translation config inside a prop is thrown when the widget is computed', () => {
+    it('of a translation config inside a prop is reported when the widget is computed', () => {
       const failure = new Error('the translator failed');
       const translator = translatorOf(() => {
         throw failure;
@@ -1692,10 +1746,19 @@ describe('computeWidgets', () => {
         form: [heading('title', { props: { options: [{ label: { key: 'one' } }] } })],
       });
 
-      expect(errorOf(() => computeFor(compiledRoot, {}, { translator }))).toBe(failure);
+      const tree = computeFor(compiledRoot, {}, { translator });
+
+      expect(tree.errors).toEqual({
+        title: {
+          code: 12,
+          message: '[12] the translator failed',
+          field: 'props.options',
+          hasGoodUpdate: false,
+        },
+      });
     });
 
-    it('of a list with an empty place inside a prop is thrown after the entries before that place', () => {
+    it('of a list with an empty place inside a prop is reported after the entries before that place', () => {
       const translate = vi.fn((key: string) => `translated ${key}`);
       const options: unknown[] = [{ key: 'one' }, { key: 'skipped' }, { key: 'three' }];
       delete options[1];
@@ -1709,17 +1772,22 @@ describe('computeWidgets', () => {
             )
           : [];
 
-      const error = errorOf(() =>
-        computeFor(compiledRoot, {}, { translator: translatorOf(translate) }),
-      );
+      const tree = computeFor(compiledRoot, {}, { translator: translatorOf(translate) });
 
       expect(failures).toHaveLength(1);
-      expect(error).toBe(failures[0]);
+      expect(tree.errors).toEqual({
+        title: {
+          code: 12,
+          message: `[12] ${(failures[0] as Error).message}`,
+          field: 'props.options',
+          hasGoodUpdate: false,
+        },
+      });
       expect(translate).toHaveBeenCalledTimes(1);
       expect(translate).toHaveBeenCalledWith('one', undefined, undefined);
     });
 
-    it('comes from the first widget that fails, in the order of the document', () => {
+    it('is reported for each widget that fails, in the order of the document', () => {
       const compiledRoot = compile({
         form: [
           layout('box', [heading('inside', { props: { text: '{{ $form.first.value }}' } })], {
@@ -1728,16 +1796,38 @@ describe('computeWidgets', () => {
           heading('after', { props: { text: '{{ $form.second.value }}' } }),
         ],
       });
+      const boxError = {
+        code: 40,
+        message: cannotRead('$form.box.value', 'value'),
+        field: 'props.title',
+        hasGoodUpdate: false,
+      };
+      const insideError = {
+        code: 40,
+        message: cannotRead('$form.first.value', 'value'),
+        field: 'props.text',
+        hasGoodUpdate: false,
+      };
+      const afterError = {
+        code: 40,
+        message: cannotRead('$form.second.value', 'value'),
+        field: 'props.text',
+        hasGoodUpdate: false,
+      };
 
-      const boxError = errorOf(() => computeFor(compiledRoot, {}));
-      const insideError = errorOf(() => computeFor(compiledRoot, { box: { value: 1 } }));
-      const afterError = errorOf(() =>
-        computeFor(compiledRoot, { box: { value: 1 }, first: { value: 1 } }),
-      );
+      const withBoxError = computeFor(compiledRoot, {});
+      const withInsideError = computeFor(compiledRoot, { box: { value: 1 } });
+      const withAfterError = computeFor(compiledRoot, { box: { value: 1 }, first: { value: 1 } });
 
-      expect(boxError?.message).toContain('$form.box.value');
-      expect(insideError?.message).toContain('$form.first.value');
-      expect(afterError?.message).toContain('$form.second.value');
+      expect(withBoxError.errors).toEqual({
+        box: boxError,
+        inside: insideError,
+        after: afterError,
+      });
+      expect(Object.keys(withBoxError.errors)).toEqual(['box', 'inside', 'after']);
+      expect(withInsideError.errors).toEqual({ inside: insideError, after: afterError });
+      expect(Object.keys(withInsideError.errors)).toEqual(['inside', 'after']);
+      expect(withAfterError.errors).toEqual({ after: afterError });
     });
 
     it('comes from a field before a prop, and from a prop before the props after it', () => {
@@ -1750,11 +1840,25 @@ describe('computeWidgets', () => {
         ],
       });
 
-      const labelError = errorOf(() => computeFor(compiledRoot, {}));
-      const firstError = errorOf(() => computeFor(compiledRoot, { label: { value: 1 } }));
+      const withLabelError = computeFor(compiledRoot, {});
+      const withFirstError = computeFor(compiledRoot, { label: { value: 1 } });
 
-      expect(labelError?.message).toContain('$form.label.value');
-      expect(firstError?.message).toContain('$form.first.value');
+      expect(withLabelError.errors).toEqual({
+        name: {
+          code: 40,
+          message: cannotRead('$form.label.value', 'value'),
+          field: 'label',
+          hasGoodUpdate: false,
+        },
+      });
+      expect(withFirstError.errors).toEqual({
+        name: {
+          code: 40,
+          message: cannotRead('$form.first.value', 'value'),
+          field: 'props.first',
+          hasGoodUpdate: false,
+        },
+      });
     });
   });
 

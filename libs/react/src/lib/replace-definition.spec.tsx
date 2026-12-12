@@ -141,6 +141,25 @@ const firstName = textInput('firstName', 'First name');
 const lastName = textInput('lastName', 'Last name');
 const email = textInput('email', 'Email');
 
+/** The input of its row has a path outside the row, so each derive fails while it has a row. */
+const brokenRepeater: WidgetJson = {
+  uid: 'broken',
+  kind: 'input',
+  type: 'repeater',
+  path: 'broken',
+  props: {
+    template: {
+      uid: 'brokenRow',
+      kind: 'layout',
+      type: 'flex',
+      children: [{ uid: 'brokenName', kind: 'input', type: 'textinput', path: 'other.items.name' }],
+    },
+  },
+};
+
+const BROKEN_ROW_MESSAGE =
+  '[11] Path "other.items.name" is not inside the repeater row "broken.items".';
+
 const buildConfig = (extra: Partial<FormInitConfig<StubComponent>> = {}) =>
   ({
     formDef: definition([firstName, lastName]),
@@ -429,30 +448,24 @@ describe('a definition that waits', () => {
     expect(container?.querySelector('.gui-form-health-error')).toBeNull();
   });
 
-  it('keeps the widgets of before while a text of the new definition cannot be computed, and shows the new definition when setData sets the value', async () => {
+  it('keeps the widgets of before while a repeater row of the new definition cannot be built, and shows the new definition when setData removes the row', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const healths: FormHealth[] = [];
-    const formRef = await mountForm(buildConfig(), {
+    const formRef = await mountForm(buildConfig({ data: { broken: [{}] } }), {
       formHealth: (health) => healths.push(health),
     });
-    const contactLine = {
-      uid: 'contactLine',
-      kind: 'display',
-      type: 'text',
-      props: { text: 'Contact: {{$form.contact.name}}' },
-    };
 
-    await replace(formRef, definition([firstName, contactLine]));
+    await replace(formRef, definition([firstName, brokenRepeater]));
 
-    expect(healths.at(-1)).toMatchObject({ status: 'errored', code: 40 });
+    expect(healths.at(-1)).toEqual({ status: 'errored', code: 11, message: BROKEN_ROW_MESSAGE });
     expect(byId('lastName')).not.toBeNull();
-    expect(byId('contactLine')).toBeNull();
+    expect(byId('broken')).toBeNull();
 
-    await act(async () => requireHandle(formRef).setData({ contact: { name: 'Grace' } }));
+    await act(async () => requireHandle(formRef).setData({ broken: [] }));
 
     expect(healths.at(-1)).toEqual({ status: 'ok' });
     expect(byId('lastName')).toBeNull();
-    expect(byId('contactLine')?.textContent).toBe('Contact: Grace');
+    expect(byId('broken')?.childElementCount).toBe(0);
   });
 
   describe('the order of a definition and the data of setData', () => {
@@ -815,20 +828,23 @@ describe('a call before the form of a new config has started', () => {
     wrap?: (host: ReactElement) => ReactElement;
     /** The widget loaders of both configs. The default ones are preloaded. */
     loaders?: FormInitConfig<StubComponent>['widgetLoaders'];
+    /** The data of both configs. */
+    data?: FormInitConfig<StubComponent>['data'];
   };
 
   /**
    * Mounts a form, then passes a new config, and the effect of the host makes its calls.
    *
    * @param onNewConfig - The calls of the host for the form of the new config.
-   * @param options - Another parent element of the host, and other widget loaders.
+   * @param options - Another parent element of the host, other widget loaders, and other data.
    * @returns The names of the form events that came after the new config.
    */
   const eventNamesAfterNewConfig = async (
     onNewConfig: (form: FormComponentHandle) => void,
-    { wrap = (host) => host, loaders = widgetLoaders }: NewConfigOptions = {},
+    { wrap = (host) => host, loaders = widgetLoaders, data = {} }: NewConfigOptions = {},
   ) => {
-    const configOfSpec = () => buildConfig({ formDef: configDefinition, widgetLoaders: loaders });
+    const configOfSpec = () =>
+      buildConfig({ formDef: configDefinition, widgetLoaders: loaders, data });
     const eventNames: string[] = [];
     const formEvent = (event: { name: string }) => eventNames.push(event.name);
     await render(wrap(<Host config={configOfSpec()} formEvent={formEvent} />));
@@ -1048,12 +1064,14 @@ describe('a call before the form of a new config has started', () => {
 
   it.each([
     {
-      reason: 'a text that the form cannot compute yet',
+      reason: 'a repeater row that the form cannot build',
       formDef: definition([
         withLoadEvent(firstName, 'firstNameOfHostLoaded'),
-        withLoadEvent(textInput('email', 'Email of {{ $form.contact.name }}'), 'emailLoaded'),
+        withLoadEvent(email, 'emailLoaded'),
+        brokenRepeater,
       ]),
-      code: '[40]',
+      data: { broken: [{}] },
+      code: '[11]',
     },
     {
       reason: 'a uid that two widgets have',
@@ -1061,18 +1079,22 @@ describe('a call before the form of a new config has started', () => {
         withLoadEvent(firstName, 'firstNameOfHostLoaded'),
         withLoadEvent({ ...email, uid: 'firstName' }, 'emailLoaded'),
       ]),
+      data: {},
       code: '[21]',
     },
   ])(
     'mounts the widgets of the config when the effect of the host sends a definition with $reason',
-    async ({ formDef, code }) => {
+    async ({ formDef, data, code }) => {
       // The form logs its health error, which is expected here.
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-      const eventNames = await eventNamesAfterNewConfig((form) => {
-        form.setHealth({ status: 'ok' });
-        form.replaceDefinition(formDef);
-      });
+      const eventNames = await eventNamesAfterNewConfig(
+        (form) => {
+          form.setHealth({ status: 'ok' });
+          form.replaceDefinition(formDef);
+        },
+        { data },
+      );
 
       expect(consoleError).toHaveBeenCalledWith(
         'GolemUI form failed to initialize:',

@@ -378,10 +378,14 @@ describe('reducer: the compiled form', () => {
     const afterData = reducerWith()(afterInitialize, { type: 'SET_DATA', payload: { data: {} } });
 
     expect(afterInitialize.formHealth).toEqual({ status: 'ok' });
-    expect(afterData.formHealth).toEqual({
-      status: 'errored',
-      code: errorCodes.calculateWidgetPropsError,
-      message: '[12] second read',
+    expect(afterData.formHealth).toEqual({ status: 'ok' });
+    expect(afterData.instances.errors).toEqual({
+      title: {
+        code: errorCodes.calculateWidgetPropsError,
+        message: '[12] second read',
+        field: 'props.text',
+        hasGoodUpdate: false,
+      },
     });
   });
 

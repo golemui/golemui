@@ -34,6 +34,8 @@ export type {
   TranslationKey,
 } from './lib/i18n';
 
+export type { WidgetError, WidgetErrors } from './lib/instances/widget-error';
+
 export type { ItemRenderContext, ItemRenderItemData } from './lib/item-renderer';
 
 export { devToolsMiddleware } from './lib/middleware/devtools/devtools.middleware';
@@ -63,7 +65,7 @@ export type { Action } from './lib/store/actions';
 
 export type { FormHealth, Middleware, State } from './lib/store/model';
 
-export { formHealth } from './lib/store/selectors';
+export { formHealth, widgetErrors } from './lib/store/selectors';
 
 export {
   createWidgetViewModelReader,

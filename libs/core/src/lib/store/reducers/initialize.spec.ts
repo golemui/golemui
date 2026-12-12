@@ -113,6 +113,38 @@ describe('initialize - uid collision guard', () => {
       expect(result.formHealth.message).toContain('Duplicate UID "dup"');
     }
   });
+
+  it.each([false, true])(
+    'rejects an overlapping nested row uid before rows exist (input first: %s)',
+    (inputFirst) => {
+      const repeat = (path: string, child: unknown) => ({
+        kind: 'input',
+        type: 'repeater',
+        path,
+        props: { template: { kind: 'layout', type: 'grid', children: [child] } },
+      });
+      const rows = repeat(
+        'teams',
+        repeat('teams.items.members', { uid: 'a-b', kind: 'display', type: 'heading' }),
+      );
+      const input = { kind: 'input', type: 'b[3][7]', path: 'a' };
+      const result = init({ form: inputFirst ? [input, rows] : [rows, input] });
+      expect(result.formHealth).toMatchObject({
+        code: 21,
+        message: expect.stringContaining('Duplicate UID "a-b[3][7]"'),
+      });
+      const message = (result.formHealth as { message: string }).message;
+      expect(message).toContain('"heading"');
+      expect(message).toContain('Give one widget a unique written uid');
+      expect(message).toContain('"b[3][7]" at "a"');
+      expect(message.indexOf('"b[3][7]"') < message.indexOf('"heading"')).toBe(inputFirst);
+      expect(result.instances.root).toBeUndefined();
+      expect(result.isFormValid).toBe(false);
+      for (const type of ['b[3]', 'b[03][7]', 'b[4294967295][7]', 'c[3][7]']) {
+        expect(init({ form: [{ ...input, type }, rows] }).formHealth).toEqual({ status: 'ok' });
+      }
+    },
+  );
 });
 
 describe('initialize - undeclared state reference diagnostic', () => {

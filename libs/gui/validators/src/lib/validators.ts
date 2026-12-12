@@ -629,8 +629,11 @@ function fromFilesArrayValidator(
   return schema;
 }
 
-function fromCustomValidator(v: CustomValidator, customValidators: CustomValidatorSchemas) {
-  return withOptional(v, (v) => {
+function fromCustomValidator(
+  v: CustomValidator,
+  customValidators: CustomValidatorSchemas,
+): StandardSchemaV1 {
+  const custom = withOptional(v, (v) => {
     let schema = any();
 
     filterTap(
@@ -673,6 +676,17 @@ function fromCustomValidator(v: CustomValidator, customValidators: CustomValidat
 
     return schema;
   });
+  // Zod's Standard Schema entry retries a thrown check asynchronously. Core validates in one
+  // dispatch and needs the original exception, including the handle to a nested rejection.
+  return {
+    '~standard': {
+      ...custom['~standard'],
+      validate(value) {
+        const parsed = custom.safeParse(value);
+        return parsed.success ? { value: parsed.data } : { issues: parsed.error.issues };
+      },
+    },
+  };
 }
 
 // We need this to isolate the optional schema type from the from*Validator functions

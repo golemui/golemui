@@ -1,7 +1,11 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
+import type { CompiledExpression } from '../../compile/compiled-form';
 import { type ValidatorFn } from '../../form-validator';
+import { isLayoutWidget } from '../../form-widget';
 import { identityTranslator } from '../../i18n';
+import { instancesByUid } from '../../instances/instances-by-uid';
+import { keepResult, keptResultOf, NO_KEPT_RESULT } from '../../instances/kept-results';
 import { type Action, type RepeaterRowChange } from '../actions';
 import { createInitialState, type State } from '../model';
 import { reducer } from '../reducer';
@@ -71,6 +75,40 @@ const stateWithRows = (rowCount = 2, nameUid?: string): State => ({
 const removed = (index: number): RepeaterRowChange => ({ type: 'removed', index });
 
 describe('moveRowState', () => {
+  it('copies the surviving template cache with its dependencies and rebases retained child sources', () => {
+    const before = stateWithRows();
+    const previous = instancesByUid(before.instances).get('name[1]');
+    assert.isDefined(previous);
+    const expression: CompiledExpression = { source: '$meta', evaluate: (scope) => scope['$meta'] };
+    const reads = ['$meta'];
+    const scope = { $meta: { name: 'Bea' } };
+    const value = ['Bea'];
+    keepResult(previous.source, expression, reads, scope, 'en-US', 0, 0, value);
+    const moved = moveRowState(before, 'users', removed(0));
+    assert.isDefined(moved.pendingRowInstances);
+    const instances = instancesByUid(moved.pendingRowInstances);
+    const child = instances.get('name[0]');
+    const layout = instances.get('usersRow[0]');
+    assert.isDefined(child);
+    assert.isDefined(layout);
+    assert.isDefined(layout.calculated);
+    assert(isLayoutWidget(layout.calculated.current));
+    expect(layout.calculated.current.children).toHaveLength(1);
+    expect(layout.calculated.current.children[0]).toBe(child.source);
+    expect(child.itemPath).toBe('users.0');
+    expect(child.path).toBe('users.0.name');
+    expect(child.calculated?.source).toBe(child.source);
+    expect(child.calculated?.current).toMatchObject({ uid: 'name[0]', path: 'users.0.name' });
+    expect(previous.calculated?.current).toMatchObject({ uid: 'name[1]', path: 'users.1.name' });
+    expect(child.children).toBe(previous.children);
+    expect(keptResultOf(child.source, expression, reads, scope, 'en-US', 0, 0)).toBe(value);
+    keepResult(child.source, expression, reads, { $meta: {} }, 'en-US', 0, 0, ['new']);
+    expect(keptResultOf(child.source, expression, reads, scope, 'en-US', 0, 0)).toBe(
+      NO_KEPT_RESULT,
+    );
+    expect(keptResultOf(previous.source, expression, reads, scope, 'en-US', 0, 0)).toBe(value);
+  });
+
   it('renames the keys of the rows after a removed row', () => {
     const state = moveRowState(stateWithRows(), 'users', removed(0));
 
@@ -137,6 +175,16 @@ describe('moveRowState', () => {
 
     expect(moveRowState(before, 'users', removed(5))).toBe(before);
     expect(moveRowState(before, 'owners', removed(0))).toBe(before);
+  });
+
+  it('drops the touched state, messages, causes and overrides of the last row even when no later row shifts', () => {
+    const before = { ...stateWithRows(), validatorErrors: { 'users.1.name': 'broken' } };
+    const after = moveRowState(before, 'users', removed(1));
+    expect(after.touchedControls).toEqual({ other: true });
+    expect(after.validations).toEqual({ other: null });
+    expect(after.validatorErrors).toEqual({});
+    expect(after.injectedValidations).toEqual({});
+    expect(after.widgetPropOverrides).toEqual({ other: { placeholder: 'Other' } });
   });
 
   it('keeps the record of a map whose keys did not change', () => {
