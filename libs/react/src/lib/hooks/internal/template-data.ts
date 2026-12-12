@@ -16,6 +16,7 @@ export type WithFlattenedProps<
  * prop that a new definition removes.
  *
  * A hidden widget has no calculated widget, so the last visible values stay.
+ * A widget with an error and no computed values has none too.
  * Extra fields are always applied.
  *
  * @param previous - The templateData of the emission before.

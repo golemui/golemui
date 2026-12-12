@@ -4,6 +4,10 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 /**
  * Renders the replacement UI for a widget that threw while rendering.
  *
+ * The form also renders it in the place of a widget whose error leaves it without computed
+ * values. For such a widget, `error.message` is the message of the `WidgetError`, and
+ * `error.cause` is the `WidgetError`.
+ *
  * Every host renders its own element types, so a host without a DOM (a terminal or native
  * renderer) has to supply one. Pass it through the `widgetErrorFallback` prop of
  * `FormComponent` or through the options of `createFormComponent`.
@@ -64,15 +68,20 @@ export default class WidgetErrorBoundary extends Component<Props, State> {
   }
 }
 
-/** Default replacement UI for a widget that threw. Renders DOM elements, so a host without a DOM must pass its own. */
+/**
+ * Default replacement UI for a widget that threw, and for a widget with an error and no computed
+ * values. Renders DOM elements, so a host without a DOM must pass its own.
+ */
 export const DefaultWidgetErrorFallback: WidgetErrorFallback = (error, widget) => {
   return (
-    <div style={{ border: '1px solid red', padding: '4px' }}>
-      Component{' '}
-      <code style={{ fontWeight: 'bold' }}>
-        {widget.type}[{widget.uid}]
-      </code>{' '}
-      failed with:
+    <div
+      className="gui-widget-error"
+      role="alert"
+      style={{ border: '1px solid red', padding: '4px' }}
+    >
+      {/* One text in `code`, so the server markup has no comment between the type and the uid. */}
+      Component <code style={{ fontWeight: 'bold' }}>{`${widget.type}[${widget.uid}]`}</code> failed
+      with:
       <p style={{ color: 'red', marginTop: '4px' }}>
         <code>{error.message}</code>
       </p>

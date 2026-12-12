@@ -180,3 +180,56 @@ describe('server rendering the form health', () => {
     expect(formEvent).not.toHaveBeenCalled();
   });
 });
+
+describe('server rendering a widget with an error and no computed values', () => {
+  const widgetLoaders = { ...stubWidgetLoaders, alert: stubWidgetLoaders.text };
+
+  /** The text of `total` fails, because the form has no data and so no `price`. */
+  const buildTotalConfig = (): FormInitConfig<ComponentType<WithWidget>> => ({
+    formDef: {
+      form: {
+        uid: 'root',
+        kind: 'layout',
+        type: 'flex',
+        children: [
+          {
+            uid: 'total',
+            kind: 'display',
+            type: 'alert',
+            props: { text: 'Total: {{ $form.price.toFixed(2) }}' },
+          },
+        ],
+      },
+    },
+    widgetLoaders,
+  });
+
+  beforeAll(async () => {
+    await preloadFormWidgets({ widgetLoaders });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('writes the fallback into the markup, and neither calls widgetErrors nor writes the console line of the error', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const widgetErrors = vi.fn();
+
+    const html = renderToString(
+      <FormComponent
+        config={buildTotalConfig()}
+        validators={noopValidators}
+        widgetErrors={widgetErrors}
+      />,
+    );
+
+    expect(html).toContain('gui-widget-error');
+    expect(html).toContain('alert[total]');
+    expect(widgetErrors).not.toHaveBeenCalled();
+    const widgetErrorLines = consoleError.mock.calls.filter(
+      ([first]) => typeof first === 'string' && first.startsWith('[GolemUI] The widget'),
+    );
+    expect(widgetErrorLines).toEqual([]);
+  });
+});

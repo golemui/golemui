@@ -7,6 +7,8 @@ import {
   type FormInitConfig,
   type InputWidget,
   type LayoutWidget,
+  type Middleware,
+  type State,
   type WithWidget,
   preloadFormWidgets,
 } from '@golemui/core';
@@ -119,6 +121,7 @@ const widgetLoaders = {
   number: async (): Promise<StubComponent> => StubNumberInput,
   throwing: async (): Promise<StubComponent> => StubThrowingWidget,
   slot: async (): Promise<StubComponent> => StubSlot,
+  alert: stubWidgetLoaders.text,
 };
 
 type WidgetJson = Record<string, unknown>;
@@ -140,6 +143,14 @@ const definition = (children: WidgetJson[], extra: WidgetJson = {}) => ({
 const firstName = textInput('firstName', 'First name');
 const lastName = textInput('lastName', 'Last name');
 const email = textInput('email', 'Email');
+
+/** Its text fails while `price` is not a number. */
+const totalAlert: WidgetJson = {
+  uid: 'total',
+  kind: 'display',
+  type: 'alert',
+  props: { text: 'Total: {{ $form.price.toFixed(2) }}' },
+};
 
 /** The input of its row has a path outside the row, so each derive fails while it has a row. */
 const brokenRepeater: WidgetJson = {
@@ -241,6 +252,26 @@ const replace = (formRef: FormRef, formDef: FormInitConfig['formDef']) =>
 const rendersOf = (uid: string) => hookOutputs.filter((record) => record.uid === uid).length;
 
 const actionTypes = (actions: Action[]) => actions.map((action) => action.type);
+
+/**
+ * Keeps the `getState` of the store that a config creates, so a spec can read the state.
+ *
+ * @returns The middleware for the config, and the function that reads the state of the store.
+ */
+const stateReader = () => {
+  let readState: (() => State) | undefined;
+  const middleware: Middleware<State, Action> = (api) => {
+    readState = api.getState;
+    return (next) => (action) => next(action);
+  };
+  const getState = (): State => {
+    if (readState === undefined) {
+      throw new Error('The config created no store');
+    }
+    return readState();
+  };
+  return { middleware, getState };
+};
 
 /** A widget loader whose promise the spec resolves or rejects. */
 const deferredLoader = () => {
@@ -422,6 +453,47 @@ describe('FormComponentHandle.replaceDefinition', () => {
     );
 
     expect(lastHookOutput<InputHookOutput<string>>('givenName').errors).toEqual([]);
+  });
+
+  it('shows a new definition with an expression error in one widget at once, with the fallback in the place of that widget', async () => {
+    // The form writes the error of the widget to the console.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const healths: FormHealth[] = [];
+    const store = stateReader();
+    const formRef = await mountForm(
+      buildConfig({ formDef: definition([firstName]), data: {}, middlewares: [store.middleware] }),
+      { formHealth: (health) => healths.push(health) },
+    );
+
+    await replace(formRef, definition([firstName, totalAlert]));
+
+    expect(healths).toEqual([{ status: 'ok' }]);
+    expect(byId('firstName')).not.toBeNull();
+    const fallback = container?.querySelector('.gui-widget-error');
+    expect(fallback?.textContent).toContain('alert[total]');
+    expect(fallback?.textContent).toContain('[40] Failed to evaluate');
+    expect(byId('total')).toBeNull();
+    expect(store.getState().instances.errors).toEqual({
+      total: expect.objectContaining({ code: 40, hasGoodUpdate: false }),
+    });
+  });
+
+  it('removes the fallback when the error is gone, for a widget that a layout renders with no key in the place of another widget', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const slot = (child: WidgetJson) => ({
+      uid: 'slot',
+      kind: 'layout',
+      type: 'slot',
+      children: [child],
+    });
+    const formRef = await mountForm(buildConfig({ formDef: definition([slot(firstName)]) }));
+    await replace(formRef, definition([slot(totalAlert)]));
+    expect(container?.querySelector('.gui-widget-error')?.textContent).toContain('alert[total]');
+
+    await act(async () => requireHandle(formRef).setData({ price: 2 }));
+
+    expect(container?.querySelector('.gui-widget-error')).toBeNull();
+    expect(byId('total')?.textContent).toBe('Total: 2.00');
   });
 });
 
@@ -662,7 +734,7 @@ describe('a widget type that loads after a new definition', () => {
     expect(rendersOf('firstName')).toBe(rendersBefore + 1);
   });
 
-  it('does not load a type again after its load failed, when a new definition changes the widget and keeps its type', async () => {
+  it('loads a failed type again when the health changes to ok, and not again when a new definition changes the widget and keeps its type', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const loads: ReturnType<typeof deferredLoader>[] = [];
     const startLoad = () => {
@@ -678,13 +750,137 @@ describe('a widget type that loads after a new definition', () => {
     );
     await act(async () => loads[0].reject(new Error('The module did not load')));
     await act(async () => requireHandle(formRef).setHealth({ status: 'ok' }));
+    // The change of the health to ok loads the failed type again one time.
+    expect(loads).toHaveLength(2);
 
     await replace(
       formRef,
       definition([{ ...firstName, type: 'failingtext', label: 'Given name' }]),
     );
 
-    expect(loads).toHaveLength(1);
+    expect(loads).toHaveLength(2);
+  });
+});
+
+describe('a widget type whose load failed', () => {
+  /** A loader that starts a new deferred load for each call. */
+  const recordedLoader = () => {
+    const loads: ReturnType<typeof deferredLoader>[] = [];
+    const load = () => {
+      const deferred = deferredLoader();
+      loads.push(deferred);
+      return deferred.load();
+    };
+    return { loads, load };
+  };
+
+  const mountWithLoader = (load: () => Promise<StubComponent>, healths: FormHealth[]) =>
+    mountForm(
+      buildConfig({
+        formDef: definition([firstName, { ...lastName, type: 'failingtext' }]),
+        widgetLoaders: { ...widgetLoaders, failingtext: load },
+      }),
+      { formHealth: (health) => healths.push(health) },
+    );
+
+  const COULD_NOT_BE_LOADED: FormHealth = {
+    status: 'errored',
+    message: '[30] Widget "failingtext" could not be loaded',
+    code: 30,
+  };
+
+  it('loads the type again when the health changes to ok, and shows the widget when that load works', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const loader = recordedLoader();
+    const healths: FormHealth[] = [];
+    const formRef = await mountWithLoader(loader.load, healths);
+    await act(async () => loader.loads[0].reject(new Error('The module did not load')));
+    expect(healths.at(-1)).toEqual(COULD_NOT_BE_LOADED);
+    expect(byId('lastName')).toBeNull();
+
+    await act(async () => requireHandle(formRef).setHealth({ status: 'ok' }));
+    await act(async () => loader.loads[1].resolve(TypedTextInput));
+
+    expect(byId('lastName')).not.toBeNull();
+    expect(healths.at(-1)).toEqual({ status: 'ok' });
+    expect(loader.loads).toHaveLength(2);
+  });
+
+  it('sets the code 30 again when the load after the change to ok fails too, and loads one time for that change', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const loader = recordedLoader();
+    const healths: FormHealth[] = [];
+    const formRef = await mountWithLoader(loader.load, healths);
+    await act(async () => loader.loads[0].reject(new Error('The module did not load')));
+
+    await act(async () => requireHandle(formRef).setHealth({ status: 'ok' }));
+    await act(async () => loader.loads[1].reject(new Error('The module did not load')));
+
+    expect(healths.slice(-3)).toEqual([COULD_NOT_BE_LOADED, { status: 'ok' }, COULD_NOT_BE_LOADED]);
+    expect(byId('lastName')).toBeNull();
+    expect(loader.loads).toHaveLength(2);
+  });
+
+  it('does not load the type again after the form unmounts, when the load after a change to ok failed before the unmount', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const loader = recordedLoader();
+    const formRef = await mountWithLoader(loader.load, []);
+    const handle = requireHandle(formRef);
+    await act(async () => loader.loads[0].reject(new Error('The module did not load')));
+    await act(async () => handle.setHealth({ status: 'ok' }));
+    await act(async () => loader.loads[1].reject(new Error('The module did not load')));
+
+    await act(async () => root?.unmount());
+    await act(async () => handle.setHealth({ status: 'ok' }));
+
+    expect(loader.loads).toHaveLength(2);
+  });
+
+  it('does not load the type again when the health changes to ok after the form unmounts', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const loader = recordedLoader();
+    const formRef = await mountWithLoader(loader.load, []);
+    await act(async () => loader.loads[0].reject(new Error('The module did not load')));
+    const handle = requireHandle(formRef);
+
+    await act(async () => root?.unmount());
+    await act(async () => handle.setHealth({ status: 'ok' }));
+
+    expect(loader.loads).toHaveLength(1);
+  });
+
+  it('does not load the type again for an ok that the host sets inside its formHealth call of the failed load, and loads it at the next change to ok', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const loader = recordedLoader();
+    const healths: FormHealth[] = [];
+    let handle: FormComponentHandle | null = null;
+    let hasClearedFailedLoad = false;
+    const formRef = await mountForm(
+      buildConfig({
+        formDef: definition([firstName, { ...lastName, type: 'failingtext' }]),
+        widgetLoaders: { ...widgetLoaders, failingtext: loader.load },
+      }),
+      {
+        formHealth: (health) => {
+          healths.push(health);
+          if (health.status === 'errored' && health.code === 30 && !hasClearedFailedLoad) {
+            hasClearedFailedLoad = true;
+            handle?.setHealth({ status: 'ok' });
+          }
+        },
+      },
+    );
+    handle = requireHandle(formRef);
+
+    await act(async () => loader.loads[0].reject(new Error('The module did not load')));
+
+    expect(healths.slice(-2)).toEqual([COULD_NOT_BE_LOADED, { status: 'ok' }]);
+    expect(loader.loads).toHaveLength(1);
+
+    await act(async () => requireHandle(formRef).setHealth(hostError));
+    await act(async () => requireHandle(formRef).setHealth({ status: 'ok' }));
+
+    expect(loader.loads).toHaveLength(2);
   });
 });
 

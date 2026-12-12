@@ -3,6 +3,7 @@ import type {
   FormHealth,
   FormInitConfig,
   FormSubmitEvent,
+  WidgetErrors,
   WithWidget,
 } from '@golemui/core';
 import {
@@ -34,9 +35,17 @@ export interface WidgetSetFormProps<
   formEvent?: (event: FormEvent) => void;
   formSubmit?: (event: FormSubmitEvent) => void;
   formHealth?: (formHealth: FormHealth) => void;
+  /**
+   * Gets the errors of the widgets: the errors of the started form first, also when no widget has
+   * one, then each change. Not called during a server render.
+   */
+  widgetErrors?: (report: WidgetErrors) => void;
   /** Wraps the form and renders the error UI for an errored FormHealth. Defaults to a red banner. */
   formHealthBoundary?: FormHealthBoundary;
-  /** Replacement UI for a widget that threw. Overrides the `widgetErrorFallback` of the widget set. */
+  /**
+   * Replacement UI for a widget that threw, and for a widget with an error and no computed values.
+   * Overrides the `widgetErrorFallback` of the widget set.
+   */
   widgetErrorFallback?: WidgetErrorFallback;
 }
 
@@ -97,6 +106,7 @@ export function createFormComponent<
       formHealth,
       formEvent,
       formSubmit,
+      widgetErrors,
       formHealthBoundary,
       widgetErrorFallback,
       autocomplete,
@@ -124,6 +134,7 @@ export function createFormComponent<
         widgetErrorFallback={widgetErrorFallback ?? options?.widgetErrorFallback}
         formEvent={formEvent}
         formSubmit={formSubmit}
+        widgetErrors={widgetErrors}
       />
     );
   });
