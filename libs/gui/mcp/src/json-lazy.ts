@@ -5,6 +5,8 @@
 // types loads the validators of those five. Nothing here imports Node built-ins, the TypeScript
 // compiler or the MCP SDK.
 
+import { collectUidIssues } from './json/repeated-uids';
+import type { FormattedError } from './json/errors';
 import {
   collectValidatorNeeds,
   loadValidators,
@@ -23,8 +25,21 @@ export type { InterpolationFinding } from './json/string-interpolation';
  * @returns The same result as the synchronous `validateFormDefinition`.
  */
 export async function validateFormDefinitionAsync(input: ValidateInput): Promise<ValidateResult> {
-  const validators = await loadValidators(collectValidatorNeeds(input.formDefinition));
-  return runValidation(input, validators);
+  const [validators, uidErrors] = await Promise.all([
+    loadValidators(collectValidatorNeeds(input.formDefinition)),
+    lazyUidErrors(input.formDefinition),
+  ]);
+  return runValidation(input, validators, uidErrors);
+}
+
+/** A form with valid uids has no uid diagnostics to load or format. */
+async function lazyUidErrors(formDefinition: unknown): Promise<FormattedError[]> {
+  const issues = collectUidIssues(formDefinition);
+  if (issues.length === 0) {
+    return [];
+  }
+  const { formatUidErrors } = await import('./json/format-uid-errors');
+  return formatUidErrors(issues);
 }
 
 /**

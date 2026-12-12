@@ -5,6 +5,33 @@ import { collectValidatorNeeds } from './json/schemas/lazy-validators';
 import { validateFormDefinition } from './json/validate-form-definition';
 
 describe('validateFormDefinitionAsync', () => {
+  it('reports the same concrete row uid and owners as the synchronous validator', async () => {
+    const formDefinition = {
+      form: [
+        { kind: 'input', type: 'x-b[3]', path: 'a' },
+        {
+          kind: 'input',
+          type: 'repeater',
+          path: 'list',
+          props: {
+            template: {
+              kind: 'layout',
+              type: 'grid',
+              children: [{ kind: 'display', type: 'heading', uid: 'a-x-b' }],
+            },
+          },
+        },
+      ],
+    };
+    const result = await validateFormDefinitionAsync({ formDefinition });
+    expect(result).toEqual(validateFormDefinition({ formDefinition }));
+    expect(result.errors).toContainEqual(
+      expect.objectContaining({
+        keyword: 'duplicateUid',
+        params: { uid: 'a-x-b[3]', firstWidgetPath: '/form/0' },
+      }),
+    );
+  });
   // The corpus holds every golden input and thousands of mutations of them, so this runs the
   // whole golden suite against the lazy entry too.
   it('returns the same result as validateFormDefinition for every form of the corpus', async () => {

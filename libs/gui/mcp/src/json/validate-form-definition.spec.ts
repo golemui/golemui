@@ -1242,13 +1242,36 @@ describe('json_validate_form_definition', () => {
       result.errors.filter((error) => error.keyword === 'duplicateUid');
     const effect = 'The form reports error code 21 when it starts.';
 
+    it('names the concrete row uid and both owners when an implicit uid can overlap it', () => {
+      const form = [
+        { ...textInput('a'), type: 'x-b[3]' },
+        repeaterWith('list', [heading('a-x-b')]),
+      ];
+      const result = validateFormDefinition({ formDefinition: { form } });
+      expect(result.valid).toBe(false);
+      expect(duplicateUidErrors(result)).toMatchObject([
+        {
+          path: '/form/1/props/template/children/0',
+          params: { uid: 'a-x-b[3]', firstWidgetPath: '/form/0' },
+          message: expect.stringContaining(
+            'The uid `a-x-b[3]` can also identify the widget at `/form/0`',
+          ),
+        },
+      ]);
+      expect(
+        validateFormDefinition({
+          formDefinition: { form: [{ ...form[0], uid: 'other' }, form[1]] },
+        }).valid,
+      ).toBe(true);
+    });
+
     it.each([
       {
         name: 'two widgets with the same written uid at the top level',
         form: [textInput('home', 'phone'), textInput('mobile', 'phone')],
         errorPaths: ['/form/1'],
         firstPath: '/form/0',
-        messageParts: ['`phone`', effect],
+        messageParts: ['The uid `phone` is already the uid of the widget at `/form/0`.', effect],
       },
       {
         name: 'two inputs with no uid and the same derived uid at the top level',

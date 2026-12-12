@@ -1,3 +1,5 @@
+import { formatUidErrors } from './format-uid-errors';
+import { collectUidIssues } from './repeated-uids';
 import { SYNC_VALIDATORS } from './schemas/sync-validators';
 import { runValidation, type ValidateInput, type ValidateResult } from './validate-core';
 
@@ -9,7 +11,11 @@ export type { ValidateInput, ValidateResult } from './validate-core';
  * validators the form needs and returns the same result.
  */
 export function validateFormDefinition(input: ValidateInput): ValidateResult {
-  return runValidation(input, SYNC_VALIDATORS);
+  return runValidation(
+    input,
+    SYNC_VALIDATORS,
+    formatUidErrors(collectUidIssues(input.formDefinition)),
+  );
 }
 
 export const JSON_VALIDATE_FORM_DEFINITION_TOOL = {
