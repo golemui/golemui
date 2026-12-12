@@ -1,5 +1,11 @@
 import { defineForm, identityTranslator } from '@golemui/core';
-import { type FormHandle, type MountComponentFn, testDomId, withTestFormName } from '../utils';
+import {
+  CUSTOM_WIDGET_ERROR_CLASS,
+  type FormHandle,
+  type MountComponentFn,
+  testDomId,
+  withTestFormName,
+} from '../utils';
 
 type WidgetJson = Record<string, unknown>;
 
@@ -24,6 +30,13 @@ const formOf = (children: WidgetJson[]) => defineForm({ form: children as never 
 
 const firstName = textInput('firstName', 'First name');
 const lastName = textInput('lastName', 'Last name');
+
+const totalAlert = (text: string): WidgetJson => ({
+  uid: 'total',
+  kind: 'display',
+  type: 'alert',
+  props: { text },
+});
 
 /**
  * Gives the mounted form a new definition.
@@ -204,6 +217,54 @@ export const runReplaceDefinitionTests = (baseMountFn: MountComponentFn) => {
       cy.then(() => handle.setConfig({ formDef: formOf([firstName]) }));
       cy.get('[data-cy="lastName_textinput"]').should('not.exist');
       cy.get('[data-cy="firstName_textinput"]').should('have.value', '');
+    });
+
+    it('shows the default fallback for a widget that was never computed, and the widget when the data or a new definition gives it values', () => {
+      let handle!: FormHandle;
+      mountFn({
+        data: { price: 'abc' },
+        formDef: formOf([totalAlert('Total: {{ $form.price.toFixed(2) }}')]),
+        onFormReady: (h) => (handle = h),
+      });
+      cy.contains('.gui-widget-error', 'alert[total]').should('contain.text', '[40]');
+      cy.get(`[id="${testDomId('total')}"]`).should('not.exist');
+      cy.then(() => handle.setData({ price: 2 }));
+      cy.get(`[id="${testDomId('total')}"]`).should('contain.text', 'Total: 2.00');
+      cy.get('.gui-widget-error').should('not.exist');
+      // A new definition of the same uid has no computed values yet, so its error shows the
+      // fallback again.
+      cy.then(() =>
+        replaceDefinition(handle, formOf([totalAlert('Total: {{ $form.price.toUpperCase() }}')])),
+      );
+      cy.contains('.gui-widget-error', 'alert[total]').should('contain.text', '[40]');
+      cy.get(`[id="${testDomId('total')}"]`).should('not.exist');
+      cy.then(() => replaceDefinition(handle, formOf([totalAlert('Total: {{ $form.price }}')])));
+      cy.get(`[id="${testDomId('total')}"]`).should('contain.text', 'Total: 2');
+      cy.get('.gui-widget-error').should('not.exist');
+    });
+
+    it('shows the widgetErrorFallback of the form in the place of the default fallback, also for a new definition', () => {
+      let handle!: FormHandle;
+      mountFn({
+        withCustomWidgetErrorFallback: true,
+        formDef: formOf([firstName]),
+        onFormReady: (h) => (handle = h),
+      });
+      cy.get('[data-cy="firstName_textinput"]').type('Ada');
+      cy.then(() =>
+        replaceDefinition(
+          handle,
+          formOf([firstName, totalAlert('Total: {{ $form.price.toFixed(2) }}')]),
+        ),
+      );
+      cy.get(`.${CUSTOM_WIDGET_ERROR_CLASS}`)
+        .should('have.attr', 'data-code', '40')
+        .and('contain.text', 'total: [40] ');
+      cy.get('.gui-widget-error').should('not.exist');
+      cy.get('[data-cy="firstName_textinput"]').should('have.value', 'Ada');
+      cy.then(() => handle.setData({ firstName: 'Ada', price: 3 }));
+      cy.get(`[id="${testDomId('total')}"]`).should('contain.text', 'Total: 3.00');
+      cy.get(`.${CUSTOM_WIDGET_ERROR_CLASS}`).should('not.exist');
     });
   });
 };

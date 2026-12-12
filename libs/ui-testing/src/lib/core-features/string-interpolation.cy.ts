@@ -552,11 +552,12 @@ export const runStringInterpolationTests = (baseMountFn: MountComponentFn) => {
         });
 
         cy.get(`[id="${testDomId('next')}"]`).should('contain.text', 'Next: 5');
-        // The widget with the error has no computed values. React and Vue render it without
-        // values. Lit and Angular render it with the values of the definition.
-        cy.get(`[id="${testDomId('result')}"]`)
-          .invoke('text')
-          .should('be.oneOf', ['', '{{$form..broken}}']);
+        // The widget with the error has no computed values, so the form shows the fallback.
+        cy.get(`[id="${testDomId('result')}"]`).should('not.exist');
+        cy.contains('.gui-widget-error', 'alert[result]').should('contain.text', '[40]');
+        cy.get('@widgetErrors').should('have.been.calledWithMatch', {
+          result: { code: 40, hasGoodUpdate: false },
+        });
         cy.get('.gui-form-health-error').should('not.exist');
         cy.get('@formHealth').should('have.been.calledWith', { status: 'ok' });
         cy.get('@formHealth').should('not.have.been.calledWithMatch', { status: 'errored' });

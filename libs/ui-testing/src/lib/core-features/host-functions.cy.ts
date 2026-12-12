@@ -379,11 +379,12 @@ export const runHostFunctionsComponentTests = (baseMountFn: MountComponentFn) =>
         });
 
         cy.get(`[id="${testDomId('greeting')}"]`).should('contain.text', 'Name: JANE');
-        // The widget with the error has no computed values. React and Vue render it without
-        // values. Lit and Angular render it with the values of the definition.
-        cy.get(`[id="${testDomId('broken-display')}"]`)
-          .invoke('text')
-          .should('be.oneOf', ['', '{{$fn.missing($form.name)}}']);
+        // The widget with the error has no computed values, so the form shows the fallback.
+        cy.get(`[id="${testDomId('broken-display')}"]`).should('not.exist');
+        cy.contains('.gui-widget-error', 'alert[broken-display]').should('contain.text', '[40]');
+        cy.get('@widgetErrors').should('have.been.calledWithMatch', {
+          'broken-display': { code: 40, hasGoodUpdate: false },
+        });
         cy.get('.gui-form-health-error').should('not.exist');
         cy.get('@formHealth').should('have.been.calledWith', { status: 'ok' });
         cy.get('@formHealth').should('not.have.been.calledWithMatch', { status: 'errored' });
@@ -411,11 +412,12 @@ export const runHostFunctionsComponentTests = (baseMountFn: MountComponentFn) =>
         });
 
         cy.get(`[id="${testDomId('greeting')}"]`).should('contain.text', 'Name: jane');
-        // The widget with the error has no computed values. React and Vue render it without
-        // values. Lit and Angular render it with the values of the definition.
-        cy.get(`[id="${testDomId('broken-display')}"]`)
-          .invoke('text')
-          .should('be.oneOf', ['', '{{$fn.upper($form.name)}}']);
+        // The widget with the error has no computed values, so the form shows the fallback.
+        cy.get(`[id="${testDomId('broken-display')}"]`).should('not.exist');
+        cy.contains('.gui-widget-error', 'alert[broken-display]').should('contain.text', '[40]');
+        cy.get('@widgetErrors').should('have.been.calledWithMatch', {
+          'broken-display': { code: 40, hasGoodUpdate: false },
+        });
         cy.get('.gui-form-health-error').should('not.exist');
         cy.get('@formHealth').should('have.been.calledWith', { status: 'ok' });
         cy.get('@formHealth').should('not.have.been.calledWithMatch', { status: 'errored' });

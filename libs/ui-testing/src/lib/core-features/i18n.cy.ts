@@ -265,11 +265,12 @@ export const runI18nTests = (baseMountFn: MountComponentFn) => {
         'contain.text',
         'Translated User Name Label',
       );
-      // The widget with the error has no computed values. React and Vue render it without values.
-      // Lit and Angular render it with the values of the definition, here a translation object.
-      cy.get(`[id="${testDomId('greeting')}"]`)
-        .invoke('text')
-        .should('be.oneOf', ['', '[object Object]']);
+      // The widget with the error has no computed values, so the form shows the fallback.
+      cy.get(`[id="${testDomId('greeting')}"]`).should('not.exist');
+      cy.contains('.gui-widget-error', 'alert[greeting]').should('contain.text', '[40]');
+      cy.get('@widgetErrors').should('have.been.calledWithMatch', {
+        greeting: { code: 40, hasGoodUpdate: false },
+      });
       cy.get('.gui-form-health-error').should('not.exist');
       cy.get('@formHealth').should('have.been.calledWith', { status: 'ok' });
       cy.get('@formHealth').should('not.have.been.calledWithMatch', { status: 'errored' });

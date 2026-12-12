@@ -7,6 +7,7 @@ import type {
   I18nTranslator,
   MutableI18nTranslator,
   UiState,
+  WidgetErrors,
 } from '@golemui/core';
 import {
   type Action,
@@ -58,6 +59,17 @@ export interface MountOptions<StateKeys extends UiState = string> {
   formEvent?: (event: FormEvent) => void | Promise<void>;
   formHealth?: (error: FormHealth) => void | Promise<void>;
   formSubmit?: (event: FormSubmitEvent) => void;
+  /**
+   * Gets each `widgetErrors` event. Without it, the mount records the events in the spy
+   * `@widgetErrors`.
+   */
+  widgetErrors?: (report: WidgetErrors) => void;
+  /**
+   * Passes a `widgetErrorFallback` to the form. It renders
+   * `<div class="custom-widget-error" data-code="...">...</div>` with the content of
+   * {@link customWidgetErrorContent}.
+   */
+  withCustomWidgetErrorFallback?: boolean;
   validateOn?: ValidateOn;
   /**
    * Adds the custom widget loaders of the test fixtures: `app-heading` (display),
@@ -87,6 +99,28 @@ export interface MountOptions<StateKeys extends UiState = string> {
    */
   extraForms?: ExtraFormOptions[];
 }
+
+/** The class of the element of the custom fallback, see `MountOptions.withCustomWidgetErrorFallback`. */
+export const CUSTOM_WIDGET_ERROR_CLASS = 'custom-widget-error';
+
+/**
+ * The content of the custom fallback of `MountOptions.withCustomWidgetErrorFallback`, so that the
+ * mounts of the four frameworks render the same element.
+ *
+ * @param error - The error that the form gives to `widgetErrorFallback`.
+ * @param uid - The uid of the widget that the form gives to `widgetErrorFallback`.
+ * @returns `code`: the code of the widget error in `error.cause`, or `none` for an error that a
+ * component threw. `text`: `<uid>: <message>`.
+ * @example
+ * customWidgetErrorContent(error, 'total'); // { code: '40', text: 'total: [40] Failed to evaluate ...' }
+ */
+export const customWidgetErrorContent = (error: Error, uid: string) => {
+  const cause = (error as { cause?: unknown }).cause as { code?: unknown } | null | undefined;
+  return {
+    code: typeof cause?.code === 'number' ? String(cause.code) : 'none',
+    text: `${uid}: ${error.message}`,
+  };
+};
 
 /** A form mounted next to the first one, see `MountOptions.extraForms`. */
 export interface ExtraFormOptions {
