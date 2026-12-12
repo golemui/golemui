@@ -2,7 +2,8 @@ import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { messageOfThrownValue } from '../../errors';
 import {
   isStandardValidateSuccess,
-  SYNCHRONOUS_VALIDATION_MESSAGE,
+  schemaSettlementOf,
+  standardValidate,
   type ValidatorFn,
 } from '../../form-validator';
 import { type InputWidget, isInputWidget } from '../../form-widget';
@@ -30,9 +31,9 @@ export const VALIDATOR_FAILED_MESSAGE = 'This field cannot be validated';
  * @param localization - The translator of the validation messages.
  * @returns A function from the state to the state after validation.
  */
-export const validateAll =
-  (validators: ValidatorFn<any>, localization: I18nTranslator) =>
-  (state: State): State => {
+export const validateAll = (validators: ValidatorFn<any>, localization: I18nTranslator) => {
+  const loggedRejections = new Map<DotPath, { message?: string }>();
+  return (state: State): State => {
     const validations: State['validations'] = {};
     const validatorErrors: State['validatorErrors'] = {};
     // The failure of one input of a path is the result of that path, also when a later input of
@@ -48,17 +49,7 @@ export const validateAll =
         // costs time in a form with many inputs.
         try {
           const schema = validators(input.validator, localization);
-          status = messagesOf(schema, get(state.data, path), (reason) => {
-            if (
-              !hasEarlierFailure &&
-              causeBeforeOf(state, path) !== SYNCHRONOUS_VALIDATION_MESSAGE
-            ) {
-              console.error(
-                `[GolemUI] The validator of input "${path}" gave a Promise that was rejected:`,
-                reason,
-              );
-            }
-          });
+          status = messagesOf(schema, get(state.data, path));
         } catch (thrown) {
           if (hasEarlierFailure) {
             continue;
@@ -69,8 +60,30 @@ export const validateAll =
           status = [VALIDATOR_FAILED_MESSAGE];
           // The error of the widget has no stack, and this can be a bug in the code of the app.
           // An error that stays is written one time, not at each validation.
-          if (causeBeforeOf(state, path) !== cause) {
+          const sameCause = causeBeforeOf(state, path) === cause;
+          if (!sameCause) {
             console.error(`[GolemUI] The validator of input "${path}" failed:`, thrown);
+          }
+          const settlement = schemaSettlementOf(thrown);
+          if (settlement !== undefined) {
+            const episode = (sameCause && loggedRejections.get(path)) || {};
+            loggedRejections.set(path, episode);
+            void settlement.then((result) => {
+              if (!result.rejected) {
+                return;
+              }
+              const message = messageOfThrownValue(result.reason);
+              if (episode.message === message) {
+                return;
+              }
+              episode.message = message;
+              console.error(
+                `[GolemUI] The validator of input "${path}" gave a Promise that was rejected:`,
+                result.reason,
+              );
+            });
+          } else {
+            loggedRejections.delete(path);
           }
         }
       }
@@ -79,6 +92,11 @@ export const validateAll =
       }
     }
 
+    for (const path of loggedRejections.keys()) {
+      if (!failedPaths.has(path)) {
+        loggedRejections.delete(path);
+      }
+    }
     const nextValidatorErrors = hasSameEntries(validatorErrors, state.validatorErrors)
       ? state.validatorErrors
       : validatorErrors;
@@ -94,6 +112,7 @@ export const validateAll =
         : state.instances,
     };
   };
+};
 
 /** What the validator of the path threw in the validation before. `undefined` when it worked. */
 function causeBeforeOf(state: State, path: DotPath): unknown {
@@ -118,30 +137,12 @@ function computedInputsOf(state: State): InputWidget<unknown, string>[] {
 /**
  * @param schema - The schema of the validator of one input.
  * @param value - The value of the input.
- * @param onRejection - Called with the reason when the schema gave a Promise that is rejected.
  * @returns The messages of the issues of the value, or `null` for a valid value.
  * @throws What the schema throws, and a `TypeError` for a schema that gives a Promise.
  */
-function messagesOf(
-  schema: StandardSchemaV1<unknown>,
-  value: unknown,
-  onRejection: (reason: unknown) => void,
-): ValidationStatus {
-  const result = schema['~standard'].validate(value);
-  if (isAsyncResult(result)) {
-    // The form reads no result of a Promise. Without a handler, a Promise that is rejected gives
-    // an unhandled rejection at each validation.
-    void Promise.resolve(result).catch(onRejection);
-    throw new TypeError(SYNCHRONOUS_VALIDATION_MESSAGE);
-  }
+function messagesOf(schema: StandardSchemaV1<unknown>, value: unknown): ValidationStatus {
+  const result = standardValidate(schema, value) as StandardSchemaV1.Result<unknown>;
   return isStandardValidateSuccess(result) ? null : result.issues.map((issue) => issue.message);
-}
-
-function isAsyncResult(
-  result: StandardSchemaV1.Result<unknown> | Promise<StandardSchemaV1.Result<unknown>>,
-): result is Promise<StandardSchemaV1.Result<unknown>> {
-  // A Promise from another realm has a different constructor.
-  return 'then' in result && typeof result.then === 'function';
 }
 
 /**
