@@ -8,8 +8,8 @@ import { RouterLink } from 'vue-router';
       <span class="kx-landing__eyebrow">Vue Playground</span>
       <h1 class="kx-landing__title">GolemUI Kitchen Sink</h1>
       <p class="kx-landing__subtitle">
-        Two forms, each one a JSON definition: the kitchen sink with every widget, and a short
-        sign-up form.
+        Three forms, each one a JSON definition: the kitchen sink with every widget, a short sign-up
+        form, and a form whose expressions fail.
       </p>
 
       <div class="kx-landing__grid">
@@ -51,6 +51,26 @@ import { RouterLink } from 'vue-router';
           <span class="kx-card__cta">
             Open sign-up form
             <span class="kx-card__cta__arrow">→</span>
+          </span>
+        </RouterLink>
+
+        <RouterLink to="/json/widget-errors" class="kx-card kx-card--widget-errors">
+          <div class="kx-card__head">
+            <span class="kx-card__badge">Widget errors</span>
+          </div>
+          <h2 class="kx-card__title">Widgets whose expressions fail</h2>
+          <p class="kx-card__desc">
+            A form whose texts and labels read values that the data does not have yet, with the
+            report of the widget errors and the last submit next to it.
+          </p>
+          <ul class="kx-card__list">
+            <li>A fallback in the place of a widget</li>
+            <li>A widget that keeps its last values</li>
+            <li>An input in a fallback that blocks the submit</li>
+          </ul>
+          <span class="kx-card__cta">
+            Open the widget errors page
+            <span class="kx-card__cta__arrow">&rarr;</span>
           </span>
         </RouterLink>
       </div>

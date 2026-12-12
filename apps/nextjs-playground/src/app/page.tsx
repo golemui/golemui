@@ -12,6 +12,7 @@ const landingStyles = `
   --kx-shadow-hover: 0 1px 2px rgba(15, 23, 42, 0.04), 0 16px 36px rgba(15, 23, 42, 0.10);
   --kx-accent-json: #6366f1;
   --kx-accent-signup: #8b5cf6;
+  --kx-accent-widget-errors: #dc2626;
   --kx-code-bg: rgba(15, 23, 42, 0.06);
   background: var(--kx-bg);
   color: var(--kx-fg);
@@ -30,6 +31,7 @@ const landingStyles = `
     --kx-shadow-hover: 0 1px 2px rgba(0, 0, 0, 0.4), 0 18px 40px rgba(0, 0, 0, 0.55);
     --kx-accent-json: #818cf8;
     --kx-accent-signup: #a78bfa;
+    --kx-accent-widget-errors: #f87171;
     --kx-code-bg: rgba(255, 255, 255, 0.08);
   }
 }
@@ -85,6 +87,7 @@ const landingStyles = `
 }
 .kx-card--json { --kx-card-accent: var(--kx-accent-json); }
 .kx-card--signup { --kx-card-accent: var(--kx-accent-signup); }
+.kx-card--widget-errors { --kx-card-accent: var(--kx-accent-widget-errors); }
 .kx-card__head { display: flex; align-items: center; gap: 0.75rem; }
 .kx-card__badge {
   font-size: 0.7rem;
@@ -135,8 +138,8 @@ export default function LandingPage() {
           <span className="kx-landing__eyebrow">Next.js Playground</span>
           <h1 className="kx-landing__title">GolemUI Kitchen Sink</h1>
           <p className="kx-landing__subtitle">
-            Two forms, each one a JSON definition, server-rendered by Next.js: the kitchen sink with
-            every widget, and a short sign-up form.
+            Three forms, each one a JSON definition, server-rendered by Next.js: the kitchen sink
+            with every widget, a short sign-up form, and a form whose expressions fail.
           </p>
 
           <div className="kx-landing__grid">
@@ -178,6 +181,27 @@ export default function LandingPage() {
               <span className="kx-card__cta">
                 Open sign-up form
                 <span className="kx-card__cta__arrow">→</span>
+              </span>
+            </Link>
+
+            <Link href="/json/widget-errors" className="kx-card kx-card--widget-errors">
+              <div className="kx-card__head">
+                <span className="kx-card__badge">Widget errors</span>
+              </div>
+              <h2 className="kx-card__title">Widgets whose expressions fail</h2>
+              <p className="kx-card__desc">
+                A form whose texts and labels read values that the data does not have yet. The
+                server sends a fallback in the place of each such widget, and the browser sends the
+                report.
+              </p>
+              <ul className="kx-card__list">
+                <li>A fallback in the server markup</li>
+                <li>No report during the server render</li>
+                <li>The report of the browser start</li>
+              </ul>
+              <span className="kx-card__cta">
+                Open the widget errors page
+                <span className="kx-card__cta__arrow">&rarr;</span>
               </span>
             </Link>
           </div>

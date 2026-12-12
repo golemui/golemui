@@ -3,6 +3,7 @@ import {
   type FormHealth,
   type FormSubmitEvent,
   preloadFormWidgets,
+  type WidgetErrors,
 } from '@golemui/core';
 import { GuiForm, widgetLoaders } from '@golemui/gui-react';
 import type { GuiFormInitConfig } from '@golemui/gui-shared';
@@ -50,7 +51,7 @@ const birthInput: WidgetJson = {
   label: 'Birth date',
   on: { change: 'birthChanged' },
 };
-// The form cannot compute this text while the data has no `contactName`.
+// While the data has no `contactName`, this text has an error and the form shows a fallback for it.
 const contactLine: WidgetJson = {
   uid: 'contactLine',
   kind: 'display',
@@ -259,7 +260,8 @@ const pageStyles = `
 
 /**
  * A form that gets new definitions while it is on the screen. Each button sends one call of the
- * form handle, and the panel shows the form health, the form events and the data.
+ * form handle, and the panel shows the form health, the widget errors, the form events and the
+ * data.
  *
  * @returns The page `/json/replace-definition` of the playground.
  */
@@ -267,6 +269,7 @@ export function ReplaceDefinitionPage() {
   const formRef = useRef<FormComponentHandle>(null);
   const [config, setConfig] = useState(createConfig);
   const [health, setHealth] = useState<FormHealth>({ status: 'ok' });
+  const [widgetErrors, setWidgetErrors] = useState<WidgetErrors>({});
   const [eventNames, setEventNames] = useState<string[]>([]);
   const [shownData, setShownData] = useState('');
   const [sendsLater, setSendsLater] = useState(false);
@@ -344,6 +347,7 @@ export function ReplaceDefinitionPage() {
           formEvent={onFormEvent}
           formSubmit={onFormSubmit}
           formHealth={setHealth}
+          widgetErrors={setWidgetErrors}
         />
 
         <div className="rd-panel">
@@ -397,6 +401,13 @@ export function ReplaceDefinitionPage() {
             <h2>Form health</h2>
             <pre className="rd-output" data-testid="health">
               {JSON.stringify(health, null, 2)}
+            </pre>
+          </section>
+
+          <section>
+            <h2>Widget errors</h2>
+            <pre className="rd-output" data-testid="widget-errors">
+              {JSON.stringify(widgetErrors, null, 2)}
             </pre>
           </section>
 

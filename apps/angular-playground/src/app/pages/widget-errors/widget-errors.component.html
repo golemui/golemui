@@ -1,0 +1,57 @@
+<p><a routerLink="/">Back to the list</a></p>
+<div class="we-page">
+  <!-- Each branch is a new form, so the form has the chosen fallback from its start. -->
+  @if (usesCustomFallback()) {
+    <gui-form
+      [config]="config"
+      [widgetErrorFallback]="customFallback"
+      (formSubmit)="onFormSubmit($event)"
+      (widgetErrors)="onWidgetErrors($event)"
+    ></gui-form>
+  } @else {
+    <gui-form
+      [config]="config"
+      (formSubmit)="onFormSubmit($event)"
+      (widgetErrors)="onWidgetErrors($event)"
+    ></gui-form>
+  }
+
+  <div class="we-panel">
+    <section>
+      <h2>Widget errors</h2>
+      <p>
+        Reports: <span data-testid="report-count">{{ reportCount() }}</span>
+      </p>
+      <pre class="we-output" data-testid="widget-errors">{{ shownReport() }}</pre>
+    </section>
+
+    <section>
+      <h2>Last submit</h2>
+      <pre class="we-output" data-testid="submitted-data">{{
+        submittedData() || 'No submit yet'
+      }}</pre>
+    </section>
+
+    <section>
+      <h2>Fallback</h2>
+      <label>
+        <input
+          type="checkbox"
+          [checked]="usesCustomFallback()"
+          (change)="onFallbackChange($event)"
+        />
+        Custom fallback
+      </label>
+      <p>The form starts again with the other fallback.</p>
+    </section>
+
+    <section>
+      <h2>The page</h2>
+      <p>
+        Renders of the page: <span data-testid="page-renders">{{ pageRenders() }}</span>
+      </p>
+      <button type="button" (click)="renderPageAgain()">Render the page again</button>
+      <p>The form gets the same config, so it sends no report again.</p>
+    </section>
+  </div>
+</div>

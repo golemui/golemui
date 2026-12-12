@@ -18,5 +18,10 @@ export const router = createRouter({
       name: 'json-signup',
       component: () => import('./pages/signup/SignupPage.vue'),
     },
+    {
+      path: '/json/widget-errors',
+      name: 'json-widget-errors',
+      component: () => import('./pages/widget-errors/WidgetErrorsPage.vue'),
+    },
   ],
 });

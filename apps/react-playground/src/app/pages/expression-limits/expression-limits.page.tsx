@@ -1,4 +1,4 @@
-import { type FormHealth } from '@golemui/core';
+import { type WidgetErrors } from '@golemui/core';
 import { GuiForm } from '@golemui/gui-react';
 import type { GuiFormInitConfig } from '@golemui/gui-shared';
 import { useMemo, useState } from 'react';
@@ -74,7 +74,8 @@ const pageStyles = `
 /**
  * A form with one text. The text shows the result of an expression, or an expression is the rule
  * that shows the text. The panel chooses the expression, the count of rows in the data and the
- * expression policy, and shows the widget definition and the form health.
+ * expression policy, and shows the widget definition and the widget errors. An expression that
+ * fails gives the text an error, and the form shows a fallback in the place of the text.
  *
  * @returns The page `/json/expression-limits` of the playground.
  */
@@ -82,7 +83,7 @@ export function ExpressionLimitsPage() {
   const [policy, setPolicy] = useState<ExpressionPolicy>('strict');
   const [rowCount, setRowCount] = useState(ROW_COUNTS[0]);
   const [choice, setChoice] = useState(EXPRESSIONS[0]);
-  const [health, setHealth] = useState<FormHealth>({ status: 'ok' });
+  const [widgetErrors, setWidgetErrors] = useState<WidgetErrors>({});
 
   // A new config object starts the form again.
   const config = useMemo<GuiFormInitConfig>(
@@ -101,7 +102,7 @@ export function ExpressionLimitsPage() {
         <Link to="/">Back to the list</Link>
       </p>
       <div className="el-page">
-        <GuiForm config={config} formHealth={setHealth} />
+        <GuiForm config={config} widgetErrors={setWidgetErrors} />
 
         <div className="el-panel">
           <section>
@@ -153,9 +154,9 @@ export function ExpressionLimitsPage() {
           </section>
 
           <section>
-            <h2>Form health</h2>
-            <pre className="el-output" data-testid="health">
-              {JSON.stringify(health, null, 2)}
+            <h2>Widget errors</h2>
+            <pre className="el-output" data-testid="widget-errors">
+              {JSON.stringify(widgetErrors, null, 2)}
             </pre>
           </section>
         </div>

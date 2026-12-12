@@ -4,9 +4,9 @@
       <span class="kx-landing__eyebrow">Nuxt Playground</span>
       <h1 class="kx-landing__title">GolemUI Kitchen Sink</h1>
       <p class="kx-landing__subtitle">
-        Two forms, each one a JSON definition: the kitchen sink with every widget, and a short
-        sign-up form. Every page is server rendered by Nuxt and hydrated on the client: view the
-        page source to see the form markup arrive without JavaScript.
+        Three forms, each one a JSON definition: the kitchen sink with every widget, a short sign-up
+        form, and a form whose expressions fail. Every page is server rendered by Nuxt and hydrated
+        on the client: view the page source to see the form markup arrive without JavaScript.
       </p>
 
       <div class="kx-landing__grid">
@@ -48,6 +48,26 @@
           <span class="kx-card__cta">
             Open sign-up form
             <span class="kx-card__cta__arrow">→</span>
+          </span>
+        </NuxtLink>
+
+        <NuxtLink to="/json/widget-errors" class="kx-card kx-card--widget-errors">
+          <div class="kx-card__head">
+            <span class="kx-card__badge">Widget errors</span>
+          </div>
+          <h2 class="kx-card__title">Widgets whose expressions fail</h2>
+          <p class="kx-card__desc">
+            A form whose texts and labels read values that the data does not have yet. The server
+            sends a fallback in the place of each such widget, and the browser sends the report.
+          </p>
+          <ul class="kx-card__list">
+            <li>A fallback in the server markup</li>
+            <li>No report during the server render</li>
+            <li>The report of the browser start</li>
+          </ul>
+          <span class="kx-card__cta">
+            Open the widget errors page
+            <span class="kx-card__cta__arrow">&rarr;</span>
           </span>
         </NuxtLink>
       </div>
