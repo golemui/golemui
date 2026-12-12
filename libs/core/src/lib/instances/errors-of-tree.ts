@@ -1,5 +1,4 @@
 import { type DotPath, type Uid } from '../shared';
-import { instancesByUid } from './instances-by-uid';
 import {
   NO_WIDGET_ERRORS,
   validatorErrorOf,
@@ -53,28 +52,29 @@ export function withValidatorErrors(
  * @returns True when the form must not send a submit event.
  */
 export function hasWidgetErrorThatBlocksSubmit(tree: WidgetInstanceTree): boolean {
-  const { errors } = tree;
-  if (errors === NO_WIDGET_ERRORS) {
+  if (tree.errors === NO_WIDGET_ERRORS || tree.root === undefined) {
     return false;
   }
-  return Object.keys(errors).some((uid) => {
-    if (errors[uid].hasGoodUpdate) {
-      return false;
-    }
-    // The map of the instances is asked for only here. A form whose widgets with an error all
-    // keep their values does not need it. A second call for the same tree gives the same map.
-    const instance = instancesByUid(tree).get(uid);
-    return instance !== undefined && holdsVisibleInput(instance);
-  });
+  return containsUnavailableInput(tree.root, false);
 }
 
-/** True when the instance, or an instance below it at any depth, is an input that is not hidden. */
-function holdsVisibleInput(instance: WidgetInstance): boolean {
-  let hasVisibleInput = false;
-  forEachInstance(instance, ({ path, flags }) => {
-    if (path !== undefined && flags?.hidden !== true) {
-      hasVisibleInput = true;
+function containsUnavailableInput(instance: WidgetInstance, ancestorUnavailable: boolean): boolean {
+  if (instance.flags?.hidden) {
+    return false;
+  }
+  const unavailable = ancestorUnavailable || instance.error?.hasGoodUpdate === false;
+  if (unavailable && instance.path !== undefined) {
+    return true;
+  }
+  for (const child of instance.children) {
+    if (containsUnavailableInput(child, unavailable)) {
+      return true;
     }
-  });
-  return hasVisibleInput;
+  }
+  for (const row of instance.rows) {
+    if (containsUnavailableInput(row, unavailable)) {
+      return true;
+    }
+  }
+  return false;
 }

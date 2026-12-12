@@ -152,6 +152,16 @@ describe('hasWidgetErrorThatBlocksSubmit', () => {
     expect(blocks([instance('iban', { path: 'iban', error })], { iban: error })).toBe(false);
   });
 
+  it('checks the actual failed input even if a later instance shadows its report key', () => {
+    const error = failedValue(false);
+    const kept = failedValue(true);
+    expect(
+      blocks([instance('a-b[0]', { path: 'a', error }), instance('a-b[0]', { error: kept })], {
+        'a-b[0]': kept,
+      }),
+    ).toBe(true);
+  });
+
   it('is false for a widget without a path and without a widget below it', () => {
     const error = failedValue(false);
 
@@ -226,6 +236,17 @@ describe('hasWidgetErrorThatBlocksSubmit', () => {
         title: error,
         section: error,
       }),
+    ).toBe(false);
+  });
+
+  it('is false for rows whose inputs all have a result, next to a widget without a result', () => {
+    const error = failedValue(false);
+    const rows = [
+      instance('row[0]', { children: [instance('name[0]', { path: 'users.0.name' })] }),
+    ];
+
+    expect(
+      blocks([instance('title', { error }), instance('list', { rows })], { title: error }),
     ).toBe(false);
   });
 });

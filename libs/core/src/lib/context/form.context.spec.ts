@@ -825,6 +825,52 @@ describe('FormContext.emitEvent', () => {
 });
 
 describe('FormContext.emitSubmitEvent', () => {
+  it('blocks submission from a definition with a duplicate uid', () => {
+    const { context } = createForm({ form: [button('same', {}), button('same', {})] }, {});
+    const send = vi.fn();
+    context.submit$.subscribe(send);
+    context.emitSubmitEvent();
+    expect(context.store.getState().formHealth).toMatchObject({ code: 21 });
+    expect(context.store.getState().isFormValid).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+    context.store.dispatch({ type: 'SET_FORM_HEALTH', payload: { formHealth: { status: 'ok' } } });
+    context.emitSubmitEvent();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    'rejects an overlapping row uid and recovers with a valid replacement (host clears health: %s)',
+    (clearHealth) => {
+      const good = makeUsersFormDef();
+      const { context } = createForm(good, { users: [] });
+      const before = context.store.getState();
+      const send = vi.fn();
+      context.submit$.subscribe(send);
+      const replacement = makeUsersFormDef([button('a-b', {})]);
+      context.store.dispatch({
+        type: 'REPLACE_DEFINITION',
+        payload: {
+          formDef: { form: [{ kind: 'input', type: 'b[0]', path: 'a' }, ...replacement.form] },
+        },
+      });
+      expect(context.store.getState().formHealth).toMatchObject({ code: 21 });
+      expect(context.store.getState().instances).toBe(before.instances);
+      expect(context.store.getState().isFormValid).toBe(false);
+      context.emitSubmitEvent();
+      expect(send).not.toHaveBeenCalled();
+      if (clearHealth) {
+        context.store.dispatch({
+          type: 'SET_FORM_HEALTH',
+          payload: { formHealth: { status: 'ok' } },
+        });
+      }
+      context.store.dispatch({ type: 'REPLACE_DEFINITION', payload: { formDef: good } });
+      expect(context.store.getState().isFormValid).toBe(true);
+      context.emitSubmitEvent();
+      expect(send).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('should not add a widget or a row key to the submit event', () => {
     const { context } = createForm(makeUsersFormDef(), threeUsers());
     const submitEvents: FormSubmitEvent[] = [];

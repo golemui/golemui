@@ -312,7 +312,7 @@ function pathOfInstance(
 }
 
 /** The widget of a row layout as one row has it: with the uid and the path of that row. */
-function sourceInRow(
+export function sourceInRow(
   source: FormWidget<string>,
   uid: Uid,
   path: DotPath | undefined,

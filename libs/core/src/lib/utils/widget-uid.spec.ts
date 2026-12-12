@@ -7,7 +7,21 @@ import { instancesByUid } from '../instances/instances-by-uid';
 import { type Action } from '../store/actions';
 import { createInitialState, type State } from '../store/model';
 import { reducer } from '../store/reducer';
-import { collectWidgetUids, type WidgetUidEntry } from './widget-uid';
+import { collectWidgetUids, createUidCollisionChecker, type WidgetUidEntry } from './widget-uid';
+
+describe('possible row uids', () => {
+  it('uses the earliest owner and fills any remaining row indexes in a concrete example', () => {
+    const register = createUidCollisionChecker<string>();
+    expect(register('item[4294967294]', 1, 'first')).toBeUndefined();
+    expect(register('item[8]', 1, 'sibling')).toBeUndefined();
+    expect(register('item', 2, 'row')).toEqual({ first: 'first', uid: 'item[4294967294][0]' });
+    expect(register('item[8][7]', 0, 'later')).toEqual({ first: 'sibling', uid: 'item[8][7]' });
+    expect(register('item[4294967294]', 1, 'copy')).toEqual({
+      first: 'first',
+      uid: 'item[4294967294]',
+    });
+  });
+});
 
 /** No test of this file validates an input, so the validator accepts every value. */
 const validators: ValidatorFn<unknown> = (): StandardSchemaV1 => ({

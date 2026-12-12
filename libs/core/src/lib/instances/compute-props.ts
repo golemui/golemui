@@ -193,7 +193,7 @@ function withComputedWidget(
     try {
       calculated = computeWidget(instance, widget, scope, context);
     } catch (thrown) {
-      calculated = instance.calculated;
+      calculated = lastValuesWithCurrentChildren(instance);
       failure ??= failureOfValues(thrown);
       if (calculated === undefined) {
         // The computation kept results before it threw. A widget without a computed widget
@@ -575,17 +575,32 @@ function computeEvents(computation: Computation, fields: CompiledField[]): void 
 function computeChildren(computation: Computation): void {
   const { instance, current, previous } = computation;
   const previousChildren = previous['children'] as FormWidget<string>[] | undefined;
-  if (
-    previousChildren !== undefined &&
-    holdsVisibleChildSources(previousChildren, instance.children)
-  ) {
-    current['children'] = previousChildren;
-    return;
+  const children = visibleChildSources(instance.children, previousChildren);
+  current['children'] = children;
+  if (children !== previousChildren) {
+    computation.hasChanged = true;
   }
-  current['children'] = instance.children
-    .filter((child) => child.flags?.hidden !== true)
-    .map((child) => child.source);
-  computation.hasChanged = true;
+}
+
+/** A layout keeps its last successful props while its child visibility continues to update. */
+function lastValuesWithCurrentChildren(instance: WidgetInstance): WidgetInstance['calculated'] {
+  const calculated = instance.calculated;
+  if (calculated === undefined || !isLayoutWidget(calculated.current)) {
+    return calculated;
+  }
+  const children = visibleChildSources(instance.children, calculated.current.children);
+  return children === calculated.current.children
+    ? calculated
+    : { source: calculated.source, current: { ...calculated.current, children } };
+}
+
+function visibleChildSources(
+  instances: readonly WidgetInstance[],
+  previous: FormWidget<string>[] | undefined,
+): FormWidget<string>[] {
+  return previous !== undefined && holdsVisibleChildSources(previous, instances)
+    ? previous
+    : instances.filter((child) => child.flags?.hidden !== true).map((child) => child.source);
 }
 
 /** Compares by identity and builds no list, because it runs for every layout on every derive. */

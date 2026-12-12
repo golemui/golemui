@@ -85,16 +85,35 @@ export const reducer = ({
     scopeNames,
   );
   // Every action that changes the inputs goes through this wrapper. SET_LANGUAGE does not use it.
-  const deriveAndValidateAppearingInputs = (state: State): State =>
-    validateInputsAppearingAfterSubmit(state, derive, validate);
+  const deriveAndValidateAppearingInputs = (state: State): State => {
+    if (state.pendingRowInstances === undefined) {
+      return validateInputsAppearingAfterSubmit(state, derive, validate);
+    }
+    const { pendingRowInstances, ...rest } = state;
+    const next = validateInputsAppearingAfterSubmit(
+      { ...rest, instances: pendingRowInstances },
+      derive,
+      validate,
+    );
+    // Keep the published tree on a whole-form failure. The rebased history is still needed
+    // by the next derive, including when another row is removed before the form recovers.
+    return next.formHealth.status === 'ok'
+      ? next
+      : { ...next, instances: state.instances, pendingRowInstances };
+  };
 
   const replaceDefinitionAndDerive = (state: State, action: REPLACE_DEFINITION): State => {
     const keepsHealth = hasHealthThatNewDefinitionKeeps(state);
     const replacement = replaceDefinition(state, action, expressionPolicy, scopeNames);
     if (replacement.status === 'rejected') {
       const rejectedHealth = replacement.formHealth;
+      const rejected =
+        rejectedHealth.status === 'errored' &&
+        rejectedHealth.code === errorCodes.initializeUidCollisionError
+          ? { ...state, definitionHasDuplicateUids: true, isFormValid: false }
+          : state;
       if (!keepsHealth) {
-        return { ...state, formHealth: rejectedHealth };
+        return { ...rejected, formHealth: rejectedHealth };
       }
       // An error that only the host can clear stays the health of the form. So the form health
       // does not report the definition, and this message is its only report.
@@ -104,10 +123,12 @@ export const reducer = ({
             `that it has: ${rejectedHealth.message}`,
         );
       }
-      return state;
+      return rejected;
     }
     if (replacement.status === 'unchanged') {
-      return state;
+      return state.definitionHasDuplicateUids
+        ? deriveAndValidateAppearingInputs({ ...state, definitionHasDuplicateUids: false })
+        : state;
     }
     // A definition that can be used clears the error of a definition and an error of the derive.
     // With an error that stays, the derive does not run, and the definition waits.
@@ -115,7 +136,11 @@ export const reducer = ({
       keepsHealth || state.formHealth.status === 'ok'
         ? replacement.state
         : { ...replacement.state, formHealth: { status: 'ok' } };
-    return deriveAndValidateAppearingInputs(accepted);
+    return deriveAndValidateAppearingInputs(
+      accepted.definitionHasDuplicateUids
+        ? { ...accepted, definitionHasDuplicateUids: false }
+        : accepted,
+    );
   };
 
   return (state: State, action: Action): State => {
@@ -165,16 +190,18 @@ export const reducer = ({
         }
         // A data write does not re-validate a touched input, so its validation can be stale here.
         const validated = validate(next);
-        // A validator that throws, or that works again, changes if the form can submit.
-        return validated.validatorErrors === next.validatorErrors
+        // Conditions, states and props can all read the messages found by this validation.
+        return validated.validatorErrors === next.validatorErrors &&
+          sameValidationResults(next.validations, validated.validations)
           ? validated
-          : calculateIsFormValid(validated);
+          : deriveAndValidateAppearingInputs(validated);
       }
 
       case 'SET_FORM_HEALTH': {
         const next = setFormHealth(state, action);
         // The error of before can have stopped the derive of a definition that waits.
-        return state.pendingDefinition !== undefined && next.formHealth.status === 'ok'
+        return (state.pendingDefinition !== undefined || state.pendingRowInstances !== undefined) &&
+          next.formHealth.status === 'ok'
           ? deriveAndValidateAppearingInputs(next)
           : next;
       }
@@ -641,9 +668,19 @@ function overrideTargetsTouchedInput(state: State, action: OVERRIDE_WIDGET_PROP)
   return path !== undefined && state.touchedControls[path] === true;
 }
 
+function sameValidationResults(before: State['validations'], after: State['validations']): boolean {
+  const keys = Object.keys(after);
+  const previous = Object.keys(before);
+  // validateAll retains each equal message array. Key order is observable in $errors.
+  return (
+    keys.length === previous.length &&
+    keys.every((path, index) => previous[index] === path && before[path] === after[path])
+  );
+}
+
 // TODO: dedupe this. we already have $formIsInvalid (although it doesnt take into account injected validations)
 function calculateIsFormValid(state: State): State {
-  if (hasWidgetErrorThatBlocksSubmit(state.instances)) {
+  if (state.definitionHasDuplicateUids || hasWidgetErrorThatBlocksSubmit(state.instances)) {
     return { ...state, isFormValid: false };
   }
 

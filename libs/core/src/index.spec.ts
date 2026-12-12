@@ -41,6 +41,7 @@ describe('@golemui/core entry points', () => {
       'checkExpression',
       'cloneObject',
       'collectWidgetUids',
+      'createUidCollisionChecker',
       'createWidgetErrorLogger',
       'createWidgetErrorSource',
       'filterTap',

@@ -531,6 +531,41 @@ describe('a validator that throws', () => {
     expect(consoleError.mock.calls[1][1]).toBe(reason);
   });
 
+  it('writes no rejection line for a schema result that is a fulfilled Promise', async () => {
+    const consoleError = withoutConsoleLines();
+    const reduce = reducer({
+      validators: () => ({
+        '~standard': {
+          version: 1,
+          vendor: 'fulfilled',
+          validate: (value: unknown) => Promise.resolve({ value }),
+        },
+      }),
+      validateOn: 'eager',
+      localization: {
+        lang: 'en-US',
+        translate: (key) => key,
+        subscribe: () => () => undefined,
+      },
+      functions: {},
+    });
+    const actions = [
+      init([textInput('email', 'email', { validator: { required: true } })]),
+      setData({ email: 'ada@example.com' }),
+      validateAll,
+    ];
+
+    const state = actions.reduce(reduce, createInitialState('en-US'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(errorsOf(state)).toEqual({
+      email: validatorError('email', 'Schema validation must be synchronous'),
+    });
+    expect(consoleError.mock.calls).toEqual([
+      ['[GolemUI] The validator of input "email" failed:', expect.any(TypeError)],
+    ]);
+  });
+
   it('gives the error to the input whose validator throws now, while another input keeps its error', () => {
     withoutConsoleLines();
     const { drive } = makeForm();
@@ -565,6 +600,44 @@ describe('a validator that throws', () => {
     expect(validated.formHealth).toEqual(hostHealth);
     expect(validated.validations).toEqual({ city: ['en-US:required'] });
   });
+
+  it.each([
+    ['required', { required: true }, '', 'en-US:required'],
+    ['a validator that throws', { throwsFor: 'x' }, 'x', FIXED_MESSAGE],
+  ] as const)(
+    'updates conditions, values and validity when an override finds or clears %s',
+    (_name, validator, badValue, message) => {
+      withoutConsoleLines();
+      const { drive } = makeForm();
+      const widgets = [
+        textInput('other', 'other'),
+        textInput('code', 'code', { validator }),
+        heading('invalid', '{{ $formIsInvalid }}'),
+        heading('errors', '{{ $errors }}'),
+        { ...heading('notice', 'Check the code'), include: { when: '$formIsInvalid' } },
+      ];
+      const override = (value: string): Action => ({
+        type: 'OVERRIDE_WIDGET_PROP',
+        payload: { uid: 'code', prop: 'placeholder', value },
+      });
+      const failed = drive([
+        init(widgets),
+        setData({ code: 'a' }),
+        validateAll,
+        setData({ code: badValue }),
+        override('One'),
+      ]);
+      expect(failed.isFormValid).toBe(false);
+      expect(propsOf(failed, 'invalid')['text']).toBe(true);
+      expect(propsOf(failed, 'errors')['text']).toEqual({ code: [message] });
+      expect(instancesByUid(failed.instances).get('notice')?.calculated).toBeDefined();
+      const recovered = drive([setData({ code: 'a' }), override('Two')], failed);
+      expect(recovered.isFormValid).toBe(true);
+      expect(propsOf(recovered, 'invalid')['text']).toBe(false);
+      expect(propsOf(recovered, 'errors')['text']).toEqual({});
+      expect(instancesByUid(recovered.instances).get('notice')?.calculated).toBeUndefined();
+    },
+  );
 
   it('makes the form not valid at once when the validation after a prop override finds the error', () => {
     withoutConsoleLines();

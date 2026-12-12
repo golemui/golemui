@@ -39,6 +39,9 @@ export type State = {
    */
   pendingDefinition?: PendingDefinition;
 
+  /** A duplicate uid prevents submission until the host supplies a usable definition. */
+  definitionHasDuplicateUids?: boolean;
+
   /**
    * One instance for each widget that exists for the current data: the widgets outside a
    * repeater, and the widgets of each repeater row. `INITIALIZE` builds it with no row, and each
@@ -50,6 +53,9 @@ export type State = {
    * the process, so a write into one of them changes every form.
    */
   instances: WidgetInstanceTree;
+
+  /** Instance history after control removals, until a successful derive publishes the new rows. */
+  pendingRowInstances?: WidgetInstanceTree;
 
   /**
    * List of states computed for the current form state.

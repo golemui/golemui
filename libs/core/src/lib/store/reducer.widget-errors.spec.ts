@@ -7,9 +7,11 @@ import { instancesByUid } from '../instances/instances-by-uid';
 import { type WidgetFlags } from '../instances/widget-instance';
 import { type ExpressionFunctions } from '../shared';
 import { ExpressionRejectedError } from '../utils/check-expression';
+import { pruneHiddenData } from '../utils/form';
 import { type Action } from './actions';
 import { createInitialState, type DerivedWidget, type State } from './model';
 import { reducer } from './reducer';
+import { widgetViewModel } from './view-model';
 
 /**
  * The errors of single widgets, checked through the reducer. An expression of a widget that
@@ -549,6 +551,100 @@ describe('a widget below a hidden widget', () => {
 
 describe('an error of a widget of a repeater row', () => {
   const form = [repeater('users', 'users', [heading('greeting', 'Hi {{ $item.name.first }}')])];
+  const removeFirst = (users: unknown[]): Action => ({
+    type: 'SET_WIDGET_DATA',
+    payload: { path: 'users', data: users, rowChange: { type: 'removed', index: 0 } },
+  });
+
+  it('keeps an unavailable survivor unavailable after a control removes its predecessor', () => {
+    const before = drive([init(form), setData({ users: [{ name: { first: 'Ada' } }, {}] })]);
+    const after = drive([removeFirst([{}])], before);
+    expect(calculatedOf(after, 'greeting[0]')).toBeUndefined();
+    expect(errorsOf(after)).toEqual({
+      'greeting[0]': expect.objectContaining({ code: 40, hasGoodUpdate: false }),
+    });
+    expect(propsOf(drive([setData({ users: [{}] })], before), 'greeting[0]')['text']).toBe(
+      'Hi Ada',
+    );
+  });
+
+  it('keeps the last greeting of the surviving row and gives its computed widget the uid of the new index', () => {
+    const before = drive([
+      init(form),
+      setData({ users: [{ name: { first: 'Ada' } }, { name: { first: 'Bea' } }] }),
+    ]);
+    const after = drive([removeFirst([{}])], before);
+    expect(calculatedOf(after, 'greeting[0]').current).toMatchObject({
+      uid: 'greeting[0]',
+      props: { text: 'Hi Bea' },
+    });
+    expect(errorsOf(after)['greeting[0]'].hasGoodUpdate).toBe(true);
+    expect(calculatedOf(before, 'greeting[1]').current.uid).toBe('greeting[1]');
+  });
+
+  it('moves condition history and kept results with the item and updates nested row paths', () => {
+    const definition = [
+      repeater('users', 'users', [
+        heading('notice', 'Visible', { include: { when: '$item.rules.show' } }),
+        heading('saved', '{{ [$item.name] }}'),
+        heading('index', '{{ $index }}'),
+        repeater('pets', 'users.items.pets', [
+          textInput('pet', 'users.items.pets.items.name', { label: 'Pet {{ $item.detail.name }}' }),
+        ]),
+      ]),
+    ];
+    const ada = { name: 'Ada', rules: { show: false } };
+    const bea = { name: 'Bea', rules: { show: true }, pets: [{ detail: { name: 'Sam' } }] };
+    const started = drive([init(definition), setData({ users: [ada, bea] })]);
+    const survivor = { name: 'Bea', pets: [{}] };
+    const before = drive([setData({ users: [ada, survivor] })], started);
+    const kept = propsOf(before, 'saved[1]')['text'];
+    const after = drive([removeFirst([survivor])], before);
+    expect(widgetViewModel(after, 'notice[0]').hidden).toBe(false);
+    // A widget that shows the fallback is not hidden either, so check the kept condition result.
+    expect(errorsOf(after)['notice[0]']?.hasGoodUpdate).toBe(true);
+    expect(instanceOf(after, 'notice[0]')?.ownFlags).toEqual(
+      instanceOf(before, 'notice[1]')?.ownFlags,
+    );
+    expect(propsOf(after, 'saved[0]')['text']).toBe(kept);
+    expect(propsOf(after, 'index[0]')['text']).toBe(0);
+    expect(instanceOf(after, 'pet[0][0]')).toMatchObject({
+      rowIndexes: [0, 0],
+      itemPath: 'users.0.pets.0',
+      path: 'users.0.pets.0.name',
+      calculated: { current: { uid: 'pet[0][0]', path: 'users.0.pets.0.name', label: 'Pet Sam' } },
+    });
+  });
+
+  it('keeps the published tree during two frozen removals and restores the last survivor on recovery', () => {
+    const before = drive([
+      init(form),
+      setData({ users: ['Ada', 'Bea', 'Cam'].map((first) => ({ name: { first } })) }),
+    ]);
+    const frozen = drive(
+      [
+        {
+          type: 'SET_FORM_HEALTH',
+          payload: { formHealth: { status: 'errored', code: 77, message: 'waiting' } },
+        },
+        removeFirst([{}, {}]),
+        removeFirst([{}]),
+      ],
+      before,
+    );
+    expect(frozen.instances).toBe(before.instances);
+    const after = drive(
+      [{ type: 'SET_FORM_HEALTH', payload: { formHealth: { status: 'ok' } } }],
+      frozen,
+    );
+    expect(after.formHealth).toEqual({ status: 'ok' });
+    expect(calculatedOf(after, 'greeting[0]').current).toMatchObject({
+      uid: 'greeting[0]',
+      props: { text: 'Hi Cam' },
+    });
+    expect(Object.keys(errorsOf(after))).toEqual(['greeting[0]']);
+    expect(instanceOf(after, 'greeting[1]')).toBeUndefined();
+  });
 
   it('gives the error to the widget of that row, and computes the other rows', () => {
     const state = drive([init(form), setData({ users: [{ name: { first: 'Ada' } }, {}] })]);
@@ -603,7 +699,57 @@ describe('an error of a widget of a repeater row', () => {
 });
 
 describe('the validity of a form with an error of a widget', () => {
+  it('runs value expressions once on an override when the validation result stays the same', () => {
+    let evaluations = 0;
+    const form = makeForm({ observe: () => ++evaluations });
+    const started = form.drive([
+      init([
+        textInput('code', 'code', { validator: { required: true } }),
+        heading('trace', 'Pass {{ $fn.observe() }}'),
+      ]),
+      setData({ code: 'valid' }),
+      validateAll,
+    ]);
+    evaluations = 0;
+    const after = form.drive(
+      [
+        {
+          type: 'OVERRIDE_WIDGET_PROP',
+          payload: { uid: 'code', prop: 'placeholder', value: 'Code' },
+        },
+      ],
+      started,
+    );
+    expect(after.isFormValid).toBe(true);
+    expect(evaluations).toBe(1);
+  });
   const required = { validator: { required: true } };
+
+  it('keeps the title of a failed layout and renders the children that participate in submit', () => {
+    const code = textInput('code', 'code', {
+      ...required,
+      include: { when: '$form.show === true' },
+    });
+    const section = layout('section', [code], { props: { title: '{{ $form.banner.text }}' } });
+    const hidden = drive([init([section]), setData({ banner: { text: 'Code' } })]);
+    const visible = drive([setData({ show: true }), validateAll], hidden);
+    expect(widgetViewModel(visible, 'section').children.map((child) => child.uid)).toEqual([
+      'code',
+    ]);
+    expect(propsOf(visible, 'section')['title']).toBe('Code');
+    expect(visible.validations['code']).toEqual(['required']);
+    expect(visible.touchedControls['code']).toBe(true);
+    expect(visible.isFormValid).toBe(false);
+    expect(errorsOf(visible)['section']).toMatchObject({ code: 40, hasGoodUpdate: true });
+    const filled = drive([setData({ show: true, code: 'A' }), validateAll], visible);
+    expect(calculatedOf(filled, 'section')).toBe(calculatedOf(visible, 'section'));
+    expect(filled.isFormValid).toBe(true);
+    expect(pruneHiddenData(filled)).toEqual({ show: true, code: 'A' });
+    const hiddenAgain = drive([setData({ show: false, code: 'A' }), validateAll], filled);
+    expect(widgetViewModel(hiddenAgain, 'section').children).toEqual([]);
+    expect(hiddenAgain.touchedControls).toEqual({});
+    expect(pruneHiddenData(hiddenAgain)).toEqual({ show: false });
+  });
 
   it('is not valid while an input has no good update', () => {
     const form = [textInput('amount', 'amount', { label: 'Amount {{ $form.a.b }}' })];

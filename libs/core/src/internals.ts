@@ -26,7 +26,11 @@ export { isOneTemplate } from './lib/utils/one-template';
 
 // The uid rules of the form, so that tools such as @golemui/gui-mcp compute the same uids and
 // reject the same written uids.
-export { collectWidgetUids, writtenUidIssue } from './lib/utils/widget-uid';
+export {
+  collectWidgetUids,
+  createUidCollisionChecker,
+  writtenUidIssue,
+} from './lib/utils/widget-uid';
 
 // The bindings resolve an input's `itemRenderer` the same way, falling back to the default one.
 export { resolveItemRenderer } from './lib/utils/resolve-item-renderer';
