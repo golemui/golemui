@@ -174,3 +174,91 @@ describe('server rendering the form health', () => {
     expect(onFormHealth.mock.calls[0][0]).toMatchObject({ status: 'errored' });
   });
 });
+
+describe('server rendering a widget with an error and no computed values', () => {
+  /** Fails while `price` is not a number. */
+  const TOTAL_TEXT = 'Total: {{ $form.price.toFixed(2) }}';
+  const widgetLoaders = { ...stubWidgetLoaders, alert: stubWidgetLoaders.text };
+
+  beforeAll(async () => {
+    await preloadFormWidgets({ widgetLoaders });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('writes the fallback into the markup, and sends no report and writes no console line', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const onWidgetErrors = vi.fn();
+    const config: FormInitConfig<Component<WithWidget>> = {
+      formDef: {
+        form: {
+          uid: 'root',
+          kind: 'layout',
+          type: 'flex',
+          children: [{ uid: 'total', kind: 'display', type: 'alert', props: { text: TOTAL_TEXT } }],
+        },
+      },
+      widgetLoaders,
+    };
+
+    const html = await renderToString(
+      createSSRApp({
+        render: () => h(FormComponent, { config, validators: noopValidators, onWidgetErrors }),
+      }),
+    );
+
+    expect(html).toContain('gui-widget-error');
+    expect(html).toContain('alert[total]');
+    expect(onWidgetErrors).not.toHaveBeenCalled();
+    const widgetErrorLines = consoleError.mock.calls.filter(
+      ([first]) => typeof first === 'string' && first.startsWith('[GolemUI] The widget'),
+    );
+    expect(widgetErrorLines).toEqual([]);
+  });
+});
+
+describe('server rendering a widget that was not preloaded', () => {
+  // Another function than the preloaded one, so the registry has no component for it.
+  const widgetLoaders = { ...stubWidgetLoaders, lateText: () => stubWidgetLoaders.text() };
+
+  beforeAll(async () => {
+    await preloadFormWidgets({ widgetLoaders: stubWidgetLoaders });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('warns for that widget only', async () => {
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const config: FormInitConfig<Component<WithWidget>> = {
+      formDef: {
+        form: {
+          uid: 'root',
+          kind: 'layout',
+          type: 'flex',
+          children: [
+            { uid: 'note', kind: 'display', type: 'lateText', props: { text: 'Note' } },
+            { uid: 'firstName', kind: 'input', type: 'textinput', path: 'firstName' },
+          ],
+        },
+      },
+      widgetLoaders,
+      data: { firstName: 'Ada' },
+    };
+
+    const html = await renderToString(
+      createSSRApp({ render: () => h(FormComponent, { config, validators: noopValidators }) }),
+    );
+
+    expect(html).toContain('value="Ada"');
+    const notPreloadedLines = consoleWarn.mock.calls
+      .map(([first]) => String(first))
+      .filter((line) => line.includes('was not preloaded'));
+    expect(notPreloadedLines).toEqual([
+      expect.stringContaining('[GolemUI] Widget "lateText" was not preloaded'),
+    ]);
+  });
+});

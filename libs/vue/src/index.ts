@@ -4,6 +4,7 @@ export type {
   FormComponentHandle,
   FormComponentProps,
   FormHealthBoundaryProps,
+  WidgetErrorFallbackProps,
 } from './lib/FormComponent.types';
 export { createFormComponent } from './lib/createFormComponent';
 export type {
