@@ -308,6 +308,12 @@ another repeater.
 
 - The message names the first uid that repeats in the order of the document: a widget, then its
   children, then the row layout of a repeater.
+- Initialization and definition replacement also check the possible instance uids of empty and
+  nested repeaters. For example, an input at `a` with type `b[3]` gets the uid `a-b[3]`.
+  A widget named `a-b` in a repeater would have that uid in row 3. Core reports code 21 with
+  both widgets and MCP reports `duplicateUid`. Give either widget a unique written uid.
+  A generated uid ending in brackets is valid when every possible instance uid is unique.
+- A rejected duplicate uid blocks submission until the host supplies a usable definition.
 - Status: follows.
 
 ### 10. A definition error is the first form health value
@@ -579,6 +585,10 @@ with the repeater controls, the state moves with its row.
   name is still read-only and still shows the error. A new row added later is not read-only.
 - `setData` with a new array is different. The form cannot know which new row was which old row,
   so the state stays at the positions.
+- When a control removes a row, each survivor keeps its own last computed widget, conditions
+  and cached expression results, including those in nested rows. Uids and paths use the new
+  position. Expressions reading `$index` see the new index. A survivor whose greeting never
+  computed successfully still has no greeting after moving into the removed row's position.
 - An error that a widget reports itself stays at its position: a rejected date such as 02/31/2026,
   a date out of bounds, a value that matches no option. A rejected date is text inside the web
   component, and that text stays at the position, so the error stays next to it.
@@ -1577,6 +1587,11 @@ so the user sees the widget as it was. Its error has `hasGoodUpdate: true`. With
 `hasGoodUpdate: false` the form has no computation of the widget without an error, so it has no
 values to show for it.
 
+A layout with a previous result keeps its last good title and other values. Its children follow
+current visibility. A required input revealed while the layout's title fails appears in the
+layout and participates in touching, validation and submission. Hiding it removes it from the
+rendered children and from data pruned of hidden inputs.
+
 A language change computes the values of the widgets again and evaluates no condition. So a
 widget with an error of a value is computed again, and a widget with an error of a condition
 keeps that error. A widget that fails for the new language keeps its texts of the language
@@ -1698,8 +1713,13 @@ updating.
 - Each validation runs the validator again. When it works, the error and the message are gone.
   The app clears nothing.
 - The form writes the cause to the console one time for each new cause, not at each validation.
-- A schema that returns a Promise gives the cause `Schema validation must be synchronous`. The
-  form writes the reason of a rejection of that Promise to the console.
+- A schema that returns a Promise or thenable gives the cause `Schema validation must be synchronous`.
+  This also applies to nested GUI custom rules and Promises from another JavaScript realm.
+  The form observes the rejection immediately and logs its original reason once per input path
+  while the cause persists. A changed reason or a new failure after recovery gets a new log entry.
+- When an override of a touched input changes a validation message, states, conditions,
+  computed values and final validity see the changed validation in the same dispatch. This
+  applies to ordinary validation messages and thrown validators, including recovery.
 - An error of a condition or of a value of the same input comes first in the report. A hidden
   input has no error of its validator.
 - A language change validates the inputs that have a message again. For an input whose
