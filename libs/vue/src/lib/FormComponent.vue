@@ -4,16 +4,25 @@ import {
   type FormHealth,
   type FormSubmitEvent,
   type LayoutWidget,
+  type WidgetErrors,
   formHealth as watchFormHealth,
   getDirectionFromLanguage,
+  widgetErrors as watchWidgetErrors,
 } from '@golemui/core';
-import { shortUUID } from '@golemui/core/internals';
-import { onMounted, onUnmounted, ref, useId, watch } from 'vue';
+import {
+  createWidgetErrorLogger,
+  createWidgetErrorSource,
+  noWidgetErrorSource,
+  shortUUID,
+  type WidgetErrorSource,
+} from '@golemui/core/internals';
+import { onMounted, onUnmounted, ref, toRef, useId, watch } from 'vue';
 import DefaultFormHealthBoundary from './DefaultFormHealthBoundary.vue';
 import WidgetErrorBoundary from './WidgetErrorBoundary.vue';
 import WidgetRenderer from './WidgetRenderer.vue';
 import { VueFormContext } from './VueFormContext';
 import { provideFormContext } from './provideFormContext';
+import { provideWidgetErrorContext } from './widget-errors';
 import type { FormComponentHandle, FormComponentProps } from './FormComponent.types';
 
 const props = defineProps<FormComponentProps>();
@@ -21,6 +30,7 @@ const emit = defineEmits<{
   'form-event': [event: FormEvent];
   'form-submit': [event: FormSubmitEvent];
   'form-health': [health: FormHealth];
+  'widget-errors': [report: WidgetErrors];
 }>();
 
 const formContext = new VueFormContext();
@@ -55,7 +65,14 @@ const storeVersion = ref(0);
 // recreated and every widget subscribes to the store that INITIALIZE ran on.
 const treeGeneration = ref(0);
 
+// One source for each store. `reinit` makes a new store.
+let widgetErrorSource: WidgetErrorSource = noWidgetErrorSource;
+
 provideFormContext(formContext);
+provideWidgetErrorContext({
+  source: () => widgetErrorSource,
+  fallback: toRef(props, 'widgetErrorFallback'),
+});
 
 const reinit = () => {
   formContext.initialize(
@@ -70,6 +87,7 @@ const reinit = () => {
     props.config.expressionPolicy ?? 'warn',
     props.config.metaScopeRoots,
   );
+  widgetErrorSource = createWidgetErrorSource(formContext.store);
   storeVersion.value += 1;
 };
 
@@ -155,7 +173,10 @@ watch(
   { immediate: true },
 );
 
+// A server render sends no widget errors and writes no console line for them. The browser does.
+const isServerRender = typeof window === 'undefined';
 let healthSub: { unsubscribe(): void } | null = null;
+let widgetErrorsSub: { unsubscribe(): void } | null = null;
 watch(
   () => storeVersion.value,
   () => {
@@ -167,6 +188,17 @@ watch(
       }
       emit('form-health', next);
     });
+    widgetErrorsSub?.unsubscribe();
+    widgetErrorsSub = null;
+    if (!isServerRender) {
+      // One logger for each store, so a render of the host with the same config writes no line
+      // again.
+      const logWidgetErrors = createWidgetErrorLogger();
+      widgetErrorsSub = watchWidgetErrors(formContext.store.state$).subscribe((report) => {
+        logWidgetErrors(report);
+        emit('widget-errors', report);
+      });
+    }
   },
   { immediate: true },
 );
@@ -203,6 +235,7 @@ onMounted(() => {
 onUnmounted(() => {
   entrySub?.unsubscribe();
   healthSub?.unsubscribe();
+  widgetErrorsSub?.unsubscribe();
   eventSub.unsubscribe();
   submitSub.unsubscribe();
 });

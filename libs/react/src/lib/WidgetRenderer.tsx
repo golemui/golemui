@@ -1,6 +1,16 @@
-import { type FormWidget, type WithWidget, errorCodes } from '@golemui/core';
-import { memo, useEffect, useState } from 'react';
-import WidgetErrorBoundary from './WidgetErrorBoundary';
+import {
+  type FormWidget,
+  formHealth as watchFormHealth,
+  type WidgetError,
+  type WithWidget,
+  errorCodes,
+} from '@golemui/core';
+import { errorOfWidgetError, type WidgetErrorSource } from '@golemui/core/internals';
+import { memo, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import WidgetErrorBoundary, {
+  DefaultWidgetErrorFallback,
+  WidgetErrorFallbackView,
+} from './WidgetErrorBoundary';
 import { useReactFormContext } from './ReactFormContext';
 
 type Props = {
@@ -12,12 +22,33 @@ type WidgetComponent = React.ComponentType<WithWidget>;
 /** A component that a load gave, with the widget type that it was loaded for. */
 type LoadedComponent = { type: string; component: WidgetComponent };
 
+/**
+ * Reads the error of one widget while that error leaves the widget without computed values. The
+ * error of a widget that keeps its values gives `undefined`, so such an error does not render the
+ * renderer again.
+ */
+function useErrorWithoutValues(
+  source: WidgetErrorSource,
+  uid: FormWidget<string>['uid'],
+): WidgetError | undefined {
+  const subscribe = useCallback(
+    (onErrorChange: () => void) => source.subscribe(uid, onErrorChange),
+    [source, uid],
+  );
+  const getSnapshot = () => {
+    const error = source.get(uid);
+    return error?.hasGoodUpdate === false ? error : undefined;
+  };
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
 // Repeater rows and layout children arrive from the store with their row indexes already applied to `uid` and `path`, so the renderer takes the widget as it is
 function WidgetRenderer(props: Props) {
-  const { formContext, widgetErrorFallback } = useReactFormContext();
+  const { formContext, widgetErrorFallback, widgetErrorSource } = useReactFormContext();
   const { widgetRegistry, store } = formContext;
   const { type } = props.widget;
   const [loaded, setLoaded] = useState<LoadedComponent | null>(null);
+  const errorWithoutValues = useErrorWithoutValues(widgetErrorSource, props.widget.uid);
 
   // Read synchronously so the very first render already shows the widget. A server render
   // never runs effects and cannot await the dynamic import.
@@ -32,6 +63,27 @@ function WidgetRenderer(props: Props) {
     // One flag for each run. A run ends when the effect runs again, for example for another
     // type, and at the unmount.
     let isCurrentRun = true;
+    let healthSubscription: { unsubscribe: () => void } | undefined;
+
+    // A host sets the health to ok when it expects that the form works again. So after a failed
+    // load, the next change of the health to ok loads the type one more time. A load starts only
+    // after the load before failed, so at most one load runs at a time.
+    const loadAgainWhenHealthIsOk = () => {
+      let hasSeenErroredHealth = false;
+      healthSubscription = watchFormHealth(store.state$).subscribe((health) => {
+        if (health.status !== 'ok') {
+          hasSeenErroredHealth = true;
+          return;
+        }
+        if (!hasSeenErroredHealth) {
+          return;
+        }
+        healthSubscription?.unsubscribe();
+        healthSubscription = undefined;
+        loadComponent();
+      });
+    };
+
     const loadComponent = async () => {
       let component: WidgetComponent;
       try {
@@ -53,6 +105,7 @@ function WidgetRenderer(props: Props) {
             },
           },
         });
+        loadAgainWhenHealthIsOk();
         return;
       }
       if (isCurrentRun) {
@@ -65,8 +118,21 @@ function WidgetRenderer(props: Props) {
     loadComponent();
     return () => {
       isCurrentRun = false;
+      healthSubscription?.unsubscribe();
     };
   }, [type, widgetRegistry, store, preloadedComponent]);
+
+  // A widget with an error and no computed values has no values for its component. So the
+  // fallback takes the place of the component, and a layout or a repeater renders no children.
+  if (errorWithoutValues) {
+    return (
+      <WidgetErrorFallbackView
+        fallback={widgetErrorFallback ?? DefaultWidgetErrorFallback}
+        error={errorOfWidgetError(errorWithoutValues)}
+        widget={props.widget}
+      />
+    );
+  }
 
   // A component that was loaded for another type is never rendered with this widget.
   const Component = preloadedComponent ?? (loaded?.type === type ? loaded.component : null);
@@ -105,7 +171,8 @@ function WidgetRenderer(props: Props) {
  * @param props - `widget`: the widget to render, as a layout gets it in `children` or a
  * repeater in `rows`.
  * @returns The component of the widget type inside the error boundary of the widget, or nothing
- * while the component of the type loads.
+ * while the component of the type loads. The `widgetErrorFallback` of the form while the widget
+ * has an error and no computed values.
  *
  * @example
  * ```tsx

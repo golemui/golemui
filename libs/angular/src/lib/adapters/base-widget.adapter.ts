@@ -82,6 +82,7 @@ export abstract class BaseWidgetAdapter<F extends FormWidget> {
    *
    * While the widget is hidden the view model carries no calculated widget, so that part is
    * skipped and the last visible values stay in place until the parent removes the component.
+   * A widget with an error and no computed values carries none either.
    */
   protected templateDataUpdater<TemplateData extends Record<string, any>>(
     templateData: WritableSignal<TemplateData>,

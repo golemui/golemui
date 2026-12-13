@@ -36,7 +36,7 @@ export function useWidgetViewModel<T = unknown>(store: FormStore, uid: Uid): Wid
 /**
  * Accumulates a per-widget render value across view-model changes. The widget hooks need
  * this because a hidden widget has no calculated widget, and the last visible values must
- * stay on screen.
+ * stay on screen. A widget with an error and no computed values has none too.
  *
  * This is React's "adjusting state when props change" pattern: the state update happens
  * during render, never in an effect, so the first render (the only render on a server)

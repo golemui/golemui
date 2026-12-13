@@ -13,7 +13,8 @@ export type WithFlattenedProps<
  * built from the emission alone, so a prop that a new definition removes is gone.
  *
  * A hidden widget has no calculated widget, so that part is skipped and the last visible values
- * stay. Extra fields are always merged.
+ * stay. A widget with an error and no computed values has no calculated widget too. Extra fields
+ * are always merged.
  *
  * @param templateData - The ref handed to the component.
  * @param viewModel - The emission to write.

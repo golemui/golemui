@@ -103,8 +103,9 @@ export abstract class BaseWidgetAdapter<F extends FormWidget> {
    * The templateData of a visible widget has no key of the emission before. So a key that the
    * calculated widget and its props do not have any more is not in the templateData, for example
    * a prop that a new definition removes. A hidden widget's view model has no calculated widget,
-   * so the last visible values stay until the parent removes the element. The extra fields are
-   * always applied.
+   * so the last visible values stay until the parent removes the element. A widget with an error
+   * and no computed values has no calculated widget either, and `gui-widget` shows the fallback
+   * in its place. The extra fields are always applied.
    */
   protected templateDataUpdater(
     extraFields?: (viewModel: WidgetViewModel) => Record<string, unknown>,

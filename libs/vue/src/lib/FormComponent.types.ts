@@ -3,7 +3,9 @@ import type {
   FormHealth,
   FormInitConfig,
   FormSubmitEvent,
+  FormWidget,
   ValidatorFn,
+  WidgetErrors,
   WithWidget,
 } from '@golemui/core';
 import type { Component } from 'vue';
@@ -28,6 +30,12 @@ export interface FormComponentProps {
   autocomplete?: string;
   /** Wraps the form (received as its default slot) and renders the error UI for an errored {@link FormHealth} via a `health` prop. Defaults to a red banner. */
   formHealthBoundary?: Component<FormHealthBoundaryProps>;
+  /**
+   * Renders in the place of a widget that the form cannot show: a widget with an error and no
+   * computed values, or a widget that threw while it rendered. Defaults to a red box with the
+   * type, the uid and the message.
+   */
+  widgetErrorFallback?: Component<WidgetErrorFallbackProps>;
 }
 
 /** Props a {@link FormComponentProps.formHealthBoundary} component receives. */
@@ -35,8 +43,26 @@ export interface FormHealthBoundaryProps {
   health: FormHealth;
 }
 
+/** Props a {@link FormComponentProps.widgetErrorFallback} component receives. */
+export interface WidgetErrorFallbackProps {
+  /**
+   * For a widget with an error and no computed values: an `Error` with the message of the error
+   * of the widget, and that `WidgetError` as its `cause`. The same `Error` object while the
+   * error of the widget is the same object. For a widget that threw while it rendered: the
+   * thrown error.
+   */
+  error: Error;
+  /** The widget. Its `uid` is the key of its entry in the `widget-errors` report. */
+  widget: FormWidget<string>;
+}
+
 export type FormComponentEmits = {
   'form-event': [event: FormEvent];
   'form-submit': [event: FormSubmitEvent];
   'form-health': [health: FormHealth];
+  /**
+   * The errors of the widgets, by uid: the report of the started form first, also when it is
+   * empty, then each new report. Not sent during a server render.
+   */
+  'widget-errors': [report: WidgetErrors];
 };

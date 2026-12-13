@@ -20,3 +20,4 @@ export * from './template';
 export * from './tiny';
 export * from './translations';
 export * from './upload-service.mock';
+export * from './widget-errors';

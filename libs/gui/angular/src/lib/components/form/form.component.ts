@@ -1,7 +1,17 @@
 import { CommonModule } from '@angular/common';
 import { type AfterViewInit, Component, input, output, type Type, viewChild } from '@angular/core';
-import { type AngularWidgetSet, provideWidgetSet, WidgetSetFormComponent } from '@golemui/angular';
-import { type FormEvent, type FormHealth, type FormSubmitEvent } from '@golemui/core';
+import {
+  type AngularWidgetSet,
+  provideWidgetSet,
+  type WidgetErrorFallback,
+  WidgetSetFormComponent,
+} from '@golemui/angular';
+import {
+  type FormEvent,
+  type FormHealth,
+  type FormSubmitEvent,
+  type WidgetErrors,
+} from '@golemui/core';
 import { cloneObject } from '@golemui/core/internals';
 import { type GuiFormInitConfig } from '@golemui/gui-shared';
 import { initValidators } from '@golemui/gui-validators';
@@ -25,6 +35,12 @@ export class FormComponent implements AfterViewInit {
   autocomplete = input<string | undefined>(undefined);
   /** Wraps the form and renders the error UI for an errored FormHealth. Defaults to a red banner. */
   formHealthBoundary = input<Type<unknown> | undefined>(undefined);
+  /**
+   * The component that the form shows in the place of a widget with an error and no computed
+   * values. The form sets its inputs `error` and `widget`. Defaults to a red box with the type,
+   * the uid and the message.
+   */
+  widgetErrorFallback = input<WidgetErrorFallback | undefined>(undefined);
 
   private innerForm = viewChild(WidgetSetFormComponent);
   // The inner form does not exist before the view, so the calls wait for it. The view child exists
@@ -39,6 +55,11 @@ export class FormComponent implements AfterViewInit {
   formHealth = output<FormHealth>();
   formEvent = output<FormEvent>();
   formSubmit = output<FormSubmitEvent>();
+  /**
+   * The errors of the single widgets: the report of the started form first, also when it is
+   * empty, then each new report. Not sent during a server render.
+   */
+  widgetErrors = output<WidgetErrors>();
 
   ngAfterViewInit(): void {
     this.viewReady = true;

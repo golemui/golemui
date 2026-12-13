@@ -38,7 +38,7 @@ type WidgetJson = Record<string, unknown>;
 // Preloaded in `beforeAll`: the widgets render inside `gui-widget`.
 const preloadedLoaders = stubWidgetLoaders as unknown as StubConfig['widgetLoaders'];
 // The same classes behind other loader functions, which nothing preloads: each widget loads its
-// class, and its element takes the place of `gui-widget`.
+// class, and `gui-widget` renders its element after the load.
 const lazyLoaders = Object.fromEntries(
   Object.entries(stubWidgetLoaders).map(([type, load]) => [type, () => load()]),
 ) as unknown as StubConfig['widgetLoaders'];

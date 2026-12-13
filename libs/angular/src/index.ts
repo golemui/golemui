@@ -11,6 +11,7 @@ export {
 } from './lib/components/form/widget-set-form.component';
 export type { AngularWidgetSet } from './lib/components/form/widget-set-form.component';
 export { DefaultFormHealthBoundaryComponent } from './lib/components/form/default-form-health-boundary.component';
+export type { WidgetErrorFallback } from './lib/components/widget-error-fallback/widget-error-fallback.component';
 export type {
   AngularItemRenderContext,
   AngularItemRenderer,

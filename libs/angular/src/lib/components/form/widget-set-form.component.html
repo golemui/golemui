@@ -3,7 +3,9 @@
   [validators]="allValidators()"
   [autocomplete]="autocomplete()"
   [formHealthBoundary]="formHealthBoundary()"
+  [widgetErrorFallback]="widgetErrorFallback()"
   (formHealth)="formHealth.emit($event)"
+  (widgetErrors)="widgetErrors.emit($event)"
   (formEvent)="onCoreFormEvent($event)"
   (formSubmit)="onCoreFormSubmitEvent($event)"
 ></gui-core-form>

@@ -26,6 +26,7 @@ export * from './lib/core-features/validator-injection.cy';
 export * from './lib/core-features/widget-loaders.cy';
 export * from './lib/core-features/preloaded-widgets.cy';
 export * from './lib/core-features/multiple-forms.cy';
+export { runWidgetErrorsTests } from './lib/core-features/widget-errors.cy';
 
 // gui widget suites
 export * from './lib/gui-features/accordion.cy';

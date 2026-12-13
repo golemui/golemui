@@ -5,6 +5,7 @@ import {
   type FormHealth,
   type FormInitConfig,
   type FormSubmitEvent,
+  type WidgetErrors,
   type WithWidget,
 } from '@golemui/core';
 import type { GuiFormInitConfig } from '@golemui/gui-shared';
@@ -26,6 +27,8 @@ export type ResumeFormOptions = {
   formEvent?: (event: FormEvent) => void;
   formSubmit?: (event: FormSubmitEvent) => void;
   formHealth?: (event: FormHealth) => void;
+  /** Gets each report of the widget errors that the form sends in the browser. */
+  widgetErrors?: (report: WidgetErrors) => void;
 };
 
 if (import.meta.env.DEV) {
@@ -67,6 +70,11 @@ export async function resumeForm(
   if (options.formHealth) {
     form.addEventListener('formHealth', (event) =>
       options.formHealth?.((event as CustomEvent<FormHealth>).detail),
+    );
+  }
+  if (options.widgetErrors) {
+    form.addEventListener('widgetErrors', (event) =>
+      options.widgetErrors?.((event as CustomEvent<WidgetErrors>).detail),
     );
   }
   form.formHealthBoundary = options.formHealthBoundary;

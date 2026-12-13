@@ -11,12 +11,14 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   recordedFormEvents,
   recordedFormHealth,
+  recordedWidgetErrors,
   SsrDuplicateUidHostComponent,
   SsrEventRecordingHostComponent,
   SsrHealthHostComponent,
   SsrHostComponent,
   SsrNotPreloadedHostComponent,
   SsrScopeNamesHostComponent,
+  SsrWidgetErrorHostComponent,
   stubWidgetLoaders,
 } from './ssr.fixture';
 
@@ -123,6 +125,11 @@ describe('server rendering without preloaded widgets', () => {
     );
     expect(html).toContain('<form');
     expect(html).not.toContain('<input');
+    // Only the root layout renders, because its load never ends.
+    const notPreloadedWarnings = warn.mock.calls.filter(
+      ([first]) => typeof first === 'string' && first.includes('was not preloaded'),
+    );
+    expect(notPreloadedWarnings).toHaveLength(1);
   });
 });
 
@@ -184,5 +191,31 @@ describe('server rendering the form health', () => {
     );
     expect(recordedFormHealth).toHaveLength(1);
     expect(recordedFormHealth[0].status).toBe('errored');
+  });
+});
+
+describe('server rendering a widget with an error and no computed values', () => {
+  beforeAll(async () => {
+    await preloadFormWidgets({ widgetLoaders: stubWidgetLoaders });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('writes the fallback into the markup, sends no widget errors and writes no console line of a widget', async () => {
+    recordedWidgetErrors.length = 0;
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const html = await renderHost(SsrWidgetErrorHostComponent);
+
+    expect(html).toContain('gui-widget-error');
+    expect(html).toContain('alert[total]');
+    expect(html).toContain('[40] Failed to evaluate');
+    expect(recordedWidgetErrors).toEqual([]);
+    const widgetLines = consoleError.mock.calls.filter(
+      ([first]) => typeof first === 'string' && first.startsWith('[GolemUI] The widget'),
+    );
+    expect(widgetLines).toEqual([]);
   });
 });

@@ -13,4 +13,9 @@ export const appRoutes: Route[] = [
     path: 'json/signup',
     loadComponent: () => import('./pages/signup/signup.component').then((m) => m.SignupPage),
   },
+  {
+    path: 'json/widget-errors',
+    loadComponent: () =>
+      import('./pages/widget-errors/widget-errors.component').then((m) => m.WidgetErrorsPage),
+  },
 ];

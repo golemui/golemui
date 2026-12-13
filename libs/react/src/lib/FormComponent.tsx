@@ -6,12 +6,19 @@ import {
   formHealth as watchFormHealth,
   type LayoutWidget,
   type ValidatorFn,
+  type WidgetErrors,
+  widgetErrors as watchWidgetErrors,
   type WithWidget,
   getDirectionFromLanguage,
   type FormSubmitEvent,
 } from '@golemui/core';
 import { type FormInitConfig } from '@golemui/core';
-import { cloneObject } from '@golemui/core/internals';
+import {
+  cloneObject,
+  createWidgetErrorLogger,
+  createWidgetErrorSource,
+  type WidgetErrorSource,
+} from '@golemui/core/internals';
 import {
   forwardRef,
   type RefObject,
@@ -49,6 +56,12 @@ export interface FormComponentProps {
   formEvent?: (event: FormEvent) => void;
   formSubmit?: (event: FormSubmitEvent) => void;
   formHealth?: (error: FormHealth) => void;
+  /**
+   * Gets the errors of the widgets, by the uid of each widget with an error: the errors of the
+   * started form first, also when no widget has one, then each change. Not called during a server
+   * render.
+   */
+  widgetErrors?: (report: WidgetErrors) => void;
   /** Wraps the form and renders the error UI for an errored {@link FormHealth}. Defaults to {@link DefaultFormHealthBoundary} (a red banner). In headless mode the default renders the form only. */
   formHealthBoundary?: FormHealthBoundary;
   autocomplete?: string;
@@ -60,14 +73,21 @@ export interface FormComponentProps {
    * `formHealthBoundary` and `widgetErrorFallback` are passed. The errors are still logged.
    */
   headless?: boolean;
-  /** Replacement UI for a widget that threw. Defaults to {@link DefaultWidgetErrorFallback}, which renders DOM elements. In headless mode the default renders nothing. */
+  /**
+   * Replacement UI for a widget that threw, and for a widget with an error and no computed values.
+   * Defaults to {@link DefaultWidgetErrorFallback}, which renders DOM elements. In headless mode
+   * the default renders nothing.
+   */
   widgetErrorFallback?: WidgetErrorFallback;
 }
 
 type WidgetComponent = React.ComponentType<WithWidget>;
 
-/** The three callbacks the subscriptions forward to, read through a ref so a new callback identity never resubscribes. */
-type FormCallbacks = Pick<FormComponentProps, 'formEvent' | 'formSubmit' | 'formHealth'>;
+/** The callbacks the subscriptions forward to, read through a ref so a new callback identity never resubscribes. */
+type FormCallbacks = Pick<
+  FormComponentProps,
+  'formEvent' | 'formSubmit' | 'formHealth' | 'widgetErrors'
+>;
 
 /**
  * Everything one store initialization produces, kept in one state value so the tree key,
@@ -89,6 +109,11 @@ type FormInstance = {
   /** The handle of this instance. It is one object, so the ref of the host holds the same handle
    * before and after React commits the instance. */
   handle: FormComponentHandle;
+  /** The errors of single widgets of this store, for the renderers. */
+  widgetErrorSource: WidgetErrorSource;
+  /** Writes a console line for each new error of a widget. One for each start, so a second
+   * subscription to the same store writes no line again. */
+  logWidgetErrors: (errors: WidgetErrors) => void;
   subscribe: (onStoreChange: () => void) => () => void;
   getFormLayout: () => LayoutWidget<string>;
   getLang: () => string;
@@ -154,6 +179,8 @@ function createFormInstance(
     config,
     validators,
     handle: createHandle(context, handleState),
+    widgetErrorSource: createWidgetErrorSource(store),
+    logWidgetErrors: createWidgetErrorLogger(),
     subscribe: (onStoreChange) => {
       const subscription = store.state$.subscribe(onStoreChange);
       return () => subscription.unsubscribe();
@@ -233,7 +260,8 @@ const HeadlessFormHealthBoundary: FormHealthBoundary = ({ children }) => childre
 const headlessWidgetErrorFallback: WidgetErrorFallback = () => null;
 
 /**
- * Subscribes to the form events, the submit events and the form health. Renders nothing.
+ * Subscribes to the form events, the submit events, the form health and the errors of the
+ * widgets. Renders nothing.
  *
  * It is the first child of the form, so its effect runs before every widget effect and
  * catches the `load` events of the first commit. In the browser it is a layout effect, so
@@ -259,10 +287,15 @@ function FormSubscriptions({
       }
       callbacksRef.current.formHealth?.(health);
     });
+    const widgetErrorsSub = watchWidgetErrors(instance.store.state$).subscribe((report) => {
+      instance.logWidgetErrors(report);
+      callbacksRef.current.widgetErrors?.(report);
+    });
     return () => {
       eventSub.unsubscribe();
       submitSub.unsubscribe();
       healthSub.unsubscribe();
+      widgetErrorsSub.unsubscribe();
     };
     // callbacksRef is a ref object, its identity never changes, so only `instance` resubscribes.
   }, [instance, callbacksRef]);
@@ -278,6 +311,7 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
       formHealth,
       formEvent,
       formSubmit,
+      widgetErrors,
       formHealthBoundary,
       autocomplete,
       headless,
@@ -302,8 +336,8 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
     // Renders the form again after the kept calls of a start.
     const [, renderAfterKeptCalls] = useReducer((renders: number) => renders + 1, 0);
 
-    const callbacksRef = useRef({ formHealth, formEvent, formSubmit });
-    callbacksRef.current = { formHealth, formEvent, formSubmit };
+    const callbacksRef = useRef<FormCallbacks>({ formHealth, formEvent, formSubmit, widgetErrors });
+    callbacksRef.current = { formHealth, formEvent, formSubmit, widgetErrors };
 
     const formLayoutField = useSyncExternalStore(
       instance.subscribe,
@@ -412,7 +446,11 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
     );
 
     return (
-      <ReactFormContextProvider formContext={instance.context} widgetErrorFallback={errorFallback}>
+      <ReactFormContextProvider
+        formContext={instance.context}
+        widgetErrorSource={instance.widgetErrorSource}
+        widgetErrorFallback={errorFallback}
+      >
         <FormSubscriptions instance={instance} callbacksRef={callbacksRef} />
         <Boundary health={healthError ?? { status: 'ok' }}>
           {headless ? (

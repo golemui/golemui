@@ -1,16 +1,37 @@
 import {
   type FormSubmitEvent,
+  type FormWidget,
   preloadFormWidgets,
   type WidgetLoaders,
   type WithWidget,
 } from '@golemui/core';
 import type { Dependencies, GuiFormInitConfig } from '@golemui/gui-shared';
-import { afterTwoFrames, type MountOptions } from '@golemui/ui-testing';
-import { h, ref, shallowRef, type Component } from 'vue';
+import {
+  afterTwoFrames,
+  CUSTOM_WIDGET_ERROR_CLASS,
+  customWidgetErrorContent,
+  type MountOptions,
+} from '@golemui/ui-testing';
+import { defineComponent, h, type PropType, ref, shallowRef, type Component } from 'vue';
 import GuiForm from '../../src/lib/components/Form';
 import type { GuiFormHandle } from '../../src/lib/components/Form.types';
 import { widgetLoaders } from '../../src/lib/widget.loaders';
 import CustomItemRenderer from '../components/custom-item-renderer/CustomItemRenderer.vue';
+
+/** The fallback of `MountOptions.withCustomWidgetErrorFallback`. */
+const CustomWidgetErrorFallback = defineComponent({
+  name: 'CustomWidgetErrorFallback',
+  props: {
+    error: { type: Object as PropType<Error>, required: true },
+    widget: { type: Object as PropType<FormWidget<string>>, required: true },
+  },
+  setup(props) {
+    return () => {
+      const { code, text } = customWidgetErrorContent(props.error, props.widget.uid);
+      return h('div', { class: CUSTOM_WIDGET_ERROR_CLASS, 'data-code': code }, text);
+    };
+  },
+});
 
 export const mountFramework = (options: MountOptions) => {
   const customWidgetLoaders: WidgetLoaders<Component<WithWidget>> = options.withCustomComponent
@@ -28,6 +49,12 @@ export const mountFramework = (options: MountOptions) => {
 
   const handleFormEvent = options.formEvent ? options.formEvent : cy.spy().as('formEvent');
   const handleFormHealth = options.formHealth ? options.formHealth : cy.spy().as('formHealth');
+  const handleWidgetErrors = options.widgetErrors
+    ? options.widgetErrors
+    : cy.spy().as('widgetErrors');
+  const widgetErrorFallback = options.withCustomWidgetErrorFallback
+    ? CustomWidgetErrorFallback
+    : undefined;
   const handleFormSubmit = options.formSubmit
     ? options.formSubmit
     : (cy.spy().as('formSubmit') as unknown as (event: FormSubmitEvent) => void);
@@ -71,9 +98,11 @@ export const mountFramework = (options: MountOptions) => {
       ref: formRef,
       config: configRef.value,
       autocomplete: options.autocomplete,
+      widgetErrorFallback,
       'onForm-event': handleFormEvent,
       'onForm-health': handleFormHealth,
       'onForm-submit': handleFormSubmit,
+      'onWidget-errors': handleWidgetErrors,
     });
     if (!options.extraForms?.length) return form;
     return h('div', [
@@ -82,9 +111,11 @@ export const mountFramework = (options: MountOptions) => {
         h(GuiForm as Component, {
           config: { ...configRef.value, formName: extra.formName },
           autocomplete: options.autocomplete,
+          widgetErrorFallback,
           'onForm-event': handleFormEvent,
           'onForm-health': handleFormHealth,
           'onForm-submit': (event: FormSubmitEvent) => extra.formSubmit?.(event),
+          'onWidget-errors': handleWidgetErrors,
         }),
       ),
     ]);

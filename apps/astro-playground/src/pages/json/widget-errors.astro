@@ -1,0 +1,53 @@
+---
+import { config } from '../../forms/json-widget-errors';
+import Layout from '../../layouts/Layout.astro';
+import { renderForm } from '../../lib/render-form';
+
+// Rendered on every request (output: 'server'). The server sends a fallback in the place of the
+// alert and of the amount input, and no report.
+const formHtml = await renderForm(config);
+---
+
+<Layout title="Widget errors - Astro Playground">
+  <Fragment set:html={formHtml} />
+  <section>
+    <h2>Widget errors</h2>
+    <p>Reports: <span id="report-count" data-testid="report-count">0</span></p>
+    <pre id="widget-errors" class="we-output" data-testid="widget-errors">No report yet</pre>
+  </section>
+</Layout>
+
+<script>
+  import type { WidgetErrors } from '@golemui/core';
+  import { config } from '../../forms/json-widget-errors';
+  import { resumeForm } from '../../lib/resume-form';
+
+  const countElement = document.getElementById('report-count');
+  const reportElement = document.getElementById('widget-errors');
+  let reportCount = 0;
+
+  resumeForm(config, {
+    widgetErrors: (report: WidgetErrors) => {
+      reportCount += 1;
+      if (countElement) {
+        countElement.textContent = String(reportCount);
+      }
+      if (reportElement) {
+        reportElement.textContent = JSON.stringify(report, null, 2);
+      }
+    },
+  });
+</script>
+
+<style>
+  .we-output {
+    margin: 0;
+    padding: 0.5rem;
+    background: rgba(127, 127, 127, 0.12);
+    border-radius: 4px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.8rem;
+  }
+</style>

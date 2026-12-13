@@ -3,12 +3,19 @@ import {
   type FormHealth,
   type FormSubmitEvent,
   preloadFormWidgets,
+  type WidgetErrors,
   type WidgetLoaders,
   type WithWidget,
 } from '@golemui/core';
 import { type Dependencies, type GuiFormInitConfig } from '@golemui/gui-shared';
-import type { FormComponentHandle } from '@golemui/react';
-import { afterTwoFrames, type MountOptions, type SetConfigInput } from '@golemui/ui-testing';
+import type { FormComponentHandle, WidgetErrorFallback } from '@golemui/react';
+import {
+  afterTwoFrames,
+  CUSTOM_WIDGET_ERROR_CLASS,
+  customWidgetErrorContent,
+  type MountOptions,
+  type SetConfigInput,
+} from '@golemui/ui-testing';
 import { mount } from 'cypress/react';
 import {
   type ComponentType,
@@ -33,13 +40,34 @@ interface ConfigHarnessProps {
   formEvent: (event: FormEvent) => void | Promise<void>;
   formHealth: (health: FormHealth) => void | Promise<void>;
   formSubmit: (event: FormSubmitEvent) => void;
+  widgetErrors: (report: WidgetErrors) => void;
+  widgetErrorFallback?: WidgetErrorFallback;
   autocomplete?: string;
 }
+
+/** The fallback of `MountOptions.withCustomWidgetErrorFallback`. */
+const customWidgetErrorFallback: WidgetErrorFallback = (error, widget) => {
+  const { code, text } = customWidgetErrorContent(error, widget.uid);
+  return (
+    <div className={CUSTOM_WIDGET_ERROR_CLASS} data-code={code}>
+      {text}
+    </div>
+  );
+};
 
 // Holds the config in state so a test can replace it, which is how a host app
 // triggers a form reinitialization.
 const ConfigHarness = forwardRef<ConfigHarnessHandle, ConfigHarnessProps>(function ConfigHarness(
-  { initialConfig, formRef, formEvent, formHealth, formSubmit, autocomplete },
+  {
+    initialConfig,
+    formRef,
+    formEvent,
+    formHealth,
+    formSubmit,
+    widgetErrors,
+    widgetErrorFallback,
+    autocomplete,
+  },
   ref,
 ) {
   const [config, setConfig] = useState(initialConfig);
@@ -63,6 +91,8 @@ const ConfigHarness = forwardRef<ConfigHarnessHandle, ConfigHarnessProps>(functi
       formEvent={formEvent}
       formHealth={formHealth}
       formSubmit={formSubmit}
+      widgetErrors={widgetErrors}
+      widgetErrorFallback={widgetErrorFallback}
       autocomplete={autocomplete}
     />
   );
@@ -87,6 +117,14 @@ export const mountFramework = (options: MountOptions) => {
   const handleFormHealth = options.formHealth ? options.formHealth : cy.spy().as('formHealth');
 
   const handleFormSubmit = options.formSubmit ? options.formSubmit : cy.spy().as('formSubmit');
+
+  const handleWidgetErrors = options.widgetErrors
+    ? options.widgetErrors
+    : cy.spy().as('widgetErrors');
+
+  const widgetErrorFallback = options.withCustomWidgetErrorFallback
+    ? customWidgetErrorFallback
+    : undefined;
 
   const config: GuiFormInitConfig = {
     formDef: options.formDef,
@@ -123,6 +161,8 @@ export const mountFramework = (options: MountOptions) => {
         formEvent={handleFormEvent}
         formHealth={handleFormHealth}
         formSubmit={handleFormSubmit}
+        widgetErrors={handleWidgetErrors}
+        widgetErrorFallback={widgetErrorFallback}
         autocomplete={options.autocomplete}
       />
       {(options.extraForms ?? []).map((extra, index) => (
@@ -132,6 +172,8 @@ export const mountFramework = (options: MountOptions) => {
           formEvent={handleFormEvent}
           formHealth={handleFormHealth}
           formSubmit={(event) => extra.formSubmit?.(event)}
+          widgetErrors={handleWidgetErrors}
+          widgetErrorFallback={widgetErrorFallback}
           autocomplete={options.autocomplete}
         />
       ))}

@@ -44,6 +44,7 @@ describe('@golemui/core entry points', () => {
       'createUidCollisionChecker',
       'createWidgetErrorLogger',
       'createWidgetErrorSource',
+      'errorOfWidgetError',
       'filterTap',
       'isI18nParamExpression',
       'isOneTemplate',

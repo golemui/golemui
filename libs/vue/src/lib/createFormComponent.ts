@@ -3,6 +3,7 @@ import {
   type FormHealth,
   type FormInitConfig,
   type FormSubmitEvent,
+  type WidgetErrors,
   type WithWidget,
 } from '@golemui/core';
 import {
@@ -26,6 +27,11 @@ export interface WidgetSetFormProps<
   autocomplete?: string;
   /** Wraps the form and renders the error UI for an errored FormHealth. Defaults to a red banner. */
   formHealthBoundary?: Component;
+  /**
+   * Renders in the place of a widget that the form cannot show, with the props `error` and
+   * `widget`. Defaults to a red box with the type, the uid and the message.
+   */
+  widgetErrorFallback?: Component;
 }
 
 /** Methods exposed on a template ref to a factory-built form component. */
@@ -55,6 +61,7 @@ export type WidgetSetFormComponent<
     'onForm-event'?: (event: FormEvent) => void;
     'onForm-submit'?: (event: FormSubmitEvent) => void;
     'onForm-health'?: (health: FormHealth) => void;
+    'onWidget-errors'?: (report: WidgetErrors) => void;
   };
 };
 
@@ -81,8 +88,8 @@ export function createFormComponent<
     name: 'WidgetSetForm',
     // Needed to avoid double 'form-submit' events
     inheritAttrs: false,
-    props: ['config', 'autocomplete', 'formHealthBoundary'],
-    emits: ['form-event', 'form-submit', 'form-health'],
+    props: ['config', 'autocomplete', 'formHealthBoundary', 'widgetErrorFallback'],
+    emits: ['form-event', 'form-submit', 'form-health', 'widget-errors'],
     setup(props, { emit, expose }) {
       const formRef = ref<FormComponentHandle | null>(null);
 
@@ -108,9 +115,11 @@ export function createFormComponent<
           validators: bundle.value.validators,
           autocomplete: props.autocomplete,
           formHealthBoundary: props.formHealthBoundary,
+          widgetErrorFallback: props.widgetErrorFallback,
           'onForm-event': (event: FormEvent) => emit('form-event', event),
           'onForm-submit': (event: FormSubmitEvent) => emit('form-submit', event),
           'onForm-health': (health: FormHealth) => emit('form-health', health),
+          'onWidget-errors': (report: WidgetErrors) => emit('widget-errors', report),
         });
     },
   });

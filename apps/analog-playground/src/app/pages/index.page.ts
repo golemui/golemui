@@ -20,6 +20,7 @@ import { RouterLink } from '@angular/router';
         --kx-shadow-hover: 0 1px 2px rgba(15, 23, 42, 0.04), 0 16px 36px rgba(15, 23, 42, 0.1);
         --kx-accent-json: #6366f1;
         --kx-accent-signup: #8b5cf6;
+        --kx-accent-widget-errors: #dc2626;
         --kx-code-bg: rgba(15, 23, 42, 0.06);
         background: var(--kx-bg);
         color: var(--kx-fg);
@@ -38,6 +39,7 @@ import { RouterLink } from '@angular/router';
           --kx-shadow-hover: 0 1px 2px rgba(0, 0, 0, 0.4), 0 18px 40px rgba(0, 0, 0, 0.55);
           --kx-accent-json: #818cf8;
           --kx-accent-signup: #a78bfa;
+          --kx-accent-widget-errors: #f87171;
           --kx-code-bg: rgba(255, 255, 255, 0.08);
         }
       }
@@ -106,6 +108,9 @@ import { RouterLink } from '@angular/router';
       }
       .kx-card--signup {
         --kx-card-accent: var(--kx-accent-signup);
+      }
+      .kx-card--widget-errors {
+        --kx-card-accent: var(--kx-accent-widget-errors);
       }
       .kx-card__head {
         display: flex;
@@ -184,8 +189,9 @@ import { RouterLink } from '@angular/router';
         <span class="kx-landing__eyebrow">Analog Playground</span>
         <h1 class="kx-landing__title">GolemUI Kitchen Sink</h1>
         <p class="kx-landing__subtitle">
-          Two forms, each one a JSON definition: the kitchen sink with every widget, and a short
-          sign-up form. Every page is rendered on the server and hydrated in the browser.
+          Three forms, each one a JSON definition: the kitchen sink with every widget, a short
+          sign-up form, and a form whose expressions fail. Every page is rendered on the server and
+          hydrated in the browser.
         </p>
 
         <div class="kx-landing__grid">
@@ -227,6 +233,26 @@ import { RouterLink } from '@angular/router';
             <span class="kx-card__cta">
               Open sign-up form
               <span class="kx-card__cta__arrow">→</span>
+            </span>
+          </a>
+
+          <a routerLink="/json/widget-errors" class="kx-card kx-card--widget-errors">
+            <div class="kx-card__head">
+              <span class="kx-card__badge">Widget errors</span>
+            </div>
+            <h2 class="kx-card__title">Widgets whose expressions fail</h2>
+            <p class="kx-card__desc">
+              A form whose texts and labels read values that the data does not have yet. The server
+              sends a fallback in the place of each such widget, and the browser sends the report.
+            </p>
+            <ul class="kx-card__list">
+              <li>A fallback in the server markup</li>
+              <li>No report during the server render</li>
+              <li>The report of the browser start</li>
+            </ul>
+            <span class="kx-card__cta">
+              Open the widget errors page
+              <span class="kx-card__cta__arrow">&rarr;</span>
             </span>
           </a>
         </div>

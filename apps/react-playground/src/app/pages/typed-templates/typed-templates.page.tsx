@@ -1,4 +1,4 @@
-import { type FormHealth, identityTranslator } from '@golemui/core';
+import { identityTranslator, type WidgetErrors } from '@golemui/core';
 import { GuiForm } from '@golemui/gui-react';
 import type { GuiFormInitConfig } from '@golemui/gui-shared';
 import type { FormComponentHandle } from '@golemui/react';
@@ -146,7 +146,9 @@ const pageStyles = `
  * A form whose values are texts with `{{ }}`. The items of the city dropdown and the validator
  * of the amount are each exactly one `{{ }}`, so they keep the type of their result. The two
  * texts at the end have other text around the `{{ }}`, so they are texts. The panel chooses the
- * last text and the expression policy, and shows the form definition and the form health.
+ * last text and the expression policy, and shows the form definition and the widget errors. With
+ * the policy strict, the evaluation of the text with 28 levels stops: the text gets an error, and
+ * the form shows a fallback in the place of the text.
  *
  * The validator of the quantity is an object. Two of its rules are each exactly one `{{ }}`: the
  * `maximum` and the `messages`. While the maximum quantity is empty, the quantity has no
@@ -163,7 +165,7 @@ export function TypedTemplatesPage() {
   const orders = useRef(FIRST_ORDERS);
   const [policy, setPolicy] = useState<ExpressionPolicy>('strict');
   const [lastText, setLastText] = useState(LAST_TEXTS[0]);
-  const [health, setHealth] = useState<FormHealth>({ status: 'ok' });
+  const [widgetErrors, setWidgetErrors] = useState<WidgetErrors>({});
   const [rowsOfCalls, setRowsOfCalls] = useState(0);
   // Without an argument, the translator starts with the language of the browser, as a form
   // with no translator does.
@@ -217,7 +219,7 @@ export function TypedTemplatesPage() {
         <Link to="/">Back to the list</Link>
       </p>
       <div className="tt-page">
-        <GuiForm ref={formRef} config={config} formHealth={setHealth} />
+        <GuiForm ref={formRef} config={config} widgetErrors={setWidgetErrors} />
 
         <div className="tt-panel">
           <section>
@@ -271,9 +273,9 @@ export function TypedTemplatesPage() {
           </section>
 
           <section>
-            <h2>Form health</h2>
-            <pre className="tt-output" data-testid="health">
-              {JSON.stringify(health, null, 2)}
+            <h2>Widget errors</h2>
+            <pre className="tt-output" data-testid="widget-errors">
+              {JSON.stringify(widgetErrors, null, 2)}
             </pre>
           </section>
 
