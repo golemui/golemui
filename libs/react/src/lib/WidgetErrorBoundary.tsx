@@ -3,7 +3,10 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 /**
  * Renders the replacement UI for a widget that threw while rendering. It renders as a component,
- * so it can call hooks.
+ * so it can call hooks. As in a component, it must call the same hooks in each render, also after
+ * the host passes another function. When the host changes between fallbacks that call different
+ * hooks, each fallback calls its hooks in a component of its own, for example
+ * `(error, widget) => <DetailedFallback error={error} widget={widget} />`.
  *
  * The form also renders it in the place of a widget whose error leaves it without computed
  * values. For such a widget, `error.message` is the message of the `WidgetError`, and
@@ -96,7 +99,8 @@ export default class WidgetErrorBoundary extends Component<Props, State> {
 
 /**
  * Default replacement UI for a widget that threw, and for a widget with an error and no computed
- * values. Renders DOM elements, so a host without a DOM must pass its own.
+ * values. Renders DOM elements, so a host without a DOM must pass its own. It calls no hooks, so a
+ * host can set or remove its own fallback while this one is shown.
  */
 export const DefaultWidgetErrorFallback: WidgetErrorFallback = (error, widget) => {
   return (

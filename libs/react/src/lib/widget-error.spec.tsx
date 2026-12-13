@@ -153,6 +153,34 @@ describe('a widget that throws while rendering', () => {
     expect(firstNameValue()).toBe('Ada');
     expect(hookErrorLines()).toEqual([]);
   });
+
+  it('renders a widgetErrorFallback that calls hooks when the host sets it while the default fallback is shown, and the default fallback when the host removes it', async () => {
+    const config = configWithThrowingWidget();
+    await render(<FormComponent config={config} validators={noopValidators} />);
+    expect(container.querySelector('form')?.textContent).toContain(
+      'Component throwing[broken] failed with:',
+    );
+
+    await render(
+      <FormComponent
+        config={config}
+        validators={noopValidators}
+        widgetErrorFallback={FallbackWithHooks}
+      />,
+    );
+    expect(container.querySelector('.hook-fallback')?.textContent).toBe(
+      'throwing[broken]: render failed',
+    );
+    expect(firstNameValue()).toBe('Ada');
+
+    await render(<FormComponent config={config} validators={noopValidators} />);
+    expect(container.querySelector('.hook-fallback')).toBeNull();
+    expect(container.querySelector('form')?.textContent).toContain(
+      'Component throwing[broken] failed with:',
+    );
+    expect(firstNameValue()).toBe('Ada');
+    expect(hookErrorLines()).toEqual([]);
+  });
 });
 
 describe('the options of createFormComponent', () => {
@@ -342,6 +370,30 @@ describe('a widget with an error and no computed values', () => {
 
     expect(container.querySelector('#total')?.textContent).toBe('Total: 2.00');
     expect(container.querySelector('.hook-fallback')).toBeNull();
+    expect(hookErrorLines()).toEqual([]);
+  });
+
+  it('renders a widgetErrorFallback that calls hooks when the host sets it while the default fallback is shown, and the default fallback when the host removes it', async () => {
+    const config = configWithTotal();
+    await render(<FormComponent config={config} validators={noopValidators} />);
+    expect(container.querySelector('.gui-widget-error code')?.textContent).toBe('text[total]');
+
+    await render(
+      <FormComponent
+        config={config}
+        validators={noopValidators}
+        widgetErrorFallback={FallbackWithHooks}
+      />,
+    );
+    expect(container.querySelector('.hook-fallback')?.textContent).toMatch(
+      /^text\[total\]: \[40\] Failed to evaluate/,
+    );
+    expect(container.querySelector('input[name="firstName"]')).not.toBeNull();
+
+    await render(<FormComponent config={config} validators={noopValidators} />);
+    expect(container.querySelector('.hook-fallback')).toBeNull();
+    expect(container.querySelector('.gui-widget-error code')?.textContent).toBe('text[total]');
+    expect(container.querySelector('input[name="firstName"]')).not.toBeNull();
     expect(hookErrorLines()).toEqual([]);
   });
 
