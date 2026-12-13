@@ -209,12 +209,20 @@ export const WidgetMixin = <T extends new (...args: any[]) => LitElement>(superC
         return;
       }
       const identity = widgetIdentity(widget);
+      if (this.loaded?.identity === identity) {
+        // The render shows this element, also when its type is preloaded now.
+        return;
+      }
+      if (this.resolvePreloadedTag()) {
+        // The render makes the element from the preloaded component. A widget that gets the
+        // identity of the loaded element back loads its type again, so its new object makes a new
+        // element.
+        this.loaded = undefined;
+        this.loadedComponent = undefined;
+        return;
+      }
       const loadedComponent = this.loadedComponent;
-      if (
-        loadedComponent?.identity === identity &&
-        this.loaded?.identity !== identity &&
-        !this.resolvePreloadedTag()
-      ) {
+      if (loadedComponent?.identity === identity) {
         this.createLoadedElement(widget, identity, loadedComponent);
       }
     }
@@ -355,6 +363,12 @@ export const WidgetMixin = <T extends new (...args: any[]) => LitElement>(superC
       store: FormStore | undefined,
       err: unknown,
     ) {
+      // A gui-widget that left the form during the load shows nothing, so its failure is not an
+      // error of the form. A move in the document connects it again before the load ends. After a
+      // new config the store of the load is an old store, and the failure goes into that store.
+      if (!this.isConnected && store === this.formContext?.store) {
+        return;
+      }
       this.failedIdentity = identity;
       console.error(`Widget "${widget.type}" could not be loaded`, err);
 
@@ -414,10 +428,16 @@ export const WidgetMixin = <T extends new (...args: any[]) => LitElement>(superC
         const fallback = this.widgetErrorFallback ?? defaultWidgetErrorFallback;
         return fallback(errorOfWidgetError(fallbackError), widget);
       }
+      const identity = widgetIdentity(widget);
+      // A later preload of the same loader functions can make the type of the loaded element
+      // preloaded. The element stays, so it keeps the focus and sends no second `load` event.
+      if (this.loaded?.identity === identity) {
+        this.renderedIdentity = identity;
+        return this.loaded.element;
+      }
       const tag = this.resolvePreloadedTag();
       if (tag) {
         const staticTag = staticTagFor(tag);
-        const identity = widgetIdentity(widget);
         this.renderedIdentity = identity;
         return keyed(
           identity,

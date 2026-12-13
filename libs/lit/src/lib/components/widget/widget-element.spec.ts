@@ -322,3 +322,64 @@ describe('a widget loaded on demand whose form moves in the document', () => {
     expect(names).toEqual(['fieldRenamed']);
   });
 });
+
+/** The element of a widget, with the fields of its widget that the tests read. */
+type ShownElement = HTMLElement & {
+  widget: { label?: string; on?: Record<string, string> };
+};
+
+const recordFormEventNames = () => {
+  const names: string[] = [];
+  form.addEventListener('formEvent', (event) =>
+    names.push((event as CustomEvent<FormEvent>).detail.name),
+  );
+  return names;
+};
+
+describe('a widget of a type loaded on demand that gets a preloaded type and then its type again', () => {
+  it('shows a new element made from the new widget object, which sends the load event of that object', async () => {
+    await mountForm([inputOf('field', 'lazyInput', { on: { load: 'shown', change: 'changedA' } })], {
+      lazyInput: loaderOfTextInput(),
+    });
+    const elementBefore = form.querySelector('#host-paths-field');
+    await replaceDefinition([inputOf('field', 'textinput')]);
+    expect(form.querySelector('#host-paths-field')).not.toBe(elementBefore);
+    const names = recordFormEventNames();
+
+    await replaceDefinition([
+      inputOf('field', 'lazyInput', { on: { load: 'shown2', change: 'changedB' } }),
+    ]);
+    lastAdapter<InputAdapter<string>>('field').valueChanged('Ada');
+
+    const elementAfter = form.querySelector<ShownElement>('#host-paths-field');
+    expect(names).toEqual(['shown2', 'changedB']);
+    expect(elementAfter?.widget.on).toEqual({ load: 'shown2', change: 'changedB' });
+    expect(elementAfter).not.toBe(elementBefore);
+  });
+});
+
+describe('a widget loaded on demand whose type a later preload of the same loader functions makes preloaded', () => {
+  it('keeps its element and the focus for a new object of the widget, and sends no second load event', async () => {
+    const textinput = loaderOfTextInput();
+    await mountForm([inputOf('name', 'textinput', { label: 'Name', on: { load: 'nameLoaded' } })], {
+      textinput,
+    });
+    const element = form.querySelector('#host-paths-name');
+    const input = form.querySelector<HTMLInputElement>('input#name');
+    input?.focus();
+    expect(document.activeElement).toBe(input);
+    const names = recordFormEventNames();
+
+    // For example the preload of a second form of the page.
+    await preloadFormWidgets({ widgetLoaders: { textinput } });
+    await replaceDefinition([
+      inputOf('name', 'textinput', { label: 'Full name', on: { load: 'nameLoaded' } }),
+    ]);
+
+    const shown = form.querySelector<ShownElement>('#host-paths-name');
+    expect(names).toEqual([]);
+    expect(shown).toBe(element);
+    expect(shown?.widget.label).toBe('Full name');
+    expect(document.activeElement).toBe(input);
+  });
+});

@@ -472,6 +472,117 @@ describe('a widget whose load failed', () => {
   });
 });
 
+describe('a widget that a new definition removes while its type loads', () => {
+  const retried = { uid: 'retried', kind: 'input', type: 'retried', path: 'retried' };
+
+  // The stub flex renders its children without keys. So a definition without the last child
+  // removes the gui-widget of that child.
+  const mountWithRetriedLast = (loader: () => Promise<unknown>) =>
+    mountForm({
+      formName: 'errors',
+      formDef: rootLayout([firstNameInput, retried]),
+      widgetLoaders: { ...widgetLoaders, retried: loader } as StubConfig['widgetLoaders'],
+      data: { firstName: 'Ada' },
+    });
+
+  /** A loader whose load ends only when the test rejects it. */
+  const loaderRejectedByTheTest = () => {
+    let rejectLoad: (error: Error) => void = () => undefined;
+    const loader = vi.fn(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectLoad = reject;
+        }),
+    );
+    return { loader, rejectLoad: (error: Error) => rejectLoad(error) };
+  };
+
+  it('sets no load error when its first load fails after the removal', async () => {
+    const { loader, rejectLoad } = loaderRejectedByTheTest();
+    await mountWithRetriedLast(loader);
+    expect(loader).toHaveBeenCalledTimes(1);
+
+    form.replaceDefinition(rootLayout([firstNameInput]) as StubConfig['formDef']);
+    await afterLitRenderSchedule();
+    rejectLoad(new Error('The import failed'));
+    await afterLitRenderSchedule();
+
+    expect(form.querySelectorAll('gui-widget')).toHaveLength(2);
+    expect(form.health).toEqual({ status: 'ok' });
+  });
+
+  it('sets no load error when the change to ok shows a definition without the widget and the load that the change starts fails', async () => {
+    const loader = vi.fn(() => Promise.reject(new Error('The import failed')));
+    await mountWithRetriedLast(loader);
+    await vi.waitFor(() => expect(form.health).toMatchObject({ status: 'errored', code: 30 }));
+
+    // The definition waits for the health, so the change to ok shows it.
+    form.replaceDefinition(rootLayout([firstNameInput]) as StubConfig['formDef']);
+    form.setHealth({ status: 'ok' });
+    await vi.waitFor(() => expect(loader).toHaveBeenCalledTimes(2));
+    await afterLitRenderSchedule();
+
+    expect(form.querySelectorAll('gui-widget')).toHaveLength(2);
+    expect(form.health).toEqual({ status: 'ok' });
+  });
+
+  // A move disconnects the gui-widget and connects it again before the load ends.
+  it('sets the load error when the load fails after its form moved in the document', async () => {
+    const { loader, rejectLoad } = loaderRejectedByTheTest();
+    await mountWithRetriedLast(loader);
+
+    const otherParent = document.createElement('section');
+    document.body.append(otherParent);
+    otherParent.append(form);
+    rejectLoad(new Error('The import failed'));
+    await afterLitRenderSchedule();
+
+    expect(loader).toHaveBeenCalledTimes(1);
+    expect(form.health).toEqual({
+      status: 'errored',
+      message: '[30] Widget "retried" could not be loaded',
+      code: 30,
+    });
+  });
+});
+
+describe('a gui-widget with no form above it whose connectedCallback runs after it left the document', () => {
+  // Its connectedCallback removes the element after it. When one `append` call inserts both, the
+  // removed element runs its connectedCallback after the removal, as in a browser.
+  class RemovesNextElement extends HTMLElement {
+    connectedCallback() {
+      this.nextElementSibling?.remove();
+    }
+  }
+  safeDefine('gui-removes-next-element', RemovesNextElement);
+
+  // Without a form the load fails at once, while the gui-widget is out of the document. jsdom
+  // sends no `unhandledrejection` event, so the test listens to the event of the process.
+  it('drops the failure of its load without an unhandled rejection and without a console line', async () => {
+    const rejections: unknown[] = [];
+    const recordRejection = (reason: unknown) => rejections.push(reason);
+    const host = document.createElement('gui-widget') as HTMLElement & { widget: unknown };
+    host.widget = { uid: 'name', kind: 'input', type: 'textinput', path: 'name' };
+    process.on('unhandledRejection', recordRejection);
+
+    try {
+      document.body.append(document.createElement('gui-removes-next-element'), host);
+      await afterLitRenderSchedule();
+    } finally {
+      process.off('unhandledRejection', recordRejection);
+    }
+
+    // The connectedCallback of the gui-widget ran: it sets the display.
+    expect(host.isConnected).toBe(false);
+    expect(host.style.display).toBe('contents');
+    expect(rejections).toEqual([]);
+    const loadErrorLines = vi
+      .mocked(console.error)
+      .mock.calls.filter((call) => String(call[0]).includes('could not be loaded'));
+    expect(loadErrorLines).toEqual([]);
+  });
+});
+
 describe('a widget with an error and no computed values', () => {
   const totalText = {
     uid: 'total',
