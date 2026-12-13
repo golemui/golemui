@@ -30,6 +30,8 @@ import { LayoutWidgetAdapter } from '../adapters/layout-widget-adapter.service';
 import { WidgetErrorFallbackComponent } from '../components/widget-error-fallback/widget-error-fallback.component';
 import { AngularFormContext } from '../context/form.context';
 
+type FormStore = AngularFormContext<Type<WithWidget>>['store'];
+
 // The adapters a widget component can provide. The directive hands a new widget object to the one
 // that the component provides.
 const adapterTypes: Type<BaseWidgetAdapter<any>>[] = [
@@ -80,6 +82,9 @@ export class WidgetDirective implements OnChanges, OnInit, DoCheck, OnDestroy {
   // The loaded component class of the widget that the directive shows. The directive creates it
   // when the widget has no fallback.
   private component: Type<WithWidget> | undefined;
+  // The store of the load that gave `component`, or `undefined` for a preloaded class. Only a
+  // class that a load gave counts as a failed load when its creation throws.
+  private storeOfLoad: FormStore | undefined;
   // The identity of the widget whose component the directive shows or loads.
   private identity: string | undefined;
   // Counts the loads, so a load that a newer widget replaced creates nothing.
@@ -119,7 +124,7 @@ export class WidgetDirective implements OnChanges, OnInit, DoCheck, OnDestroy {
     }
     if (this.widgetErrorChanged) {
       this.widgetErrorChanged = false;
-      this.render();
+      this.render({ duringChangeDetection: true });
     }
   }
 
@@ -148,6 +153,7 @@ export class WidgetDirective implements OnChanges, OnInit, DoCheck, OnDestroy {
   private async show(widget: FormWidget<string>): Promise<void> {
     this.identity = widgetIdentity(widget);
     this.component = undefined;
+    this.storeOfLoad = undefined;
     this.healthAfterFailedLoad?.unsubscribe();
     this.healthAfterFailedLoad = undefined;
     this.followWidgetError(widget.uid);
@@ -179,6 +185,7 @@ export class WidgetDirective implements OnChanges, OnInit, DoCheck, OnDestroy {
         return;
       }
       this.component = component;
+      this.storeOfLoad = store;
       created = this.render();
     } catch {
       // The form no longer shows a destroyed or replaced widget, so its failure is not a form
@@ -186,20 +193,7 @@ export class WidgetDirective implements OnChanges, OnInit, DoCheck, OnDestroy {
       if (this.destroyed || run !== this.loadRun) {
         return;
       }
-      // A component whose constructor threw is not created again.
-      this.component = undefined;
-      const code = errorCodes.widgetCouldNotBeLoaded;
-      store.dispatch({
-        type: 'SET_FORM_HEALTH',
-        payload: {
-          formHealth: {
-            status: 'errored',
-            message: `[${code}] Widget "${widget.type}" could not be loaded`,
-            code,
-          },
-        },
-      });
-      this.loadAgainWhenHealthIsOk(store);
+      this.handleFailedLoad(store, widget.type);
       return;
     }
     // Created outside change detection, the component's elements are already in the DOM with no
@@ -210,11 +204,17 @@ export class WidgetDirective implements OnChanges, OnInit, DoCheck, OnDestroy {
 
   /**
    * Shows the fallback while the widget has an error and no computed values. Otherwise shows the
-   * component, once it is loaded.
+   * component, once it is loaded. A component that a load gave and that cannot be created is a
+   * failed load. The creation error of a preloaded component is thrown.
    *
+   * @param options - `duringChangeDetection` is set by `ngDoCheck`. A failed load then sets its
+   *   error in a microtask, after the pass. The other calls create a loaded component only after
+   *   the `await` of the load, outside change detection.
    * @returns The component or the fallback that this call created, or `undefined`.
    */
-  private render(): ComponentRef<unknown> | undefined {
+  private render(
+    options: { duringChangeDetection?: boolean } = {},
+  ): ComponentRef<unknown> | undefined {
     const widget = this.widget();
     const widgetError = this.widgetErrorSource.get(widget.uid);
     if (widgetError?.hasGoodUpdate === false) {
@@ -231,7 +231,60 @@ export class WidgetDirective implements OnChanges, OnInit, DoCheck, OnDestroy {
     if (this.componentRef !== undefined || this.component === undefined) {
       return undefined;
     }
-    return this.createComponent(this.component);
+    const storeOfLoad = this.storeOfLoad;
+    try {
+      return this.createComponent(this.component);
+    } catch (error) {
+      // A component whose creation threw is not created again. The state is cleared here, also
+      // when the error of the failed load comes later in a microtask.
+      this.component = undefined;
+      this.storeOfLoad = undefined;
+      if (storeOfLoad === undefined) {
+        // A preloaded component is not a failed load, so its creation error is thrown.
+        throw error;
+      }
+      if (options.duringChangeDetection === true) {
+        this.handleFailedLoadAfterChangeDetection(storeOfLoad, widget.type);
+      } else {
+        this.handleFailedLoad(storeOfLoad, widget.type);
+      }
+      return undefined;
+    }
+  }
+
+  // A form health that changes during a change detection pass changes bindings of the host that
+  // the pass already checked (NG0100 in development mode). So this failed load sets its error in a
+  // microtask, as a load that fails sets it after its `await`.
+  private handleFailedLoadAfterChangeDetection(store: FormStore, type: string): void {
+    const run = this.loadRun;
+    queueMicrotask(() => {
+      // The form no longer shows a destroyed or replaced widget, so its failure is not a form
+      // error.
+      if (this.destroyed || run !== this.loadRun) {
+        return;
+      }
+      this.handleFailedLoad(store, type);
+    });
+  }
+
+  // The load failed, or the component that it gave cannot be created. Sets the error of a failed
+  // load on the store of the load, and loads the type again when the form health changes to ok.
+  private handleFailedLoad(store: FormStore, type: string): void {
+    // The class is not created again.
+    this.component = undefined;
+    this.storeOfLoad = undefined;
+    const code = errorCodes.widgetCouldNotBeLoaded;
+    store.dispatch({
+      type: 'SET_FORM_HEALTH',
+      payload: {
+        formHealth: {
+          status: 'errored',
+          message: `[${code}] Widget "${type}" could not be loaded`,
+          code,
+        },
+      },
+    });
+    this.loadAgainWhenHealthIsOk(store);
   }
 
   private followWidgetError(uid: string): void {
@@ -250,7 +303,7 @@ export class WidgetDirective implements OnChanges, OnInit, DoCheck, OnDestroy {
   // calls `setHealth({ status: 'ok' })`. A load that fails again sets the error again. The first
   // value of the selector is the health of now, which the failed load or the host just set, so a
   // host that sets ok in its `formHealth` listener does not start a load at once.
-  private loadAgainWhenHealthIsOk(store: AngularFormContext<Type<WithWidget>>['store']): void {
+  private loadAgainWhenHealthIsOk(store: FormStore): void {
     this.healthAfterFailedLoad = formHealth(store.state$)
       .pipe(
         skip(1),
