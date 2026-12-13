@@ -2,7 +2,8 @@ import type { FormWidget } from '@golemui/core';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 /**
- * Renders the replacement UI for a widget that threw while rendering.
+ * Renders the replacement UI for a widget that threw while rendering. It renders as a component,
+ * so it can call hooks.
  *
  * The form also renders it in the place of a widget whose error leaves it without computed
  * values. For such a widget, `error.message` is the message of the `WidgetError`, and
@@ -20,6 +21,26 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
  * );
  */
 export type WidgetErrorFallback = (error: Error, widget: FormWidget<string>) => ReactNode;
+
+/**
+ * Calls a fallback inside a component of its own, so the hooks that the fallback calls are hooks
+ * of this component. A class component cannot call hooks, and a function component must call the
+ * same hooks in each render, also when the fallback goes away.
+ *
+ * @param props - `fallback`: the fallback to render. `error` and `widget`: its arguments.
+ * @returns What the fallback returns.
+ */
+export function WidgetErrorFallbackView({
+  fallback,
+  error,
+  widget,
+}: {
+  fallback: WidgetErrorFallback;
+  error: Error;
+  widget: FormWidget<string>;
+}): ReactNode {
+  return fallback(error, widget);
+}
 
 interface Props {
   children: ReactNode;
@@ -60,8 +81,13 @@ export default class WidgetErrorBoundary extends Component<Props, State> {
     const { children, widget, fallback } = this.props;
 
     if (error) {
-      const renderFallback = fallback ?? DefaultWidgetErrorFallback;
-      return renderFallback(error, widget);
+      return (
+        <WidgetErrorFallbackView
+          fallback={fallback ?? DefaultWidgetErrorFallback}
+          error={error}
+          widget={widget}
+        />
+      );
     }
 
     return children;
@@ -83,7 +109,9 @@ export const DefaultWidgetErrorFallback: WidgetErrorFallback = (error, widget) =
       Component <code style={{ fontWeight: 'bold' }}>{`${widget.type}[${widget.uid}]`}</code> failed
       with:
       <p style={{ color: 'red', marginTop: '4px' }}>
-        <code>{error.message}</code>
+        {/* Each JavaScript engine writes its own message for a TypeError, so the browser can get
+            another message than the server for the same error. */}
+        <code suppressHydrationWarning>{error.message}</code>
       </p>
     </div>
   );

@@ -7,7 +7,10 @@ import {
 } from '@golemui/core';
 import { errorOfWidgetError, type WidgetErrorSource } from '@golemui/core/internals';
 import { memo, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import WidgetErrorBoundary, { DefaultWidgetErrorFallback } from './WidgetErrorBoundary';
+import WidgetErrorBoundary, {
+  DefaultWidgetErrorFallback,
+  WidgetErrorFallbackView,
+} from './WidgetErrorBoundary';
 import { useReactFormContext } from './ReactFormContext';
 
 type Props = {
@@ -64,7 +67,7 @@ function WidgetRenderer(props: Props) {
 
     // A host sets the health to ok when it expects that the form works again. So after a failed
     // load, the next change of the health to ok loads the type one more time. A load starts only
-    // after the load before failed, so one load at most is in flight.
+    // after the load before failed, so at most one load runs at a time.
     const loadAgainWhenHealthIsOk = () => {
       let hasSeenErroredHealth = false;
       healthSubscription = watchFormHealth(store.state$).subscribe((health) => {
@@ -122,8 +125,13 @@ function WidgetRenderer(props: Props) {
   // A widget with an error and no computed values has no values for its component. So the
   // fallback takes the place of the component, and a layout or a repeater renders no children.
   if (errorWithoutValues) {
-    const renderFallback = widgetErrorFallback ?? DefaultWidgetErrorFallback;
-    return renderFallback(errorOfWidgetError(errorWithoutValues), props.widget);
+    return (
+      <WidgetErrorFallbackView
+        fallback={widgetErrorFallback ?? DefaultWidgetErrorFallback}
+        error={errorOfWidgetError(errorWithoutValues)}
+        widget={props.widget}
+      />
+    );
   }
 
   // A component that was loaded for another type is never rendered with this widget.

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { preloadFormWidgets } from '@golemui/core';
-import { act } from 'react';
+import { type FormInitConfig, preloadFormWidgets, type WithWidget } from '@golemui/core';
+import { act, type ComponentType } from 'react';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -133,5 +133,62 @@ describe('hydrating server-rendered markup', () => {
 
     expect(formEvent).toHaveBeenCalledTimes(1);
     expect(formEvent.mock.calls[0][0].name).toBe('firstNameLoaded');
+  });
+
+  it('keeps the default fallback of the server when the error of the widget has another message in the browser', async () => {
+    // A browser engine can write another message for the same failed `{{ }}`.
+    let thrownMessage = 'server text';
+    const failingTotalConfig = (): FormInitConfig<ComponentType<WithWidget>> => ({
+      formDef: {
+        form: {
+          uid: 'root',
+          kind: 'layout',
+          type: 'flex',
+          children: [
+            {
+              uid: 'total',
+              kind: 'display',
+              type: 'text',
+              props: { text: 'Total: {{ $fn.total() }}' },
+            },
+          ],
+        },
+      },
+      widgetLoaders: stubWidgetLoaders,
+      functions: {
+        total: () => {
+          throw new Error(thrownMessage);
+        },
+      },
+    });
+    const failingTotalForm = () => (
+      <FormComponent config={failingTotalConfig()} validators={noopValidators} />
+    );
+
+    const serverHtml = renderToString(failingTotalForm());
+    expect(serverHtml).toContain('server text');
+
+    container = document.createElement('div');
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+    const serverFallback = container.querySelector('.gui-widget-error');
+    expect(serverFallback).not.toBeNull();
+
+    thrownMessage = 'browser text';
+    const recoverableErrors: unknown[] = [];
+    const hydrationContainer = container;
+    await act(async () => {
+      root = hydrateRoot(hydrationContainer, failingTotalForm(), {
+        onRecoverableError: (error) => recoverableErrors.push(error),
+      });
+    });
+
+    const isWidgetErrorLine = (line: string) => line.startsWith('[GolemUI] The widget');
+    expect(recoverableErrors).toEqual([]);
+    // The form writes the error of the widget to the console in the browser, with the message
+    // of the browser.
+    expect(warnings.filter(isWidgetErrorLine)).toEqual([expect.stringContaining('browser text')]);
+    expect(warnings.filter((line) => !isWidgetErrorLine(line))).toEqual([]);
+    expect(hydrationContainer.querySelector('.gui-widget-error')).toBe(serverFallback);
   });
 });

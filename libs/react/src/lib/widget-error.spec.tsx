@@ -7,7 +7,7 @@ import {
   type WidgetErrors,
   type WithWidget,
 } from '@golemui/core';
-import { act, createRef, type ReactNode, type RefObject } from 'react';
+import { act, createRef, type ReactNode, type RefObject, useId, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFormComponent } from './createFormComponent';
@@ -54,6 +54,24 @@ const fallbackFor =
       {widget.type}[{widget.uid}]: {error.message}
     </p>
   );
+
+/** Calls hooks, as a fallback with its own state does. */
+const FallbackWithHooks: WidgetErrorFallback = (error, widget) => {
+  const id = useId();
+  const [typeAndUid] = useState(`${widget.type}[${widget.uid}]`);
+  return (
+    <p className="hook-fallback" id={id}>
+      {typeAndUid}: {error.message}
+    </p>
+  );
+};
+
+/** The console errors that React writes for a hook that a component calls in the wrong place. */
+const hookErrorLines = () =>
+  vi
+    .mocked(console.error)
+    .mock.calls.map((args) => args.map(String).join(' '))
+    .filter((line) => /Invalid hook call|Rendered (fewer|more) hooks|order of Hooks/.test(line));
 
 const widgetSetForm = (options?: Parameters<typeof createFormComponent>[1]) =>
   createFormComponent({ widgetLoaders, validators: () => noopValidators }, options);
@@ -118,6 +136,22 @@ describe('a widget that throws while rendering', () => {
     const fallback = container.querySelector('.custom-fallback');
     expect(fallback?.textContent).toBe('throwing[broken]: render failed');
     expect(container.textContent).not.toContain('failed with:');
+  });
+
+  it('renders a widgetErrorFallback that calls hooks, and keeps its sibling', async () => {
+    await render(
+      <FormComponent
+        config={configWithThrowingWidget()}
+        validators={noopValidators}
+        widgetErrorFallback={FallbackWithHooks}
+      />,
+    );
+
+    expect(container.querySelector('.hook-fallback')?.textContent).toBe(
+      'throwing[broken]: render failed',
+    );
+    expect(firstNameValue()).toBe('Ada');
+    expect(hookErrorLines()).toEqual([]);
   });
 });
 
@@ -288,6 +322,65 @@ describe('a widget with an error and no computed values', () => {
     expect(container.querySelector('.custom-fallback')?.getAttribute('data-fallback')).toBe(
       'second',
     );
+  });
+
+  it('renders a widgetErrorFallback that calls hooks, and renders the component when the error is gone', async () => {
+    const formRef = createRef<FormComponentHandle>();
+    await render(
+      <FormComponent
+        ref={formRef}
+        config={configWithTotal()}
+        validators={noopValidators}
+        widgetErrorFallback={FallbackWithHooks}
+      />,
+    );
+    expect(container.querySelector('.hook-fallback')?.textContent).toMatch(
+      /^text\[total\]: \[40\] Failed to evaluate/,
+    );
+
+    await act(async () => requireHandle(formRef).setData({ price: 2 }));
+
+    expect(container.querySelector('#total')?.textContent).toBe('Total: 2.00');
+    expect(container.querySelector('.hook-fallback')).toBeNull();
+    expect(hookErrorLines()).toEqual([]);
+  });
+
+  it('renders a widgetErrorFallback that calls hooks in the place of a rendered widget, when a new definition leaves that widget without computed values', async () => {
+    const formRef = createRef<FormComponentHandle>();
+    const computedTotal = { ...totalText, props: { text: 'Total: none' } };
+    await render(
+      <FormComponent
+        ref={formRef}
+        config={{ ...configWithTotal(), formDef: rootLayout([computedTotal, firstNameInput]) }}
+        validators={noopValidators}
+        widgetErrorFallback={FallbackWithHooks}
+      />,
+    );
+    expect(container.querySelector('#total')?.textContent).toBe('Total: none');
+
+    await act(async () =>
+      requireHandle(formRef).replaceDefinition(rootLayout([totalText, firstNameInput])),
+    );
+
+    expect(container.querySelector('.hook-fallback')?.textContent).toMatch(
+      /^text\[total\]: \[40\] Failed to evaluate/,
+    );
+    expect(container.querySelector('#total')).toBeNull();
+    expect(hookErrorLines()).toEqual([]);
+  });
+
+  it('renders nothing in the place of the widget in headless mode without a widgetErrorFallback', async () => {
+    await render(
+      <FormComponent
+        config={configWithTotal({ firstName: 'Ada' })}
+        validators={noopValidators}
+        headless
+      />,
+    );
+
+    expect(container.querySelector('.gui-widget-error')).toBeNull();
+    expect(container.querySelector('#total')).toBeNull();
+    expect(firstNameValue()).toBe('Ada');
   });
 
   it('keeps the component with its last values for an error that comes after the widget was computed', async () => {
