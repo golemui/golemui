@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { preloadFormWidgets } from '@golemui/core';
-import { createSSRApp, h, nextTick } from 'vue';
+import { type FormInitConfig, preloadFormWidgets, type WithWidget } from '@golemui/core';
+import { type Component, createSSRApp, h, nextTick } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import FormComponent from './FormComponent.vue';
@@ -102,5 +102,53 @@ describe('hydrating server-rendered markup', () => {
     expect(onFormEvent).toHaveBeenCalledTimes(1);
     expect(onFormEvent).toHaveBeenCalledWith(expect.objectContaining({ name: 'stubLoaded' }));
     expect(warnings).toEqual([]);
+  });
+
+  it('reports no mismatch for a fallback message that the browser computes differently, and shows the browser message', async () => {
+    // The text of a TypeError differs between JavaScript engines, so the server and the browser
+    // can compute two messages for one error. This function gives the same difference.
+    let messageOfThrownError = 'server text';
+    const root = () => {
+      const config: FormInitConfig<Component<WithWidget>> = {
+        formDef: {
+          form: {
+            uid: 'root',
+            kind: 'layout',
+            type: 'flex',
+            children: [
+              {
+                uid: 'total',
+                kind: 'display',
+                type: 'text',
+                props: { text: 'Total: {{ $fn.total() }}' },
+              },
+            ],
+          },
+        },
+        widgetLoaders: stubWidgetLoaders,
+        functions: {
+          total: () => {
+            throw new Error(messageOfThrownError);
+          },
+        },
+      };
+      return { render: () => h(FormComponent, { config, validators: noopValidators }) };
+    };
+
+    const serverHtml = await renderToString(createSSRApp(root()));
+    expect(serverHtml).toContain('server text');
+    const container = document.createElement('div');
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+
+    messageOfThrownError = 'browser text';
+    const app = createSSRApp(root());
+    app.config.warnHandler = (message) => warnings.push(message);
+    app.mount(container);
+
+    expect(warnings.filter((line) => /mismatch/i.test(line))).toEqual([]);
+    const message = container.querySelector('.gui-widget-error p code')?.textContent;
+    expect(message).toContain('browser text');
+    expect(message).not.toContain('server text');
   });
 });

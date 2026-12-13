@@ -14,8 +14,11 @@ import {
   type Component,
   createApp,
   defineComponent,
+  type FunctionalComponent,
   h,
   nextTick,
+  onMounted,
+  onUnmounted,
   type PropType,
   ref,
 } from 'vue';
@@ -56,10 +59,66 @@ const ThrowsInRender = defineComponent({
   },
 });
 
+const ChildThatThrows = defineComponent({
+  name: 'ChildThatThrows',
+  props: { index: { type: Number, required: true } },
+  setup(props) {
+    return () => {
+      throw new Error(`child ${props.index} failed`);
+    };
+  },
+});
+
+/** Renders three child components that throw, so Vue sends three errors in one patch. */
+const RendersChildrenThatThrow = defineComponent({
+  name: 'RendersChildrenThatThrow',
+  props: { widget: { type: Object, required: true } },
+  setup() {
+    return () =>
+      h(
+        'div',
+        [1, 2, 3].map((index) => h(ChildThatThrows, { index })),
+      );
+  },
+});
+
+/** Throws while it renders, and again in its mounted hook, which Vue runs after a failed render. */
+const ThrowsInRenderAndOnMounted = defineComponent({
+  name: 'ThrowsInRenderAndOnMounted',
+  props: { widget: { type: Object, required: true } },
+  setup() {
+    onMounted(() => {
+      throw new Error('mounted hook failed');
+    });
+    return () => {
+      throw new Error('render failed');
+    };
+  },
+});
+
+/** Throws while it renders, and again in its unmounted hook, when the fallback replaces it. */
+const ThrowsInRenderAndOnUnmounted = defineComponent({
+  name: 'ThrowsInRenderAndOnUnmounted',
+  props: { widget: { type: Object, required: true } },
+  setup() {
+    onUnmounted(() => {
+      throw new Error('unmounted hook failed');
+    });
+    return () => {
+      throw new Error('render failed');
+    };
+  },
+});
+
 const widgetLoaders = {
   ...stubWidgetLoaders,
   alert: stubWidgetLoaders.text,
   throwsInRender: async (): Promise<StubComponent> => ThrowsInRender as StubComponent,
+  throwsInChildren: async (): Promise<StubComponent> => RendersChildrenThatThrow as StubComponent,
+  throwsAgainOnMounted: async (): Promise<StubComponent> =>
+    ThrowsInRenderAndOnMounted as StubComponent,
+  throwsAgainOnUnmounted: async (): Promise<StubComponent> =>
+    ThrowsInRenderAndOnUnmounted as StubComponent,
 };
 
 /** The props that the custom fallback got, one entry for each render. */
@@ -104,6 +163,7 @@ let consoleError: MockInstance<typeof console.error>;
 const mountForm = async (
   config: FormInitConfig<StubComponent>,
   extraProps: Record<string, unknown> = {},
+  appErrorHandler?: (error: unknown) => void,
 ) => {
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -121,6 +181,9 @@ const mountForm = async (
       });
     },
   });
+  if (appErrorHandler !== undefined) {
+    app.config.errorHandler = appErrorHandler;
+  }
   app.mount(container);
   await nextTick();
   return {
@@ -351,6 +414,33 @@ describe('a component that throws while it renders', () => {
     expect(fallback?.textContent).toContain('render failed');
   });
 
+  it.each([
+    ['throwsInChildren', 'renders three child components that throw'],
+    ['throwsAgainOnMounted', 'throws again in its mounted hook'],
+    ['throwsAgainOnUnmounted', 'throws again in its unmounted hook'],
+  ])(
+    'shows one fallback in the place of a widget of type %s that %s, and keeps the layout',
+    async (type) => {
+      await mountForm({
+        formDef: rootLayout([
+          { uid: 'broken', kind: 'input', type, path: 'broken' },
+          firstNameInput,
+        ]),
+        widgetLoaders,
+        data: { firstName: 'Ada' },
+      });
+
+      const fallbacks = container.querySelectorAll('.gui-widget-error');
+      expect(fallbacks).toHaveLength(1);
+      expect(fallbacks[0].textContent).toContain(`Component ${type}[broken] failed with:`);
+      expect(container.textContent).not.toContain('flex[root]');
+      expect(container.querySelector('.stub-flex')).not.toBeNull();
+      expect(container.querySelector<HTMLInputElement>('input[name="firstName"]')?.value).toBe(
+        'Ada',
+      );
+    },
+  );
+
   /** Throws for the error of the component that throws, and shows any other error. */
   const FallbackThatThrows = defineComponent({
     name: 'FallbackThatThrows',
@@ -383,6 +473,72 @@ describe('a component that throws while it renders', () => {
     expect(container.querySelector('.custom-fallback')?.textContent).toBe('root: fallback failed');
     expect(container.querySelector('input[name="firstName"]')).toBeNull();
   });
+
+  /** The same as FallbackThatThrows, as a functional component, which has no public instance. */
+  const FunctionalFallbackThatThrows: FunctionalComponent<WidgetErrorFallbackProps> = (props) => {
+    if (props.error === thrownError) {
+      throw new Error('fallback failed');
+    }
+    return h('div', { class: 'custom-fallback' }, `${props.widget.uid}: ${props.error.message}`);
+  };
+  FunctionalFallbackThatThrows.props = ['error', 'widget'];
+
+  it('gives the error of a functional custom fallback that throws to the boundary above it', async () => {
+    await mountForm(
+      { formDef: rootLayout([brokenWidget, firstNameInput]), widgetLoaders, data: {} },
+      { widgetErrorFallback: FunctionalFallbackThatThrows },
+    );
+
+    expect(container.querySelectorAll('.custom-fallback')).toHaveLength(1);
+    expect(container.querySelector('.custom-fallback')?.textContent).toBe('root: fallback failed');
+    expect(container.querySelector('input[name="firstName"]')).toBeNull();
+  });
+
+  /** The number of renders of the two fallbacks below, which throw in every render. */
+  let rendersOfFallbackThatAlwaysThrows = 0;
+
+  const StatefulFallbackThatAlwaysThrows = defineComponent({
+    name: 'StatefulFallbackThatAlwaysThrows',
+    props: {
+      error: { type: Object as PropType<Error>, required: true },
+      widget: { type: Object as PropType<FormWidget<string>>, required: true },
+    },
+    setup(props) {
+      return () => {
+        rendersOfFallbackThatAlwaysThrows += 1;
+        throw new Error(`fallback of ${props.widget.uid} failed`);
+      };
+    },
+  });
+
+  const FunctionalFallbackThatAlwaysThrows: FunctionalComponent<WidgetErrorFallbackProps> = (
+    props,
+  ) => {
+    rendersOfFallbackThatAlwaysThrows += 1;
+    throw new Error(`fallback of ${props.widget.uid} failed`);
+  };
+  FunctionalFallbackThatAlwaysThrows.props = ['error', 'widget'];
+
+  it.each([
+    ['stateful', StatefulFallbackThatAlwaysThrows],
+    ['functional', FunctionalFallbackThatAlwaysThrows],
+  ])(
+    'renders a %s custom fallback that always throws one time in each boundary, and gives the last error to the app',
+    async (_kind, fallback) => {
+      rendersOfFallbackThatAlwaysThrows = 0;
+      const appErrors: unknown[] = [];
+      await mountForm(
+        { formDef: rootLayout([brokenWidget, firstNameInput]), widgetLoaders, data: {} },
+        { widgetErrorFallback: fallback },
+        (error) => appErrors.push(error),
+      );
+
+      // The boundary of the widget, the boundary of the root layout and the boundary of the form.
+      expect(rendersOfFallbackThatAlwaysThrows).toBe(3);
+      expect(appErrors).toHaveLength(1);
+      expect((appErrors[0] as Error).message).toBe('fallback of root failed');
+    },
+  );
 
   it('shows the default box in a WidgetErrorBoundary outside a form', async () => {
     const widget: FormWidget<string> = {
