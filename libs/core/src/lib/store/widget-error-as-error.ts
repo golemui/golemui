@@ -5,7 +5,7 @@ const errorsOfWidgetErrors = new WeakMap<WidgetError, Error>();
 /**
  * Gives the `Error` that the `widgetErrorFallback` of a binding gets for an error of a widget, so
  * all bindings give the same value. A fallback gets an `Error` also for a component that throws
- * while it renders, and `cause` tells the two apart.
+ * while it renders, and `cause` shows which of the two it is.
  *
  * @param widgetError - The error of a widget, from the report of the form.
  * @returns An `Error` with the message of the widget error and the widget error as its `cause`.
