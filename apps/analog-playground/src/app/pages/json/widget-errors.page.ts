@@ -4,8 +4,12 @@ import type { WidgetErrors } from '@golemui/core';
 import { FormComponent } from '@golemui/gui-angular';
 import type { GuiFormInitConfig } from '@golemui/gui-shared';
 
-// Rendered on every request: the route is not in the prerender list of vite.config.ts. The server
-// sends a fallback in the place of the alert and of the amount input, and no report.
+/**
+ * The page `/json/widget-errors`: the form of `widgetErrorsDemo`, and the reports of its
+ * `widgetErrors` event. Rendered on every request, because the route is not in the prerender list
+ * of `vite.config.ts`. The server sends a fallback in the place of the alert and of the amount
+ * input, and no report.
+ */
 @Component({
   imports: [FormComponent],
   selector: 'app-widget-errors-page',
