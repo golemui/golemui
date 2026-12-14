@@ -28,7 +28,7 @@ if (result.ok) {
 }
 ```
 
-The decoder checks the form of the document. It evaluates no expression, and it does not check that a reference such as `pages.home` names an entry that exists.
+The decoder checks the structure of the document. It evaluates no expression, and it does not check that a reference such as `pages.home` names an entry that exists.
 
 A document has the key `formatVersion`. `upgradeAppDocument` brings a document of an older format version to the newest one. Call it before the decoder for a document that can be old.
 

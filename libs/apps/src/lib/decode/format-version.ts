@@ -41,7 +41,8 @@ export function reportUnsupportedVersion(
  * Makes the decoder of the key `formatVersion`.
  *
  * @param newestVersion - The only version that the decoder accepts.
- * @returns A decoder that tells an older document to pass the upgrade function first.
+ * @returns A decoder that accepts only `newestVersion`. For an older version, its issue says to
+ *   call `upgradeAppDocument` first.
  */
 export function formatVersion<Version extends number>(newestVersion: Version): Decoder<Version> {
   return (input, place, context) => {

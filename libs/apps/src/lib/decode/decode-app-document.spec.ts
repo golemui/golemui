@@ -15,7 +15,10 @@ function minimalDocument(): OpenObject {
   return { formatVersion: 1, start: 'pages.home', pages: { home: { path: '/', body: [] } } };
 }
 
-/** A minimal document with one more key at the root. */
+/**
+ * A minimal document with the given keys at the root. A given key replaces the key of the same
+ * name.
+ */
 function documentWith(extraKeys: OpenObject): OpenObject {
   return { ...minimalDocument(), ...extraKeys };
 }
