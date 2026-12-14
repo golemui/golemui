@@ -67,6 +67,7 @@ const decodeDialog = strictObject<AppDialog>({
     states: optional(decodeStates),
     body: required(decodeBody),
   },
+  otherNames: { form: 'body' },
 });
 
 const decodeSource = strictObject<AppSource>({
@@ -104,7 +105,7 @@ const decodeDocument = strictObject<AppDocument>({
  *
  * The function reads the value and never changes it. The document of the result is a new
  * object at every level. It has the keys of the input in the same order, and no default value.
- * The function evaluates no expression. It checks the form of a reference, and not that the
+ * The function evaluates no expression. It checks the prefix of a reference, and not that the
  * entry exists.
  *
  * @param json - The value to check, as `JSON.parse` returns it.

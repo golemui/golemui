@@ -95,6 +95,38 @@
     ]
   },
   {
+    "name": "the key `form` in place of `body`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "dialogs": {
+        "confirm": {
+          "form": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"form\" on dialog \"confirm\". Allowed keys: title, uses, states, body. Did you mean \"body\"?",
+        "path": "/dialogs/confirm/form"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"body\" on dialog \"confirm\".",
+        "path": "/dialogs/confirm/body"
+      }
+    ]
+  },
+  {
     "name": "values of a wrong type, and a wrong widget in the body",
     "document": {
       "formatVersion": 1,
