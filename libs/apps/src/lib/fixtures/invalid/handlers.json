@@ -1,0 +1,911 @@
+[
+  {
+    "name": "a handler that is one step and no list",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "handlers": {
+        "open": {
+          "effect": "validate"
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid handler \"open\": expected an array, got an object.",
+        "path": "/handlers/open"
+      }
+    ]
+  },
+  {
+    "name": "a step that is no object",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [null, "validate"]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid step at index 0: expected a step object, got null.",
+        "path": "/handlers/open/0"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid step at index 1: expected a step object, got the string \"validate\".",
+        "path": "/handlers/open/1"
+      }
+    ]
+  },
+  {
+    "name": "a step with no `effect`. Its other keys are not read",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [
+          {
+            "page": "home",
+            "color": "red"
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"effect\" on a step. It is one of \"navigate\", \"request\", \"reload\", \"set\", \"validate\", \"formData\", \"formErrors\", \"formProp\", \"toast\", \"openDialog\", \"closeDialog\", \"emit\".",
+        "path": "/handlers/open/0/effect"
+      }
+    ]
+  },
+  {
+    "name": "an `effect` outside its list. The other keys of the step are not read",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [
+          {
+            "effect": "navigat",
+            "page": "home"
+          },
+          {
+            "effect": "download",
+            "file": "a"
+          },
+          {
+            "effect": 1
+          },
+          {
+            "effect": "constructor"
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"effect\" on a step: expected one of \"navigate\", \"request\", \"reload\", \"set\", \"validate\", \"formData\", \"formErrors\", \"formProp\", \"toast\", \"openDialog\", \"closeDialog\", \"emit\", got the string \"navigat\". Did you mean \"navigate\"?",
+        "path": "/handlers/open/0/effect"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"effect\" on a step: expected one of \"navigate\", \"request\", \"reload\", \"set\", \"validate\", \"formData\", \"formErrors\", \"formProp\", \"toast\", \"openDialog\", \"closeDialog\", \"emit\", got the string \"download\".",
+        "path": "/handlers/open/1/effect"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"effect\" on a step: expected one of \"navigate\", \"request\", \"reload\", \"set\", \"validate\", \"formData\", \"formErrors\", \"formProp\", \"toast\", \"openDialog\", \"closeDialog\", \"emit\", got the number 1.",
+        "path": "/handlers/open/2/effect"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"effect\" on a step: expected one of \"navigate\", \"request\", \"reload\", \"set\", \"validate\", \"formData\", \"formErrors\", \"formProp\", \"toast\", \"openDialog\", \"closeDialog\", \"emit\", got the string \"constructor\".",
+        "path": "/handlers/open/3/effect"
+      }
+    ]
+  },
+  {
+    "name": "a key of another effect",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [
+          {
+            "effect": "toast",
+            "level": "info",
+            "text": "Saved",
+            "page": "pages.home"
+          },
+          {
+            "effect": "closeDialog",
+            "dialog": "dialogs.a",
+            "data": {}
+          },
+          {
+            "effect": "validate",
+            "valu": 1
+          },
+          {
+            "effect": "openDialog",
+            "dialog": "dialogs.a",
+            "result": 1
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"page\" on step \"toast\". Allowed keys: effect, id, when, onError, level, text.",
+        "path": "/handlers/open/0/page"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"dialog\" on step \"closeDialog\". Allowed keys: effect, id, when, onError, result.",
+        "path": "/handlers/open/1/dialog"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"data\" on step \"closeDialog\". Allowed keys: effect, id, when, onError, result.",
+        "path": "/handlers/open/1/data"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"valu\" on step \"validate\". Allowed keys: effect, id, when, onError.",
+        "path": "/handlers/open/2/valu"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"result\" on step \"openDialog\". Allowed keys: effect, id, when, onError, dialog, context, data.",
+        "path": "/handlers/open/3/result"
+      }
+    ]
+  },
+  {
+    "name": "an unknown key on a step of each other effect",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [
+          {
+            "effect": "navigate",
+            "page": "pages.home",
+            "extra": 1
+          },
+          {
+            "effect": "request",
+            "request": "requests.a",
+            "extra": 1
+          },
+          {
+            "effect": "reload",
+            "source": "sources.a",
+            "extra": 1
+          },
+          {
+            "effect": "set",
+            "path": "app.a",
+            "value": 1,
+            "extra": 1
+          },
+          {
+            "effect": "formData",
+            "path": "a",
+            "value": 1,
+            "extra": 1
+          },
+          {
+            "effect": "formErrors",
+            "issues": {},
+            "extra": 1
+          },
+          {
+            "effect": "formProp",
+            "uid": "a",
+            "prop": "b",
+            "value": 1,
+            "extra": 1
+          },
+          {
+            "effect": "emit",
+            "name": "a",
+            "extra": 1
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"extra\" on step \"navigate\". Allowed keys: effect, id, when, onError, page, params, query, replace.",
+        "path": "/handlers/open/0/extra"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"extra\" on step \"request\". Allowed keys: effect, id, when, onError, request, args.",
+        "path": "/handlers/open/1/extra"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"extra\" on step \"reload\". Allowed keys: effect, id, when, onError, source.",
+        "path": "/handlers/open/2/extra"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"extra\" on step \"set\". Allowed keys: effect, id, when, onError, path, value.",
+        "path": "/handlers/open/3/extra"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"extra\" on step \"formData\". Allowed keys: effect, id, when, onError, path, value.",
+        "path": "/handlers/open/4/extra"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"extra\" on step \"formErrors\". Allowed keys: effect, id, when, onError, issues.",
+        "path": "/handlers/open/5/extra"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"extra\" on step \"formProp\". Allowed keys: effect, id, when, onError, uid, prop, value.",
+        "path": "/handlers/open/6/extra"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"extra\" on step \"emit\". Allowed keys: effect, id, when, onError, name, context.",
+        "path": "/handlers/open/7/extra"
+      }
+    ]
+  },
+  {
+    "name": "the keys of every step with a wrong type",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [
+          {
+            "effect": "validate",
+            "id": 1,
+            "when": true,
+            "onError": {
+              "effect": "closeDialog"
+            }
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"id\" on step \"validate\": expected a string, got the number 1.",
+        "path": "/handlers/open/0/id"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"when\" on step \"validate\": expected a string, got the boolean true.",
+        "path": "/handlers/open/0/when"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"onError\" on step \"validate\": expected an array, got an object.",
+        "path": "/handlers/open/0/onError"
+      }
+    ]
+  },
+  {
+    "name": "an item of `onError` that is no object",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [
+          {
+            "effect": "validate",
+            "onError": [5]
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid step at index 0: expected a step object, got the number 5.",
+        "path": "/handlers/open/0/onError/0"
+      }
+    ]
+  },
+  {
+    "name": "a wrong step inside `onError` of a step inside `onError`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [
+          {
+            "effect": "validate",
+            "onError": [
+              {
+                "effect": "closeDialog"
+              },
+              {
+                "effect": "validate",
+                "onError": [
+                  {
+                    "effect": "toast",
+                    "level": "loud",
+                    "text": "No"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"level\" on step \"toast\": expected one of \"info\", \"success\", \"warning\", \"error\", got the string \"loud\".",
+        "path": "/handlers/open/0/onError/1/onError/0/level"
+      }
+    ]
+  },
+  {
+    "name": "a `navigate` step with wrong values and no `page`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [
+          {
+            "effect": "navigate",
+            "params": [],
+            "query": "a",
+            "replace": "yes"
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"params\" on step \"navigate\": expected an object, got an array of 0 items.",
+        "path": "/handlers/open/0/params"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"query\" on step \"navigate\": expected an object, got the string \"a\".",
+        "path": "/handlers/open/0/query"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"replace\" on step \"navigate\": expected a boolean, got the string \"yes\".",
+        "path": "/handlers/open/0/replace"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"page\" on step \"navigate\".",
+        "path": "/handlers/open/0/page"
+      }
+    ]
+  },
+  {
+    "name": "each effect with no required key",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [
+          {
+            "effect": "request"
+          },
+          {
+            "effect": "reload"
+          },
+          {
+            "effect": "set"
+          },
+          {
+            "effect": "formData"
+          },
+          {
+            "effect": "formErrors"
+          },
+          {
+            "effect": "formProp"
+          },
+          {
+            "effect": "toast"
+          },
+          {
+            "effect": "openDialog"
+          },
+          {
+            "effect": "emit"
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"request\" on step \"request\".",
+        "path": "/handlers/open/0/request"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"source\" on step \"reload\".",
+        "path": "/handlers/open/1/source"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"path\" on step \"set\".",
+        "path": "/handlers/open/2/path"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"value\" on step \"set\".",
+        "path": "/handlers/open/2/value"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"path\" on step \"formData\".",
+        "path": "/handlers/open/3/path"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"value\" on step \"formData\".",
+        "path": "/handlers/open/3/value"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"issues\" on step \"formErrors\".",
+        "path": "/handlers/open/4/issues"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"uid\" on step \"formProp\".",
+        "path": "/handlers/open/5/uid"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"prop\" on step \"formProp\".",
+        "path": "/handlers/open/5/prop"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"value\" on step \"formProp\".",
+        "path": "/handlers/open/5/value"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"level\" on step \"toast\".",
+        "path": "/handlers/open/6/level"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"text\" on step \"toast\".",
+        "path": "/handlers/open/6/text"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"dialog\" on step \"openDialog\".",
+        "path": "/handlers/open/7/dialog"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"name\" on step \"emit\".",
+        "path": "/handlers/open/8/name"
+      }
+    ]
+  },
+  {
+    "name": "each effect with a value of a wrong type",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [
+          {
+            "effect": "request",
+            "request": "requests.a",
+            "args": null
+          },
+          {
+            "effect": "formData",
+            "path": 7,
+            "value": 1
+          },
+          {
+            "effect": "formProp",
+            "uid": 7,
+            "prop": false,
+            "value": 1
+          },
+          {
+            "effect": "toast",
+            "level": 5,
+            "text": 7
+          },
+          {
+            "effect": "openDialog",
+            "dialog": "dialogs.a",
+            "context": "a"
+          },
+          {
+            "effect": "emit",
+            "name": 7,
+            "context": []
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"args\" on step \"request\": expected an object, got null.",
+        "path": "/handlers/open/0/args"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"path\" on step \"formData\": expected a string, got the number 7.",
+        "path": "/handlers/open/1/path"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"uid\" on step \"formProp\": expected a string, got the number 7.",
+        "path": "/handlers/open/2/uid"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"prop\" on step \"formProp\": expected a string, got the boolean false.",
+        "path": "/handlers/open/2/prop"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"level\" on step \"toast\": expected one of \"info\", \"success\", \"warning\", \"error\", got the number 5.",
+        "path": "/handlers/open/3/level"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"text\" on step \"toast\": expected a string, got the number 7.",
+        "path": "/handlers/open/3/text"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"context\" on step \"openDialog\": expected an object, got the string \"a\".",
+        "path": "/handlers/open/4/context"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"name\" on step \"emit\": expected a string, got the number 7.",
+        "path": "/handlers/open/5/name"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"context\" on step \"emit\": expected an object, got an array of 0 items.",
+        "path": "/handlers/open/5/context"
+      }
+    ]
+  },
+  {
+    "name": "the `issues` of a `formErrors` step that are no map and not one template",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [
+          {
+            "effect": "formErrors",
+            "issues": "Saved"
+          },
+          {
+            "effect": "formErrors",
+            "issues": "{{ $error.a }}{{ $error.b }}"
+          },
+          {
+            "effect": "formErrors",
+            "issues": ["Email is taken"]
+          },
+          {
+            "effect": "formErrors",
+            "issues": 7
+          },
+          {
+            "effect": "formErrors",
+            "issues": null
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"issues\" on step \"formErrors\": expected an object or a string that is exactly one {{ }}, got the string \"Saved\".",
+        "path": "/handlers/open/0/issues"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"issues\" on step \"formErrors\": expected an object or a string that is exactly one {{ }}, got the string \"{{ $error.a }}{{ $error.b }}\".",
+        "path": "/handlers/open/1/issues"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"issues\" on step \"formErrors\": expected an object or a string that is exactly one {{ }}, got an array of 1 item.",
+        "path": "/handlers/open/2/issues"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"issues\" on step \"formErrors\": expected an object or a string that is exactly one {{ }}, got the number 7.",
+        "path": "/handlers/open/3/issues"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"issues\" on step \"formErrors\": expected an object or a string that is exactly one {{ }}, got null.",
+        "path": "/handlers/open/4/issues"
+      }
+    ]
+  },
+  {
+    "name": "an issue of one input that is no string, no list of strings and not null",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [
+          {
+            "effect": "formErrors",
+            "issues": {
+              "email": 7,
+              "name": ["Required", 7],
+              "address": {
+                "city": "Bad"
+              },
+              "ok": false,
+              "fine": null
+            }
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid issue \"email\": expected a string, an array of strings or null, got the number 7.",
+        "path": "/handlers/open/0/issues/email"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid item at index 1: expected a string, got the number 7.",
+        "path": "/handlers/open/0/issues/name/1"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid issue \"address\": expected a string, an array of strings or null, got an object.",
+        "path": "/handlers/open/0/issues/address"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid issue \"ok\": expected a string, an array of strings or null, got the boolean false.",
+        "path": "/handlers/open/0/issues/ok"
+      }
+    ]
+  },
+  {
+    "name": "the `data` of an `openDialog` step that is no object and not one template",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [
+          {
+            "effect": "openDialog",
+            "dialog": "dialogs.a",
+            "data": "email"
+          },
+          {
+            "effect": "openDialog",
+            "dialog": "dialogs.a",
+            "data": 7
+          },
+          {
+            "effect": "openDialog",
+            "dialog": "dialogs.a",
+            "data": [1]
+          },
+          {
+            "effect": "openDialog",
+            "dialog": "dialogs.a",
+            "data": null
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"data\" on step \"openDialog\": expected an object or a string that is exactly one {{ }}, got the string \"email\".",
+        "path": "/handlers/open/0/data"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"data\" on step \"openDialog\": expected an object or a string that is exactly one {{ }}, got the number 7.",
+        "path": "/handlers/open/1/data"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"data\" on step \"openDialog\": expected an object or a string that is exactly one {{ }}, got an array of 1 item.",
+        "path": "/handlers/open/2/data"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"data\" on step \"openDialog\": expected an object or a string that is exactly one {{ }}, got null.",
+        "path": "/handlers/open/3/data"
+      }
+    ]
+  }
+]

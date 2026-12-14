@@ -1,3 +1,4 @@
+export { decodeAppDocument } from './lib/decode/decode-app-document.js';
 export { appFormatVersion } from './lib/format/app-document.js';
 export type {
   AppDialog,
@@ -59,3 +60,5 @@ export type {
   RequestReference,
   SourceReference,
 } from './lib/format/references.js';
+export type { AppIssue, AppIssueCode, AppResult } from './lib/issues/app-issue.js';
+export { upgradeAppDocument } from './lib/upgrade/upgrade-app-document.js';

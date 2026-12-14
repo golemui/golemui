@@ -1,0 +1,443 @@
+[
+  {
+    "name": "`start` with no prefix",
+    "document": {
+      "formatVersion": 1,
+      "start": "customers",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"start\" on the app document: expected a reference such as \"pages.<id>\", got the string \"customers\". Write \"pages.customers\".",
+        "path": "/start"
+      }
+    ]
+  },
+  {
+    "name": "`start` with the prefix of another collection",
+    "document": {
+      "formatVersion": 1,
+      "start": "dialogs.customers",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"start\" on the app document: expected a reference such as \"pages.<id>\", got the string \"dialogs.customers\". Write \"pages.customers\".",
+        "path": "/start"
+      }
+    ]
+  },
+  {
+    "name": "`start` with a text that cannot be an id",
+    "document": {
+      "formatVersion": 1,
+      "start": "my page",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"start\" on the app document: expected a reference such as \"pages.<id>\", got the string \"my page\".",
+        "path": "/start"
+      }
+    ]
+  },
+  {
+    "name": "`start` as an empty text",
+    "document": {
+      "formatVersion": 1,
+      "start": "",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"start\" on the app document: expected a reference such as \"pages.<id>\", got the string \"\".",
+        "path": "/start"
+      }
+    ]
+  },
+  {
+    "name": "`start` with the prefix in upper case",
+    "document": {
+      "formatVersion": 1,
+      "start": "Pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"start\" on the app document: expected a reference such as \"pages.<id>\", got the string \"Pages.home\". Write \"pages.home\".",
+        "path": "/start"
+      }
+    ]
+  },
+  {
+    "name": "`start` with its prefix and no id",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"start\" on the app document: expected a reference such as \"pages.<id>\", got the string \"pages.\".",
+        "path": "/start"
+      }
+    ]
+  },
+  {
+    "name": "`start` with the prefix of another collection and no id",
+    "document": {
+      "formatVersion": 1,
+      "start": "dialogs.",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"start\" on the app document: expected a reference such as \"pages.<id>\", got the string \"dialogs.\".",
+        "path": "/start"
+      }
+    ]
+  },
+  {
+    "name": "an item of `uses` with no prefix, and one that is no string",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "uses": ["customers", 5, "sources.orders"],
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid item at index 0: expected a reference such as \"sources.<id>\", got the string \"customers\". Write \"sources.customers\".",
+        "path": "/pages/home/uses/0"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid item at index 1: expected a reference such as \"sources.<id>\", got the number 5.",
+        "path": "/pages/home/uses/1"
+      }
+    ]
+  },
+  {
+    "name": "a template in place of a reference",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "uses": ["{{ 'sources.a' }}"],
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid item at index 0: expected a reference such as \"sources.<id>\", got the string \"{{ 'sources.a' }}\". A {{ }} template cannot stand here.",
+        "path": "/pages/home/uses/0"
+      }
+    ]
+  },
+  {
+    "name": "`draft.from` with the prefix of a page",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "draft": {
+            "from": "pages.customer"
+          },
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"from\" on a draft: expected a reference such as \"sources.<id>\", got the string \"pages.customer\". Write \"sources.customer\".",
+        "path": "/pages/home/draft/from"
+      }
+    ]
+  },
+  {
+    "name": "`on.submit` of a page with no prefix",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "on": {
+            "submit": "save"
+          },
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"submit\" on the events of a page: expected a reference such as \"handlers.<id>\", got the string \"save\". Write \"handlers.save\".",
+        "path": "/pages/home/on/submit"
+      }
+    ]
+  },
+  {
+    "name": "the `request` of a source with no prefix, with an id that has a dot",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "sources": {
+        "customers": {
+          "request": "customers.list"
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"request\" on source \"customers\": expected a reference such as \"requests.<id>\", got the string \"customers.list\". Write \"requests.customers.list\".",
+        "path": "/sources/customers/request"
+      }
+    ]
+  },
+  {
+    "name": "the `request` of a source with no prefix, with an id that starts with the letters of another prefix",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "sources": {
+        "customers": {
+          "request": "apps"
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"request\" on source \"customers\": expected a reference such as \"requests.<id>\", got the string \"apps\". Write \"requests.apps\".",
+        "path": "/sources/customers/request"
+      }
+    ]
+  },
+  {
+    "name": "the `request` of a source with the prefix of another collection",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "sources": {
+        "customers": {
+          "request": "sources.customers"
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"request\" on source \"customers\": expected a reference such as \"requests.<id>\", got the string \"sources.customers\".",
+        "path": "/sources/customers/request"
+      }
+    ]
+  },
+  {
+    "name": "the `request` of a source with its prefix in upper case",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "sources": {
+        "customers": {
+          "request": "Requests.customers.list"
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"request\" on source \"customers\": expected a reference such as \"requests.<id>\", got the string \"Requests.customers.list\". Write \"requests.customers.list\".",
+        "path": "/sources/customers/request"
+      }
+    ]
+  },
+  {
+    "name": "the references of the steps",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [
+          {
+            "effect": "navigate",
+            "page": "customer"
+          },
+          {
+            "effect": "reload",
+            "source": "pages.customers"
+          },
+          {
+            "effect": "request",
+            "request": "customers.update"
+          },
+          {
+            "effect": "set",
+            "path": "lastSaved",
+            "value": 1
+          },
+          {
+            "effect": "set",
+            "path": "/lastSaved",
+            "value": 1
+          },
+          {
+            "effect": "set",
+            "path": "pages.home",
+            "value": 1
+          },
+          {
+            "effect": "openDialog",
+            "dialog": "handlers.confirm"
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"page\" on step \"navigate\": expected a reference such as \"pages.<id>\", got the string \"customer\". Write \"pages.customer\".",
+        "path": "/handlers/open/0/page"
+      },
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"source\" on step \"reload\": expected a reference such as \"sources.<id>\", got the string \"pages.customers\". Write \"sources.customers\".",
+        "path": "/handlers/open/1/source"
+      },
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"request\" on step \"request\": expected a reference such as \"requests.<id>\", got the string \"customers.update\". Write \"requests.customers.update\".",
+        "path": "/handlers/open/2/request"
+      },
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"path\" on step \"set\": expected a reference such as \"app.<id>\", got the string \"lastSaved\". Write \"app.lastSaved\".",
+        "path": "/handlers/open/3/path"
+      },
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"path\" on step \"set\": expected a reference such as \"app.<id>\", got the string \"/lastSaved\".",
+        "path": "/handlers/open/4/path"
+      },
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"path\" on step \"set\": expected a reference such as \"app.<id>\", got the string \"pages.home\".",
+        "path": "/handlers/open/5/path"
+      },
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"dialog\" on step \"openDialog\": expected a reference such as \"dialogs.<id>\", got the string \"handlers.confirm\". Write \"dialogs.confirm\".",
+        "path": "/handlers/open/6/dialog"
+      }
+    ]
+  }
+]

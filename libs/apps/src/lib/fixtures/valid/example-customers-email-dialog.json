@@ -1,0 +1,450 @@
+{
+  "$schema": "https://golemui.com/schemas/app.schema.json",
+  "formatVersion": 1,
+  "start": "pages.customers",
+  "app": {
+    "lastSaved": ""
+  },
+  "sources": {
+    "customers": {
+      "request": "requests.customers.list",
+      "auto": true
+    },
+    "customer": {
+      "request": "requests.customers.get",
+      "auto": true,
+      "args": {
+        "id": "{{ $route.params.id }}"
+      }
+    }
+  },
+  "handlers": {
+    "openCustomer": [
+      {
+        "effect": "navigate",
+        "page": "pages.customer",
+        "params": {
+          "id": "{{ $event.detail.key }}"
+        }
+      }
+    ],
+    "backToList": [
+      {
+        "effect": "navigate",
+        "page": "pages.customers"
+      }
+    ],
+    "saveCustomer": [
+      {
+        "effect": "request",
+        "id": "saved",
+        "request": "requests.customers.update",
+        "args": {
+          "id": "{{ $route.params.id }}",
+          "customer": "{{ $event.data }}"
+        },
+        "onError": [
+          {
+            "effect": "formErrors",
+            "issues": "{{ $error.fields ?? {} }}"
+          },
+          {
+            "effect": "toast",
+            "level": "error",
+            "text": "Save failed: {{ $error.message }}"
+          }
+        ]
+      },
+      {
+        "effect": "set",
+        "path": "app.lastSaved",
+        "value": "{{ $results.saved.name }}"
+      },
+      {
+        "effect": "reload",
+        "source": "sources.customers"
+      },
+      {
+        "effect": "toast",
+        "level": "success",
+        "text": "Saved {{ $results.saved.name }}"
+      },
+      {
+        "effect": "navigate",
+        "page": "pages.customers"
+      }
+    ],
+    "askDelete": [
+      {
+        "effect": "openDialog",
+        "dialog": "dialogs.confirmDelete",
+        "context": {
+          "id": "{{ $route.params.id }}",
+          "name": "{{ $event.data.name }}"
+        }
+      }
+    ],
+    "deleteCustomer": [
+      {
+        "effect": "request",
+        "request": "requests.customers.delete",
+        "args": {
+          "id": "{{ $dialog.id }}"
+        }
+      },
+      {
+        "effect": "closeDialog"
+      },
+      {
+        "effect": "reload",
+        "source": "sources.customers"
+      },
+      {
+        "effect": "toast",
+        "level": "success",
+        "text": "Deleted {{ $dialog.name }}"
+      },
+      {
+        "effect": "navigate",
+        "page": "pages.customers"
+      }
+    ],
+    "cancelDelete": [
+      {
+        "effect": "closeDialog"
+      }
+    ],
+    "editEmail": [
+      {
+        "effect": "openDialog",
+        "id": "edited",
+        "dialog": "dialogs.editEmail",
+        "context": {
+          "name": "{{ $event.data.name }}"
+        },
+        "data": {
+          "email": "{{ $event.data.email }}"
+        }
+      },
+      {
+        "effect": "formData",
+        "when": "$results.edited !== null",
+        "path": "email",
+        "value": "{{ $results.edited.email }}"
+      }
+    ],
+    "applyEmail": [
+      {
+        "effect": "validate"
+      },
+      {
+        "effect": "closeDialog",
+        "result": "{{ $event.data }}"
+      }
+    ],
+    "cancelEmail": [
+      {
+        "effect": "closeDialog"
+      }
+    ]
+  },
+  "pages": {
+    "customers": {
+      "path": "/customers",
+      "uses": ["sources.customers"],
+      "body": [
+        {
+          "kind": "display",
+          "type": "heading",
+          "uid": "title",
+          "props": {
+            "text": "Customers",
+            "level": 1
+          }
+        },
+        {
+          "kind": "display",
+          "type": "alert",
+          "uid": "saved",
+          "include": {
+            "when": "$app.lastSaved !== ''"
+          },
+          "props": {
+            "level": "success",
+            "text": "Last saved: {{ $app.lastSaved }}"
+          }
+        },
+        {
+          "kind": "display",
+          "type": "alert",
+          "uid": "loading",
+          "include": {
+            "when": "$sources.customers.status === 'loading'"
+          },
+          "props": {
+            "level": "info",
+            "text": "Loading customers..."
+          }
+        },
+        {
+          "kind": "display",
+          "type": "table",
+          "uid": "list",
+          "on": {
+            "rowClick": "handlers.openCustomer"
+          },
+          "props": {
+            "rowKey": "id",
+            "rows": "{{ $sources.customers.data ?? [] }}",
+            "columns": [
+              {
+                "field": "name",
+                "label": "Name"
+              },
+              {
+                "field": "email",
+                "label": "Email"
+              },
+              {
+                "field": "type",
+                "label": "Type"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "customer": {
+      "path": "/customers/:id",
+      "uses": ["sources.customer"],
+      "draft": {
+        "from": "sources.customer"
+      },
+      "on": {
+        "submit": "handlers.saveCustomer"
+      },
+      "states": {
+        "business": "$form.type === 'business'"
+      },
+      "body": [
+        {
+          "kind": "display",
+          "type": "heading",
+          "uid": "title",
+          "props": {
+            "text": "Customer {{ $sources.customer.data?.name ?? '' }}",
+            "level": 1
+          }
+        },
+        {
+          "kind": "input",
+          "type": "textinput",
+          "path": "name",
+          "label": "Name",
+          "validator": {
+            "type": "string",
+            "required": true
+          }
+        },
+        {
+          "kind": "input",
+          "type": "textinput",
+          "path": "email",
+          "label": "Email",
+          "validator": {
+            "type": "string",
+            "required": true,
+            "format": "email"
+          }
+        },
+        {
+          "kind": "input",
+          "type": "radiogroup",
+          "path": "type",
+          "label": "Type",
+          "props": {
+            "appearance": "segmented",
+            "options": [
+              {
+                "label": "Person",
+                "value": "person"
+              },
+              {
+                "label": "Business",
+                "value": "business"
+              }
+            ]
+          },
+          "validator": {
+            "type": "string",
+            "required": true
+          }
+        },
+        {
+          "kind": "input",
+          "type": "textinput",
+          "path": "vat",
+          "label": "VAT number",
+          "include": {
+            "in": ["business"]
+          },
+          "validator": {
+            "type": "string",
+            "required": true
+          }
+        },
+        {
+          "kind": "layout",
+          "type": "grid",
+          "uid": "buttons",
+          "props": {
+            "direction": "row",
+            "justify": "end"
+          },
+          "children": [
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "editEmail",
+              "label": "Edit email",
+              "on": {
+                "click": "handlers.editEmail"
+              }
+            },
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "back",
+              "label": "Back",
+              "on": {
+                "click": "handlers.backToList"
+              }
+            },
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "delete",
+              "label": "Delete",
+              "props": {
+                "variant": "outlined"
+              },
+              "on": {
+                "click": "handlers.askDelete"
+              }
+            },
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "save",
+              "actionType": "submit",
+              "label": "{{ $handlers.saveCustomer.status === 'running' ? 'Saving...' : 'Save' }}",
+              "disabled": {
+                "when": "$handlers.saveCustomer.status === 'running'"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "dialogs": {
+    "confirmDelete": {
+      "title": "Delete customer",
+      "body": [
+        {
+          "kind": "display",
+          "type": "text",
+          "uid": "text",
+          "props": {
+            "text": "Delete {{ $dialog.name }}? This cannot be undone."
+          }
+        },
+        {
+          "kind": "layout",
+          "type": "grid",
+          "uid": "buttons",
+          "props": {
+            "direction": "row",
+            "justify": "end"
+          },
+          "children": [
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "cancel",
+              "label": "Cancel",
+              "on": {
+                "click": "handlers.cancelDelete"
+              }
+            },
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "confirm",
+              "label": "Delete",
+              "props": {
+                "variant": "filled"
+              },
+              "on": {
+                "click": "handlers.deleteCustomer"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "editEmail": {
+      "title": "Edit email",
+      "body": [
+        {
+          "kind": "display",
+          "type": "text",
+          "uid": "hint",
+          "props": {
+            "text": "The new email of {{ $dialog.name }}."
+          }
+        },
+        {
+          "kind": "input",
+          "type": "textinput",
+          "path": "email",
+          "label": "Email",
+          "validator": {
+            "type": "string",
+            "required": true,
+            "format": "email"
+          }
+        },
+        {
+          "kind": "layout",
+          "type": "grid",
+          "uid": "buttons",
+          "props": {
+            "direction": "row",
+            "justify": "end"
+          },
+          "children": [
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "cancel",
+              "label": "Cancel",
+              "on": {
+                "click": "handlers.cancelEmail"
+              }
+            },
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "apply",
+              "label": "Apply",
+              "on": {
+                "click": "handlers.applyEmail"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

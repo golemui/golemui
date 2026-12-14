@@ -1,0 +1,157 @@
+{
+  "formatVersion": 1,
+  "start": "pages.products",
+  "app": {
+    "category": "all",
+    "opened": ""
+  },
+  "sources": {
+    "products": {
+      "request": "requests.products.list",
+      "auto": true,
+      "args": {
+        "category": "{{ $app.category }}"
+      }
+    },
+    "product": {
+      "request": "requests.products.get",
+      "auto": true,
+      "args": {
+        "id": "{{ $route.params.id }}"
+      }
+    }
+  },
+  "handlers": {
+    "openProduct": [
+      {
+        "effect": "set",
+        "path": "app.opened",
+        "value": "{{ $event.detail.row.name }}"
+      },
+      {
+        "effect": "navigate",
+        "page": "pages.product",
+        "params": {
+          "id": "{{ $event.detail.key }}"
+        }
+      }
+    ]
+  },
+  "pages": {
+    "products": {
+      "path": "/products",
+      "uses": ["sources.products"],
+      "body": [
+        {
+          "kind": "display",
+          "type": "heading",
+          "uid": "title",
+          "props": {
+            "text": "Products",
+            "level": 1
+          }
+        },
+        {
+          "kind": "display",
+          "type": "text",
+          "uid": "opened",
+          "include": {
+            "when": "$app.opened !== ''"
+          },
+          "props": {
+            "text": "Last opened: {{ $app.opened }}"
+          }
+        },
+        {
+          "kind": "display",
+          "type": "table",
+          "uid": "list",
+          "on": {
+            "rowClick": "handlers.openProduct"
+          },
+          "props": {
+            "label": "Products",
+            "rowKey": "id",
+            "rows": "{{ $sources.products.data ?? [] }}",
+            "columns": [
+              {
+                "field": "name",
+                "label": "Name"
+              },
+              {
+                "field": "category",
+                "label": "Category"
+              },
+              {
+                "field": "stock",
+                "label": "Stock"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "product": {
+      "path": "/products/:id",
+      "uses": ["sources.product"],
+      "body": [
+        {
+          "kind": "layout",
+          "type": "card",
+          "uid": "details",
+          "children": [
+            {
+              "kind": "display",
+              "type": "heading",
+              "uid": "name",
+              "props": {
+                "text": "{{ $sources.product.data?.name ?? '' }}",
+                "level": 1
+              }
+            },
+            {
+              "kind": "display",
+              "type": "text",
+              "uid": "stock",
+              "props": {
+                "text": "In stock: {{ $sources.product.data?.stock ?? '' }}"
+              }
+            },
+            {
+              "kind": "display",
+              "type": "image",
+              "uid": "photo",
+              "props": {
+                "src": "/favicon.ico",
+                "alt": "",
+                "width": 32,
+                "height": 32
+              }
+            },
+            {
+              "kind": "display",
+              "type": "link",
+              "uid": "self",
+              "props": {
+                "text": "Link to this product",
+                "page": "pages.product",
+                "params": {
+                  "id": "{{ $route.params.id }}"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "kind": "display",
+          "type": "link",
+          "uid": "back",
+          "props": {
+            "text": "All products",
+            "page": "pages.products"
+          }
+        }
+      ]
+    }
+  }
+}
