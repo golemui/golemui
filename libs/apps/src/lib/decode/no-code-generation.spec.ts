@@ -35,9 +35,12 @@ describe('the decoder without runtime code generation', () => {
         {
           encoding: 'utf8',
           env: { ...process.env, NODE_OPTIONS: '--disallow-code-generation-from-strings' },
+          // spawnSync blocks the test worker, so the timeout of the test cannot stop the child.
+          timeout: CHILD_PROCESS_TIMEOUT,
         },
       );
 
+      expect(child.error).toBeUndefined();
       expect(child.status, child.stderr).toBe(0);
       const report = JSON.parse(child.stdout) as FixtureReport;
       // Proves that the child process ran with code generation disabled.
