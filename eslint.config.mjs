@@ -43,6 +43,7 @@ export default [
       // | Tag             | Projects                                                                     |
       // |------------------------------------------------------------------------------------------------|
       // | scope:core      | @golemui/core, gui-validators                                                |
+      // |                 | @golemui/apps                                                                |
       // | scope:framework | @golemui/react/lit/angular/vue, ui-testing                                   |
       // | scope:impl      | gui-shared, gui-react/lit/angular/vue, gui-components, gui-schemas, gui-mcp  |
       // | scope:app       | everything under apps/ and docs/                                             |

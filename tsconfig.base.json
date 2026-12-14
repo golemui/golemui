@@ -17,6 +17,7 @@
     "baseUrl": ".",
     "paths": {
       "@golemui/angular": ["libs/angular/src/index.ts"],
+      "@golemui/apps": ["libs/apps/src/index.ts"],
       "@golemui/apps-shared": ["apps/apps-shared/src/index.ts"],
       "@golemui/demo-engine": ["apps/apps-shared/src/demo-engine/index.tsx"],
       "@golemui/characters": ["apps/apps-shared/src/demo-engine/characters.ts"],

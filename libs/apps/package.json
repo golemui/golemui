@@ -1,0 +1,38 @@
+{
+  "name": "@golemui/apps",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The TypeScript types of a GolemUI app document: an app with its pages, dialogs, data sources and handlers as one JSON object.",
+  "keywords": [
+    "golemui",
+    "json",
+    "typescript"
+  ],
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./index.js",
+  "module": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "index.d.ts",
+    "index.js",
+    "*.js",
+    "*.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/golemui/golemui.git",
+    "directory": "libs/apps"
+  }
+}
