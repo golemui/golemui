@@ -21,6 +21,36 @@ describe('quoteText', () => {
     expect(quoteText(fortyCharacters)).toBe(`"${fortyCharacters}"`);
     expect(quoteText(`${fortyCharacters}b`)).toBe(`"${fortyCharacters}..."`);
   });
+
+  it('cuts before a character of two code units that the 40th code unit starts', () => {
+    const thirtyNineCharacters = 'a'.repeat(39);
+    const emoji = String.fromCodePoint(0x1f600);
+
+    expect(quoteText(`${thirtyNineCharacters}${emoji}tail`)).toBe(`"${thirtyNineCharacters}..."`);
+    expect(quoteText(`${'a'.repeat(38)}${emoji}tail`)).toBe(`"${'a'.repeat(38)}${emoji}..."`);
+  });
+
+  it('cuts before the first and the last character outside the first 65536 code points', () => {
+    const thirtyNineCharacters = 'a'.repeat(39);
+    const firstOutside = String.fromCodePoint(0x10000);
+    const lastOutside = String.fromCodePoint(0x10ffff);
+
+    expect(quoteText(`${thirtyNineCharacters}${firstOutside}b`)).toBe(
+      `"${thirtyNineCharacters}..."`,
+    );
+    expect(quoteText(`${thirtyNineCharacters}${lastOutside}b`)).toBe(
+      `"${thirtyNineCharacters}..."`,
+    );
+  });
+
+  it('keeps a 40th character that is one code unit just below the first half of a pair', () => {
+    const thirtyNineCharacters = 'a'.repeat(39);
+    const lastBeforePairs = String.fromCharCode(0xd7ff);
+
+    expect(quoteText(`${thirtyNineCharacters}${lastBeforePairs}b`)).toBe(
+      `"${thirtyNineCharacters}${lastBeforePairs}..."`,
+    );
+  });
 });
 
 describe('describeValue', () => {

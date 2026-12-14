@@ -1,4 +1,5 @@
-const LONGEST_QUOTED_TEXT = 40;
+/** The most UTF-16 code units of a text of the document that a message quotes. */
+export const LONGEST_QUOTED_TEXT = 40;
 
 /** An object that JSON can hold: a set of keys with no class. */
 export type PlainObject = { [key: string]: unknown };
@@ -49,7 +50,8 @@ export function valueOfKey(object: PlainObject, key: string): unknown {
  * Writes a text of the document in double quotes, for a message.
  *
  * @param text A key, an id or a value that an author wrote.
- * @returns The quoted text, cut after 40 characters.
+ * @returns The quoted text. A longer text is cut after 40 UTF-16 code units, or after 39 when
+ *   the 40th code unit is the first half of a character.
  *
  * @example
  * ```ts
@@ -60,7 +62,10 @@ export function quoteText(text: string): string {
   if (text.length <= LONGEST_QUOTED_TEXT) {
     return JSON.stringify(text);
   }
-  const quotedStart = JSON.stringify(text.slice(0, LONGEST_QUOTED_TEXT));
+  const lastKeptCode = text.charCodeAt(LONGEST_QUOTED_TEXT - 1);
+  const isFirstHalfOfCharacter = lastKeptCode >= 0xd800 && lastKeptCode <= 0xdbff;
+  const cutIndex = isFirstHalfOfCharacter ? LONGEST_QUOTED_TEXT - 1 : LONGEST_QUOTED_TEXT;
+  const quotedStart = JSON.stringify(text.slice(0, cutIndex));
   return `${quotedStart.slice(0, -1)}..."`;
 }
 
