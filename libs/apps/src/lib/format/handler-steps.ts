@@ -1,3 +1,4 @@
+import type { AppOneTemplate } from './app-widget.js';
 import type { TemplateValue } from './json-value.js';
 import type {
   AppStateReference,
@@ -84,8 +85,17 @@ export type FormDataStep = StepBase & {
 /** Shows validation issues on the inputs of the form. */
 export type FormErrorsStep = StepBase & {
   effect: 'formErrors';
-  /** A map from the dot path of an input to one message or a list of messages. */
-  issues: TemplateValue;
+  /**
+   * A map from the dot path of an input to one message, to a list of messages, or to `null`,
+   * which removes the messages of that input. Or one `{{ }}` that gives such a map.
+   *
+   * @example
+   * ```ts
+   * { effect: 'formErrors', issues: { email: 'Email is taken', name: null } }
+   * { effect: 'formErrors', issues: '{{ $error.fields }}' }
+   * ```
+   */
+  issues: { [path: string]: string | string[] | null } | AppOneTemplate;
 };
 
 /** Changes one prop of one widget of the form. */
@@ -113,8 +123,8 @@ export type OpenDialogStep = StepBase & {
   dialog: DialogReference;
   /** The values that the dialog reads as `$dialog`. */
   context?: { [name: string]: TemplateValue };
-  /** The first data of the form of the dialog. */
-  data?: TemplateValue;
+  /** The first data of the form of the dialog: an object, or one `{{ }}` that gives an object. */
+  data?: { [key: string]: TemplateValue } | AppOneTemplate;
 };
 
 /** Closes the open dialog. */
