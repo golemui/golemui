@@ -176,6 +176,60 @@ describe('the steps of a handler', () => {
     acceptStep<ValidateStep>({ effect: 'validate', onError: { effect: 'closeDialog' } });
   });
 
+  it('rejects a value of a wrong type in a key of each effect', () => {
+    // @ts-expect-error each item of `onError` is a step
+    acceptStep<ValidateStep>({ effect: 'validate', onError: [{ effect: 'download' }] });
+    acceptStep<NavigateStep>({
+      effect: 'navigate',
+      page: 'pages.customer',
+      // @ts-expect-error a param is JSON, so it holds no function
+      params: { id: () => 1 },
+      // @ts-expect-error a value of the query is JSON, so it holds no function
+      query: { tab: () => 'orders' },
+    });
+    acceptStep<RequestStep>({
+      effect: 'request',
+      request: 'requests.customers.update',
+      // @ts-expect-error an arg is JSON, so it holds no function
+      args: { id: () => 1 },
+    });
+    acceptStep<FormDataStep>({
+      effect: 'formData',
+      // @ts-expect-error `path` is a text
+      path: 7,
+      // @ts-expect-error a value of a step is JSON, so it holds no function
+      value: () => 'Girona',
+    });
+    // @ts-expect-error the issues are JSON, so they hold no function
+    acceptStep<FormErrorsStep>({ effect: 'formErrors', issues: () => ({}) });
+    acceptStep<FormPropStep>({
+      effect: 'formProp',
+      // @ts-expect-error `uid` is a text
+      uid: 7,
+      // @ts-expect-error `prop` is a text
+      prop: 7,
+      // @ts-expect-error a value of a step is JSON, so it holds no function
+      value: () => true,
+    });
+    acceptStep<OpenDialogStep>({
+      effect: 'openDialog',
+      dialog: 'dialogs.confirmDelete',
+      // @ts-expect-error a value of the context is JSON, so it holds no function
+      context: { name: () => 'Ada' },
+      // @ts-expect-error the data of the form is JSON, so it holds no function
+      data: () => ({}),
+    });
+    // @ts-expect-error the result of a dialog is JSON, so it holds no function
+    acceptStep<CloseDialogStep>({ effect: 'closeDialog', result: () => 1 });
+    acceptStep<EmitStep>({
+      effect: 'emit',
+      // @ts-expect-error `name` is a text
+      name: 7,
+      // @ts-expect-error a value of the context is JSON, so it holds no function
+      context: { id: () => 7 },
+    });
+  });
+
   it('rejects a key of another effect and an unknown effect', () => {
     // @ts-expect-error a toast step has no key `page`
     acceptStep<ToastStep>({ effect: 'toast', level: 'info', text: 'Saved', page: 'pages.home' });

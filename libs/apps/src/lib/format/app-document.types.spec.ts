@@ -103,7 +103,7 @@ describe('the app document', () => {
     });
   });
 
-  it('rejects a document with no required key', () => {
+  it('rejects a document that misses one of its required keys', () => {
     // @ts-expect-error a document needs the key `formatVersion`
     accept<AppDocument>({ start: 'pages.home', pages: { home: { path: '/', body: [] } } });
     // @ts-expect-error a document needs the key `start`
@@ -148,6 +148,16 @@ describe('the app document', () => {
       pages: {},
       // @ts-expect-error the key of the format version is `formatVersion`
       version: 1,
+    });
+  });
+
+  it('rejects a value of a wrong type', () => {
+    accept<AppDocument>({
+      // @ts-expect-error `$schema` is the address of a schema, a text
+      $schema: 1,
+      formatVersion: 1,
+      start: 'pages.home',
+      pages: {},
     });
   });
 
@@ -221,6 +231,15 @@ describe('a page', () => {
     // @ts-expect-error the value of a state is the text of an expression
     accept<AppPage>({ path: '/', states: { business: true }, body: [] });
   });
+
+  it('rejects a value of a wrong type', () => {
+    // @ts-expect-error `path` is a text
+    accept<AppPage>({ path: 7, body: [] });
+    // @ts-expect-error `title` is a text
+    accept<AppPage>({ path: '/', title: 7, body: [] });
+    // @ts-expect-error `draft` is an object with the key `from`
+    accept<AppPage>({ path: '/', draft: 'sources.customer', body: [] });
+  });
 });
 
 describe('a dialog', () => {
@@ -237,6 +256,19 @@ describe('a dialog', () => {
     accept<AppDialog>({ on: { submit: 'handlers.remove' }, body: [] });
     // @ts-expect-error a dialog has no key `draft`
     accept<AppDialog>({ draft: { from: 'sources.customer' }, body: [] });
+  });
+
+  it('has its widgets in the key `body`', () => {
+    expectTypeOf<AppDialog['body']>().toEqualTypeOf<AppWidget[]>();
+  });
+
+  it('rejects a value of a wrong type', () => {
+    // @ts-expect-error `title` is a text
+    accept<AppDialog>({ title: 7, body: [] });
+    // @ts-expect-error an entry of `uses` starts with "sources."
+    accept<AppDialog>({ uses: ['customer'], body: [] });
+    // @ts-expect-error the value of a state is the text of an expression
+    accept<AppDialog>({ states: { last: true }, body: [] });
   });
 });
 
@@ -258,6 +290,8 @@ describe('a source', () => {
     accept<AppSource>({ request: 'requests.customers.list', ssr: 1 });
     // @ts-expect-error `pick` is a list of key names
     accept<AppSource>({ request: 'requests.customers.list', pick: 'id' });
+    // @ts-expect-error a key name in `pick` is a text
+    accept<AppSource>({ request: 'requests.customers.list', pick: [7] });
     // @ts-expect-error an arg is JSON, so it is no function
     accept<AppSource>({ request: 'requests.customers.get', args: { id: () => 7 } });
   });

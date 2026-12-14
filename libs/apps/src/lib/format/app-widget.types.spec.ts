@@ -114,7 +114,7 @@ describe('the widgets of a page body', () => {
     });
   });
 
-  it('rejects a widget with no required key', () => {
+  it('rejects a widget that misses one of its required keys', () => {
     // @ts-expect-error a widget needs the key `kind`
     acceptWidget<AppWidget>({ type: 'textinput', path: 'name' });
     // @ts-expect-error a widget needs the key `type`
@@ -196,6 +196,43 @@ describe('the widgets of a page body', () => {
     });
   });
 
+  it('rejects a value of a wrong type in a key of an input or of an action', () => {
+    // @ts-expect-error `type` is a text
+    acceptWidget<AppWidget>({ kind: 'display', type: 7 });
+    // @ts-expect-error `path` is a text
+    acceptWidget<AppInputWidget>({ kind: 'input', type: 'textinput', path: 7 });
+    acceptWidget<AppInputWidget>({
+      kind: 'input',
+      type: 'textinput',
+      path: 'name',
+      // @ts-expect-error a label is a text or a translation
+      label: 7,
+      // @ts-expect-error `disabled` is a boolean or a `when` rule
+      disabled: 'yes',
+      // @ts-expect-error `readonly` is a boolean or a `when` rule
+      readonly: 'yes',
+      // @ts-expect-error a validator is an object with a type, or one whole expression
+      validator: { required: true },
+    });
+    // @ts-expect-error a label is a text or a translation
+    acceptWidget<AppActionWidget>({ kind: 'action', type: 'button', label: 7 });
+    // @ts-expect-error the expression of a `when` rule is a text
+    acceptWidget<AppWidget>({ kind: 'action', type: 'button', disabled: { when: true } });
+  });
+
+  it('rejects a value of a wrong type in `include`, `exclude` and `children`', () => {
+    // @ts-expect-error a state name in `in` is a text
+    acceptWidget<AppWidget>({ kind: 'display', type: 'alert', include: { in: [7] } });
+    // @ts-expect-error the expression of `when` is a text
+    acceptWidget<AppWidget>({ kind: 'display', type: 'alert', include: { when: true } });
+    // @ts-expect-error a state name in `from` is a text
+    acceptWidget<AppWidget>({ kind: 'display', type: 'alert', exclude: { from: [7] } });
+    // @ts-expect-error the expression of `when` is a text
+    acceptWidget<AppWidget>({ kind: 'display', type: 'alert', exclude: { when: true } });
+    // @ts-expect-error a child is a widget
+    acceptWidget<AppLayoutWidget>({ kind: 'layout', type: 'grid', children: [7] });
+  });
+
   it('gives a key with a state suffix the type of the key with no suffix', () => {
     acceptWidget<AppInputWidget>({
       kind: 'input',
@@ -252,6 +289,12 @@ describe('the widgets of a page body', () => {
     }>().toExtend<AppLabel>();
     expectTypeOf<{ default: 'Name' }>().not.toExtend<AppLabel>();
     expectTypeOf<{ key: 'customer.name'; params: 'name' }>().not.toExtend<AppLabel>();
+    expectTypeOf<{ key: 7 }>().not.toExtend<AppLabel>();
+    expectTypeOf<{ key: 'customer.name'; default: 7 }>().not.toExtend<AppLabel>();
+    expectTypeOf<{
+      key: 'customer.name';
+      params: { count: () => number };
+    }>().not.toExtend<AppLabel>();
   });
 
   it('accepts a validator as an object with a type or as one whole expression', () => {
