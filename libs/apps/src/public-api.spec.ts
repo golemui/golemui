@@ -1,0 +1,47 @@
+import { appEffectNames, appFormatVersion, appReferencePrefixes } from './index';
+
+describe('the public entry of @golemui/apps', () => {
+  it('exports exactly these values', async () => {
+    const publicApi = await import('./index');
+
+    expect(Object.keys(publicApi).sort()).toMatchInlineSnapshot(`
+      [
+        "appEffectNames",
+        "appFormatVersion",
+        "appReferencePrefixes",
+      ]
+    `);
+  });
+
+  it('gives 1 as the newest version of the format', () => {
+    expect(appFormatVersion).toBe(1);
+  });
+
+  it('lists the twelve effects of a step', () => {
+    expect(appEffectNames).toEqual([
+      'navigate',
+      'request',
+      'reload',
+      'set',
+      'validate',
+      'formData',
+      'formErrors',
+      'formProp',
+      'toast',
+      'openDialog',
+      'closeDialog',
+      'emit',
+    ]);
+  });
+
+  it('lists the six prefixes of a reference', () => {
+    expect(appReferencePrefixes).toEqual([
+      'pages',
+      'dialogs',
+      'sources',
+      'handlers',
+      'requests',
+      'app',
+    ]);
+  });
+});
