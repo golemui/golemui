@@ -16,22 +16,22 @@ export default defineConfig(() => ({
       pathsToAliases: false,
     }),
   ],
-  // Configuration for building your library.
   build: {
     outDir: '../../dist/libs/apps',
     emptyOutDir: true,
     reportCompressedSize: true,
     lib: {
-      // One key per package entry. Each key writes `<key>.js` and `<key>.d.ts`.
+      // One key per package entry. Each key writes `<key>.js`. The declaration file of an entry
+      // has the path of its source below `src`.
       entry: {
         index: 'src/index.ts',
       },
-      // ES modules only: the package has no CommonJS build.
+      // ES modules only. The condition `default` of the entry lets `require()` load it on a Node
+      // version that can require an ES module.
       formats: ['es'],
       fileName: (_format, entryName) => `${entryName}.js`,
     },
     rollupOptions: {
-      // External packages that should not be bundled into your library.
       external: [],
     },
   },
@@ -42,8 +42,8 @@ export default defineConfig(() => ({
     environment: 'node',
     include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
     // Runs `tsc --noEmit` over the specs that check types. esbuild removes the types, so without
-    // this check these specs assert nothing about them. The tsconfig of its own keeps the checked
-    // program to these specs and what they import.
+    // this check these specs assert nothing about them. Its own tsconfig limits the checked program
+    // to these specs and the files that they import.
     typecheck: {
       enabled: true,
       include: ['src/**/*.types.spec.ts'],
