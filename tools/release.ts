@@ -24,6 +24,7 @@ const PUBLISHABLE_PACKAGES = [
   '@golemui/gui-schemas',
   '@golemui/gui-shared',
   '@golemui/gui-mcp',
+  '@golemui/apps',
 ];
 
 /**
