@@ -1,0 +1,938 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://golemui.com/schemas/app.schema.json",
+  "$comment": "Written by hand. The function `decodeAppDocument` of `@golemui/apps` checks the same rules. It also rejects a document with more than 100 levels of nesting, which this schema does not check.",
+  "title": "Golem App Document",
+  "description": "An app as one JSON object: its pages, dialogs, data sources and handlers. A reference such as `pages.home` has its prefix, a dot and an id. The schema does not check that the entry of a reference exists. No object of the document has the key `__proto__`.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "The address of the JSON Schema of the document, for an editor: `https://golemui.com/schemas/app.schema.json`."
+    },
+    "formatVersion": {
+      "const": 1,
+      "description": "The version of the format of the document. A later release can upgrade a stored document from its version. This schema describes the version 1."
+    },
+    "start": {
+      "$ref": "#/$defs/pageReference",
+      "description": "The page that the app shows when the address matches no page."
+    },
+    "app": {
+      "$ref": "#/$defs/jsonObject",
+      "description": "The state of the app with its first values. Expressions read it as `$app`."
+    },
+    "sources": {
+      "type": "object",
+      "description": "The data sources of the app. The key is the id of the source, and `sources.<id>` refers to it.",
+      "patternProperties": { "^__proto__$": false },
+      "additionalProperties": { "$ref": "#/$defs/source" }
+    },
+    "handlers": {
+      "type": "object",
+      "description": "The handlers of the app. The key is the id of the handler, and `handlers.<id>` refers to it.",
+      "patternProperties": { "^__proto__$": false },
+      "additionalProperties": { "$ref": "#/$defs/handler" }
+    },
+    "pages": {
+      "type": "object",
+      "description": "The pages of the app. The key is the id of the page, and `pages.<id>` refers to it.",
+      "patternProperties": { "^__proto__$": false },
+      "additionalProperties": { "$ref": "#/$defs/page" }
+    },
+    "dialogs": {
+      "type": "object",
+      "description": "The dialogs of the app. The key is the id of the dialog, and `dialogs.<id>` refers to it.",
+      "patternProperties": { "^__proto__$": false },
+      "additionalProperties": { "$ref": "#/$defs/dialog" }
+    }
+  },
+  "required": ["formatVersion", "start", "pages"],
+  "additionalProperties": false,
+  "$defs": {
+    "page": {
+      "type": "object",
+      "description": "One screen of the app, with a route.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The route of the page. A part such as `:id` is a param, and expressions read it as `$route.params.id`."
+        },
+        "title": {
+          "type": "string",
+          "description": "The title of the browser tab. It can hold `{{ }}` expressions."
+        },
+        "uses": {
+          "$ref": "#/$defs/uses",
+          "description": "The sources that the page reads as `$sources`. When the page opens, it loads each one that has `auto: true`, and the source of `draft`."
+        },
+        "draft": { "$ref": "#/$defs/draft" },
+        "on": { "$ref": "#/$defs/pageEvents" },
+        "states": { "$ref": "#/$defs/states" },
+        "body": {
+          "$ref": "#/$defs/body",
+          "description": "The widgets of the page. They are one form, and expressions read its data as `$form`."
+        }
+      },
+      "required": ["path", "body"],
+      "additionalProperties": false
+    },
+    "draft": {
+      "type": "object",
+      "description": "The form of the page starts with the data of a source, and the user edits a copy of it.",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/sourceReference",
+          "description": "The source whose data the form starts with."
+        },
+        "leave": {
+          "enum": ["confirm", "keep", "discard"],
+          "description": "What happens to the changes that are not saved when the user leaves the page. `confirm` asks the user. `keep` holds the changes until a submit succeeds, and the next visit starts with them. `discard` drops them. The default is `confirm`."
+        }
+      },
+      "required": ["from"],
+      "additionalProperties": false
+    },
+    "pageEvents": {
+      "type": "object",
+      "description": "The events of the page.",
+      "properties": {
+        "submit": {
+          "$ref": "#/$defs/handlerReference",
+          "description": "The handler that runs when the user submits a valid form. It reads the data as `$event.data`."
+        }
+      },
+      "additionalProperties": false
+    },
+    "dialog": {
+      "type": "object",
+      "description": "A body with no route. A step with the effect `openDialog` opens it.",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The title of the dialog."
+        },
+        "uses": {
+          "$ref": "#/$defs/uses",
+          "description": "The sources that the dialog reads as `$sources`."
+        },
+        "states": { "$ref": "#/$defs/states" },
+        "body": {
+          "$ref": "#/$defs/body",
+          "description": "The widgets of the dialog. They are one form, and expressions read its data as `$form`."
+        }
+      },
+      "required": ["body"],
+      "additionalProperties": false
+    },
+    "uses": {
+      "type": "array",
+      "description": "The sources that the page or dialog reads as `$sources`.",
+      "items": { "$ref": "#/$defs/sourceReference" }
+    },
+    "states": {
+      "type": "object",
+      "description": "The states of the page or dialog. The key is the name of the state. The value is an expression with no `{{ }}`, and the state is active when its result is exactly `true`.",
+      "patternProperties": { "^__proto__$": false },
+      "additionalProperties": { "type": "string" }
+    },
+    "body": {
+      "type": "array",
+      "description": "The widgets of the page or dialog. They are one form, and expressions read its data as `$form`.",
+      "items": { "$ref": "#/$defs/widget" }
+    },
+    "source": {
+      "type": "object",
+      "description": "Data that a page or dialog loads through a request of the host.",
+      "properties": {
+        "request": {
+          "$ref": "#/$defs/requestReference",
+          "description": "The request of the host that loads the data."
+        },
+        "auto": {
+          "type": "boolean",
+          "description": "`true` loads the source when a page that uses it opens, and again when its args change."
+        },
+        "ssr": {
+          "type": "boolean",
+          "description": "`true` also loads the source on the server, before the first render of the page."
+        },
+        "pick": {
+          "type": "array",
+          "description": "The keys of the response that the app keeps. For a list, the keys of each item.",
+          "items": { "type": "string" }
+        },
+        "args": {
+          "$ref": "#/$defs/jsonObject",
+          "description": "The arguments of the request. A text in them can hold `{{ }}` expressions."
+        }
+      },
+      "required": ["request"],
+      "additionalProperties": false
+    },
+    "handler": {
+      "type": "array",
+      "description": "The steps that run in order after an event. A step that fails stops the handler.",
+      "items": { "$ref": "#/$defs/step" }
+    },
+    "step": {
+      "type": "object",
+      "description": "One step of a handler. The key `effect` says what the step does and which other keys it has.",
+      "properties": {
+        "effect": {
+          "enum": [
+            "navigate",
+            "request",
+            "reload",
+            "set",
+            "validate",
+            "formData",
+            "formErrors",
+            "formProp",
+            "toast",
+            "openDialog",
+            "closeDialog",
+            "emit"
+          ],
+          "description": "What the step does. It decides the other keys of the step."
+        }
+      },
+      "required": ["effect"],
+      "allOf": [
+        {
+          "if": { "properties": { "effect": { "const": "navigate" } }, "required": ["effect"] },
+          "then": { "$ref": "#/$defs/navigateStep" }
+        },
+        {
+          "if": { "properties": { "effect": { "const": "request" } }, "required": ["effect"] },
+          "then": { "$ref": "#/$defs/requestStep" }
+        },
+        {
+          "if": { "properties": { "effect": { "const": "reload" } }, "required": ["effect"] },
+          "then": { "$ref": "#/$defs/reloadStep" }
+        },
+        {
+          "if": { "properties": { "effect": { "const": "set" } }, "required": ["effect"] },
+          "then": { "$ref": "#/$defs/setStep" }
+        },
+        {
+          "if": { "properties": { "effect": { "const": "validate" } }, "required": ["effect"] },
+          "then": { "$ref": "#/$defs/validateStep" }
+        },
+        {
+          "if": { "properties": { "effect": { "const": "formData" } }, "required": ["effect"] },
+          "then": { "$ref": "#/$defs/formDataStep" }
+        },
+        {
+          "if": { "properties": { "effect": { "const": "formErrors" } }, "required": ["effect"] },
+          "then": { "$ref": "#/$defs/formErrorsStep" }
+        },
+        {
+          "if": { "properties": { "effect": { "const": "formProp" } }, "required": ["effect"] },
+          "then": { "$ref": "#/$defs/formPropStep" }
+        },
+        {
+          "if": { "properties": { "effect": { "const": "toast" } }, "required": ["effect"] },
+          "then": { "$ref": "#/$defs/toastStep" }
+        },
+        {
+          "if": { "properties": { "effect": { "const": "openDialog" } }, "required": ["effect"] },
+          "then": { "$ref": "#/$defs/openDialogStep" }
+        },
+        {
+          "if": { "properties": { "effect": { "const": "closeDialog" } }, "required": ["effect"] },
+          "then": { "$ref": "#/$defs/closeDialogStep" }
+        },
+        {
+          "if": { "properties": { "effect": { "const": "emit" } }, "required": ["effect"] },
+          "then": { "$ref": "#/$defs/emitStep" }
+        }
+      ]
+    },
+    "stepId": {
+      "type": "string",
+      "description": "Names the result of the step. Later steps of the handler read it as `$results.<id>`."
+    },
+    "stepWhen": {
+      "type": "string",
+      "description": "An expression with no `{{ }}`. The step runs only when the result is exactly `true`."
+    },
+    "stepOnError": {
+      "type": "array",
+      "description": "The steps that run when this step fails. They read the failure as `$error`.",
+      "items": { "$ref": "#/$defs/step" }
+    },
+    "navigateStep": {
+      "type": "object",
+      "description": "Shows another page.",
+      "properties": {
+        "effect": { "const": "navigate", "description": "Shows another page." },
+        "id": { "$ref": "#/$defs/stepId" },
+        "when": { "$ref": "#/$defs/stepWhen" },
+        "onError": { "$ref": "#/$defs/stepOnError" },
+        "page": { "$ref": "#/$defs/pageReference", "description": "The page to show." },
+        "params": {
+          "$ref": "#/$defs/jsonObject",
+          "description": "The values of the `:name` parts of the path of the page. A text in them can hold `{{ }}` expressions."
+        },
+        "query": {
+          "$ref": "#/$defs/jsonObject",
+          "description": "The values of the query part of the address. A text in them can hold `{{ }}` expressions."
+        },
+        "replace": {
+          "type": "boolean",
+          "description": "`true` replaces the current entry of the browser history."
+        }
+      },
+      "required": ["page"],
+      "additionalProperties": false
+    },
+    "requestStep": {
+      "type": "object",
+      "description": "Calls a request of the host. With an `id`, the result is `$results.<id>`.",
+      "properties": {
+        "effect": { "const": "request", "description": "Calls a request of the host." },
+        "id": { "$ref": "#/$defs/stepId" },
+        "when": { "$ref": "#/$defs/stepWhen" },
+        "onError": { "$ref": "#/$defs/stepOnError" },
+        "request": {
+          "$ref": "#/$defs/requestReference",
+          "description": "The request of the host to call."
+        },
+        "args": {
+          "$ref": "#/$defs/jsonObject",
+          "description": "The arguments of the request. A text in them can hold `{{ }}` expressions."
+        }
+      },
+      "required": ["request"],
+      "additionalProperties": false
+    },
+    "reloadStep": {
+      "type": "object",
+      "description": "Loads a source, with its current args.",
+      "properties": {
+        "effect": { "const": "reload", "description": "Loads a source, with its current args." },
+        "id": { "$ref": "#/$defs/stepId" },
+        "when": { "$ref": "#/$defs/stepWhen" },
+        "onError": { "$ref": "#/$defs/stepOnError" },
+        "source": { "$ref": "#/$defs/sourceReference", "description": "The source to load." }
+      },
+      "required": ["source"],
+      "additionalProperties": false
+    },
+    "setStep": {
+      "type": "object",
+      "description": "Writes a value into the state of the app, which expressions read as `$app`.",
+      "properties": {
+        "effect": {
+          "const": "set",
+          "description": "Writes a value into the state of the app."
+        },
+        "id": { "$ref": "#/$defs/stepId" },
+        "when": { "$ref": "#/$defs/stepWhen" },
+        "onError": { "$ref": "#/$defs/stepOnError" },
+        "path": {
+          "$ref": "#/$defs/appStateReference",
+          "description": "The value of the state of the app to write."
+        },
+        "value": {
+          "$ref": "#/$defs/jsonValue",
+          "description": "The new value. A text in it can hold `{{ }}` expressions."
+        }
+      },
+      "required": ["path", "value"],
+      "additionalProperties": false
+    },
+    "validateStep": {
+      "type": "object",
+      "description": "Validates the form of the page or dialog. The handler stops when the form is not valid.",
+      "properties": {
+        "effect": {
+          "const": "validate",
+          "description": "Validates the form of the page or dialog."
+        },
+        "id": { "$ref": "#/$defs/stepId" },
+        "when": { "$ref": "#/$defs/stepWhen" },
+        "onError": { "$ref": "#/$defs/stepOnError" }
+      },
+      "additionalProperties": false
+    },
+    "formDataStep": {
+      "type": "object",
+      "description": "Writes a value into the data of the form.",
+      "properties": {
+        "effect": {
+          "const": "formData",
+          "description": "Writes a value into the data of the form."
+        },
+        "id": { "$ref": "#/$defs/stepId" },
+        "when": { "$ref": "#/$defs/stepWhen" },
+        "onError": { "$ref": "#/$defs/stepOnError" },
+        "path": {
+          "type": "string",
+          "description": "The dot path of the value in the data of the form."
+        },
+        "value": {
+          "$ref": "#/$defs/jsonValue",
+          "description": "The new value. A text in it can hold `{{ }}` expressions."
+        }
+      },
+      "required": ["path", "value"],
+      "additionalProperties": false
+    },
+    "formErrorsStep": {
+      "type": "object",
+      "description": "Shows validation issues on the inputs of the form.",
+      "properties": {
+        "effect": {
+          "const": "formErrors",
+          "description": "Shows validation issues on the inputs of the form."
+        },
+        "id": { "$ref": "#/$defs/stepId" },
+        "when": { "$ref": "#/$defs/stepWhen" },
+        "onError": { "$ref": "#/$defs/stepOnError" },
+        "issues": {
+          "description": "A map from the dot path of an input to one message, to a list of messages, or to `null`, which removes the messages of that input. Or a text that is exactly one `{{ }}` and gives such a map.",
+          "anyOf": [{ "$ref": "#/$defs/issueMap" }, { "$ref": "#/$defs/oneTemplate" }]
+        }
+      },
+      "required": ["issues"],
+      "additionalProperties": false
+    },
+    "issueMap": {
+      "type": "object",
+      "description": "The key is the dot path of an input. The value is one message, a list of messages, or `null`, which removes the messages of that input.",
+      "patternProperties": { "^__proto__$": false },
+      "additionalProperties": {
+        "anyOf": [
+          { "type": "string" },
+          { "type": "array", "items": { "type": "string" } },
+          { "type": "null" }
+        ]
+      }
+    },
+    "formPropStep": {
+      "type": "object",
+      "description": "Changes one prop of one widget of the form.",
+      "properties": {
+        "effect": {
+          "const": "formProp",
+          "description": "Changes one prop of one widget of the form."
+        },
+        "id": { "$ref": "#/$defs/stepId" },
+        "when": { "$ref": "#/$defs/stepWhen" },
+        "onError": { "$ref": "#/$defs/stepOnError" },
+        "uid": { "$ref": "#/$defs/uid" },
+        "prop": { "type": "string", "description": "The name of the prop." },
+        "value": {
+          "$ref": "#/$defs/jsonValue",
+          "description": "The new value of the prop. A text in it can hold `{{ }}` expressions."
+        }
+      },
+      "required": ["uid", "prop", "value"],
+      "additionalProperties": false
+    },
+    "toastStep": {
+      "type": "object",
+      "description": "Asks the host to show a short message.",
+      "properties": {
+        "effect": { "const": "toast", "description": "Asks the host to show a short message." },
+        "id": { "$ref": "#/$defs/stepId" },
+        "when": { "$ref": "#/$defs/stepWhen" },
+        "onError": { "$ref": "#/$defs/stepOnError" },
+        "level": {
+          "enum": ["info", "success", "warning", "error"],
+          "description": "The level of the message."
+        },
+        "text": {
+          "type": "string",
+          "description": "The message. It can hold `{{ }}` expressions."
+        }
+      },
+      "required": ["level", "text"],
+      "additionalProperties": false
+    },
+    "openDialogStep": {
+      "type": "object",
+      "description": "Opens a dialog. With an `id`, the handler waits, and the result of the dialog is `$results.<id>`.",
+      "properties": {
+        "effect": { "const": "openDialog", "description": "Opens a dialog." },
+        "id": { "$ref": "#/$defs/stepId" },
+        "when": { "$ref": "#/$defs/stepWhen" },
+        "onError": { "$ref": "#/$defs/stepOnError" },
+        "dialog": { "$ref": "#/$defs/dialogReference", "description": "The dialog to open." },
+        "context": {
+          "$ref": "#/$defs/jsonObject",
+          "description": "The values that the dialog reads as `$dialog`. A text in them can hold `{{ }}` expressions."
+        },
+        "data": {
+          "description": "The first data of the form of the dialog: an object, or a text that is exactly one `{{ }}` and gives an object.",
+          "anyOf": [{ "$ref": "#/$defs/jsonObject" }, { "$ref": "#/$defs/oneTemplate" }]
+        }
+      },
+      "required": ["dialog"],
+      "additionalProperties": false
+    },
+    "closeDialogStep": {
+      "type": "object",
+      "description": "Closes the open dialog.",
+      "properties": {
+        "effect": { "const": "closeDialog", "description": "Closes the open dialog." },
+        "id": { "$ref": "#/$defs/stepId" },
+        "when": { "$ref": "#/$defs/stepWhen" },
+        "onError": { "$ref": "#/$defs/stepOnError" },
+        "result": {
+          "$ref": "#/$defs/jsonValue",
+          "description": "The value that the step which opened the dialog gets as its result. A text in it can hold `{{ }}` expressions."
+        }
+      },
+      "additionalProperties": false
+    },
+    "emitStep": {
+      "type": "object",
+      "description": "Sends an event with a name to the host.",
+      "properties": {
+        "effect": { "const": "emit", "description": "Sends an event with a name to the host." },
+        "id": { "$ref": "#/$defs/stepId" },
+        "when": { "$ref": "#/$defs/stepWhen" },
+        "onError": { "$ref": "#/$defs/stepOnError" },
+        "name": { "type": "string", "description": "The name of the event." },
+        "context": {
+          "$ref": "#/$defs/jsonObject",
+          "description": "The values of the event. A text in them can hold `{{ }}` expressions."
+        }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    },
+    "widget": {
+      "type": "object",
+      "description": "One widget of a body. The key `kind` decides which other keys the widget has.",
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "input" } }, "required": ["kind"] },
+          "then": { "$ref": "#/$defs/inputWidget" }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "action" } }, "required": ["kind"] },
+          "then": { "$ref": "#/$defs/actionWidget" }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "display" } }, "required": ["kind"] },
+          "then": { "$ref": "#/$defs/displayWidget" }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "layout" } }, "required": ["kind"] },
+          "then": { "$ref": "#/$defs/layoutWidget" }
+        },
+        {
+          "if": {
+            "properties": { "kind": { "enum": ["input", "action", "display", "layout"] } },
+            "required": ["kind"]
+          },
+          "else": { "$ref": "#/$defs/widgetOfNoKnownKind" }
+        },
+        {
+          "if": { "properties": { "type": { "const": "repeater" } }, "required": ["type"] },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "input",
+                "description": "A widget of the type `repeater` is an input."
+              }
+            }
+          }
+        }
+      ]
+    },
+    "inputWidget": {
+      "type": "object",
+      "description": "A widget that edits one value of the data of the form.",
+      "properties": {
+        "kind": {
+          "const": "input",
+          "description": "A widget that edits one value of the data of the form."
+        },
+        "type": { "$ref": "#/$defs/widgetType" },
+        "uid": { "$ref": "#/$defs/uid" },
+        "path": { "$ref": "#/$defs/inputPath" },
+        "label": { "$ref": "#/$defs/label" },
+        "size": { "$ref": "#/$defs/size" },
+        "include": { "$ref": "#/$defs/include" },
+        "exclude": { "$ref": "#/$defs/exclude" },
+        "disabled": { "$ref": "#/$defs/disabled" },
+        "readonly": { "$ref": "#/$defs/readonly" },
+        "defaultValue": { "$ref": "#/$defs/defaultValue" },
+        "validator": { "$ref": "#/$defs/validator" },
+        "props": { "$ref": "#/$defs/props" },
+        "on": { "$ref": "#/$defs/widgetEvents" }
+      },
+      "patternProperties": {
+        "^label\\.[^.]+$": { "$ref": "#/$defs/labelInState" },
+        "^size\\.[^.]+$": { "$ref": "#/$defs/sizeInState" },
+        "^disabled\\.[^.]+$": { "$ref": "#/$defs/disabledInState" },
+        "^readonly\\.[^.]+$": { "$ref": "#/$defs/readonlyInState" },
+        "^validator\\.[^.]+$": { "$ref": "#/$defs/validatorInState" }
+      },
+      "required": ["kind", "type", "path"],
+      "additionalProperties": false,
+      "if": { "properties": { "type": { "const": "repeater" } }, "required": ["type"] },
+      "then": {
+        "properties": { "props": { "$ref": "#/$defs/repeaterProps" } },
+        "required": ["props"]
+      }
+    },
+    "actionWidget": {
+      "type": "object",
+      "description": "A widget that the user activates, such as a button.",
+      "properties": {
+        "kind": {
+          "const": "action",
+          "description": "A widget that the user activates, such as a button."
+        },
+        "type": { "$ref": "#/$defs/widgetType" },
+        "uid": { "$ref": "#/$defs/uid" },
+        "label": { "$ref": "#/$defs/label" },
+        "size": { "$ref": "#/$defs/size" },
+        "include": { "$ref": "#/$defs/include" },
+        "exclude": { "$ref": "#/$defs/exclude" },
+        "disabled": { "$ref": "#/$defs/disabled" },
+        "actionType": { "$ref": "#/$defs/actionType" },
+        "props": { "$ref": "#/$defs/props" },
+        "on": { "$ref": "#/$defs/widgetEvents" }
+      },
+      "patternProperties": {
+        "^label\\.[^.]+$": { "$ref": "#/$defs/labelInState" },
+        "^size\\.[^.]+$": { "$ref": "#/$defs/sizeInState" },
+        "^disabled\\.[^.]+$": { "$ref": "#/$defs/disabledInState" }
+      },
+      "required": ["kind", "type"],
+      "additionalProperties": false
+    },
+    "displayWidget": {
+      "type": "object",
+      "description": "A widget that shows content and edits no value.",
+      "properties": {
+        "kind": {
+          "const": "display",
+          "description": "A widget that shows content and edits no value."
+        },
+        "type": { "$ref": "#/$defs/widgetType" },
+        "uid": { "$ref": "#/$defs/uid" },
+        "size": { "$ref": "#/$defs/size" },
+        "include": { "$ref": "#/$defs/include" },
+        "exclude": { "$ref": "#/$defs/exclude" },
+        "props": { "$ref": "#/$defs/props" },
+        "on": { "$ref": "#/$defs/widgetEvents" }
+      },
+      "patternProperties": {
+        "^size\\.[^.]+$": { "$ref": "#/$defs/sizeInState" }
+      },
+      "required": ["kind", "type"],
+      "additionalProperties": false
+    },
+    "layoutWidget": {
+      "type": "object",
+      "description": "A widget that holds other widgets.",
+      "properties": {
+        "kind": { "const": "layout", "description": "A widget that holds other widgets." },
+        "type": { "$ref": "#/$defs/widgetType" },
+        "uid": { "$ref": "#/$defs/uid" },
+        "size": { "$ref": "#/$defs/size" },
+        "include": { "$ref": "#/$defs/include" },
+        "exclude": { "$ref": "#/$defs/exclude" },
+        "props": { "$ref": "#/$defs/props" },
+        "on": { "$ref": "#/$defs/widgetEvents" },
+        "children": { "$ref": "#/$defs/children" }
+      },
+      "patternProperties": {
+        "^size\\.[^.]+$": { "$ref": "#/$defs/sizeInState" }
+      },
+      "required": ["kind", "type", "children"],
+      "additionalProperties": false
+    },
+    "widgetOfNoKnownKind": {
+      "type": "object",
+      "description": "A widget with no `kind` or with a `kind` outside its list. It takes the keys of every kind, so that an editor offers them before the kind is written.",
+      "properties": {
+        "kind": {
+          "enum": ["input", "action", "display", "layout"],
+          "description": "The kind of the widget. It decides which other keys the widget has."
+        },
+        "type": { "$ref": "#/$defs/widgetType" },
+        "uid": { "$ref": "#/$defs/uid" },
+        "path": { "$ref": "#/$defs/inputPath" },
+        "label": { "$ref": "#/$defs/label" },
+        "size": { "$ref": "#/$defs/size" },
+        "include": { "$ref": "#/$defs/include" },
+        "exclude": { "$ref": "#/$defs/exclude" },
+        "disabled": { "$ref": "#/$defs/disabled" },
+        "readonly": { "$ref": "#/$defs/readonly" },
+        "actionType": { "$ref": "#/$defs/actionType" },
+        "defaultValue": { "$ref": "#/$defs/defaultValue" },
+        "validator": { "$ref": "#/$defs/validator" },
+        "props": { "$ref": "#/$defs/props" },
+        "on": { "$ref": "#/$defs/widgetEvents" },
+        "children": { "$ref": "#/$defs/children" }
+      },
+      "patternProperties": {
+        "^label\\.[^.]+$": { "$ref": "#/$defs/labelInState" },
+        "^size\\.[^.]+$": { "$ref": "#/$defs/sizeInState" },
+        "^disabled\\.[^.]+$": { "$ref": "#/$defs/disabledInState" },
+        "^readonly\\.[^.]+$": { "$ref": "#/$defs/readonlyInState" },
+        "^validator\\.[^.]+$": { "$ref": "#/$defs/validatorInState" }
+      },
+      "required": ["kind", "type"],
+      "additionalProperties": false
+    },
+    "widgetType": {
+      "type": "string",
+      "description": "The type of the widget, such as `textinput`. A widget of the type `repeater` is an input, and its `props.template` is the layout widget of one row."
+    },
+    "uid": {
+      "type": "string",
+      "description": "The name of the widget in its page or dialog."
+    },
+    "inputPath": {
+      "type": "string",
+      "description": "The dot path of the value of the input in the data of the form."
+    },
+    "label": {
+      "description": "A text for the user: the text itself, or a translation object with its key.",
+      "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/translation" }]
+    },
+    "labelInState": {
+      "$ref": "#/$defs/label",
+      "description": "The label in one state. The text after the dot is the name of the state."
+    },
+    "translation": {
+      "type": "object",
+      "description": "A text for the user with its translation key.",
+      "properties": {
+        "key": { "type": "string", "description": "The key of the translation." },
+        "default": {
+          "type": "string",
+          "description": "The text when the key has no translation."
+        },
+        "params": {
+          "$ref": "#/$defs/jsonObject",
+          "description": "The values of the translation."
+        }
+      },
+      "required": ["key"],
+      "additionalProperties": false
+    },
+    "size": {
+      "type": "number",
+      "description": "The number of grid columns that the widget takes, from 1 to 12.",
+      "minimum": 1,
+      "maximum": 12
+    },
+    "sizeInState": {
+      "$ref": "#/$defs/size",
+      "description": "The size in one state. The text after the dot is the name of the state."
+    },
+    "include": {
+      "description": "Shows the widget only in the states of `in`, or only when the expression of `when` gives exactly `true`. It has one of the two keys.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "in": {
+              "type": "array",
+              "description": "The names of the states in which the widget shows.",
+              "items": { "type": "string" }
+            }
+          },
+          "required": ["in"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "when": {
+              "type": "string",
+              "description": "An expression with no `{{ }}`. The widget shows only when the result is exactly `true`."
+            }
+          },
+          "required": ["when"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "exclude": {
+      "description": "Hides the widget in the states of `from`, or when the expression of `when` gives exactly `true`. It has one of the two keys.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "array",
+              "description": "The names of the states in which the widget is hidden.",
+              "items": { "type": "string" }
+            }
+          },
+          "required": ["from"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "when": {
+              "type": "string",
+              "description": "An expression with no `{{ }}`. The widget is hidden when the result is exactly `true`."
+            }
+          },
+          "required": ["when"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "flag": {
+      "description": "A boolean, or a when rule that gives one.",
+      "anyOf": [{ "type": "boolean" }, { "$ref": "#/$defs/whenRule" }]
+    },
+    "whenRule": {
+      "type": "object",
+      "description": "A rule that holds when the expression of `when` gives exactly `true`.",
+      "properties": {
+        "when": {
+          "type": "string",
+          "description": "An expression with no `{{ }}`. The rule holds when the result is exactly `true`."
+        }
+      },
+      "required": ["when"],
+      "additionalProperties": false
+    },
+    "disabled": {
+      "$ref": "#/$defs/flag",
+      "description": "`true`, or a when rule that holds, disables the widget."
+    },
+    "disabledInState": {
+      "$ref": "#/$defs/flag",
+      "description": "The value of `disabled` in one state. The text after the dot is the name of the state."
+    },
+    "readonly": {
+      "$ref": "#/$defs/flag",
+      "description": "`true`, or a when rule that holds, makes the value of the input read-only."
+    },
+    "readonlyInState": {
+      "$ref": "#/$defs/flag",
+      "description": "The value of `readonly` in one state. The text after the dot is the name of the state."
+    },
+    "defaultValue": {
+      "$ref": "#/$defs/jsonValue",
+      "description": "The default value of the input."
+    },
+    "validator": {
+      "description": "The validator of the input: an object with the `type` of the value and its rules, or a text that is exactly one `{{ }}` and gives such an object.",
+      "anyOf": [{ "$ref": "#/$defs/validatorObject" }, { "$ref": "#/$defs/oneTemplate" }]
+    },
+    "validatorInState": {
+      "$ref": "#/$defs/validator",
+      "description": "The validator in one state. The text after the dot is the name of the state."
+    },
+    "validatorObject": {
+      "type": "object",
+      "description": "The `type` of the value and the rules of the validator. A rule is any JSON value.",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "The type of the value, such as `string` or `number`. It decides the rules that the validator reads."
+        }
+      },
+      "required": ["type"],
+      "patternProperties": { "^__proto__$": false },
+      "additionalProperties": { "$ref": "#/$defs/jsonValue" }
+    },
+    "actionType": {
+      "enum": ["button", "submit"],
+      "description": "In a page, `submit` validates the form and sends the submit event of the page. A dialog has no submit event, so a button of a dialog names a handler in `on`."
+    },
+    "props": {
+      "$ref": "#/$defs/jsonObject",
+      "description": "The props of the widget type, as JSON values. A prop key can have a state suffix, such as `hint.business`."
+    },
+    "repeaterProps": {
+      "type": "object",
+      "description": "The props of a repeater. `template` is the layout widget of one row, and it takes no state suffix.",
+      "properties": {
+        "template": { "$ref": "#/$defs/rowTemplate" }
+      },
+      "patternProperties": { "^template\\.": false },
+      "required": ["template"]
+    },
+    "rowTemplate": {
+      "$ref": "#/$defs/widget",
+      "type": "object",
+      "description": "The layout widget of one row of a repeater.",
+      "properties": {
+        "kind": {
+          "const": "layout",
+          "description": "The row template of a repeater is a layout widget."
+        }
+      }
+    },
+    "widgetEvents": {
+      "type": "object",
+      "description": "The events of the widget. The key is the name of the event. The value is a reference to a handler, such as `handlers.save`, or the name of an event of the host.",
+      "patternProperties": { "^__proto__$": false },
+      "additionalProperties": { "type": "string" }
+    },
+    "children": {
+      "type": "array",
+      "description": "The widgets inside the layout.",
+      "items": { "$ref": "#/$defs/widget" }
+    },
+    "pageReference": {
+      "type": "string",
+      "description": "A reference to a page of the document: `pages.` and the id of the page, such as `pages.home`.",
+      "pattern": "^pages\\.[\\s\\S]"
+    },
+    "dialogReference": {
+      "type": "string",
+      "description": "A reference to a dialog of the document: `dialogs.` and the id of the dialog, such as `dialogs.confirmDelete`.",
+      "pattern": "^dialogs\\.[\\s\\S]"
+    },
+    "sourceReference": {
+      "type": "string",
+      "description": "A reference to a source of the document: `sources.` and the id of the source, such as `sources.customers`.",
+      "pattern": "^sources\\.[\\s\\S]"
+    },
+    "handlerReference": {
+      "type": "string",
+      "description": "A reference to a handler of the document: `handlers.` and the id of the handler, such as `handlers.saveCustomer`.",
+      "pattern": "^handlers\\.[\\s\\S]"
+    },
+    "requestReference": {
+      "type": "string",
+      "description": "A reference to a request of the host: `requests.` and the id of the request, such as `requests.customers.update`. The id can hold dots.",
+      "pattern": "^requests\\.[\\s\\S]"
+    },
+    "appStateReference": {
+      "type": "string",
+      "description": "A reference to a value of the state of the app: `app.` and a key of `app`, or a dot path below one, such as `app.lastSaved`.",
+      "pattern": "^app\\.[\\s\\S]"
+    },
+    "oneTemplate": {
+      "type": "string",
+      "description": "A text that is exactly one `{{ }}` expression, with no character before or after it, such as `{{ $error.fields }}`. The value is the result of the expression, with its type.",
+      "pattern": "^\\{\\{(?:[^}]|\\}[^}])*\\}\\}$"
+    },
+    "jsonObject": {
+      "type": "object",
+      "description": "An object of JSON values.",
+      "patternProperties": { "^__proto__$": false },
+      "additionalProperties": { "$ref": "#/$defs/jsonValue" }
+    },
+    "jsonValue": {
+      "description": "Any JSON value: null, a boolean, a number, a string, an array or an object. An object inside it has no key `__proto__`.",
+      "if": { "type": "object" },
+      "then": { "$ref": "#/$defs/jsonObject" },
+      "else": {
+        "if": { "type": "array" },
+        "then": { "type": "array", "items": { "$ref": "#/$defs/jsonValue" } }
+      }
+    }
+  }
+}
