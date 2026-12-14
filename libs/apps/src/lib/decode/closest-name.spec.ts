@@ -65,4 +65,21 @@ describe('closestName', () => {
   it('gives nothing for an empty list of names', () => {
     expect(closestName('title', [])).toBeUndefined();
   });
+
+  it('rejects a name whose length differs by three or more without a full comparison', () => {
+    // A full comparison costs the length of the text times the length of each name. The
+    // difference of two lengths is a lower limit of the changes, so it rejects these names.
+    const longText = 'a'.repeat(4_000_000);
+    const names = [...pageKeys, 'kind', 'type', 'uid', 'size', 'include', 'exclude', 'props'];
+    const start = performance.now();
+
+    expect(closestName(longText, names)).toBeUndefined();
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it('gives a name with a length that differs by one or two characters', () => {
+    expect(closestName('pat', ['paths'])).toBe('paths');
+    expect(closestName('paths', ['pat'])).toBe('pat');
+    expect(closestName('pa', ['paths'])).toBeUndefined();
+  });
 });

@@ -36,7 +36,8 @@ export function editDistance(from: string, to: string): number {
  * has characters. A name that differs only in upper and lower case needs no change.
  *
  * @param written The text that is not an allowed name.
- * @param names The allowed names. The first one wins when two need the same number of changes.
+ * @param names The allowed names. When two names need the same number of changes, the function
+ *   returns the first one.
  * @returns The closest name, or `undefined` when no name is close.
  *
  * @example
@@ -48,8 +49,15 @@ export function editDistance(from: string, to: string): number {
 export function closestName(written: string, names: readonly string[]): string | undefined {
   let closest: string | undefined;
   let fewestChanges = Math.min(MOST_CHANGES_FOR_A_HINT + 1, written.length);
+  const writtenInLowerCase = written.toLowerCase();
   for (const name of names) {
-    const changes = name.toLowerCase() === written.toLowerCase() ? 0 : editDistance(written, name);
+    const isSameInLowerCase = name.toLowerCase() === writtenInLowerCase;
+    // The number of changes is at least the difference of the two lengths. So a long text
+    // skips the comparison of each of its characters with each name.
+    if (!isSameInLowerCase && Math.abs(name.length - written.length) >= fewestChanges) {
+      continue;
+    }
+    const changes = isSameInLowerCase ? 0 : editDistance(written, name);
     if (changes < fewestChanges) {
       closest = name;
       fewestChanges = changes;
