@@ -5,7 +5,7 @@ import { appReferencePrefixes } from '../format/references.js';
 import type { AppIssue, AppIssueCode } from '../issues/app-issue.js';
 import { closestName } from './closest-name.js';
 import type { PlainObject } from './describe-value.js';
-import { describeValue, isPlainObject, quoteText } from './describe-value.js';
+import { describeValue, isPlainObject, LONGEST_QUOTED_TEXT, quoteText } from './describe-value.js';
 import { childPointer } from './json-pointer.js';
 import { isOneTemplate } from './one-template.js';
 
@@ -323,9 +323,30 @@ function hasPrefix<Prefix extends string>(
   return text.startsWith(`${prefix}.`) && text.length > prefix.length + 1;
 }
 
+function knownPrefix(text: string): AppReferencePrefix | undefined {
+  const textInLowerCase = text.toLowerCase();
+  return appReferencePrefixes.find((prefix) => prefix === textInLowerCase);
+}
+
+/**
+ * The known prefix that the text before the first dot names. When the ids of the expected
+ * collection hold no dot, a text with one or two wrong letters also names a prefix.
+ */
+function writtenPrefixOf(text: string, prefix: AppReferencePrefix): AppReferencePrefix | undefined {
+  const exactPrefix = knownPrefix(text);
+  if (exactPrefix !== undefined || PREFIXES_WITH_DOTS_IN_IDS.includes(prefix)) {
+    return exactPrefix;
+  }
+  const closestPrefix = closestName(text.toLowerCase(), appReferencePrefixes);
+  return appReferencePrefixes.find((candidate) => candidate === closestPrefix);
+}
+
 /** The sentence that gives the reference that the author probably means, or the empty text. */
 function referenceHint(text: string, prefix: AppReferencePrefix): string {
-  if (!ID_PATTERN.test(text)) {
+  // A message quotes a longer text only in part, and the name of a prefix alone holds no id.
+  const isTooLongOrPrefixOnly =
+    text.length > LONGEST_QUOTED_TEXT || knownPrefix(text) !== undefined;
+  if (isTooLongOrPrefixOnly || !ID_PATTERN.test(text)) {
     return '';
   }
   const withPrefixAdded = ` Write ${JSON.stringify(`${prefix}.${text}`)}.`;
@@ -333,8 +354,8 @@ function referenceHint(text: string, prefix: AppReferencePrefix): string {
   if (dotIndex === -1) {
     return withPrefixAdded;
   }
-  const writtenPrefix = text.slice(0, dotIndex).toLowerCase();
-  if (!appReferencePrefixes.some((knownPrefix) => knownPrefix === writtenPrefix)) {
+  const writtenPrefix = writtenPrefixOf(text.slice(0, dotIndex), prefix);
+  if (writtenPrefix === undefined) {
     return withPrefixAdded;
   }
   const id = text.slice(dotIndex + 1);

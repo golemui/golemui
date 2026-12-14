@@ -147,6 +147,69 @@
     ]
   },
   {
+    "name": "`start` that is only the name of a prefix",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"start\" on the app document: expected a reference such as \"pages.<id>\", got the string \"pages\".",
+        "path": "/start"
+      }
+    ]
+  },
+  {
+    "name": "`start` with a prefix that lacks a letter",
+    "document": {
+      "formatVersion": 1,
+      "start": "page.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"start\" on the app document: expected a reference such as \"pages.<id>\", got the string \"page.home\". Write \"pages.home\".",
+        "path": "/start"
+      }
+    ]
+  },
+  {
+    "name": "`start` with no prefix and more than 40 characters",
+    "document": {
+      "formatVersion": 1,
+      "start": "customerDetailsPageForTheAdministrationArea",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"start\" on the app document: expected a reference such as \"pages.<id>\", got the string \"customerDetailsPageForTheAdministrationA...\".",
+        "path": "/start"
+      }
+    ]
+  },
+  {
     "name": "an item of `uses` with no prefix, and one that is no string",
     "document": {
       "formatVersion": 1,
@@ -437,6 +500,87 @@
         "severity": "error",
         "message": "Invalid value of \"dialog\" on step \"openDialog\": expected a reference such as \"dialogs.<id>\", got the string \"handlers.confirm\". Write \"dialogs.confirm\".",
         "path": "/handlers/open/6/dialog"
+      }
+    ]
+  },
+  {
+    "name": "the references of the steps with a missing letter in the prefix, with the name of a prefix alone, and with a text before the dot that is no prefix",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [
+          {
+            "effect": "reload",
+            "source": "source.customers"
+          },
+          {
+            "effect": "openDialog",
+            "dialog": "dialog.confirm"
+          },
+          {
+            "effect": "set",
+            "path": "app",
+            "value": 1
+          },
+          {
+            "effect": "request",
+            "request": "requests"
+          },
+          {
+            "effect": "set",
+            "path": "dialog.open",
+            "value": true
+          },
+          {
+            "effect": "navigate",
+            "page": "customer.details"
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"source\" on step \"reload\": expected a reference such as \"sources.<id>\", got the string \"source.customers\". Write \"sources.customers\".",
+        "path": "/handlers/open/0/source"
+      },
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"dialog\" on step \"openDialog\": expected a reference such as \"dialogs.<id>\", got the string \"dialog.confirm\". Write \"dialogs.confirm\".",
+        "path": "/handlers/open/1/dialog"
+      },
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"path\" on step \"set\": expected a reference such as \"app.<id>\", got the string \"app\".",
+        "path": "/handlers/open/2/path"
+      },
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"request\" on step \"request\": expected a reference such as \"requests.<id>\", got the string \"requests\".",
+        "path": "/handlers/open/3/request"
+      },
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"path\" on step \"set\": expected a reference such as \"app.<id>\", got the string \"dialog.open\". Write \"app.dialog.open\".",
+        "path": "/handlers/open/4/path"
+      },
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid value of \"page\" on step \"navigate\": expected a reference such as \"pages.<id>\", got the string \"customer.details\". Write \"pages.customer.details\".",
+        "path": "/handlers/open/5/page"
       }
     ]
   }
