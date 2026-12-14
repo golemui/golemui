@@ -1,6 +1,7 @@
 /**
  * A value that JSON can hold. An app document is made only of these values, so it holds no
- * function, no `undefined`, no date object and no class instance.
+ * function, no `undefined`, no date object and no class instance. A value of the type
+ * `AppDocument`, `AppPage`, `AppDialog` or `AppWidget` is assignable to it.
  */
 export type JsonValue =
   | null

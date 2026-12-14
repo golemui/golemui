@@ -2,6 +2,8 @@ import { describe, expectTypeOf, it } from 'vitest';
 import type {
   AppActionWidget,
   AppDisplayWidget,
+  AppExclude,
+  AppInclude,
   AppInputWidget,
   AppLabel,
   AppLayoutWidget,
@@ -259,24 +261,78 @@ describe('the widgets of a page body', () => {
     });
   });
 
-  it('accepts only one of the two forms of `include` and of `exclude`', () => {
+  it('accepts the two forms of `include` and of `exclude`', () => {
     acceptWidget<AppWidget>({ kind: 'display', type: 'alert', include: { in: ['business'] } });
     acceptWidget<AppWidget>({ kind: 'display', type: 'alert', include: { when: '$form.vip' } });
     acceptWidget<AppWidget>({ kind: 'display', type: 'alert', exclude: { from: ['business'] } });
+    acceptWidget<AppWidget>({ kind: 'display', type: 'alert', exclude: { when: '$form.vip' } });
+    // @ts-expect-error `include` names its states with `in`, and `exclude` with `from`
+    acceptWidget<AppWidget>({ kind: 'display', type: 'alert', include: { from: ['business'] } });
+    // @ts-expect-error `exclude` names its states with `from`, and `include` with `in`
+    acceptWidget<AppWidget>({ kind: 'display', type: 'alert', exclude: { in: ['business'] } });
+  });
+
+  it('accepts both keys in `include` and in `exclude`, which the types cannot reject', () => {
+    // A key of the type `never` would reject the second key. TypeScript reads such a key as
+    // `undefined`, and then a widget is not a JSON value.
     acceptWidget<AppWidget>({
       kind: 'display',
       type: 'alert',
-      // @ts-expect-error `include` has `in` or `when`, not both
       include: { in: ['a'], when: 'true' },
     });
     acceptWidget<AppWidget>({
       kind: 'display',
       type: 'alert',
-      // @ts-expect-error `exclude` has `from` or `when`, not both
       exclude: { from: ['a'], when: 'true' },
     });
-    // @ts-expect-error `include` names its states with `in`, and `exclude` with `from`
-    acceptWidget<AppWidget>({ kind: 'display', type: 'alert', include: { from: ['business'] } });
+  });
+
+  it('rejects a third key and a wrong type of the second key in `include` and `exclude`', () => {
+    acceptWidget<AppWidget>({
+      kind: 'display',
+      type: 'alert',
+      // @ts-expect-error `include` has the keys `in` and `when`, and no other key
+      include: { in: ['a'], states: ['b'] },
+    });
+    acceptWidget<AppWidget>({
+      kind: 'display',
+      type: 'alert',
+      // @ts-expect-error `when` is the text of an expression, also beside `in`
+      include: { in: ['a'], when: 5 },
+    });
+    acceptWidget<AppWidget>({
+      kind: 'display',
+      type: 'alert',
+      // @ts-expect-error `exclude` has the keys `from` and `when`, and no other key
+      exclude: { from: ['a'], states: ['b'] },
+    });
+    acceptWidget<AppWidget>({
+      kind: 'display',
+      type: 'alert',
+      // @ts-expect-error the states of `exclude` are a list of names, also beside `when`
+      exclude: { from: 'a', when: 'true' },
+    });
+  });
+
+  it('narrows `include` and `exclude` to one form with the `in` operator', () => {
+    const statesOfInclude = (include: AppInclude): string[] => {
+      if ('in' in include) {
+        expectTypeOf(include).toEqualTypeOf<{ in: string[] }>();
+        return include.in;
+      }
+      expectTypeOf(include).toEqualTypeOf<{ when: string }>();
+      return [];
+    };
+    const statesOfExclude = (exclude: AppExclude): string[] => {
+      if ('from' in exclude) {
+        expectTypeOf(exclude).toEqualTypeOf<{ from: string[] }>();
+        return exclude.from;
+      }
+      expectTypeOf(exclude).toEqualTypeOf<{ when: string }>();
+      return [];
+    };
+    expectTypeOf(statesOfInclude).returns.toEqualTypeOf<string[]>();
+    expectTypeOf(statesOfExclude).returns.toEqualTypeOf<string[]>();
   });
 
   it('accepts a label as a text or as a translation with a key', () => {

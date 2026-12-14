@@ -41,11 +41,29 @@ export type AppLabel =
  */
 export type AppValidator = { type: string; [rule: string]: JsonValue } | AppOneTemplate;
 
-/** Shows the widget only in the named states, or only when the rule holds. */
-export type AppInclude = { in: string[]; when?: never } | { when: string; in?: never };
+/**
+ * Shows the widget only in the named states, or only when the rule holds. It has `in` or `when`,
+ * never both. TypeScript does not report a value with both keys.
+ *
+ * @example
+ * // The `in` operator shows which of the two forms a value has.
+ * function statesOf(include: AppInclude): string[] {
+ *   return 'in' in include ? include.in : [];
+ * }
+ */
+export type AppInclude = { in: string[] } | WhenRule;
 
-/** Hides the widget in the named states, or when the rule holds. */
-export type AppExclude = { from: string[]; when?: never } | { when: string; from?: never };
+/**
+ * Hides the widget in the named states, or when the rule holds. It has `from` or `when`, never
+ * both. TypeScript does not report a value with both keys.
+ *
+ * @example
+ * // The `in` operator shows which of the two forms a value has.
+ * function statesOf(exclude: AppExclude): string[] {
+ *   return 'from' in exclude ? exclude.from : [];
+ * }
+ */
+export type AppExclude = { from: string[] } | WhenRule;
 
 /** A boolean, or a rule that gives one. */
 export type AppFlag = boolean | WhenRule;
@@ -125,7 +143,8 @@ export type AppLayoutWidget = AppWidgetBase & {
 };
 
 /**
- * One widget of the body of a page or dialog. It has the keys of a widget of a JSON form.
+ * One widget of the body of a page or dialog. It has the keys of a widget of a JSON form, except
+ * `$schema`: only the root of a document has that key.
  *
  * @example
  * const name: AppWidget = { kind: 'input', type: 'textinput', path: 'name', label: 'Name' };
