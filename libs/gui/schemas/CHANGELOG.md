@@ -1,3 +1,21 @@
+## 3.0.0-alpha.4 (2026-12-14)
+
+### 🚀 Features
+
+- ⚠️  **core:** send a click event from a display widget ([#683](https://github.com/golemui/golemui/pull/683))
+- ⚠️  **core:** evaluate a rule of a validator object that is exactly one {{ }} ([#682](https://github.com/golemui/golemui/pull/682))
+
+### ⚠️  Breaking Changes
+
+- **core:** send a click event from a display widget  ([#683](https://github.com/golemui/golemui/pull/683))
+  a value of `on` of a display widget that is not an object (such as `null` or a list), or a `click` that is not a text, gives form health code 22. Before, the form dropped `on` of a display with no error.
+- **core:** evaluate a rule of a validator object that is exactly one {{ }}  ([#682](https://github.com/golemui/golemui/pull/682))
+  in a validator object, a value at the first level that is a text which is exactly one `{{ }}` is an expression now. The validators get its result, and a result that is `null` or `undefined` leaves the key out. Before, the validators got the text as written, for example as the `pattern` of a string validator, as a `const` or as the value of a rule of a custom validator.
+
+### ❤️ Thank You
+
+- Joan Llenas @joanllenas
+
 ## 3.0.0-alpha.3 (2026-12-08)
 
 ### 🚀 Features
