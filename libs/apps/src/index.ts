@@ -1,4 +1,4 @@
-export { appFormatVersion } from './lib/format/app-document';
+export { appFormatVersion } from './lib/format/app-document.js';
 export type {
   AppDialog,
   AppDocument,
@@ -9,7 +9,7 @@ export type {
   AppPageEvents,
   AppSource,
   AppStates,
-} from './lib/format/app-document';
+} from './lib/format/app-document.js';
 export type {
   AppActionWidget,
   AppDisplayWidget,
@@ -27,8 +27,8 @@ export type {
   AppWidgetEvents,
   AppWidgetKind,
   WhenRule,
-} from './lib/format/app-widget';
-export { appEffectNames } from './lib/format/handler-steps';
+} from './lib/format/app-widget.js';
+export { appEffectNames } from './lib/format/handler-steps.js';
 export type {
   AppEffectName,
   AppHandler,
@@ -47,9 +47,9 @@ export type {
   ToastLevel,
   ToastStep,
   ValidateStep,
-} from './lib/format/handler-steps';
-export type { JsonValue, TemplateValue } from './lib/format/json-value';
-export { appReferencePrefixes } from './lib/format/references';
+} from './lib/format/handler-steps.js';
+export type { JsonValue, TemplateValue } from './lib/format/json-value.js';
+export { appReferencePrefixes } from './lib/format/references.js';
 export type {
   AppReferencePrefix,
   AppStateReference,
@@ -58,4 +58,4 @@ export type {
   PageReference,
   RequestReference,
   SourceReference,
-} from './lib/format/references';
+} from './lib/format/references.js';

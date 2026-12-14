@@ -1,12 +1,12 @@
-import type { AppWidget } from './app-widget';
-import type { AppHandler } from './handler-steps';
-import type { JsonValue, TemplateValue } from './json-value';
+import type { AppWidget } from './app-widget.js';
+import type { AppHandler } from './handler-steps.js';
+import type { JsonValue, TemplateValue } from './json-value.js';
 import type {
   HandlerReference,
   PageReference,
   RequestReference,
   SourceReference,
-} from './references';
+} from './references.js';
 
 /**
  * The states of a page or dialog. The key is the name of the state. The value is an expression
@@ -43,7 +43,10 @@ export type AppPage = {
   path: string;
   /** The title of the browser tab. It can hold `{{ }}` expressions. */
   title?: string;
-  /** The sources that the page loads and reads as `$sources`. */
+  /**
+   * The sources that the page reads as `$sources`. When the page opens, it loads each one that
+   * has `auto: true`, and the source of `draft`.
+   */
   uses?: SourceReference[];
   draft?: AppPageDraft;
   on?: AppPageEvents;
@@ -55,7 +58,7 @@ export type AppPage = {
 /** A dialog: a body with no route. A step with the effect `openDialog` opens it. */
 export type AppDialog = {
   title?: string;
-  /** The sources that the dialog loads and reads as `$sources`. */
+  /** The sources that the dialog reads as `$sources`. */
   uses?: SourceReference[];
   states?: AppStates;
   /** The widgets of the dialog. They are one form, and expressions read its data as `$form`. */

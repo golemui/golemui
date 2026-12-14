@@ -1,4 +1,4 @@
-import type { JsonValue } from './json-value';
+import type { JsonValue } from './json-value.js';
 
 /** The kind of a widget. It decides which keys the widget has. */
 export type AppWidgetKind = 'input' | 'action' | 'display' | 'layout';
@@ -8,7 +8,8 @@ export type WhenRule = { when: string };
 
 /**
  * A text that is exactly one `{{ }}` expression. The value is the result of the expression, with
- * its type.
+ * its type. The type does not check that the first `}}` ends the text: `'{{ a }}{{ b }}'` has
+ * this type, and it gives a text.
  *
  * @example
  * const validator: AppOneTemplate = '{{ $form.rules }}';
@@ -51,7 +52,8 @@ export type AppFlag = boolean | WhenRule;
 
 /**
  * The value of one prop: JSON, or a widget. The row template of a repeater is a layout widget in
- * the prop `template`.
+ * the prop `template`. TypeScript checks a widget that is written in a prop only as JSON, so it
+ * does not report a missing or unknown key of the template.
  */
 export type AppPropValue = JsonValue | AppWidget;
 
@@ -66,9 +68,9 @@ export type AppWidgetEvents = { [event: string]: string };
 
 /** The keys that a widget of every kind has. */
 export type AppWidgetBase = {
-  /** The type of the widget. The catalog lists the types and the props of each one. */
+  /** The type of the widget, such as `textinput`. */
   type: string;
-  /** The name of the widget in its page or dialog. An input with no uid has its path as name. */
+  /** The name of the widget in its page or dialog. */
   uid?: string;
   /** The number of grid columns that the widget takes. */
   size?: number;
@@ -100,7 +102,10 @@ export type AppInputWidget = AppWidgetBase & {
 /** A widget that the user activates, such as a button. */
 export type AppActionWidget = AppWidgetBase & {
   kind: 'action';
-  /** `submit` validates the form and sends the submit event of the page. */
+  /**
+   * In a page, `submit` validates the form and sends the submit event of the page. A dialog has
+   * no submit event, so a button of a dialog names a handler in `on`.
+   */
   actionType?: 'button' | 'submit';
   label?: AppLabel;
   disabled?: AppFlag;

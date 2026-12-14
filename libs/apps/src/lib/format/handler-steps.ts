@@ -1,13 +1,13 @@
-import type { TemplateValue } from './json-value';
+import type { TemplateValue } from './json-value.js';
 import type {
   AppStateReference,
   DialogReference,
   PageReference,
   RequestReference,
   SourceReference,
-} from './references';
+} from './references.js';
 
-/** The effects of a step, in the order of the documentation. */
+/** The twelve effects of a step. */
 export const appEffectNames = [
   'navigate',
   'request',
@@ -55,13 +55,13 @@ export type RequestStep = StepBase & {
   args?: { [name: string]: TemplateValue };
 };
 
-/** Loads a source again, with its current args. */
+/** Loads a source, with its current args. */
 export type ReloadStep = StepBase & {
   effect: 'reload';
   source: SourceReference;
 };
 
-/** Writes a value into the `app` key of the document. */
+/** Writes a value into the state of the app, which expressions read as `$app`. */
 export type SetStep = StepBase & {
   effect: 'set';
   path: AppStateReference;
@@ -91,7 +91,7 @@ export type FormErrorsStep = StepBase & {
 /** Changes one prop of one widget of the form. */
 export type FormPropStep = StepBase & {
   effect: 'formProp';
-  /** The name of the widget: its uid, or the path of an input with no uid. */
+  /** The name of the widget in its page or dialog. */
   uid: string;
   prop: string;
   value: TemplateValue;

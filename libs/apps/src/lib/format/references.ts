@@ -59,7 +59,8 @@ export type HandlerReference = `handlers.${string}`;
 export type RequestReference = `requests.${string}`;
 
 /**
- * Names a value in the `app` key of the document: a key of `app`, or a dot path below one.
+ * Names a value of the state of the app: a key that the key `app` of the document declares, or
+ * a dot path below one.
  *
  * @example
  * const path: AppStateReference = 'app.lastSaved';
