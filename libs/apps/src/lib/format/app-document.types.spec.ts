@@ -161,6 +161,38 @@ describe('the app document', () => {
     });
   });
 
+  it('has the key `$schema` only at its root', () => {
+    accept<AppDocument>({
+      $schema: 'https://golemui.com/schemas/app.schema.json',
+      formatVersion: 1,
+      start: 'pages.home',
+      pages: {
+        home: {
+          path: '/',
+          body: [
+            {
+              // @ts-expect-error a widget has no `$schema`: only the root of the document has one
+              $schema: 'https://golemui.com/schemas/gui/layout-widget.schema.json',
+              kind: 'layout',
+              type: 'grid',
+              children: [],
+            },
+          ],
+        },
+      },
+    });
+    // @ts-expect-error an input has no `$schema`
+    accept<AppWidget>({ $schema: './input.json', kind: 'input', type: 'textinput', path: 'name' });
+    // @ts-expect-error an action has no `$schema`
+    accept<AppWidget>({ $schema: './button.json', kind: 'action', type: 'button' });
+    // @ts-expect-error a display has no `$schema`
+    accept<AppWidget>({ $schema: './alert.json', kind: 'display', type: 'alert' });
+    // @ts-expect-error a page has no `$schema`
+    accept<AppPage>({ $schema: './page.json', path: '/', body: [] });
+    // @ts-expect-error a dialog has no `$schema`
+    accept<AppDialog>({ $schema: './dialog.json', body: [] });
+  });
+
   it('holds only JSON in the key `app`', () => {
     expectTypeOf<NonNullable<AppDocument['app']>>().toEqualTypeOf<{ [key: string]: JsonValue }>();
     accept<AppDocument>({
