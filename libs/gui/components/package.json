@@ -163,6 +163,11 @@
       "import": "./lib/components/label.js",
       "require": "./lib/components/label.umd.cjs"
     },
+    "./link": {
+      "types": "./lib/components/link.d.ts",
+      "import": "./lib/components/link.js",
+      "require": "./lib/components/link.umd.cjs"
+    },
     "./list": {
       "types": "./lib/components/list.d.ts",
       "import": "./lib/components/list.js",

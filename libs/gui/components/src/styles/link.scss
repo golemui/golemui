@@ -1,0 +1,52 @@
+@use 'button-look' as *;
+@use 'content' as *;
+
+// `gui-link`: a native `<a href>`, in text or with the look of a button. A link whose href it
+// does not follow is a `.gui-link--inert` span: text, with no link or button look.
+gui-link {
+  // In text, the icon sits in line with the label, not in a field's icon box. A link that looks
+  // like a button keeps the icon box of `gui-button`.
+  :is(a.gui-link--inline, .gui-link--inert) .gui-link__icon {
+    position: static;
+    display: inline-block;
+    inline-size: auto;
+    block-size: auto;
+    color: inherit;
+    vertical-align: middle;
+  }
+
+  // Inline: a link in text, which looks like a link in `gui-markdown-text`.
+  a.gui-link--inline {
+    border-radius: var(--gui-radius-sm);
+    @include gui-content-link;
+
+    &.gui-link--icon-left .gui-link__icon {
+      margin-inline-end: var(--gui-space-1);
+    }
+
+    &.gui-link--icon-right .gui-link__icon {
+      margin-inline-start: var(--gui-space-1);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--gui-border-focus);
+      outline-offset: 2px;
+    }
+  }
+
+  // Button and outlined: a link with the look of `gui-button`, inline with the text around it.
+  a:is(.gui-link--button, .gui-link--outlined) {
+    // Its height includes the border of the outlined look, as a native button's does.
+    box-sizing: border-box;
+    vertical-align: middle;
+    @include gui-button-look('gui-link', 'gui-link__icon', $focus: ring, $display: inline-flex);
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+
+  .gui-link--inert {
+    color: inherit;
+  }
+}

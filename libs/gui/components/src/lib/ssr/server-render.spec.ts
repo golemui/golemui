@@ -106,13 +106,20 @@ describe('server rendering standalone elements in plain node', () => {
     expect(markup).toMatch(/<gui-dialog[^>]*>\s*<dialog id="plan-dialog"[^>]*>\s*<h2/);
     expect(markup).not.toMatch(/<dialog[^>]*\sopen/);
     expect(markup).toMatch(/<input[^>]*id="coupon"/);
+    // A link carries its href, its target and its rel, with noopener noreferrer for a new page. An
+    // href it does not follow renders its label as text, and the markup holds it nowhere.
+    expect(markup).toMatch(
+      /<a\s+id="terms-link"[^>]*href="\/terms"[^>]*target="_blank"[^>]*rel="ugc noopener noreferrer"/,
+    );
+    expect(markup).toMatch(/<span\s+id="unsafe-link"\s+class="gui-link gui-link--inert"[^>]*>/);
+    expect(markup).not.toContain('javascript:');
     // An empty toaster: its region is created in the browser.
     expect(markup).toMatch(/<gui-toaster[^>]*placement="top-end"[^>]*><\/gui-toaster>/);
   });
 
   it('holds every GolemUI element inert through defer-hydration', () => {
     const tags = [...markup.matchAll(/<(gui-[a-z-]+)([^>]*)>/g)];
-    expect(tags.length).toBe(33);
+    expect(tags.length).toBe(35);
     for (const [, tag, attributes] of tags) {
       expect(attributes, tag).toContain('defer-hydration');
     }

@@ -40,6 +40,8 @@ export {
 } from './lib/utils/time';
 export type { TabsEventDetail, AccordionEventDetail } from './lib/widget-event.details';
 export { configureMessages, interpolate, message } from './lib/utils/messages';
+// Checks an href before it reaches the page: gui-link renders it, and the Forms adapters may reuse it.
+export { safeHref } from './lib/utils/url';
 // Places floating elements next to their anchors. The playground forces its measuring path.
 export { GUIAnchorController } from './lib/controllers/anchor.controller';
 // Floats a field's panel in the top layer: the Forms adapters' own dropdowns use it.

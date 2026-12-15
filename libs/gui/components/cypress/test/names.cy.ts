@@ -53,6 +53,23 @@ describe('accessible names', () => {
     });
   });
 
+  // WCAG 2.5.3: the visible label is the name, so the aria-label names an icon-only control only.
+  describe('an icon-only button or link', () => {
+    it('is named by its *-aria-label while it shows no label', () => {
+      cy.mount(
+        html`<gui-button icon="icon-close" button-aria-label="Close"></gui-button>
+          <gui-link icon="icon-help" link-aria-label="Help" href="/help"></gui-link>`,
+      );
+
+      cy.get('gui-button button').should('have.attr', 'aria-label', 'Close');
+      cy.get('gui-link a').should('have.attr', 'aria-label', 'Help');
+      cy.get('gui-button').invoke('prop', 'label', 'Close the panel');
+      cy.get('gui-link').invoke('prop', 'label', 'Help center');
+      cy.get('gui-button button').should('not.have.attr', 'aria-label');
+      cy.get('gui-link a').should('not.have.attr', 'aria-label');
+    });
+  });
+
   describe('a field', () => {
     it('is named by its label, not a copy of it', () => {
       cy.mount(html`<gui-tags label="Topics"></gui-tags>`);

@@ -21,6 +21,13 @@ const settle = async () => {
 
 describe('resuming server-rendered standalone elements', () => {
   beforeAll(() => {
+    // The fixture's unsafe link has no href on the client, as intended, and says so in
+    // development: keep that one warning out of the output, and every other one in it.
+    const warn = console.warn.bind(console);
+    vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
+      if (String(args[0]).startsWith('<gui-link> has no href')) return;
+      warn(...args);
+    });
     // gui-tabs watches its size for the scroll shadows; jsdom has no ResizeObserver.
     vi.stubGlobal(
       'ResizeObserver',
@@ -211,6 +218,19 @@ describe('resuming server-rendered standalone elements', () => {
 
     // Only the hold goes: jsdom lays nothing out, so the table fits and needs no region.
     expect(table().outerHTML).toBe(before.replace(' defer-hydration=""', ''));
+  });
+
+  it('resumes a link, and a link it renders as text, with one render each', async () => {
+    resumeServerRendered();
+    await settle();
+
+    expect(document.querySelectorAll('#terms-link')).toHaveLength(1);
+    const link = document.getElementById('terms-link') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/terms');
+    expect(link.rel).toBe('ugc noopener noreferrer');
+    expect(document.getElementById('unsafe-link')?.localName).toBe('span');
+    expect(document.querySelectorAll('#unsafe-link')).toHaveLength(1);
+    expect(document.querySelector('[href^="javascript"]')).toBeNull();
   });
 
   it('accepts user input after the resume', async () => {

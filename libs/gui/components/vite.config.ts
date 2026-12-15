@@ -61,6 +61,7 @@ export default defineConfig(() => ({
         'lib/components/errors': 'src/lib/components/errors.ts',
         'lib/components/file-upload': 'src/lib/components/file-upload.ts',
         'lib/components/label': 'src/lib/components/label.ts',
+        'lib/components/link': 'src/lib/components/link.ts',
         'lib/components/list': 'src/lib/components/list.ts',
         'lib/components/markdown': 'src/lib/components/markdown.ts',
         'lib/components/markdown-text': 'src/lib/components/markdown-text.ts',

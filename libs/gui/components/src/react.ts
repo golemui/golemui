@@ -62,6 +62,7 @@ import {
   GuiFileUploadEvents,
 } from './lib/components/file-upload';
 import { GuiLabel as GuiLabelElement } from './lib/components/label';
+import { GuiLink as GuiLinkElement } from './lib/components/link';
 import { GuiList as GuiListElement, GuiListEvents } from './lib/components/list';
 import { GuiMarkdown as GuiMarkdownElement, GuiMarkdownEvents } from './lib/components/markdown';
 import { GuiMarkdownText as GuiMarkdownTextElement } from './lib/components/markdown-text';
@@ -350,6 +351,7 @@ export const GuiDropdown = wrap('gui-dropdown', GuiDropdownElement, GuiDropdownE
 export const GuiErrors = wrap('gui-errors', GuiErrorsElement);
 export const GuiFileUpload = wrap('gui-file-upload', GuiFileUploadElement, GuiFileUploadEvents);
 export const GuiLabel = wrap('gui-label', GuiLabelElement);
+export const GuiLink = wrap('gui-link', GuiLinkElement, { click: fires<MouseEvent>() });
 export const GuiList = wrap('gui-list', GuiListElement, GuiListEvents);
 export const GuiMarkdown = wrap('gui-markdown', GuiMarkdownElement, GuiMarkdownEvents);
 export const GuiMarkdownText = wrap('gui-markdown-text', GuiMarkdownTextElement);

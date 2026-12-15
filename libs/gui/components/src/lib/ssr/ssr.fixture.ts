@@ -5,6 +5,7 @@ import '../components/breadcrumb';
 import '../components/checkbox';
 import '../components/checkbox-group';
 import '../components/dialog';
+import '../components/link';
 import '../components/menu';
 import '../components/menu-button';
 import '../components/otp';
@@ -30,7 +31,7 @@ import '../components/tooltip';
 
 /**
  * A page of elements shared by the server render and the resume specs: elements that render
- * their own content (the inputs) and elements whose children are the app's (the breadcrumb, the
+ * their own content (the inputs and the links) and elements whose children are the app's (the breadcrumb, the
  * navigation menu, the sidebar, the alert, the tabs, the popover, the tooltip, the dialog, the menu and the table), one nested in the other, and the toaster,
  * which renders nothing until a toast arrives.
  *
@@ -120,6 +121,13 @@ export const serverTemplate = () =>
       </dialog>
     </gui-dialog>
     <gui-checkbox uid="terms" name="terms" label="I accept the terms" value="true"></gui-checkbox>
+    <p>
+      Read the
+      <gui-link uid="terms-link" label="terms" href="/terms" target="_blank" rel="ugc"></gui-link>.
+      <!-- A property, so the unsafe href reaches the server render and nothing else: the markup
+      must not hold it anywhere. The client has no href, so it renders the same text. -->
+      <gui-link uid="unsafe-link" label="Run" .href=${'javascript:alert(1)'}></gui-link>
+    </p>
     <gui-slider uid="seats" name="seats" label="Seats" value="12" maximum="50"></gui-slider>
     <gui-otp uid="pin" name="pin" label="Sign-in code" value="123" groups="3,3"></gui-otp>
     <gui-checkbox-group

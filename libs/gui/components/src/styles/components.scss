@@ -68,6 +68,7 @@
 
   // Navigation
   @include meta.load-css('breadcrumb');
+  @include meta.load-css('link');
   @include meta.load-css('menu');
 
   // Display Widgets
