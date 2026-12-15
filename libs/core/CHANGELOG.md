@@ -1,3 +1,7 @@
+## 3.0.0-alpha.5 (2026-12-15)
+
+This was a version bump only for core to align it with other projects, there were no code changes.
+
 ## 3.0.0-alpha.4 (2026-12-14)
 
 ### 🚀 Features
