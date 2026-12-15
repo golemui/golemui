@@ -125,6 +125,7 @@ export const widgetLoaders: WidgetLoaders<Type<WithWidget>, GolemWidget> = {
   tabs: async () => (await import('./components/tabs/tabs.component')).TabsComponent,
   accordion: async () =>
     (await import('./components/accordion/accordion.component')).AccordionComponent,
+  card: async () => (await import('./components/card/card.component')).CardComponent,
 
   // DISPLAY WIDGETS
   alert: async () => (await import('./components/alert/alert.component')).AlertComponent,

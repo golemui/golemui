@@ -1126,6 +1126,45 @@ export type GridProps = {
   justify?: GridJustify;
 };
 
+/** The look of a card: a border, a shadow or a tinted fill. */
+export type CardVariant = 'outlined' | 'elevated' | 'filled';
+
+/** The tag of a card's title. */
+export type CardHeadingLevel = 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+
+/**
+ * A box that groups media, a title, content and actions about one thing, such as a plan or a
+ * product. `media`, `body` and `footer` each name one of the card's children by its uid, and
+ * every child goes in one of them. A region that needs more than one widget names a layout child,
+ * such as a `grid`. A card that leads somewhere puts a `link` with `variant: "button"` in its
+ * footer: the card and its title take no `href`.
+ */
+export type CardProps = {
+  /** The card's title, plain text, in the header. */
+  title?: Localizable;
+  /** A line below the title. It needs a `title`. */
+  subtitle?: Localizable;
+  /**
+   * The tag of the title, for the outline of the page: `h3` by default. The title looks the same
+   * at every level.
+   */
+  headingLevel?: CardHeadingLevel;
+  /** `outlined` (the default) has a border, `elevated` a shadow, `filled` a tinted fill. */
+  variant?: CardVariant;
+  /**
+   * The uid of the child shown first, edge to edge, such as an `image`. Text in it touches the
+   * card's edges.
+   */
+  media?: string;
+  /** The uid of the child below the header. It takes the free height of the card. */
+  body?: string;
+  /**
+   * The uid of the child at the bottom of the card, such as a `link` or a `grid` of buttons.
+   * Footers of cards side by side in a grid row line up.
+   */
+  footer?: string;
+};
+
 export type SidebarSide = 'start' | 'end';
 
 export type SidebarSideSize = 'sm' | 'md' | 'lg';

@@ -46,6 +46,7 @@ describe('@golemui/core entry points', () => {
       'createWidgetErrorSource',
       'errorOfWidgetError',
       'filterTap',
+      'isDevMode',
       'isI18nParamExpression',
       'isOneTemplate',
       'noWidgetErrorSource',

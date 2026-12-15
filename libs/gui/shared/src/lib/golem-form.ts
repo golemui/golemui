@@ -14,6 +14,7 @@ import type {
   BadgeProps,
   ButtonProps,
   CalendarProps,
+  CardProps,
   CheckboxProps,
   CurrencyProps,
   DatePickerProps,
@@ -227,6 +228,7 @@ type GolemWidget<
   CustomWidget extends FormWidget<any, FormType> = never,
 > =
   | GuiAccordion<FormType, States, V, CustomWidget>
+  | GuiCard<FormType, States, V, CustomWidget>
   | GuiAlert<FormType, States>
   | GuiBadge<FormType, States>
   | GuiProgress<FormType, States>
@@ -302,6 +304,15 @@ type GuiAccordion<
   AccordionProps,
   GolemWidget<FormType, States, V, CustomWidget>[]
 > & { type: 'accordion' };
+
+type GuiCard<
+  FormType extends Record<string, any>,
+  States extends string,
+  V,
+  CustomWidget extends FormWidget<any, FormType>,
+> = LayoutWidget<States, FormType, CardProps, GolemWidget<FormType, States, V, CustomWidget>[]> & {
+  type: 'card';
+};
 
 /** A gui display widget sends no event, so its type has no `on`. */
 type GuiDisplayWidget<

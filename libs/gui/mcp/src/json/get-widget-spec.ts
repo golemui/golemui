@@ -27,6 +27,58 @@ const EXAMPLES: Record<string, Record<string, unknown>> = {
       { kind: 'input', type: 'checkbox', path: 'newsletter', label: 'Newsletter' },
     ],
   },
+  card: {
+    uid: 'proPlan',
+    kind: 'layout',
+    type: 'card',
+    props: {
+      title: 'Pro',
+      subtitle: 'For teams up to 20',
+      media: 'proPlanMedia',
+      body: 'proPlanBody',
+      footer: 'proPlanActions',
+    },
+    children: [
+      {
+        uid: 'proPlanMedia',
+        kind: 'display',
+        type: 'image',
+        props: { src: '/img/pro.png', alt: 'Team working together', ratio: '16/9' },
+      },
+      {
+        uid: 'proPlanBody',
+        kind: 'layout',
+        type: 'accordion',
+        props: {
+          sections: [
+            { uid: 'features', label: "What's included" },
+            { uid: 'limits', label: 'Limits' },
+          ],
+        },
+        children: [
+          {
+            uid: 'features',
+            kind: 'display',
+            type: 'markdownText',
+            props: { md: '- Unlimited forms\n- SSO' },
+          },
+          {
+            uid: 'limits',
+            kind: 'display',
+            type: 'typography',
+            props: { text: 'Up to 20 seats.' },
+          },
+        ],
+      },
+      {
+        uid: 'proPlanActions',
+        kind: 'action',
+        type: 'link',
+        label: 'Choose Pro',
+        props: { href: '/checkout?plan=pro', variant: 'button' },
+      },
+    ],
+  },
   textinput: {
     kind: 'input',
     type: 'textinput',
@@ -694,6 +746,15 @@ const NOTES: Record<string, string[]> = {
       'Call `get_concept({ concept: "icons" })` for setup instructions and the full list of icon-capable widgets.',
     'An icon-only button (no `label`) MUST set `props.ariaLabel` or `props.tooltip` (both localizable), its accessible name for screen readers, e.g. `{ "icon": "close", "ariaLabel": "Close" }`. With a `label`, the label is the name and `ariaLabel` is ignored.',
     '`props.tooltip` (localizable) shows a short text next to the button while the pointer rests on it or it has keyboard focus, e.g. `{ "icon": "delete", "ariaLabel": "Delete", "tooltip": "Deletes the order for everyone" }`, where it is the button\'s description. On a button with no `label` and no `ariaLabel` it is the button\'s name instead, so `{ "icon": "close", "tooltip": "Close" }` is an icon-only button named "Close" that shows its name on hover. It never shows on touch, and a disabled button shows none (it takes no pointer or focus). Supports state suffixes.',
+  ],
+  card: [
+    'A box about one thing, such as a plan or a product, with up to three regions: `props.media`, `props.body` and `props.footer`. Each one names ONE direct child by its `uid`, as an accordion names its sections. All three are optional, and `props.title` and `props.subtitle` (localizable, plain text) fill the header between the media and the body.',
+    'Every child must be in a region: a child that no region names does not render. So a card has one to three children. For more than one widget in a region, name a layout child, such as a `grid` of two buttons or an `accordion`.',
+    '`json_validate_form_definition` reports a region that names no direct child, two regions that name the same child, and a child in no region, as errors with keyword `cardRegion`. The form renders what is right and warns in the console in dev mode.',
+    '`media` runs edge to edge, with no padding: an `image` fits it, but text there (an image `caption`, a grid with text) touches the edges of the card.',
+    'A card and its title take no `href`, and the card is not clickable. A card that leads somewhere puts a `link` with `props.variant: "button"` in its footer. When the host handles navigation, a `button` whose click runs a `navigate` step works too.',
+    '`props.variant`: `"outlined"` (default, a border), `"elevated"` (a shadow) or `"filled"` (a tinted fill). `props.headingLevel` (`"h2"` to `"h6"`, default `"h3"`) sets the tag of the title for the outline of the page; the title looks the same at every level. `props.subtitle` needs `props.title`.',
+    "Cards side by side in a grid row are as tall as the tallest one, and their footers line up. In a repeater, a card per row can interpolate its props and its children's props from the row.",
   ],
   link: [
     'A `link` goes to a URL; a `button` runs an action. Use `link` when the user leaves the form for another page, a file, an email (`mailto:`) or a phone number (`tel:`).',

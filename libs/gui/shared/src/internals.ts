@@ -15,6 +15,9 @@ export type {
   BadgeProps,
   ButtonProps,
   CalendarProps,
+  CardHeadingLevel,
+  CardProps,
+  CardVariant,
   DateTimeCalendarProps,
   DateTimePickerProps,
   CheckboxProps,
@@ -152,6 +155,15 @@ export {
   sidebarSideLabel,
   sidebarToggleLabel,
 } from './lib/utils/sidebar';
+export {
+  CARD_REGIONS,
+  cardClasses,
+  cardHeadingTag,
+  cardProblemMessage,
+  cardRegions,
+  warnCardProblems,
+} from './lib/utils/card';
+export type { CardRegion, CardRegionProblem, CardRegions } from './lib/utils/card';
 export { widgetTooltip, type WidgetTooltip } from './lib/utils/tooltip';
 export {
   isMenuGroup,

@@ -1,0 +1,57 @@
+@let templateData = adapter.templateData();
+@let regions = this.regions(templateData, templateData.children);
+
+<div [id]="adapter.domId" [class]="cardClasses(templateData.variant)">
+  @if (regions.media) {
+    <div class="gui-card__media" [attr.data-cy]="widget.uid + '_media'">
+      <ng-container guiWidget [widget]="regions.media" />
+    </div>
+  }
+  @if (templateData.title) {
+    <div class="gui-card__header">
+      <!-- Angular binds no tag name: one case per tag that cardHeadingTag returns. -->
+      @switch (cardHeadingTag(templateData.headingLevel)) {
+        @case ('h2') {
+          <h2 class="gui-card__title" [attr.data-cy]="widget.uid + '_title'">
+            {{ templateData.title }}
+          </h2>
+        }
+        @case ('h4') {
+          <h4 class="gui-card__title" [attr.data-cy]="widget.uid + '_title'">
+            {{ templateData.title }}
+          </h4>
+        }
+        @case ('h5') {
+          <h5 class="gui-card__title" [attr.data-cy]="widget.uid + '_title'">
+            {{ templateData.title }}
+          </h5>
+        }
+        @case ('h6') {
+          <h6 class="gui-card__title" [attr.data-cy]="widget.uid + '_title'">
+            {{ templateData.title }}
+          </h6>
+        }
+        @default {
+          <h3 class="gui-card__title" [attr.data-cy]="widget.uid + '_title'">
+            {{ templateData.title }}
+          </h3>
+        }
+      }
+      @if (templateData.subtitle) {
+        <p class="gui-card__subtitle" [attr.data-cy]="widget.uid + '_subtitle'">
+          {{ templateData.subtitle }}
+        </p>
+      }
+    </div>
+  }
+  @if (regions.body) {
+    <div class="gui-card__body" [attr.data-cy]="widget.uid + '_body'">
+      <ng-container guiWidget [widget]="regions.body" />
+    </div>
+  }
+  @if (regions.footer) {
+    <div class="gui-card__footer" [attr.data-cy]="widget.uid + '_footer'">
+      <ng-container guiWidget [widget]="regions.footer" />
+    </div>
+  }
+</div>

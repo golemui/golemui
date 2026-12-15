@@ -16,6 +16,7 @@ import breadcrumbChunk from './tabs/breadcrumb.form-chunk.json';
 import menuChunk from './tabs/menu.form-chunk.json';
 import markdownTextChunk from './tabs/markdown-text.form-chunk.json';
 import accordionChunk from './tabs/accordion.form-chunk.json';
+import cardChunk from './tabs/card.form-chunk.json';
 import gridChunk from './tabs/grid.form-chunk.json';
 import sidebarChunk from './tabs/sidebar.form-chunk.json';
 import textinputChunk from './tabs/textinput.form-chunk.json';
@@ -84,6 +85,7 @@ const chunks: Record<string, unknown> = {
   './tabs/menu.form-chunk.json': menuChunk,
   './tabs/markdown-text.form-chunk.json': markdownTextChunk,
   './tabs/accordion.form-chunk.json': accordionChunk,
+  './tabs/card.form-chunk.json': cardChunk,
   './tabs/grid.form-chunk.json': gridChunk,
   './tabs/sidebar.form-chunk.json': sidebarChunk,
   './tabs/textinput.form-chunk.json': textinputChunk,
@@ -223,6 +225,32 @@ const data = {
       {
         firstName: 'Diana',
         lastName: 'Rodriguez',
+      },
+    ],
+  },
+  cards: {
+    showFooter: true,
+    products: [
+      {
+        name: 'Hiking boots',
+        price: '\u20ac129',
+        description: 'Waterproof leather boots with a grippy sole.',
+        image:
+          'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22300%22%20height%3D%22200%22%20viewBox%3D%220%200%20300%20200%22%20preserveAspectRatio%3D%22none%22%3E%3Crect%20width%3D%22300%22%20height%3D%22200%22%20fill%3D%22%239fd3f5%22%2F%3E%3Ccircle%20cx%3D%22150%22%20cy%3D%2280%22%20r%3D%2228%22%20fill%3D%22%23ffd54a%22%2F%3E%3Cpath%20d%3D%22M0%20140%20L65%2090%20L118%20135%20L175%2075%20L250%20140%20L300%20105%20L300%20200%20L0%20200%20Z%22%20fill%3D%22%234f7d5c%22%2F%3E%3C%2Fsvg%3E',
+      },
+      {
+        name: 'Trail tent',
+        price: '\u20ac249',
+        description: 'A two-person tent that packs to the size of a loaf of bread.',
+        image:
+          'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22300%22%20height%3D%22200%22%20viewBox%3D%220%200%20300%20200%22%20preserveAspectRatio%3D%22none%22%3E%3Crect%20width%3D%22300%22%20height%3D%22200%22%20fill%3D%22%23f5d29f%22%2F%3E%3Ccircle%20cx%3D%22150%22%20cy%3D%2280%22%20r%3D%2228%22%20fill%3D%22%23ffd54a%22%2F%3E%3Cpath%20d%3D%22M0%20140%20L65%2090%20L118%20135%20L175%2075%20L250%20140%20L300%20105%20L300%20200%20L0%20200%20Z%22%20fill%3D%22%237d5c4f%22%2F%3E%3C%2Fsvg%3E',
+      },
+      {
+        name: 'Water filter',
+        price: '\u20ac39',
+        description: 'Filters a litre in a minute.',
+        image:
+          'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22300%22%20height%3D%22200%22%20viewBox%3D%220%200%20300%20200%22%20preserveAspectRatio%3D%22none%22%3E%3Crect%20width%3D%22300%22%20height%3D%22200%22%20fill%3D%22%23c7f0e8%22%2F%3E%3Ccircle%20cx%3D%22150%22%20cy%3D%2280%22%20r%3D%2228%22%20fill%3D%22%23ffd54a%22%2F%3E%3Cpath%20d%3D%22M0%20140%20L65%2090%20L118%20135%20L175%2075%20L250%20140%20L300%20105%20L300%20200%20L0%20200%20Z%22%20fill%3D%22%232f6f62%22%2F%3E%3C%2Fsvg%3E',
       },
     ],
   },

@@ -213,6 +213,41 @@ const config: FormInitConfig<Type<WithWidget>> = {
           props: { src: '/plan.png', alt: 'The pro plan', ratio: '16/9', caption: 'Pro' },
         },
         {
+          uid: 'proPlan',
+          kind: 'layout',
+          type: 'card',
+          props: {
+            title: 'Pro',
+            subtitle: 'For teams up to 20',
+            headingLevel: 'h4',
+            variant: 'elevated',
+            media: 'proPlanMedia',
+            body: 'proPlanBody',
+            footer: 'proPlanChoose',
+          },
+          children: [
+            {
+              uid: 'proPlanChoose',
+              kind: 'action',
+              type: 'link',
+              label: 'Choose Pro',
+              props: { href: '/checkout?plan=pro', variant: 'button' },
+            },
+            {
+              uid: 'proPlanMedia',
+              kind: 'display',
+              type: 'image',
+              props: { src: '/pro.png', alt: 'Team working together' },
+            },
+            {
+              uid: 'proPlanBody',
+              kind: 'display',
+              type: 'typography',
+              props: { text: 'Unlimited forms.' },
+            },
+          ],
+        },
+        {
           uid: 'seats',
           kind: 'display',
           type: 'table',
@@ -349,6 +384,25 @@ describe('server rendering the gui widget set in plain node', () => {
     );
     expect(markup).toMatch(/<img[^>]*src="\/plan.png"[^>]*alt="The pro plan"[^>]*loading="lazy"/);
     expect(markup).toMatch(/<figcaption>(<!--[^>]*-->)*Pro/);
+  });
+
+  it('renders a card with its regions in order, whatever the order of its children', () => {
+    expect(markup).toMatch(/<gui-card-layout[^>]*class="[^"]*gui-card-field[^"]*gui-field/);
+    const card = markup.slice(markup.indexOf('id="gui-lit-ssr-form-proPlan"') - 5);
+    expect(card).toMatch(
+      /^<div\s+id="gui-lit-ssr-form-proPlan"\s+class="gui-card gui-card--elevated"/,
+    );
+    const parts = ['media', 'header', 'body', 'footer'].map((part) =>
+      card.indexOf(`class="gui-card__${part}"`),
+    );
+    expect(parts.every((index) => index > 0)).toBe(true);
+    expect([...parts].sort((a, b) => a - b)).toEqual(parts);
+    expect(card).toMatch(/<h4[^>]*class="gui-card__title"[^>]*>(<!--[^>]*-->)*Pro<\/h4>/);
+    expect(card).toMatch(
+      /<p[^>]*class="gui-card__subtitle"[^>]*>(<!--[^>]*-->)*For teams up to 20/,
+    );
+    expect(card.slice(parts[0], parts[1])).toContain('alt="Team working together"');
+    expect(card.slice(parts[3])).toMatch(/<a[^>]*href="\/checkout\?plan=pro"/);
   });
 
   it('renders a table widget as a native table in gui-table, its cells formatted', () => {

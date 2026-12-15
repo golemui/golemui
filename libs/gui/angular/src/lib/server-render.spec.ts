@@ -100,6 +100,28 @@ const config: GuiFormInitConfig = {
                 },
               ],
             },
+            {
+              uid: 'proPlan',
+              kind: 'layout',
+              type: 'card',
+              props: {
+                title: 'Pro',
+                subtitle: 'For teams up to 20',
+                headingLevel: 'h4',
+                variant: 'elevated',
+                body: 'proPlanBody',
+                footer: 'proPlanChoose',
+              },
+              children: [
+                { uid: 'proPlanChoose', kind: 'action', type: 'button', label: 'Choose Pro' },
+                {
+                  uid: 'proPlanBody',
+                  kind: 'display',
+                  type: 'typography',
+                  props: { text: 'Unlimited forms.' },
+                },
+              ],
+            },
           ],
         },
         { uid: 'tab2', kind: 'input', type: 'textinput', path: 'lastName', label: 'Last name' },
@@ -169,6 +191,23 @@ describe('server rendering the gui widget set in plain node', () => {
     expect(markup.match(/<nav[^>]*id="gui-angular-ssr-form-shellNav"/g)).toHaveLength(1);
     const ids = Array.from(markup.matchAll(/\sid="([^"]+)"/g), (match) => match[1]);
     expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
+  });
+
+  it('renders a card with its regions in order, whatever the order of its children', () => {
+    expect(markup).toMatch(/<gui-card-layout[^>]*class="[^"]*gui-card-field[^"]*gui-field/);
+    const start = markup.search(/<div[^>]*id="gui-angular-ssr-form-proPlan"/);
+    expect(start).toBeGreaterThan(0);
+    const card = markup.slice(start, markup.indexOf('</gui-card-layout>', start));
+    expect(card).toMatch(/^<div[^>]*class="gui-card gui-card--elevated"/);
+    const parts = ['header', 'body', 'footer'].map((part) =>
+      card.indexOf(`class="gui-card__${part}"`),
+    );
+    expect(parts.every((index) => index > 0)).toBe(true);
+    expect([...parts].sort((a, b) => a - b)).toEqual(parts);
+    expect(card).not.toContain('gui-card__media');
+    expect(card).toMatch(/<h4[^>]*class="gui-card__title"[^>]*>\s*Pro\s*<\/h4>/);
+    expect(card).toMatch(/<p[^>]*class="gui-card__subtitle"[^>]*>\s*For teams up to 20\s*<\/p>/);
+    expect(card.slice(parts[2])).toContain('id="host-gui-angular-ssr-form-proPlanChoose"');
   });
 
   it("renders a button's tooltip, which its button names as its description", () => {

@@ -54,6 +54,7 @@ import timeinputSchemaJson from './lib/components/timeinput.schema.json';
 import timepickerSchemaJson from './lib/components/timepicker.schema.json';
 import toggleSchemaJson from './lib/components/toggle.schema.json';
 import accordionSchemaJson from './lib/components/accordion.schema.json';
+import cardSchemaJson from './lib/components/card.schema.json';
 import gridSchemaJson from './lib/components/grid.schema.json';
 import sidebarSchemaJson from './lib/components/sidebar.schema.json';
 import tabsSchemaJson from './lib/components/tabs.schema.json';
@@ -129,6 +130,7 @@ export const timeinputSchema: Record<string, unknown> = timeinputSchemaJson;
 export const timepickerSchema: Record<string, unknown> = timepickerSchemaJson;
 export const toggleSchema: Record<string, unknown> = toggleSchemaJson;
 export const accordionSchema: Record<string, unknown> = accordionSchemaJson;
+export const cardSchema: Record<string, unknown> = cardSchemaJson;
 export const gridSchema: Record<string, unknown> = gridSchemaJson;
 export const sidebarSchema: Record<string, unknown> = sidebarSchemaJson;
 export const tabsSchema: Record<string, unknown> = tabsSchemaJson;
@@ -197,6 +199,7 @@ export const COMPONENT_SCHEMAS_BY_TYPE = {
   timePicker: timepickerSchema,
   toggle: toggleSchema,
   accordion: accordionSchema,
+  card: cardSchema,
   grid: gridSchema,
   sidebar: sidebarSchema,
   tabs: tabsSchema,

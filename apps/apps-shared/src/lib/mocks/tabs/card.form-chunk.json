@@ -1,0 +1,324 @@
+{
+  "$schema": "../../../../../../libs/gui/schemas/src/lib/layout-widget.schema.json",
+  "uid": "tabCard",
+  "kind": "layout",
+  "type": "grid",
+  "children": [
+    {
+      "uid": "proPlan",
+      "kind": "layout",
+      "type": "card",
+      "props": {
+        "title": "Pro",
+        "subtitle": "For teams up to 20",
+        "media": "proPlanMedia",
+        "body": "proPlanBody",
+        "footer": "proPlanActions"
+      },
+      "children": [
+        {
+          "uid": "proPlanMedia",
+          "kind": "display",
+          "type": "image",
+          "props": {
+            "src": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22300%22%20height%3D%22200%22%20viewBox%3D%220%200%20300%20200%22%20preserveAspectRatio%3D%22none%22%3E%3Crect%20width%3D%22300%22%20height%3D%22200%22%20fill%3D%22%239fd3f5%22%2F%3E%3Ccircle%20cx%3D%22150%22%20cy%3D%2280%22%20r%3D%2228%22%20fill%3D%22%23ffd54a%22%2F%3E%3Cpath%20d%3D%22M0%20140%20L65%2090%20L118%20135%20L175%2075%20L250%20140%20L300%20105%20L300%20200%20L0%20200%20Z%22%20fill%3D%22%234f7d5c%22%2F%3E%3C%2Fsvg%3E",
+            "alt": "Green hills under a sun",
+            "ratio": "16/9"
+          }
+        },
+        {
+          "uid": "proPlanBody",
+          "kind": "layout",
+          "type": "accordion",
+          "props": {
+            "sections": [
+              {
+                "uid": "proPlanFeatures",
+                "label": "What's included"
+              },
+              {
+                "uid": "proPlanLimits",
+                "label": "Limits"
+              }
+            ]
+          },
+          "children": [
+            {
+              "uid": "proPlanFeatures",
+              "kind": "display",
+              "type": "markdownText",
+              "props": {
+                "md": "- Unlimited forms\n- SSO"
+              }
+            },
+            {
+              "uid": "proPlanLimits",
+              "kind": "display",
+              "type": "typography",
+              "props": {
+                "text": "Up to 20 seats."
+              }
+            }
+          ]
+        },
+        {
+          "uid": "proPlanActions",
+          "kind": "action",
+          "type": "link",
+          "label": "Choose Pro",
+          "props": {
+            "href": "#checkout?plan=pro",
+            "variant": "button"
+          }
+        }
+      ]
+    },
+    {
+      "uid": "noteCard",
+      "kind": "layout",
+      "type": "card",
+      "props": {
+        "body": "noteCardText"
+      },
+      "children": [
+        {
+          "uid": "noteCardText",
+          "kind": "display",
+          "type": "typography",
+          "props": {
+            "text": "A card with a body only: no header, no media and no footer."
+          }
+        }
+      ]
+    },
+    {
+      "uid": "planRow",
+      "kind": "layout",
+      "type": "grid",
+      "props": {
+        "direction": "row"
+      },
+      "children": [
+        {
+          "uid": "starterPlan",
+          "kind": "layout",
+          "type": "card",
+          "props": {
+            "title": {
+              "key": "cards.starter.title",
+              "default": "Starter"
+            },
+            "subtitle": "Outlined",
+            "variant": "outlined",
+            "body": "starterPlanBody",
+            "footer": "starterPlanChoose"
+          },
+          "children": [
+            {
+              "uid": "starterPlanBody",
+              "kind": "display",
+              "type": "typography",
+              "props": {
+                "text": "One form."
+              }
+            },
+            {
+              "uid": "starterPlanChoose",
+              "kind": "action",
+              "type": "link",
+              "label": "Choose {'key': 'cards.starter.title', 'default': 'Starter'}",
+              "props": {
+                "href": "#checkout?plan=starter",
+                "variant": "button"
+              }
+            }
+          ]
+        },
+        {
+          "uid": "teamPlan",
+          "kind": "layout",
+          "type": "card",
+          "props": {
+            "title": "Team",
+            "subtitle": "Elevated",
+            "variant": "elevated",
+            "body": "teamPlanBody",
+            "footer": "teamPlanChoose"
+          },
+          "children": [
+            {
+              "uid": "teamPlanBody",
+              "kind": "display",
+              "type": "typography",
+              "props": {
+                "text": "Unlimited forms, SSO, audit logs and priority support for teams up to 20 people."
+              }
+            },
+            {
+              "uid": "teamPlanChoose",
+              "kind": "action",
+              "type": "link",
+              "label": "Choose Team",
+              "props": {
+                "href": "#checkout?plan=team",
+                "variant": "button"
+              }
+            }
+          ]
+        },
+        {
+          "uid": "enterprisePlan",
+          "kind": "layout",
+          "type": "card",
+          "props": {
+            "title": "Enterprise",
+            "subtitle": "Filled",
+            "variant": "filled",
+            "body": "enterprisePlanBody",
+            "footer": "enterprisePlanChoose"
+          },
+          "children": [
+            {
+              "uid": "enterprisePlanBody",
+              "kind": "display",
+              "type": "typography",
+              "props": {
+                "text": "Everything in Team, single tenancy, a support contract and a named contact."
+              }
+            },
+            {
+              "uid": "enterprisePlanChoose",
+              "kind": "action",
+              "type": "link",
+              "label": "Choose Enterprise",
+              "props": {
+                "href": "#checkout?plan=enterprise",
+                "variant": "button"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "input",
+      "type": "checkbox",
+      "path": "cards.showFooter",
+      "label": "Show the footer of the order card"
+    },
+    {
+      "uid": "orderCard",
+      "kind": "layout",
+      "type": "card",
+      "props": {
+        "title": "Order A-1042",
+        "subtitle": "Placed on 12 December",
+        "headingLevel": "h4",
+        "variant": "elevated",
+        "body": "orderCardText",
+        "footer": "orderCardActions"
+      },
+      "children": [
+        {
+          "uid": "orderCardText",
+          "kind": "display",
+          "type": "typography",
+          "props": {
+            "text": "Two items, shipped to Barcelona."
+          }
+        },
+        {
+          "uid": "orderCardActions",
+          "include": {
+            "when": "$form.cards?.showFooter === true"
+          },
+          "kind": "layout",
+          "type": "grid",
+          "props": {
+            "direction": "row",
+            "justify": "start"
+          },
+          "children": [
+            {
+              "kind": "action",
+              "type": "button",
+              "label": "Track",
+              "on": {
+                "click": "cardAction"
+              }
+            },
+            {
+              "kind": "action",
+              "type": "button",
+              "label": "Return",
+              "props": {
+                "variant": "outlined"
+              },
+              "on": {
+                "click": "cardAction"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "input",
+      "type": "repeater",
+      "path": "cards.products",
+      "label": "Products",
+      "props": {
+        "title": "Product",
+        "addLabel": "Add a product",
+        "removeLabel": "Remove",
+        "template": {
+          "kind": "layout",
+          "type": "grid",
+          "children": [
+            {
+              "uid": "productCard",
+              "kind": "layout",
+              "type": "card",
+              "props": {
+                "title": "{{ $item.name }}",
+                "subtitle": "{{ $item.price }}",
+                "media": "productImage",
+                "body": "productText",
+                "footer": "productBuy"
+              },
+              "children": [
+                {
+                  "uid": "productImage",
+                  "kind": "display",
+                  "type": "image",
+                  "props": {
+                    "src": "{{ $item.image }}",
+                    "alt": "{{ $item.name }}",
+                    "ratio": "4/3"
+                  }
+                },
+                {
+                  "uid": "productText",
+                  "kind": "display",
+                  "type": "typography",
+                  "props": {
+                    "text": "{{ $item.description }}"
+                  }
+                },
+                {
+                  "uid": "productBuy",
+                  "kind": "action",
+                  "type": "button",
+                  "label": "Add to cart",
+                  "on": {
+                    "click": "cardAction"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
