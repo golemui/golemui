@@ -32,6 +32,7 @@ describe('the type of an issue', () => {
       | 'INVALID_REFERENCE'
       | 'UNSUPPORTED_FORMAT_VERSION'
       | 'FORBIDDEN_KEY'
+      | 'TOO_MANY_ISSUES'
     >();
   });
 

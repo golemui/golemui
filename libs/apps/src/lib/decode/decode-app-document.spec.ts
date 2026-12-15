@@ -187,12 +187,14 @@ describe('decodeAppDocument, for a document that the format does not allow', () 
     expect(decodeAppDocument(document)).toStrictEqual({ ok: false, issues });
   });
 
-  it('has a fixture for each issue code', () => {
+  it('has a fixture for each issue code, except the code of a list that is not complete', () => {
     const codesOfFixtures = new Set(
       wrongDocuments.flatMap((fixture) => fixture.issues.map((issue) => issue.code)),
     );
+    // A fixture lists every issue, and this code needs a document with more than 100 issues.
+    const codesOfOneValue = appIssueCodes.filter((code) => code !== 'TOO_MANY_ISSUES');
 
-    expect([...codesOfFixtures].sort()).toEqual([...appIssueCodes].sort());
+    expect([...codesOfFixtures].sort()).toEqual([...codesOfOneValue].sort());
   });
 
   it('has a fixture with the forbidden key as an own key of its object', () => {
@@ -717,5 +719,237 @@ describe('decodeAppDocument, for a deep document', () => {
 
     expect(result.issues).toHaveLength(1);
     expect(result.issues[0].path).toBe(`/app/deep${'/0'.repeat(98)}`);
+  });
+});
+
+/** `count` values that JSON cannot hold. Each one gives one issue. */
+function valuesWithIssue(count: number): number[] {
+  return Array.from({ length: count }, () => Number.NaN);
+}
+
+/**
+ * A key of `app` for a list of `valuesWithIssue`. The path of each issue of the list holds the
+ * key. With this key, the path and the message of each of the first ten issues have `length`
+ * characters together.
+ */
+function keyForIssuesOf(length: number): string {
+  const [issue] = decodeAppDocument(documentWith({ app: { k: valuesWithIssue(1) } })).issues;
+  const lengthWithKeyOfOneCharacter = issue.path.length + issue.message.length;
+  return 'k'.repeat(length - lengthWithKeyOfOneCharacter + 1);
+}
+
+describe('decodeAppDocument, for a document with many issues', () => {
+  it('gives every issue of a document with 100 issues', () => {
+    const result = decodeAppDocument(documentWith({ app: { list: valuesWithIssue(100) } }));
+
+    expect(result.ok).toBe(false);
+    expect(result.issues.map((issue) => issue.path)).toStrictEqual(
+      Array.from({ length: 100 }, (_, index) => `/app/list/${index}`),
+    );
+  });
+
+  it('ends the list after 100 issues with one issue that has the two numbers', () => {
+    const result = decodeAppDocument(documentWith({ app: { list: valuesWithIssue(101) } }));
+
+    expect(result.ok).toBe(false);
+    expect(result.issues.slice(0, 100).map((issue) => issue.path)).toStrictEqual(
+      Array.from({ length: 100 }, (_, index) => `/app/list/${index}`),
+    );
+    expect(result.issues.slice(100)).toStrictEqual([
+      error(
+        'TOO_MANY_ISSUES',
+        '',
+        'The decoder found 101 issues, and this list has the first 100. A list ends at 100 issues or at 1000000 characters of paths and messages.',
+      ),
+    ]);
+  });
+
+  it('counts each issue that is not in the list', () => {
+    const result = decodeAppDocument(documentWith({ app: { list: valuesWithIssue(2_500) } }));
+
+    expect(result.issues).toHaveLength(101);
+    expect(result.issues[100].message).toContain(
+      'The decoder found 2500 issues, and this list has the first 100.',
+    );
+  });
+
+  it('adds no issue to a list whose paths and messages hold 1,000,000 characters', () => {
+    const key = keyForIssuesOf(100_000);
+
+    const result = decodeAppDocument(documentWith({ app: { [key]: valuesWithIssue(11) } }));
+
+    expect(result.issues).toHaveLength(11);
+    expect(
+      result.issues.slice(0, 10).map((issue) => issue.path.length + issue.message.length),
+    ).toStrictEqual(Array.from({ length: 10 }, () => 100_000));
+    expect(result.issues[10]).toStrictEqual(
+      error(
+        'TOO_MANY_ISSUES',
+        '',
+        'The decoder found 11 issues, and this list has the first 10. A list ends at 100 issues or at 1000000 characters of paths and messages.',
+      ),
+    );
+  });
+
+  it('adds the issue that brings the paths and messages above 1,000,000 characters', () => {
+    // Ten issues hold 999,990 characters, so the list is not full before the next one.
+    const key = keyForIssuesOf(99_999);
+
+    const result = decodeAppDocument(documentWith({ app: { [key]: valuesWithIssue(12) } }));
+
+    expect(result.issues).toHaveLength(12);
+    expect(result.issues[10].path).toBe(`/app/${key}/10`);
+    expect(result.issues[11].message).toContain(
+      'The decoder found 12 issues, and this list has the first 11.',
+    );
+  });
+
+  it('adds an issue to a list whose paths and messages hold 999,999 characters', () => {
+    const key = keyForIssuesOf(999_999);
+
+    const result = decodeAppDocument(documentWith({ app: { [key]: valuesWithIssue(2) } }));
+
+    expect(result.issues[0].path.length + result.issues[0].message.length).toBe(999_999);
+    expect(result.issues.map((issue) => issue.code)).toStrictEqual([
+      'INVALID_TYPE',
+      'INVALID_TYPE',
+    ]);
+  });
+});
+
+/** The number of the items and keys of every array and object of a tree. */
+function itemsAndKeysOf(tree: unknown): number {
+  let count = 0;
+  for (const container of containersOf(tree)) {
+    count += Array.isArray(container) ? container.length : Object.keys(container).length;
+  }
+  return count;
+}
+
+/**
+ * A document with `count` items and keys. Its `app` holds a list of numbers, then the keys of
+ * `laterKeys`.
+ */
+function documentWithItemsAndKeys(count: number, laterKeys: OpenObject = {}): OpenObject {
+  const countOutsideTheList = itemsAndKeysOf(documentWith({ app: { list: [], ...laterKeys } }));
+  const list = Array.from({ length: count - countOutsideTheList }, () => 1);
+  return documentWith({ app: { list, ...laterKeys } });
+}
+
+/** The issue of an array or an object that the decoder does not read because of the count. */
+function tooManyItemsAndKeys(key: string): AppIssue {
+  return error(
+    'INVALID_VALUE',
+    `/app/${key}`,
+    `Invalid app value "${key}": expected at most 1000000 items and keys in a document, got more.`,
+  );
+}
+
+describe('decodeAppDocument, for a document with many items and keys', () => {
+  it('accepts 1,000,000 items and keys', () => {
+    const result = decodeAppDocument(documentWithItemsAndKeys(1_000_000));
+
+    expect(result.issues).toHaveLength(0);
+    expect(result.ok).toBe(true);
+  });
+
+  it('rejects the array that brings the count to 1,000,001, with one issue', () => {
+    const result = decodeAppDocument(documentWithItemsAndKeys(1_000_001));
+
+    expect(result.ok).toBe(false);
+    expect(result.issues).toHaveLength(1);
+    expect(result.issues[0]).toStrictEqual(tooManyItemsAndKeys('list'));
+  });
+
+  it.each(validDocuments)('counts each array and object of $name one time', ({ document }) => {
+    const { app, ...otherRootKeys } = document as OpenObject;
+    // The list is the last value that the decoder reads, so every other value counts before it.
+    const withListOf = (length: number): OpenObject => ({
+      ...otherRootKeys,
+      app: { ...(app as OpenObject | undefined), listOfTheSpec: Array.from({ length }, () => 1) },
+    });
+    const countOutsideTheList = itemsAndKeysOf(withListOf(0));
+
+    const atTheLimit = decodeAppDocument(withListOf(1_000_000 - countOutsideTheList));
+    const aboveTheLimit = decodeAppDocument(withListOf(1_000_001 - countOutsideTheList));
+
+    expect(atTheLimit.issues).toHaveLength(0);
+    expect(atTheLimit.ok).toBe(true);
+    expect(aboveTheLimit.issues).toHaveLength(1);
+    expect(aboveTheLimit.issues[0]).toStrictEqual(tooManyItemsAndKeys('listOfTheSpec'));
+  });
+
+  it('accepts an object whose keys bring the count to 1,000,000', () => {
+    const document = documentWithItemsAndKeys(1_000_000, { map: { first: 1, second: 2 } });
+
+    const result = decodeAppDocument(document);
+
+    expect(result.issues).toHaveLength(0);
+    expect(result.ok).toBe(true);
+  });
+
+  it('rejects the object whose keys bring the count to 1,000,001, with one issue', () => {
+    const document = documentWithItemsAndKeys(1_000_001, { map: { first: 1, second: 2 } });
+
+    const result = decodeAppDocument(document);
+
+    expect(result.ok).toBe(false);
+    expect(result.issues).toHaveLength(1);
+    expect(result.issues[0]).toStrictEqual(tooManyItemsAndKeys('map'));
+  });
+
+  it('reads an array with no items that comes after 1,000,000 items and keys', () => {
+    const document = decoded(documentWithItemsAndKeys(1_000_000, { after: [] }));
+
+    expect(document.app?.['after']).toStrictEqual([]);
+  });
+
+  it('gives one issue of the limit, and reads no content of a later array or object', () => {
+    const list = Array.from({ length: 1_000_001 }, () => 1);
+    const app = { list, after: [Number.NaN], last: { key: Number.NaN }, empty: [] };
+    // The required key `pages` comes after `app`, so the decoder does not read its object.
+    const { pages, ...otherRootKeys } = minimalDocument();
+
+    const result = decodeAppDocument({ ...otherRootKeys, app, pages });
+
+    expect(result.ok).toBe(false);
+    expect(result.issues).toHaveLength(1);
+    expect(result.issues[0]).toStrictEqual(tooManyItemsAndKeys('list'));
+  });
+
+  it('counts an array at each place where the document holds it', () => {
+    const shared = Array.from({ length: 600_000 }, () => 1);
+
+    const result = decodeAppDocument(documentWith({ app: { first: shared, second: shared } }));
+
+    expect(result.ok).toBe(false);
+    expect(result.issues).toHaveLength(1);
+    expect(result.issues[0]).toStrictEqual(tooManyItemsAndKeys('second'));
+  });
+
+  it('rejects 20 levels of arrays that each hold the level below two times', () => {
+    let value: unknown = 1;
+    for (let level = 0; level < 20; level += 1) {
+      value = [value, value];
+    }
+
+    const result = decodeAppDocument(documentWith({ app: { value } }));
+
+    expect(result.ok).toBe(false);
+    expect(result.issues).toHaveLength(1);
+    expect(result.issues[0].code).toBe('INVALID_VALUE');
+    expect(result.issues[0].message).toContain(
+      'expected at most 1000000 items and keys in a document, got more.',
+    );
+  });
+
+  it('counts the length of an array that has no items', () => {
+    const list = new Array(2_000_000);
+
+    const result = decodeAppDocument(documentWith({ app: { list } }));
+
+    expect(result.ok).toBe(false);
+    expect(result.issues).toHaveLength(1);
+    expect(result.issues[0]).toStrictEqual(tooManyItemsAndKeys('list'));
   });
 });

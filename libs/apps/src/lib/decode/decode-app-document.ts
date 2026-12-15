@@ -20,6 +20,7 @@ import {
   oneOf,
   optional,
   reference,
+  reportedIssues,
   required,
   ROOT_PLACE,
   strictObject,
@@ -108,9 +109,16 @@ const decodeDocument = strictObject<AppDocument>({
  * The function evaluates no expression. It checks the prefix of a reference, and not that the
  * entry exists.
  *
+ * The function accepts a value with at most 1,000,000 items of arrays and keys of objects, and
+ * with at most 100 levels of nesting. A value above one of these limits is an issue. An object
+ * or an array that the value holds at several places is read, counted and copied at each place.
+ *
  * @param json - The value to check, as `JSON.parse` returns it.
- * @returns The document with `ok: true`, or every issue of the value with `ok: false`. The
- * path of an issue is the JSON Pointer of its value.
+ * @returns The document with `ok: true`, or the issues of the value with `ok: false`. The
+ * path of an issue is the JSON Pointer of its value. The list holds the first 100 issues. The
+ * function also adds no issue to a list whose paths and messages already hold 1,000,000
+ * characters (UTF-16 code units). A list that is not complete ends with an issue of the code
+ * `TOO_MANY_ISSUES`.
  * @example
  * const result = decodeAppDocument(JSON.parse(text));
  * if (result.ok) {
@@ -122,7 +130,6 @@ const decodeDocument = strictObject<AppDocument>({
 export function decodeAppDocument(json: unknown): AppResult<AppDocument> {
   const context = newDecodeContext();
   const value = decodeDocument(json, ROOT_PLACE, context);
-  return value === undefined
-    ? { ok: false, issues: context.issues }
-    : { ok: true, value, issues: context.issues };
+  const issues = reportedIssues(context);
+  return value === undefined ? { ok: false, issues } : { ok: true, value, issues };
 }

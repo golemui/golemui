@@ -7,6 +7,7 @@ export const appIssueCodes = [
   'INVALID_REFERENCE',
   'UNSUPPORTED_FORMAT_VERSION',
   'FORBIDDEN_KEY',
+  'TOO_MANY_ISSUES',
 ] as const;
 
 /**
@@ -19,6 +20,8 @@ export const appIssueCodes = [
  * - `INVALID_REFERENCE`: a reference has no prefix, or the prefix of another collection.
  * - `UNSUPPORTED_FORMAT_VERSION`: the package does not read the format version of the document.
  * - `FORBIDDEN_KEY`: an object has the key `__proto__`.
+ * - `TOO_MANY_ISSUES`: the decoder found more issues than the list holds. This issue is the last
+ *   one of the list, and its message has the number of the issues that the decoder found.
  */
 export type AppIssueCode = (typeof appIssueCodes)[number];
 

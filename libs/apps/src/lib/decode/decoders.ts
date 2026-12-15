@@ -15,6 +15,24 @@ import { isOneTemplate } from './one-template.js';
  */
 export const MOST_NESTING_LEVELS = 100;
 
+/**
+ * The most items of arrays and keys of objects in a value that the decoder accepts. The decoder
+ * counts them before it reads an array or an object, at each place that holds it. So the number
+ * of the values that a call reads and copies stays below a fixed number for every input, also
+ * for a value that holds one object or array at many places.
+ */
+export const MOST_ITEMS_AND_KEYS = 1_000_000;
+
+/** The most issues in the list of one call. One more issue says that the list is not complete. */
+export const MOST_REPORTED_ISSUES = 100;
+
+/**
+ * The decoder adds no issue to a list whose paths and messages already hold this number of
+ * UTF-16 code units. A path holds each key in full, so without the limit long keys make a list
+ * much larger than its document.
+ */
+export const MOST_REPORTED_TEXT_LENGTH = 1_000_000;
+
 /** A value under this key would change the prototype of an object that copies the key. */
 const FORBIDDEN_KEY = '__proto__';
 
@@ -40,8 +58,17 @@ export const ROOT_PLACE: Place = { pointer: '', name: '' };
 
 /** The state of one call of the decoder. */
 export type DecodeContext = {
-  /** Every issue that the call found, in the order of the document. */
+  /** The issues that the call reports, in the order of the document. */
   issues: AppIssue[];
+  /** The number of the issues that the call found. `issues` holds the first of them. */
+  issueCount: number;
+  /** The length of the paths and the messages of `issues`, in UTF-16 code units. */
+  issueTextLength: number;
+  /**
+   * The number of the items and keys of the arrays and objects that the call has read, and of
+   * the first one that it did not read because of their limit.
+   */
+  itemAndKeyCount: number;
   /** The objects and arrays that contain the value that the decoder reads now. */
   openContainers: Set<object>;
 };
@@ -112,11 +139,18 @@ type UntypedObjectRules = {
  * @returns A context with no issue and no open container.
  */
 export function newDecodeContext(): DecodeContext {
-  return { issues: [], openContainers: new Set() };
+  return {
+    issues: [],
+    issueCount: 0,
+    issueTextLength: 0,
+    itemAndKeyCount: 0,
+    openContainers: new Set(),
+  };
 }
 
 /**
- * Adds an issue with the severity `error`.
+ * Counts an issue with the severity `error`, and adds it to the list of the call unless the
+ * list is full.
  *
  * @param context - The state of the call.
  * @param code - The cause of the issue.
@@ -129,7 +163,38 @@ export function reportIssue(
   path: string,
   message: string,
 ): void {
+  context.issueCount += 1;
+  const isListFull =
+    context.issues.length >= MOST_REPORTED_ISSUES ||
+    context.issueTextLength >= MOST_REPORTED_TEXT_LENGTH;
+  if (isListFull) {
+    return;
+  }
   context.issues.push({ code, severity: 'error', message, path });
+  context.issueTextLength += path.length + message.length;
+}
+
+/**
+ * Gives the list of issues of a call that has read its value.
+ *
+ * @param context - The state of the call.
+ * @returns The issues of the list. When the call found more, one last issue has both numbers.
+ */
+export function reportedIssues(context: DecodeContext): AppIssue[] {
+  if (context.issueCount === context.issues.length) {
+    return context.issues;
+  }
+  const message =
+    `The decoder found ${context.issueCount} issues, and this list has the first ` +
+    `${context.issues.length}. A list ends at ${MOST_REPORTED_ISSUES} issues or at ` +
+    `${MOST_REPORTED_TEXT_LENGTH} characters of paths and messages.`;
+  const lastIssue: AppIssue = {
+    code: 'TOO_MANY_ISSUES',
+    severity: 'error',
+    message,
+    path: ROOT_PLACE.pointer,
+  };
+  return [...context.issues, lastIssue];
 }
 
 /**
@@ -247,14 +312,16 @@ export function didYouMean(
 }
 
 /**
- * Reads the content of an object or an array, unless it contains itself or its nesting is too
- * deep.
+ * Reads the content of an object or an array, unless it contains itself, its nesting is too
+ * deep, or the items and keys of the call are above their limit. That limit gives one issue, at
+ * the container that brings the count above it.
  *
  * @param container - The object or the array.
  * @param place - The place of the container.
  * @param context - The state of the call.
  * @param readContent - Builds the copy of the container.
- * @returns The copy, or `undefined` when this call or `readContent` reported an issue.
+ * @returns The copy, or `undefined` when the container is not read or `readContent` reported
+ * an issue.
  */
 export function insideContainer<Value>(
   container: object,
@@ -279,11 +346,25 @@ export function insideContainer<Value>(
     reportWrongValue(context, 'INVALID_VALUE', place, expected, got);
     return undefined;
   }
+  // The count never goes down, so after the limit this function reads no content.
+  // It reports nothing here: each open container already has the issue of the limit inside.
+  if (context.itemAndKeyCount > MOST_ITEMS_AND_KEYS) {
+    return undefined;
+  }
+  context.itemAndKeyCount += Array.isArray(container)
+    ? container.length
+    : Object.keys(container).length;
+  if (context.itemAndKeyCount > MOST_ITEMS_AND_KEYS) {
+    const expected = `at most ${MOST_ITEMS_AND_KEYS} items and keys in a document`;
+    reportWrongValue(context, 'INVALID_VALUE', place, expected, 'more');
+    return undefined;
+  }
   context.openContainers.add(container);
-  const issueCountAtStart = context.issues.length;
+  // Not the length of the list: a full list does not grow with a new issue.
+  const issueCountAtStart = context.issueCount;
   const content = readContent();
   context.openContainers.delete(container);
-  return context.issues.length === issueCountAtStart ? content : undefined;
+  return context.issueCount === issueCountAtStart ? content : undefined;
 }
 
 /** Accepts a string. */
