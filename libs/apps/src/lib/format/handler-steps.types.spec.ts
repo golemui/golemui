@@ -230,6 +230,62 @@ describe('the steps of a handler', () => {
     });
   });
 
+  it('accepts the issues of a formErrors step as a map or as one `{{ }}`', () => {
+    acceptStep<FormErrorsStep>({
+      effect: 'formErrors',
+      issues: { email: 'Email is taken', 'address.city': ['Required', 'Too short'], name: null },
+    });
+    acceptStep<FormErrorsStep>({ effect: 'formErrors', issues: {} });
+    acceptStep<FormErrorsStep>({ effect: 'formErrors', issues: '{{ $error.fields }}' });
+  });
+
+  it('rejects issues of a formErrors step that are no map and not one `{{ }}`', () => {
+    // @ts-expect-error the issues as a text are exactly one `{{ }}`
+    acceptStep<FormErrorsStep>({ effect: 'formErrors', issues: 'Saved' });
+    // @ts-expect-error the issues are a map, not a list
+    acceptStep<FormErrorsStep>({ effect: 'formErrors', issues: ['Email is taken'] });
+    // @ts-expect-error the issues are a map, not a number
+    acceptStep<FormErrorsStep>({ effect: 'formErrors', issues: 7 });
+    // @ts-expect-error the issues are a map, not `null`
+    acceptStep<FormErrorsStep>({ effect: 'formErrors', issues: null });
+  });
+
+  it('rejects an issue of one input that is no text, no list of texts and not `null`', () => {
+    // @ts-expect-error an issue of one input is not a map
+    acceptStep<FormErrorsStep>({ effect: 'formErrors', issues: { address: { city: 'Bad' } } });
+    // @ts-expect-error an issue of one input is not a number
+    acceptStep<FormErrorsStep>({ effect: 'formErrors', issues: { email: 7 } });
+    // @ts-expect-error an issue of one input is not a boolean
+    acceptStep<FormErrorsStep>({ effect: 'formErrors', issues: { email: false } });
+    // @ts-expect-error each message of a list is a text
+    acceptStep<FormErrorsStep>({ effect: 'formErrors', issues: { email: ['Required', 7] } });
+  });
+
+  it('accepts the data of an openDialog step as an object or as one `{{ }}`', () => {
+    acceptStep<OpenDialogStep>({
+      effect: 'openDialog',
+      dialog: 'dialogs.editEmail',
+      data: { email: '{{ $event.data.email }}', tags: ['new'], address: { city: 'Girona' } },
+    });
+    acceptStep<OpenDialogStep>({ effect: 'openDialog', dialog: 'dialogs.editEmail', data: {} });
+    acceptStep<OpenDialogStep>({
+      effect: 'openDialog',
+      dialog: 'dialogs.editEmail',
+      data: '{{ $sources.customer.data }}',
+    });
+  });
+
+  it('rejects data of an openDialog step that is no object and not one `{{ }}`', () => {
+    // @ts-expect-error the data as a text is exactly one `{{ }}`
+    acceptStep<OpenDialogStep>({ effect: 'openDialog', dialog: 'dialogs.editEmail', data: 'a' });
+    // @ts-expect-error the data is an object, not a number
+    acceptStep<OpenDialogStep>({ effect: 'openDialog', dialog: 'dialogs.editEmail', data: 7 });
+    // @ts-expect-error the data is an object, not a list
+    acceptStep<OpenDialogStep>({ effect: 'openDialog', dialog: 'dialogs.editEmail', data: [1] });
+    // @ts-expect-error the data is an object, not `null`
+    acceptStep<OpenDialogStep>({ effect: 'openDialog', dialog: 'dialogs.editEmail', data: null });
+  });
+
   it('rejects a key of another effect and an unknown effect', () => {
     // @ts-expect-error a toast step has no key `page`
     acceptStep<ToastStep>({ effect: 'toast', level: 'info', text: 'Saved', page: 'pages.home' });

@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "start": "pages.home",
+  "pages": {
+    "home": {
+      "path": "/",
+      "body": []
+    }
+  }
+}

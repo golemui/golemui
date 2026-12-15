@@ -1,0 +1,477 @@
+{
+  "formatVersion": 1,
+  "start": "pages.products",
+  "app": {
+    "category": "all"
+  },
+  "sources": {
+    "products": {
+      "request": "requests.products.list",
+      "auto": true,
+      "args": {
+        "category": "{{ $app.category }}"
+      }
+    },
+    "product": {
+      "request": "requests.products.get",
+      "auto": true,
+      "args": {
+        "id": "{{ $route.params.id }}"
+      }
+    }
+  },
+  "handlers": {
+    "filterCategory": [
+      {
+        "effect": "set",
+        "path": "app.category",
+        "value": "{{ $event.data.category }}"
+      }
+    ],
+    "openProduct": [
+      {
+        "effect": "navigate",
+        "page": "pages.product",
+        "params": {
+          "id": "{{ $event.detail.key }}"
+        }
+      }
+    ],
+    "backToList": [
+      {
+        "effect": "navigate",
+        "page": "pages.products"
+      }
+    ],
+    "saveProduct": [
+      {
+        "effect": "request",
+        "id": "saved",
+        "request": "requests.products.update",
+        "args": {
+          "id": "{{ $route.params.id }}",
+          "product": "{{ $event.data }}"
+        },
+        "onError": [
+          {
+            "effect": "formErrors",
+            "issues": "{{ $error.fields ?? {} }}"
+          },
+          {
+            "effect": "toast",
+            "level": "error",
+            "text": "Save failed: {{ $error.message }}"
+          }
+        ]
+      },
+      {
+        "effect": "toast",
+        "level": "success",
+        "text": "Saved {{ $results.saved.name }}"
+      },
+      {
+        "effect": "navigate",
+        "page": "pages.products"
+      }
+    ],
+    "askAdjust": [
+      {
+        "effect": "openDialog",
+        "dialog": "dialogs.adjustStock",
+        "context": {
+          "id": "{{ $route.params.id }}",
+          "name": "{{ $event.data.name }}"
+        }
+      }
+    ],
+    "applyAdjust": [
+      {
+        "effect": "validate"
+      },
+      {
+        "effect": "request",
+        "request": "requests.products.adjustStock",
+        "args": {
+          "id": "{{ $dialog.id }}",
+          "change": "{{ $event.data.change }}",
+          "reason": "{{ $event.data.reason }}"
+        },
+        "onError": [
+          {
+            "effect": "formErrors",
+            "issues": "{{ $error.fields ?? {} }}"
+          },
+          {
+            "effect": "toast",
+            "level": "error",
+            "text": "{{ $error.message }}"
+          }
+        ]
+      },
+      {
+        "effect": "closeDialog"
+      },
+      {
+        "effect": "reload",
+        "source": "sources.product"
+      },
+      {
+        "effect": "toast",
+        "level": "success",
+        "text": "Stock updated"
+      }
+    ],
+    "cancelAdjust": [
+      {
+        "effect": "closeDialog"
+      }
+    ]
+  },
+  "pages": {
+    "products": {
+      "path": "/products",
+      "uses": ["sources.products"],
+      "body": [
+        {
+          "kind": "display",
+          "type": "heading",
+          "uid": "title",
+          "props": {
+            "text": "Products",
+            "level": 1
+          }
+        },
+        {
+          "kind": "input",
+          "type": "select",
+          "path": "category",
+          "label": "Category",
+          "defaultValue": "all",
+          "on": {
+            "change": "handlers.filterCategory"
+          },
+          "props": {
+            "options": [
+              {
+                "label": "All",
+                "value": "all"
+              },
+              {
+                "label": "Tools",
+                "value": "tools"
+              },
+              {
+                "label": "Garden",
+                "value": "garden"
+              },
+              {
+                "label": "Kitchen",
+                "value": "kitchen"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "display",
+          "type": "alert",
+          "uid": "loading",
+          "include": {
+            "when": "$sources.products.status === 'loading'"
+          },
+          "props": {
+            "level": "info",
+            "text": "Loading products..."
+          }
+        },
+        {
+          "kind": "display",
+          "type": "alert",
+          "uid": "failed",
+          "include": {
+            "when": "$sources.products.status === 'error'"
+          },
+          "props": {
+            "level": "error",
+            "text": "Could not load the products: {{ $sources.products.error.message }}"
+          }
+        },
+        {
+          "kind": "display",
+          "type": "table",
+          "uid": "list",
+          "on": {
+            "rowClick": "handlers.openProduct"
+          },
+          "props": {
+            "rowKey": "id",
+            "rows": "{{ $sources.products.data ?? [] }}",
+            "columns": [
+              {
+                "field": "name",
+                "label": "Name"
+              },
+              {
+                "field": "sku",
+                "label": "SKU"
+              },
+              {
+                "field": "price",
+                "label": "Price"
+              },
+              {
+                "field": "stock",
+                "label": "Stock"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "product": {
+      "path": "/products/:id",
+      "uses": ["sources.product"],
+      "draft": {
+        "from": "sources.product"
+      },
+      "on": {
+        "submit": "handlers.saveProduct"
+      },
+      "states": {
+        "onSale": "$form.onSale === true"
+      },
+      "body": [
+        {
+          "kind": "display",
+          "type": "heading",
+          "uid": "title",
+          "props": {
+            "text": "Product {{ $sources.product.data?.name ?? '' }}",
+            "level": 1
+          }
+        },
+        {
+          "kind": "input",
+          "type": "textinput",
+          "path": "name",
+          "label": "Name",
+          "validator": {
+            "type": "string",
+            "required": true
+          }
+        },
+        {
+          "kind": "input",
+          "type": "textinput",
+          "path": "sku",
+          "label": "SKU",
+          "validator": {
+            "type": "string",
+            "required": true
+          }
+        },
+        {
+          "kind": "input",
+          "type": "textinput",
+          "path": "ean",
+          "label": "Barcode"
+        },
+        {
+          "kind": "input",
+          "type": "number",
+          "path": "price",
+          "label": "Price",
+          "validator": {
+            "type": "number",
+            "required": true,
+            "minimum": 0
+          }
+        },
+        {
+          "kind": "input",
+          "type": "number",
+          "path": "stock",
+          "label": "Stock",
+          "readonly": true
+        },
+        {
+          "kind": "input",
+          "type": "select",
+          "path": "category",
+          "label": "Category",
+          "props": {
+            "options": [
+              {
+                "label": "Tools",
+                "value": "tools"
+              },
+              {
+                "label": "Garden",
+                "value": "garden"
+              },
+              {
+                "label": "Kitchen",
+                "value": "kitchen"
+              }
+            ]
+          },
+          "validator": {
+            "type": "string",
+            "required": true
+          }
+        },
+        {
+          "kind": "input",
+          "type": "toggle",
+          "path": "active",
+          "label": "Active"
+        },
+        {
+          "kind": "input",
+          "type": "toggle",
+          "path": "onSale",
+          "label": "On sale"
+        },
+        {
+          "kind": "input",
+          "type": "number",
+          "path": "salePrice",
+          "label": "Sale price",
+          "include": {
+            "in": ["onSale"]
+          },
+          "validator": {
+            "type": "number",
+            "required": true,
+            "minimum": 0
+          }
+        },
+        {
+          "kind": "layout",
+          "type": "grid",
+          "uid": "buttons",
+          "props": {
+            "direction": "row",
+            "justify": "end"
+          },
+          "children": [
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "back",
+              "label": "Back",
+              "on": {
+                "click": "handlers.backToList"
+              }
+            },
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "adjust",
+              "label": "Adjust stock",
+              "props": {
+                "variant": "outlined"
+              },
+              "on": {
+                "click": "handlers.askAdjust"
+              }
+            },
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "save",
+              "actionType": "submit",
+              "label": "{{ $handlers.saveProduct.status === 'running' ? 'Saving...' : 'Save' }}",
+              "disabled": {
+                "when": "$handlers.saveProduct.status === 'running'"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "dialogs": {
+    "adjustStock": {
+      "title": "Adjust stock",
+      "body": [
+        {
+          "kind": "display",
+          "type": "text",
+          "uid": "intro",
+          "props": {
+            "text": "Adjust the stock of {{ $dialog.name }}."
+          }
+        },
+        {
+          "kind": "input",
+          "type": "number",
+          "path": "change",
+          "label": "Change",
+          "validator": {
+            "type": "number",
+            "required": true
+          }
+        },
+        {
+          "kind": "input",
+          "type": "select",
+          "path": "reason",
+          "label": "Reason",
+          "props": {
+            "options": [
+              {
+                "label": "Delivery",
+                "value": "delivery"
+              },
+              {
+                "label": "Sale",
+                "value": "sale"
+              },
+              {
+                "label": "Damage",
+                "value": "damage"
+              },
+              {
+                "label": "Count",
+                "value": "count"
+              }
+            ]
+          },
+          "validator": {
+            "type": "string",
+            "required": true
+          }
+        },
+        {
+          "kind": "layout",
+          "type": "grid",
+          "uid": "buttons",
+          "props": {
+            "direction": "row",
+            "justify": "end"
+          },
+          "children": [
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "cancel",
+              "label": "Cancel",
+              "on": {
+                "click": "handlers.cancelAdjust"
+              }
+            },
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "apply",
+              "label": "Apply",
+              "on": {
+                "click": "handlers.applyAdjust"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

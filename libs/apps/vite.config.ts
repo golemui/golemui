@@ -9,7 +9,10 @@ export default defineConfig(() => ({
   cacheDir: '../../node_modules/.vite/libs/apps',
   plugins: [
     nxViteTsPaths(),
-    nxCopyAssetsPlugin(['*.md']),
+    nxCopyAssetsPlugin([
+      '*.md',
+      { input: 'src/schemas', glob: '*.schema.json', output: 'schemas' },
+    ]),
     dts({
       entryRoot: 'src',
       tsconfigPath: join(__dirname, 'tsconfig.lib.json'),

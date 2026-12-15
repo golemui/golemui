@@ -1,0 +1,154 @@
+[
+  {
+    "name": "no `formatVersion`",
+    "document": {
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"formatVersion\" on the app document. Add \"formatVersion\": 1.",
+        "path": "/formatVersion"
+      }
+    ]
+  },
+  {
+    "name": "a version as a string",
+    "document": {
+      "formatVersion": "1",
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"formatVersion\" on the app document: expected the number 1, got the string \"1\".",
+        "path": "/formatVersion"
+      }
+    ]
+  },
+  {
+    "name": "a version that is newer than the package",
+    "document": {
+      "formatVersion": 2,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNSUPPORTED_FORMAT_VERSION",
+        "severity": "error",
+        "message": "Unsupported format version 2. This version of @golemui/apps reads the format version 1. A newer document needs a newer version of the package.",
+        "path": "/formatVersion"
+      }
+    ]
+  },
+  {
+    "name": "the version 0",
+    "document": {
+      "formatVersion": 0,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNSUPPORTED_FORMAT_VERSION",
+        "severity": "error",
+        "message": "Unsupported format version 0. This version of @golemui/apps reads the format version 1.",
+        "path": "/formatVersion"
+      }
+    ]
+  },
+  {
+    "name": "a version that is no whole number",
+    "document": {
+      "formatVersion": 1.5,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNSUPPORTED_FORMAT_VERSION",
+        "severity": "error",
+        "message": "Unsupported format version 1.5. This version of @golemui/apps reads the format version 1.",
+        "path": "/formatVersion"
+      }
+    ]
+  },
+  {
+    "name": "a negative version",
+    "document": {
+      "formatVersion": -1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNSUPPORTED_FORMAT_VERSION",
+        "severity": "error",
+        "message": "Unsupported format version -1. This version of @golemui/apps reads the format version 1.",
+        "path": "/formatVersion"
+      }
+    ]
+  },
+  {
+    "name": "the key `version` in place of `formatVersion`",
+    "document": {
+      "version": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"version\" on the app document. Allowed keys: $schema, formatVersion, start, app, sources, handlers, pages, dialogs. Did you mean \"formatVersion\"?",
+        "path": "/version"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"formatVersion\" on the app document. Add \"formatVersion\": 1.",
+        "path": "/formatVersion"
+      }
+    ]
+  }
+]

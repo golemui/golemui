@@ -1,0 +1,139 @@
+[
+  {
+    "name": "a source that is null",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "sources": {
+        "customers": null
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid source \"customers\": expected a source object, got null.",
+        "path": "/sources/customers"
+      }
+    ]
+  },
+  {
+    "name": "a source with an address in place of a request",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "sources": {
+        "customers": {
+          "url": "/api/customers"
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"url\" on source \"customers\". Allowed keys: request, auto, ssr, pick, args.",
+        "path": "/sources/customers/url"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"request\" on source \"customers\".",
+        "path": "/sources/customers/request"
+      }
+    ]
+  },
+  {
+    "name": "values of a wrong type",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "sources": {
+        "customers": {
+          "request": "requests.a",
+          "auto": "yes",
+          "ssr": 1,
+          "pick": "id",
+          "args": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"auto\" on source \"customers\": expected a boolean, got the string \"yes\".",
+        "path": "/sources/customers/auto"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"ssr\" on source \"customers\": expected a boolean, got the number 1.",
+        "path": "/sources/customers/ssr"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"pick\" on source \"customers\": expected an array, got the string \"id\".",
+        "path": "/sources/customers/pick"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"args\" on source \"customers\": expected an object, got an array of 0 items.",
+        "path": "/sources/customers/args"
+      }
+    ]
+  },
+  {
+    "name": "an item of `pick` that is no string",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "sources": {
+        "customers": {
+          "request": "requests.a",
+          "pick": ["id", 5, null]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid item at index 1: expected a string, got the number 5.",
+        "path": "/sources/customers/pick/1"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid item at index 2: expected a string, got null.",
+        "path": "/sources/customers/pick/2"
+      }
+    ]
+  }
+]

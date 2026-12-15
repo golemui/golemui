@@ -1,0 +1,182 @@
+[
+  {
+    "name": "a dialog that is an array",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "dialogs": {
+        "confirm": []
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid dialog \"confirm\": expected a dialog object, got an array of 0 items.",
+        "path": "/dialogs/confirm"
+      }
+    ]
+  },
+  {
+    "name": "a dialog with the keys of a page",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "dialogs": {
+        "confirm": {
+          "path": "/confirm",
+          "on": {
+            "submit": "handlers.a"
+          },
+          "draft": {
+            "from": "sources.a"
+          },
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"path\" on dialog \"confirm\". Allowed keys: title, uses, states, body.",
+        "path": "/dialogs/confirm/path"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"on\" on dialog \"confirm\". Allowed keys: title, uses, states, body.",
+        "path": "/dialogs/confirm/on"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"draft\" on dialog \"confirm\". Allowed keys: title, uses, states, body.",
+        "path": "/dialogs/confirm/draft"
+      }
+    ]
+  },
+  {
+    "name": "no `body`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "dialogs": {
+        "confirm": {
+          "title": "Sure?"
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"body\" on dialog \"confirm\".",
+        "path": "/dialogs/confirm/body"
+      }
+    ]
+  },
+  {
+    "name": "the key `form` in place of `body`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "dialogs": {
+        "confirm": {
+          "form": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"form\" on dialog \"confirm\". Allowed keys: title, uses, states, body. Did you mean \"body\"?",
+        "path": "/dialogs/confirm/form"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"body\" on dialog \"confirm\".",
+        "path": "/dialogs/confirm/body"
+      }
+    ]
+  },
+  {
+    "name": "values of a wrong type, and a wrong widget in the body",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "dialogs": {
+        "confirm": {
+          "title": 5,
+          "uses": ["orders"],
+          "states": {
+            "long": 1
+          },
+          "body": [
+            {
+              "kind": "display"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"title\" on dialog \"confirm\": expected a string, got the number 5.",
+        "path": "/dialogs/confirm/title"
+      },
+      {
+        "code": "INVALID_REFERENCE",
+        "severity": "error",
+        "message": "Invalid item at index 0: expected a reference such as \"sources.<id>\", got the string \"orders\". Write \"sources.orders\".",
+        "path": "/dialogs/confirm/uses/0"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid state \"long\": expected a string, got the number 1.",
+        "path": "/dialogs/confirm/states/long"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"type\" on a widget.",
+        "path": "/dialogs/confirm/body/0/type"
+      }
+    ]
+  }
+]

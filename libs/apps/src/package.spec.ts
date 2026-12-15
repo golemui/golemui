@@ -30,6 +30,15 @@ describe('the package files of @golemui/apps', () => {
     });
   });
 
+  it('gives each JSON Schema file as a raw file below `schemas`', () => {
+    const manifest: { exports: Record<string, unknown>; files: string[] } = JSON.parse(
+      readFileSync(join(LIBRARY_DIRECTORY, 'package.json'), 'utf8'),
+    );
+
+    expect(manifest.exports['./schemas/*.schema.json']).toBe('./schemas/*.schema.json');
+    expect(manifest.files).toContain('schemas');
+  });
+
   it('writes the `.js` extension in each relative import of a source file', () => {
     // The declaration files keep these paths. A host with node16 module resolution resolves a
     // relative import of an ES module only with its extension.
