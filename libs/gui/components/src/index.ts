@@ -29,6 +29,8 @@ export { GuiDropdown, GuiDropdownEvents } from './lib/components/dropdown';
 export type { GuiFilterEventDetail } from './lib/components/dropdown';
 export { GuiErrors } from './lib/components/errors';
 export { GuiLabel } from './lib/components/label';
+export { GuiLink } from './lib/components/link';
+export type { GuiLinkTarget, GuiLinkVariant } from './lib/components/link';
 export { GuiList, GuiListEvents } from './lib/components/list';
 export {
   createListItemMapper,

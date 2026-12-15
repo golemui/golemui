@@ -16,7 +16,8 @@ body {
   line-height: 1.5;
 }
 
-a {
+// Not a gui-link's: the playground's rules are not in a layer, so they would win over its look.
+a:not(gui-link a) {
   color: var(--gui-intent-primary);
 }
 
@@ -287,4 +288,18 @@ code {
     content: 'gui-* events show here';
     color: var(--gui-text-secondary);
   }
+}
+
+// Icons for the pages that show one: an app brings its own icon font, the playground draws two
+// glyphs as text.
+.pg-icon-arrow::before {
+  content: '→';
+}
+
+.pg-icon-external::before {
+  content: '↗';
+}
+
+.pg-icon-arrow:dir(rtl)::before {
+  content: '←';
 }

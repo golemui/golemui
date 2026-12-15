@@ -33,6 +33,7 @@ export type {
   GridGap,
   GridJustify,
   GridProps,
+  LinkProps,
   ListItem,
   ListProps,
   MarkdownProps,

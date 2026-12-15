@@ -112,6 +112,18 @@ describe('a strict style-src-attr policy', () => {
     expectNoViolations();
   });
 
+  it('allows a gui-link to render in every look, take focus and turn to text', () => {
+    cy.mount(
+      html`<p>Read <gui-link label="the guide" href="#guide" icon="icon-help"></gui-link>.</p>
+        <gui-link label="Start" href="#start" variant="button" size="sm"></gui-link>
+        <gui-link label="Plans" href="#plans" variant="outlined" target="_blank"></gui-link>`,
+    );
+    cy.get('gui-link a').first().focus();
+    cy.get('gui-link').eq(1).invoke('prop', 'href', 'javascript:void(0)');
+    cy.get('gui-link .gui-link--inert').should('have.length', 1);
+    expectNoViolations();
+  });
+
   it('allows a gui-breadcrumb to render its separators, wrap and fire', () => {
     cy.mount(
       html`<div id="box">

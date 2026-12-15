@@ -241,6 +241,28 @@
   </div>
       </div>
     </gui-checkbox>
+    <p>
+      Read the
+      <gui-link      uid="terms-link" label="terms" href="/terms" target="_blank" rel="ugc" data-golemui-ssr defer-hydration><a
+      id="terms-link"
+      class=" gui-link gui-link--inline "
+      data-cy="terms-link_link"
+      href="/terms"
+      target="_blank"
+      rel="ugc noopener noreferrer"
+
+
+      ><span>terms</span></a
+    ></gui-link>.
+      <!-- A property, so the unsafe href reaches the server render and nothing else: the markup
+      must not hold it anywhere. The client has no href, so it renders the same text. -->
+      <gui-link    uid="unsafe-link" label="Run" data-golemui-ssr defer-hydration><span
+        id="unsafe-link"
+        class="gui-link gui-link--inert"
+        data-cy="unsafe-link_link"
+        ><span>Run</span></span
+      ></gui-link>
+    </p>
     <gui-slider      uid="seats" name="seats" label="Seats" value="12" maximum="50" class="gui-field" data-golemui-ssr defer-hydration>
       <label class="gui-label" for="seats" data-cy="seats_label" id="seats_label">
       <span class="gui-label__text"

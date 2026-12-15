@@ -45,20 +45,16 @@
               "uid": "tabButton"
             },
             {
-              "label": "Menu Button Component",
-              "uid": "tabMenuButton"
-            },
-            {
-              "label": "Menu Component",
-              "uid": "tabMenu"
-            },
-            {
               "label": "Calendar Component",
               "uid": "tabCalendar"
             },
             {
               "label": "Checkbox Component",
               "uid": "tabCheckbox"
+            },
+            {
+              "label": "Checkbox Group Component",
+              "uid": "tabCheckboxGroup"
             },
             {
               "label": "Currency Component",
@@ -101,12 +97,12 @@
               "uid": "tabGrid"
             },
             {
-              "label": "Sidebar Layout",
-              "uid": "tabSidebar"
-            },
-            {
               "label": "Image Component",
               "uid": "tabImage"
+            },
+            {
+              "label": "Link Component",
+              "uid": "tabLink"
             },
             {
               "label": "List Component",
@@ -121,6 +117,14 @@
               "uid": "tabMarkdownText"
             },
             {
+              "label": "Menu Button Component",
+              "uid": "tabMenuButton"
+            },
+            {
+              "label": "Menu Component",
+              "uid": "tabMenu"
+            },
+            {
               "label": "Multi Dropdown Component",
               "uid": "tabMultiDropdown"
             },
@@ -129,8 +133,44 @@
               "uid": "tabMultiList"
             },
             {
+              "label": "Multi Range Calendar Component",
+              "uid": "tabMultiRangeCalendar"
+            },
+            {
+              "label": "Multi Range Date Input Component",
+              "uid": "tabMultiRangeDateInput"
+            },
+            {
+              "label": "Multi Range Date Picker Component",
+              "uid": "tabMultiRangeDatePicker"
+            },
+            {
+              "label": "Multi Range Date Time Calendar Component",
+              "uid": "tabMultiRangeDateTimeCalendar"
+            },
+            {
+              "label": "Multi Range Date Time Input Component",
+              "uid": "tabMultiRangeDateTimeInput"
+            },
+            {
+              "label": "Multi Range Date Time Picker Component",
+              "uid": "tabMultiRangeDateTimePicker"
+            },
+            {
+              "label": "Multi Range Time Input Component",
+              "uid": "tabMultiRangeTimeInput"
+            },
+            {
+              "label": "Multi Range Time Picker Component",
+              "uid": "tabMultiRangeTimePicker"
+            },
+            {
               "label": "Number Component",
               "uid": "tabNumber"
+            },
+            {
+              "label": "OTP Component",
+              "uid": "tabOtp"
             },
             {
               "label": "Password Component",
@@ -145,22 +185,6 @@
               "uid": "tabRadiogroup"
             },
             {
-              "label": "Checkbox Group Component",
-              "uid": "tabCheckboxGroup"
-            },
-            {
-              "label": "Rating Component",
-              "uid": "tabRating"
-            },
-            {
-              "label": "Spinner Component",
-              "uid": "tabSpinner"
-            },
-            {
-              "label": "Table Component",
-              "uid": "tabTable"
-            },
-            {
               "label": "Range Calendar Component",
               "uid": "tabRangeCalendar"
             },
@@ -171,14 +195,6 @@
             {
               "label": "Range Date Picker Component",
               "uid": "tabRangeDatePicker"
-            },
-            {
-              "label": "Range Time Input Component",
-              "uid": "tabRangeTimeInput"
-            },
-            {
-              "label": "Range Time Picker Component",
-              "uid": "tabRangeTimePicker"
             },
             {
               "label": "Range Date Time Calendar Component",
@@ -193,44 +209,20 @@
               "uid": "tabRangeDateTimePicker"
             },
             {
-              "label": "Multi Range Calendar Component",
-              "uid": "tabMultiRangeCalendar"
-            },
-            {
-              "label": "Multi Range Date Input Component",
-              "uid": "tabMultiRangeDateInput"
-            },
-            {
-              "label": "Multi Range Time Input Component",
-              "uid": "tabMultiRangeTimeInput"
-            },
-            {
-              "label": "Multi Range Date Time Input Component",
-              "uid": "tabMultiRangeDateTimeInput"
-            },
-            {
-              "label": "Multi Range Date Time Calendar Component",
-              "uid": "tabMultiRangeDateTimeCalendar"
-            },
-            {
-              "label": "Multi Range Date Time Picker Component",
-              "uid": "tabMultiRangeDateTimePicker"
-            },
-            {
-              "label": "Multi Range Time Picker Component",
-              "uid": "tabMultiRangeTimePicker"
-            },
-            {
-              "label": "Multi Range Date Picker Component",
-              "uid": "tabMultiRangeDatePicker"
-            },
-            {
-              "label": "OTP Component",
-              "uid": "tabOtp"
-            },
-            {
               "label": "Range Slider Component",
               "uid": "tabRangeSlider"
+            },
+            {
+              "label": "Range Time Input Component",
+              "uid": "tabRangeTimeInput"
+            },
+            {
+              "label": "Range Time Picker Component",
+              "uid": "tabRangeTimePicker"
+            },
+            {
+              "label": "Rating Component",
+              "uid": "tabRating"
             },
             {
               "label": "Repeater Component",
@@ -241,8 +233,20 @@
               "uid": "tabSelect"
             },
             {
+              "label": "Sidebar Layout",
+              "uid": "tabSidebar"
+            },
+            {
               "label": "Slider Component",
               "uid": "tabSlider"
+            },
+            {
+              "label": "Spinner Component",
+              "uid": "tabSpinner"
+            },
+            {
+              "label": "Table Component",
+              "uid": "tabTable"
             },
             {
               "label": "Tags Component",
@@ -257,12 +261,12 @@
               "uid": "tabTextinput"
             },
             {
-              "label": "Time Picker Component",
-              "uid": "tabTimePicker"
-            },
-            {
               "label": "Time Input Component",
               "uid": "tabTimeInput"
+            },
+            {
+              "label": "Time Picker Component",
+              "uid": "tabTimePicker"
             },
             {
               "label": "Toggle Component",
@@ -1046,6 +1050,107 @@
                   "ariaLabel": "Close",
                   "tooltip": "Closes without saving"
                 }
+              }
+            ]
+          },
+          {
+            "uid": "tabLink",
+            "kind": "layout",
+            "type": "grid",
+            "children": [
+              {
+                "kind": "action",
+                "type": "link",
+                "label": "Read the setup guide",
+                "on": {
+                  "click": "linkClicked"
+                },
+                "props": {
+                  "href": "#setup"
+                }
+              },
+              {
+                "kind": "action",
+                "type": "link",
+                "label": "Start free",
+                "props": {
+                  "href": "#start",
+                  "variant": "button"
+                }
+              },
+              {
+                "kind": "action",
+                "type": "link",
+                "label": "Compare plans",
+                "props": {
+                  "href": "#plans",
+                  "variant": "outlined",
+                  "icon": "arrow_forward",
+                  "iconPosition": "right"
+                }
+              },
+              {
+                "kind": "action",
+                "type": "link",
+                "label": "GolemUI on GitHub",
+                "props": {
+                  "href": "https://github.com/golemui/golemui",
+                  "target": "_blank",
+                  "icon": "open_in_new",
+                  "iconPosition": "right"
+                }
+              },
+              {
+                "kind": "action",
+                "type": "link",
+                "props": {
+                  "href": "mailto:hello@example.com",
+                  "variant": "outlined",
+                  "icon": "mail",
+                  "ariaLabel": "Email us",
+                  "tooltip": "Opens your email app"
+                }
+              },
+              {
+                "kind": "action",
+                "type": "link",
+                "label": "Coming soon",
+                "disabled": true,
+                "props": {
+                  "href": "#soon",
+                  "variant": "button"
+                }
+              },
+              {
+                "kind": "action",
+                "type": "link",
+                "label": "An unsafe href renders as text",
+                "props": {
+                  "href": "javascript:alert(1)"
+                }
+              },
+              {
+                "kind": "layout",
+                "type": "grid",
+                "props": {
+                  "direction": "row"
+                },
+                "children": [
+                  {
+                    "kind": "input",
+                    "type": "textinput",
+                    "path": "links.orderId",
+                    "label": "Order number"
+                  },
+                  {
+                    "kind": "action",
+                    "type": "link",
+                    "label": "Track order {{ $form.links?.orderId || \"…\" }}",
+                    "props": {
+                      "href": "#order-{{ $form.links?.orderId || \"none\" }}"
+                    }
+                  }
+                ]
               }
             ]
           },

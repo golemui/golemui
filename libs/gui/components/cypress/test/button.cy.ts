@@ -56,14 +56,6 @@ describe('gui-button', () => {
       cy.get('gui-button').invoke('prop', 'label', '');
       button().should('have.attr', 'aria-label', 'Store');
     });
-
-    it('names an icon-only link too', () => {
-      cy.mount(
-        html`<gui-button href="/help" icon="icon-help" button-aria-label="Help"></gui-button>`,
-      );
-
-      cy.get('gui-button a').should('have.attr', 'aria-label', 'Help');
-    });
   });
 
   describe('states', () => {
@@ -147,44 +139,6 @@ describe('gui-button', () => {
     });
   });
 
-  describe('as a link', () => {
-    const link = () => cy.get('gui-button a');
-
-    it('renders a link with href, styled like a button', () => {
-      cy.mount(
-        html`<gui-button
-          label="Docs"
-          href="https://golemui.com"
-          target="_blank"
-          rel="noopener"
-          variant="outlined"
-        ></gui-button>`,
-      );
-
-      cy.get('gui-button button').should('not.exist');
-      link()
-        .should('have.attr', 'href', 'https://golemui.com')
-        .and('have.attr', 'target', '_blank')
-        .and('have.attr', 'rel', 'noopener')
-        .and('have.class', 'gui-button--outlined')
-        .and('contain.text', 'Docs');
-    });
-
-    it('drops its href while disabled, and stays a link', () => {
-      const onClick = cy.spy().as('click');
-      cy.mount(
-        html`<gui-button label="Docs" href="#docs" disabled @click=${onClick}></gui-button>`,
-      );
-
-      link().should('not.have.attr', 'href');
-      link().should('have.attr', 'role', 'link');
-      link().should('have.attr', 'aria-disabled', 'true');
-      link().click();
-
-      cy.get('@click').should('not.have.been.called');
-    });
-  });
-
   describe('as an invoker', () => {
     it('toggles a popover with commandfor and command, which anchors to its inner button', () => {
       cy.mount(
@@ -250,20 +204,6 @@ describe('gui-button', () => {
       cy.get('#row-actions').should('match', ':popover-open');
       cy.focused().should('have.attr', 'value', 'edit');
     });
-
-    it('leaves commandfor off a link', () => {
-      cy.mount(
-        html`<gui-button
-          label="Docs"
-          href="#docs"
-          commandfor="edit"
-          command="show-modal"
-        ></gui-button>`,
-      );
-
-      cy.get('gui-button a').should('not.have.attr', 'commandfor');
-      cy.get('gui-button a').should('not.have.attr', 'command');
-    });
   });
 
   describe('description', () => {
@@ -278,15 +218,6 @@ describe('gui-button', () => {
         tooltip.remove();
         button().should('not.have.attr', 'aria-describedby');
       });
-    });
-
-    it('passes aria-describedby on to its inner link', () => {
-      cy.mount(
-        html`<gui-button label="Docs" href="#docs" aria-describedby="docs-hint"></gui-button>
-          <p id="docs-hint">Opens in this tab</p>`,
-      );
-
-      cy.get('gui-button a').should('have.attr', 'aria-describedby', 'docs-hint');
     });
   });
 });

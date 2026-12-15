@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Link · GolemUI Components playground</title>
+    <link rel="stylesheet" href="/src/styles.scss" />
+  </head>
+  <body>
+    <main class="pg-main">
+      <section class="pg-section">
+        <h1>gui-link</h1>
+        <p>
+          A native link, in text or with the look of a button. It follows only http, https, mailto,
+          tel and relative URLs: any other href, such as <code>javascript:</code>, renders its label
+          as plain text and warns in the console. Tab to a link and press Enter to follow it.
+        </p>
+      </section>
+
+      <section class="pg-section">
+        <h2>In text</h2>
+        <div class="pg-stack">
+          <p>
+            Read the <gui-link label="getting started guide" href="#guide"></gui-link> before you
+            set up a workspace, or
+            <gui-link label="write to us" href="mailto:hello@example.com"></gui-link>.
+          </p>
+          <p>
+            Call <gui-link label="+34 600 000 000" href="tel:+34600000000"></gui-link> on weekdays.
+          </p>
+          <p>
+            A link that opens a new page:
+            <gui-link
+              label="the changelog"
+              href="https://golemui.com"
+              target="_blank"
+              icon="pg-icon-external"
+              icon-position="right"
+            ></gui-link>
+          </p>
+        </div>
+      </section>
+
+      <section class="pg-section">
+        <h2>Like a button</h2>
+        <div class="pg-row">
+          <gui-link label="Start free" href="#start" variant="button"></gui-link>
+          <gui-link label="Compare plans" href="#plans" variant="outlined"></gui-link>
+          <gui-link
+            label="Next step"
+            href="#next"
+            variant="button"
+            icon="pg-icon-arrow"
+            icon-position="right"
+          ></gui-link>
+        </div>
+        <div class="pg-row">
+          <gui-link label="Small" href="#small" variant="button" size="sm"></gui-link>
+          <gui-link label="Medium" href="#medium" variant="button"></gui-link>
+          <gui-link label="Large" href="#large" variant="button" size="lg"></gui-link>
+          <gui-link label="Small" href="#small" variant="outlined" size="sm"></gui-link>
+          <gui-link label="Large" href="#large" variant="outlined" size="lg"></gui-link>
+        </div>
+        <div class="pg-row">
+          <gui-link
+            href="#next"
+            variant="outlined"
+            icon="pg-icon-arrow"
+            link-aria-label="Next page"
+          ></gui-link>
+          <span>An icon-only link, named by <code>link-aria-label</code>.</span>
+        </div>
+      </section>
+
+      <section class="pg-section">
+        <h2>As text</h2>
+        <div class="pg-stack">
+          <p>
+            A <code>javascript:</code> href:
+            <gui-link label="Run a script" href="javascript:alert(1)" variant="button"></gui-link>
+          </p>
+          <p>
+            A <code>data:</code> href:
+            <gui-link label="Open the document" href="data:text/html,hello"></gui-link>
+          </p>
+          <p>No href: <gui-link label="Coming soon"></gui-link></p>
+        </div>
+      </section>
+
+      <section class="pg-section">
+        <h2>In a narrow column</h2>
+        <div class="pg-narrow">
+          <p>
+            A long inline link wraps with the text:
+            <gui-link
+              label="the terms of service and the privacy policy of the workspace"
+              href="#terms"
+            ></gui-link>
+          </p>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/pages/link.ts"></script>
+  </body>
+</html>

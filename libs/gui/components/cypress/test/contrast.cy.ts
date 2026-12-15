@@ -281,6 +281,35 @@ describe('control boundaries (WCAG 1.4.11)', () => {
         });
       });
 
+      // A link that looks like a button shows where it is by its fill or its border, and the focus
+      // ring of each look shows where focus is: each needs 3:1 against the page. axe checks the
+      // text.
+      it('gui-link: the fill, the border and the focus ring reach 3:1 against the page', () => {
+        cy.mount(
+          html`<p><gui-link label="Docs" href="#docs"></gui-link></p>
+            <p><gui-link label="Start" href="#start" variant="button"></gui-link></p>
+            <p><gui-link label="Plans" href="#plans" variant="outlined"></gui-link></p>`,
+        );
+
+        const page = () => toRgb(getComputedStyle(document.body).backgroundColor, [255, 255, 255]);
+        cy.get('gui-link a.gui-link--button').should(([link]) => {
+          const fill = toRgb(getComputedStyle(link).backgroundColor, page());
+          expect(contrast(fill, page()), 'fill against the page').to.be.gte(3);
+        });
+        cy.get('gui-link a.gui-link--outlined').should(([link]) => {
+          const border = toRgb(getComputedStyle(link).borderTopColor, page());
+          expect(contrast(border, page()), 'border against the page').to.be.gte(3);
+        });
+        for (const variant of ['inline', 'button', 'outlined']) {
+          cy.get(`gui-link a.gui-link--${variant}`).focus();
+          cy.get(`gui-link a.gui-link--${variant}`).should(([link]) => {
+            expect(getComputedStyle(link).outlineStyle, `${variant} focus ring`).to.equal('solid');
+            const ring = toRgb(getComputedStyle(link).outlineColor, page());
+            expect(contrast(ring, page()), `${variant} focus ring against the page`).to.be.gte(3);
+          });
+        }
+      });
+
       // The header row's text is the column's name: it needs 4.5:1 against the row's tint. The cell
       // borders only decorate: the header cells and the alignment show the table's structure, so
       // WCAG 1.4.11 asks nothing of them. The focus ring of a scrollable table shows where focus is.

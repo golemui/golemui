@@ -12,5 +12,6 @@ it. The release notes and the migration guide of a major version are written fro
 
 ## Removed in v3.0.0
 
-| API | Package | Deprecated in | Use instead | Why |
-| --- | ------- | ------------- | ----------- | --- |
+| API                                  | Package                   | Deprecated in | Use instead                   | Why                                                                                                                                                                |
+| ------------------------------------ | ------------------------- | ------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `gui-button` `href`, `target`, `rel` | `@golemui/gui-components` | —             | `<gui-link variant="button">` | `gui-link` is the only element that renders `<a href>`, and it checks the URL. `gui-button` passed `href` through unchecked, and is removed without a deprecation. |

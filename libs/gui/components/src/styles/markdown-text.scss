@@ -57,13 +57,7 @@ gui-markdown-text {
 
   /* Links */
   a {
-    color: var(--gui-md-link-color);
-    text-decoration: underline;
-
-    &:hover,
-    &:visited {
-      color: var(--gui-md-link-hover-color);
-    }
+    @include gui-content-link;
   }
 
   /* Bold and italic */

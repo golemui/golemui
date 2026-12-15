@@ -10,6 +10,7 @@ const pages = [
   'content',
   'dialog',
   'index',
+  'link',
   'menu',
   'menu-button',
   'otp',

@@ -15,6 +15,7 @@ export {
   GuiErrors as GuiErrorsReact,
   GuiFileUpload as GuiFileUploadReact,
   GuiLabel as GuiLabelReact,
+  GuiLink as GuiLinkReact,
   GuiList as GuiListReact,
   GuiMarkdown as GuiMarkdownReact,
   GuiMarkdownText as GuiMarkdownTextReact,

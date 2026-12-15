@@ -85,6 +85,15 @@ export const elements: ElementCase[] = [
   { tag: 'gui-button', props: { label: 'Save' } },
   // Icon-only: named by button-aria-label alone.
   { tag: 'gui-button', props: { icon: 'icon-close', buttonAriaLabel: 'Close' } },
+  { tag: 'gui-link', props: { label: 'Docs', href: '/docs' } },
+  // Icon-only, with the look of a button: named by link-aria-label alone.
+  {
+    tag: 'gui-link',
+    props: { icon: 'icon-help', linkAriaLabel: 'Help', href: '/help', variant: 'button' },
+  },
+  { tag: 'gui-link', props: { label: 'Pricing', href: '/pricing', variant: 'outlined' } },
+  // An href it does not follow: its label, as text.
+  { tag: 'gui-link', props: { label: 'Docs', href: 'javascript:void(0)' } },
   {
     tag: 'gui-calendar',
     props: { label: 'Day' },

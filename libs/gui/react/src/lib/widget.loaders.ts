@@ -4,6 +4,7 @@ import type { GolemWidget } from '@golemui/gui-shared/internals';
 export const widgetLoaders: WidgetLoaders<React.ComponentType<WithWidget>, GolemWidget> = {
   // INTERACTIVE
   button: async () => (await import('./components/Button')).Button,
+  link: async () => (await import('./components/Link')).Link,
   menuButton: async () => (await import('./components/MenuButton')).MenuButton,
   breadcrumb: async () => (await import('./components/Breadcrumb')).Breadcrumb,
   menu: async () => (await import('./components/Menu')).Menu,

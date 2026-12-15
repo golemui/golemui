@@ -25,6 +25,7 @@ import type {
   DropdownProps,
   FileUploadProps,
   ImageProps,
+  LinkProps,
   MultiDropdownProps,
   MultiFileUploadProps,
   MultiListProps,
@@ -234,6 +235,7 @@ type GolemWidget<
   | GuiImage<FormType, States>
   | GuiTable<FormType, States>
   | GuiButton<FormType, States>
+  | GuiLink<FormType, States>
   | GuiMenuButton<FormType, States>
   | GuiBreadcrumb<FormType, States>
   | GuiMenu<FormType, States>
@@ -355,6 +357,12 @@ type GuiButton<FormType extends Record<string, any>, States extends string> = Ac
   FormType,
   ButtonProps
 > & { type: 'button' };
+
+type GuiLink<FormType extends Record<string, any>, States extends string> = ActionWidget<
+  States,
+  FormType,
+  LinkProps
+> & { type: 'link' };
 
 type GuiMenuButton<FormType extends Record<string, any>, States extends string> = ActionWidget<
   States,

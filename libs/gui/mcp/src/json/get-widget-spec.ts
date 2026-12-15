@@ -299,6 +299,12 @@ const EXAMPLES: Record<string, Record<string, unknown>> = {
     label: 'Submit',
     props: { variant: 'filled' },
   },
+  link: {
+    kind: 'action',
+    type: 'link',
+    label: 'Read the setup guide',
+    props: { href: 'https://example.com/docs/setup', target: '_blank' },
+  },
   menuButton: {
     uid: 'rowActions',
     kind: 'action',
@@ -688,6 +694,17 @@ const NOTES: Record<string, string[]> = {
       'Call `get_concept({ concept: "icons" })` for setup instructions and the full list of icon-capable widgets.',
     'An icon-only button (no `label`) MUST set `props.ariaLabel` or `props.tooltip` (both localizable), its accessible name for screen readers, e.g. `{ "icon": "close", "ariaLabel": "Close" }`. With a `label`, the label is the name and `ariaLabel` is ignored.',
     '`props.tooltip` (localizable) shows a short text next to the button while the pointer rests on it or it has keyboard focus, e.g. `{ "icon": "delete", "ariaLabel": "Delete", "tooltip": "Deletes the order for everyone" }`, where it is the button\'s description. On a button with no `label` and no `ariaLabel` it is the button\'s name instead, so `{ "icon": "close", "tooltip": "Close" }` is an icon-only button named "Close" that shows its name on hover. It never shows on touch, and a disabled button shows none (it takes no pointer or focus). Supports state suffixes.',
+  ],
+  link: [
+    'A `link` goes to a URL; a `button` runs an action. Use `link` when the user leaves the form for another page, a file, an email (`mailto:`) or a phone number (`tel:`).',
+    '`props.href` is required. It is checked when the link renders: only `http:`, `https:`, `mailto:`, `tel:` and relative URLs (`/docs`, `?tab=2`, `#top`) render as a link. Any other, such as `javascript:` or `data:`, renders the `label` as plain text, with no link. The schema accepts any text, because `{{ }}` is only known at render.',
+    '`props.href` interpolates `{{ }}`, e.g. `"https://example.com/orders/{{ $form.orderId }}"`. The value is NOT URL-encoded: a value with spaces, `&`, `?` or `#` breaks the URL or changes its meaning. Interpolate ids, numbers and slugs as they are. For any other text, have the host pass an encoding function in the `functions` entry of the init config (`functions: { encode: encodeURIComponent }`) and call it: `"https://example.com/search?q={{ $fn.encode($form.query) }}"`.',
+    '`props.target`: `"_self"` (default, this page) or `"_blank"` (a new tab, always with `rel="noopener noreferrer"`). No other target is accepted.',
+    '`props.variant`: `"inline"` (default, a link in text), `"button"` or `"outlined"` (a link that looks like a button). The button looks take the height of a `button`; a link has no size prop, as `size` is the widget\'s grid size. `props.icon` and `props.iconPosition` work as on a `button`.',
+    'An icon-only link (no `label`) MUST set `props.ariaLabel` or `props.tooltip` (both localizable), its accessible name. With a `label`, the label is the name and `ariaLabel` is ignored. `props.tooltip` describes the link, as on a `button`.',
+    '`disabled: true` (or a `{ when }` or a state suffix) renders the label as text, with no link and no button look.',
+    'A click follows the link and dispatches `on.click` with `detail.href`, the URL it follows, or no `href` when it renders as text. It never submits the form: for that, use a `button` with `actionType: "submit"`.',
+    'To show another page of the same app, use a `button` whose click runs a `navigate` step, not a `link`.',
   ],
   menuButton: [
     'A button that opens a menu of actions. Picking an item dispatches ONE event, `on.click`, with the item\'s `value` in `detail.value`: the host\'s `formEvent` handler receives `{ name: "rowAction", detail: { value: "edit" } }` and switches on the value. There is no event name per item.',

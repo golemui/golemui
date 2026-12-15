@@ -46,6 +46,7 @@ export * from './lib/gui-features/typography.cy';
 export * from './lib/gui-features/image.cy';
 export * from './lib/gui-features/table.cy';
 export * from './lib/gui-features/button.cy';
+export * from './lib/gui-features/link.cy';
 export * from './lib/gui-features/currency.cy';
 export * from './lib/gui-features/dateinput.cy';
 export * from './lib/gui-features/datetimeinput.cy';

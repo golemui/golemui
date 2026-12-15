@@ -10,6 +10,7 @@ import typographyChunk from './tabs/typography.form-chunk.json';
 import imageChunk from './tabs/image.form-chunk.json';
 import tableChunk from './tabs/table.form-chunk.json';
 import buttonChunk from './tabs/button.form-chunk.json';
+import linkChunk from './tabs/link.form-chunk.json';
 import menuButtonChunk from './tabs/menubutton.form-chunk.json';
 import breadcrumbChunk from './tabs/breadcrumb.form-chunk.json';
 import menuChunk from './tabs/menu.form-chunk.json';
@@ -77,6 +78,7 @@ const chunks: Record<string, unknown> = {
   './tabs/image.form-chunk.json': imageChunk,
   './tabs/table.form-chunk.json': tableChunk,
   './tabs/button.form-chunk.json': buttonChunk,
+  './tabs/link.form-chunk.json': linkChunk,
   './tabs/menubutton.form-chunk.json': menuButtonChunk,
   './tabs/breadcrumb.form-chunk.json': breadcrumbChunk,
   './tabs/menu.form-chunk.json': menuChunk,

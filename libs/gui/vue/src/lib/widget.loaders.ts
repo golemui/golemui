@@ -5,6 +5,7 @@ import type { Component } from 'vue';
 export const widgetLoaders: WidgetLoaders<Component<WithWidget>, GolemWidget> = {
   // INTERACTIVE
   button: async () => (await import('./components/Button.vue')).default,
+  link: async () => (await import('./components/Link.vue')).default,
   menuButton: async () => (await import('./components/MenuButton.vue')).default,
   breadcrumb: async () => (await import('./components/Breadcrumb.vue')).default,
   menu: async () => (await import('./components/Menu.vue')).default,
