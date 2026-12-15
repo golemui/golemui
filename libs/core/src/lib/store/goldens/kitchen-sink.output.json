@@ -3583,7 +3583,7 @@
         "uid": "starterPlanChoose",
         "type": "link",
         "kind": "action",
-        "label": "Choose {'key': 'cards.starter.title', 'default': 'Starter'}",
+        "label": "Choose Starter",
         "props": {
           "href": "#checkout?plan=starter",
           "variant": "button"
