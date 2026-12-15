@@ -10,7 +10,7 @@ import { spinnerIcon } from '../utils/icons';
 /**
  * A button, with an optional icon. It renders a native `<button>` in the page, so inside a form
  * `type="submit"` submits it, Enter in a field submits it too, and `name` and `value` are sent
- * with the submission. With `href` it renders a link that looks like a button instead.
+ * with the submission. For a link that looks like a button, use `<gui-link variant="button">`.
  *
  * With `commandfor` and `command` it opens and closes a popover, a menu or a dialog, as a native
  * invoker does:
@@ -20,7 +20,7 @@ import { spinnerIcon } from '../utils/icons';
  * ```
  *
  * The `aria-describedby` and `aria-haspopup` set on the element, such as the description a
- * `gui-tooltip` adds, go on to its inner button or link, where assistive technology reads them.
+ * `gui-tooltip` adds, go on to its inner button, where assistive technology reads them.
  */
 export class GuiButton extends GuiElement {
   /** Text of the button. */
@@ -31,7 +31,7 @@ export class GuiButton extends GuiElement {
    */
   @property({ type: String, attribute: 'button-aria-label' }) buttonAriaLabel: string | undefined =
     undefined;
-  /** Disables the button. A disabled link loses its `href`. */
+  /** Disables the button. */
   @property({ converter: booleanAttribute }) disabled: boolean | undefined = false;
   /**
    * Shows a spinner and ignores clicks, while keeping the button focusable, for an action in
@@ -40,7 +40,10 @@ export class GuiButton extends GuiElement {
   @property({ converter: booleanAttribute }) loading: boolean | undefined = false;
   /** Icon class name shown next to the text. */
   @property({ type: String }) icon: string | undefined = undefined;
-  /** Visual style of the button: `link` looks like a link. */
+  /**
+   * Visual style of the button: `link` looks like a link, and still acts as a button. A link that
+   * goes to a page is a `gui-link`.
+   */
   @property({ type: String }) variant: 'filled' | 'outlined' | 'link' | undefined = 'filled';
   /** Height of the button. */
   @property({ type: String }) size: 'sm' | 'md' | 'lg' | undefined = 'md';
@@ -59,7 +62,7 @@ export class GuiButton extends GuiElement {
   @property({ type: String }) form: string | undefined = undefined;
   /**
    * The id of the popover, menu or dialog the button acts on with `command`: the native
-   * `commandfor`. A link ignores it. It reflects, so `gui-popover` and `gui-menu-button` find the button.
+   * `commandfor`. It reflects, so `gui-popover` and `gui-menu-button` find the button.
    */
   @property({ type: String, attribute: 'commandfor', reflect: true }) commandFor:
     | string
@@ -69,17 +72,11 @@ export class GuiButton extends GuiElement {
    * `hide-popover`, `show-modal`, `close`, `request-close`, or a custom `--command`.
    */
   @property({ type: String }) command: string | undefined = undefined;
-  /** The element's `aria-describedby`, for its inner button or link. @internal */
+  /** The element's `aria-describedby`, for its inner button. @internal */
   @property({ type: String, attribute: 'aria-describedby' }) describedBy: string | undefined =
     undefined;
-  /** The element's `aria-haspopup`, for its inner button or link. @internal */
+  /** The element's `aria-haspopup`, for its inner button. @internal */
   @property({ type: String, attribute: 'aria-haspopup' }) hasPopup: string | undefined = undefined;
-  /** Makes the button a link to this URL. */
-  @property({ type: String }) href: string | undefined = undefined;
-  /** Where the link opens, such as `_blank`. */
-  @property({ type: String }) target: string | undefined = undefined;
-  /** The link's relationship to the page, such as `noopener`. */
-  @property({ type: String }) rel: string | undefined = undefined;
 
   override createRenderRoot() {
     return this;
@@ -121,31 +118,6 @@ export class GuiButton extends GuiElement {
       ${iconPosition === 'right' ? icon : nothing}
     `;
 
-    if (this.href) {
-      // A disabled link has no href, so it needs its role back to stay a link.
-      const inactive = !!this.disabled || !!this.loading;
-      return html`
-        <div class="gui-widget">
-          <a
-            id=${this.domId}
-            class=${classes}
-            data-cy=${`${this.uid}_button`}
-            href=${this.disabled ? nothing : this.href}
-            role=${this.disabled ? 'link' : nothing}
-            target=${this.target || nothing}
-            rel=${this.rel || nothing}
-            aria-label=${ariaLabel}
-            aria-describedby=${this.describedBy || nothing}
-            aria-haspopup=${this.hasPopup || nothing}
-            aria-disabled=${inactive ? 'true' : nothing}
-            aria-busy=${this.loading ? 'true' : nothing}
-            @click=${this.onClick}
-            >${content}</a
-          >
-        </div>
-      `;
-    }
-
     return html`
       <div class="gui-widget">
         <button
@@ -182,9 +154,9 @@ export class GuiButton extends GuiElement {
     }
   }
 
-  /** A loading button, or a disabled link, does nothing: no submission, navigation or click. */
+  /** A loading button does nothing: no submission or click. */
   private onClick = (event: Event) => {
-    if (!this.loading && !(this.href && this.disabled)) return;
+    if (!this.loading) return;
     event.preventDefault();
     event.stopPropagation();
   };

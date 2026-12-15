@@ -5,7 +5,7 @@
 
 button.gui-button,
 /* Button Widget: in a form adapter's host, or a <gui-button> used without a form */
-:is(.gui-button, gui-button) :is(button, a) {
+:is(.gui-button, gui-button) button {
   @include gui-button-look('gui-button', 'gui-button-icon');
 
   .gui-spinner {
