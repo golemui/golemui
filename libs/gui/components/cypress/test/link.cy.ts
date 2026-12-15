@@ -63,7 +63,7 @@ describe('gui-link', () => {
       });
     }
 
-    it('renders a link with no href as text, with no link or button look, and warns', () => {
+    it('renders a link with no href as text, with no link or button look, and no warning', () => {
       cy.mount(html`<gui-link label="Go" variant="button" uid="go"></gui-link>`);
 
       inert()
@@ -75,7 +75,7 @@ describe('gui-link', () => {
         expect(style.textDecorationLine).to.equal('none');
         expect(style.backgroundColor).to.equal('rgba(0, 0, 0, 0)');
       });
-      cy.get('@warn').should('have.been.calledWithMatch', /<gui-link> has no href/);
+      cy.get('@warn').should('not.have.been.called');
     });
 
     it('becomes a link when its href becomes safe, and text again when it does not', () => {

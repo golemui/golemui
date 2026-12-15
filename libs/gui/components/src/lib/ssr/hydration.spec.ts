@@ -21,13 +21,6 @@ const settle = async () => {
 
 describe('resuming server-rendered standalone elements', () => {
   beforeAll(() => {
-    // The fixture's unsafe link has no href on the client, as intended, and says so in
-    // development: keep that one warning out of the output, and every other one in it.
-    const warn = console.warn.bind(console);
-    vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
-      if (String(args[0]).startsWith('<gui-link> has no href')) return;
-      warn(...args);
-    });
     // gui-tabs watches its size for the scroll shadows; jsdom has no ResizeObserver.
     vi.stubGlobal(
       'ResizeObserver',

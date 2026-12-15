@@ -46,6 +46,32 @@ export type ButtonProps = {
   tooltip?: Localizable;
 };
 
+export type LinkProps = {
+  /**
+   * The URL the link goes to. It interpolates `{{ }}`, and it is checked when the link renders:
+   * only `http:`, `https:`, `mailto:`, `tel:` and relative URLs render as a link. Any other, such
+   * as `javascript:`, renders the label as text.
+   */
+  href: string;
+  /** Where the link opens: `_self`, this page (the default), or `_blank`, a new one. */
+  target?: '_self' | '_blank';
+  /** How the link looks: `inline`, a link in text (the default), or a `button` or `outlined` button. */
+  variant?: 'inline' | 'button' | 'outlined';
+  icon?: string;
+  iconPosition?: 'left' | 'right';
+  /**
+   * The link's accessible name when it shows no label, such as an icon-only link. Screen readers
+   * announce it; with a label, the label is the name and this is ignored.
+   */
+  ariaLabel?: Localizable;
+  /**
+   * A short text shown next to the link while the pointer rests on it or it has keyboard focus,
+   * with `gui-tooltip`. It describes the link; on a link with no label and no `ariaLabel`, such as
+   * an icon-only one, it is the link's name instead.
+   */
+  tooltip?: Localizable;
+};
+
 /** An action in a menu. */
 export type MenuButtonAction = {
   /** The text of the item. */

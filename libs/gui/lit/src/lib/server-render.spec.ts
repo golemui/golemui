@@ -121,6 +121,20 @@ const config: FormInitConfig<Type<WithWidget>> = {
         },
         { kind: 'action', type: 'button', label: 'Create account', action: 'submit' },
         {
+          uid: 'termsLink',
+          kind: 'action',
+          type: 'link',
+          label: 'Read the terms of {{ $form.firstName }}',
+          props: { href: '/terms?lang={{ $form.firstName }}', target: '_blank' },
+        },
+        {
+          uid: 'unsafeLink',
+          kind: 'action',
+          type: 'link',
+          label: 'Unsafe',
+          props: { href: 'javascript:alert(1)' },
+        },
+        {
           uid: 'moreActions',
           kind: 'action',
           type: 'menuButton',
@@ -255,6 +269,17 @@ describe('server rendering the gui widget set in plain node', () => {
     expect(markup).toMatch(
       /<gui-menu-button-interactive[^>]*class="[^"]*gui-menu-button[^"]*gui-field/,
     );
+  });
+
+  it('renders a link widget as a link to its interpolated href, and an unsafe one as text', () => {
+    expect(markup).toMatch(/<gui-link-interactive[^>]*class="[^"]*gui-link[^"]*gui-field/);
+    expect(markup).toMatch(
+      /<a[^>]*id="gui-lit-ssr-form-termsLink"[^>]*href="\/terms\?lang=[^"]*"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/,
+    );
+    expect(markup).toMatch(
+      /<span\s+id="gui-lit-ssr-form-unsafeLink"\s+class="gui-link gui-link--inert"[^>]*>\s*<span>Unsafe<\/span>\s*<\/span\s*>/,
+    );
+    expect(markup).not.toContain('javascript:');
   });
 
   it("renders a menu button's tooltip, which its button names as its description", () => {

@@ -45,6 +45,10 @@
               "uid": "tabButton"
             },
             {
+              "label": "Link Component",
+              "uid": "tabLink"
+            },
+            {
               "label": "Menu Button Component",
               "uid": "tabMenuButton"
             },
@@ -1046,6 +1050,107 @@
                   "ariaLabel": "Close",
                   "tooltip": "Closes without saving"
                 }
+              }
+            ]
+          },
+          {
+            "uid": "tabLink",
+            "kind": "layout",
+            "type": "grid",
+            "children": [
+              {
+                "kind": "action",
+                "type": "link",
+                "label": "Read the setup guide",
+                "on": {
+                  "click": "linkClicked"
+                },
+                "props": {
+                  "href": "#setup"
+                }
+              },
+              {
+                "kind": "action",
+                "type": "link",
+                "label": "Start free",
+                "props": {
+                  "href": "#start",
+                  "variant": "button"
+                }
+              },
+              {
+                "kind": "action",
+                "type": "link",
+                "label": "Compare plans",
+                "props": {
+                  "href": "#plans",
+                  "variant": "outlined",
+                  "icon": "arrow_forward",
+                  "iconPosition": "right"
+                }
+              },
+              {
+                "kind": "action",
+                "type": "link",
+                "label": "GolemUI on GitHub",
+                "props": {
+                  "href": "https://github.com/golemui/golemui",
+                  "target": "_blank",
+                  "icon": "open_in_new",
+                  "iconPosition": "right"
+                }
+              },
+              {
+                "kind": "action",
+                "type": "link",
+                "props": {
+                  "href": "mailto:hello@example.com",
+                  "variant": "outlined",
+                  "icon": "mail",
+                  "ariaLabel": "Email us",
+                  "tooltip": "Opens your email app"
+                }
+              },
+              {
+                "kind": "action",
+                "type": "link",
+                "label": "Coming soon",
+                "disabled": true,
+                "props": {
+                  "href": "#soon",
+                  "variant": "button"
+                }
+              },
+              {
+                "kind": "action",
+                "type": "link",
+                "label": "An unsafe href renders as text",
+                "props": {
+                  "href": "javascript:alert(1)"
+                }
+              },
+              {
+                "kind": "layout",
+                "type": "grid",
+                "props": {
+                  "direction": "row"
+                },
+                "children": [
+                  {
+                    "kind": "input",
+                    "type": "textinput",
+                    "path": "links.orderId",
+                    "label": "Order number"
+                  },
+                  {
+                    "kind": "action",
+                    "type": "link",
+                    "label": "Track order {{ $form.links?.orderId || \"…\" }}",
+                    "props": {
+                      "href": "#order-{{ $form.links?.orderId || \"none\" }}"
+                    }
+                  }
+                ]
               }
             ]
           },

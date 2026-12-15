@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://golemui.com/schemas/gui/components/link.schema.json",
+  "title": "Link Widget",
+  "description": "A link to a URL, in text or with the look of a button. Disabled, it renders its label as text.",
+  "type": "object",
+  "$defs": {
+    "labelDef": {
+      "$ref": "../core/common.schema.json#/$defs/localizable"
+    },
+    "disabledDef": {
+      "$ref": "../core/common.schema.json#/$defs/boolOrWhen"
+    },
+    "hrefProp": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The URL the link goes to. It interpolates `{{ }}` like any top-level string, and it is checked when the link renders: only http, https, mailto, tel and relative URLs render as a link. Any other, such as `javascript:`, renders the label as text."
+    },
+    "targetProp": {
+      "anyOf": [
+        {
+          "enum": ["_self", "_blank"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "Where the link opens: `_self`, this page (the default), or `_blank`, a new one, with `rel=\"noopener noreferrer\"`."
+    },
+    "variantProp": {
+      "anyOf": [
+        {
+          "enum": ["inline", "button", "outlined"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "How the link looks: `inline`, a link in text (the default), or a `button` or `outlined` button."
+    },
+    "iconProp": {
+      "type": "string"
+    },
+    "iconPositionProp": {
+      "anyOf": [
+        {
+          "enum": ["left", "right"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ]
+    },
+    "ariaLabelProp": {
+      "$ref": "../core/common.schema.json#/$defs/localizable",
+      "description": "The link's accessible name when it shows no label, such as an icon-only link. With a label, the label is the name and this is ignored."
+    },
+    "tooltipProp": {
+      "$ref": "../core/common.schema.json#/$defs/localizable",
+      "description": "A short text shown next to the link while the pointer rests on it or it has keyboard focus, with gui-tooltip. It describes the link; on a link with no label and no ariaLabel, such as an icon-only one, it is the link's name instead."
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "../core/common.schema.json#/$defs/baseWidget"
+    }
+  ],
+  "properties": {
+    "kind": {
+      "const": "action"
+    },
+    "type": {
+      "const": "link"
+    },
+    "label": {
+      "$ref": "#/$defs/labelDef"
+    },
+    "disabled": {
+      "$ref": "#/$defs/disabledDef"
+    },
+    "on": {
+      "$ref": "../core/common.schema.json#/$defs/on"
+    },
+    "props": {
+      "type": "object",
+      "properties": {
+        "href": {
+          "$ref": "#/$defs/hrefProp"
+        },
+        "target": {
+          "$ref": "#/$defs/targetProp"
+        },
+        "variant": {
+          "$ref": "#/$defs/variantProp"
+        },
+        "icon": {
+          "$ref": "#/$defs/iconProp"
+        },
+        "iconPosition": {
+          "$ref": "#/$defs/iconPositionProp"
+        },
+        "ariaLabel": {
+          "$ref": "#/$defs/ariaLabelProp"
+        },
+        "tooltip": {
+          "$ref": "#/$defs/tooltipProp"
+        }
+      },
+      "patternProperties": {
+        "^href\\.[^.]+$": {
+          "$ref": "#/$defs/hrefProp"
+        },
+        "^target\\.[^.]+$": {
+          "$ref": "#/$defs/targetProp"
+        },
+        "^variant\\.[^.]+$": {
+          "$ref": "#/$defs/variantProp"
+        },
+        "^icon\\.[^.]+$": {
+          "$ref": "#/$defs/iconProp"
+        },
+        "^iconPosition\\.[^.]+$": {
+          "$ref": "#/$defs/iconPositionProp"
+        },
+        "^ariaLabel\\.[^.]+$": {
+          "$ref": "#/$defs/ariaLabelProp"
+        },
+        "^tooltip\\.[^.]+$": {
+          "$ref": "#/$defs/tooltipProp"
+        }
+      },
+      "required": ["href"],
+      "additionalProperties": false
+    }
+  },
+  "patternProperties": {
+    "^disabled\\.[^.]+$": {
+      "$ref": "#/$defs/disabledDef"
+    },
+    "^label\\.[^.]+$": {
+      "$ref": "#/$defs/labelDef"
+    }
+  },
+  "required": ["kind", "type", "props"],
+  "unevaluatedProperties": false
+}

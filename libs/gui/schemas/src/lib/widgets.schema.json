@@ -67,6 +67,7 @@
         "table",
         "typography",
         "button",
+        "link",
         "menuButton",
         "breadcrumb",
         "menu"
@@ -135,6 +136,7 @@
         { "$ref": "./components/table.schema.json" },
         { "$ref": "./components/typography.schema.json" },
         { "$ref": "./components/button.schema.json" },
+        { "$ref": "./components/link.schema.json" },
         { "$ref": "./components/menubutton.schema.json" },
         { "$ref": "./components/breadcrumb.schema.json" },
         { "$ref": "./components/menu.schema.json" },

@@ -141,9 +141,8 @@ export class GuiLink extends GuiElement {
         'has no label or link-aria-label, so it has no accessible name. Set one of them.',
       );
     }
-    if (!this.href) {
-      warnInDevelopment(this, 'has no href, so it renders its label as text.');
-    } else if (!safeHref(this.href)) {
+    // No href is no mistake: a disabled link, or one whose href is still to be computed.
+    if (this.href && !safeHref(this.href)) {
       warnInDevelopment(
         this,
         `renders its label as text: its href ${JSON.stringify(this.href)} is not an http, https, mailto, tel or relative URL.`,
