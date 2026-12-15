@@ -59,8 +59,9 @@ Form tools:
 
 Concepts:
 
-- `get_concept({ concept })` — deep guides for `states`, `string-interpolation`,
-  `reactive-scope`, `icons`.
+<!-- skillunit:start mcp-get-concept -->
+- `get_concept({ concept })` — deep guides for `states`, `string-interpolation`, `reactive-scope`, `validation`, `icons`, `host-services`, `custom-widgets`.
+<!-- skillunit:end mcp-get-concept -->
 
 Docs: https://golemui.com/json/mcp/overview.md, setup https://golemui.com/json/mcp/setup.md,
 tools https://golemui.com/json/mcp/tools-reference.md, schema generation walkthrough

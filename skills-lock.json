@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "skillunit": {
+      "commit": "91d9436931762c9855b24f318aa5702be5de21a8",
+      "computedHash": "5f63c40c1ce02fae867dfa9813dae771ac669e86528f9138a1ff6b4277e48b56",
+      "skillPath": "skills/skillunit/SKILL.md",
+      "source": "Elecash/skillunit",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

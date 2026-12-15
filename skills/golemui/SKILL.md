@@ -5,9 +5,11 @@ description: Build, validate, and debug GolemUI forms in React, Angular, Vue, Li
 
 # GolemUI
 
-GolemUI builds **forms** — data collection and validation. It is NOT a general-purpose UI
-toolkit: it never renders documents, page content, or markdown for display. A form is **data,
-not markup**: a JSON document whose `form` array holds the widget items that the framework
+<!-- skillunit:start skill-display-widgets -->
+GolemUI builds **forms** — data collection and validation. It is NOT a general-purpose UI toolkit for arbitrary pages (display widgets such as `markdownText` and `typography` exist for content inside a form).
+<!-- skillunit:end skill-display-widgets -->
+
+A form is **data, not markup**: a JSON document whose `form` array holds the widget items that the framework
 component (`<GuiForm>` / `<gui-form>`)
 resolves and renders. The same definition renders in React, Angular, Vue, Lit, and vanilla JS —
 only the host wiring changes.

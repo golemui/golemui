@@ -80,7 +80,9 @@ Rules that follow from it:
 
 - Pages that render `<GuiForm>` are client components (`'use client'`): the config holds functions.
   Keep `config` at module scope (a new identity per render re-initializes the form).
-- Set `formName` — the server and the client must produce the same form id.
+<!-- skillunit:start framework-setup-react-ssr-formname -->
+- `formName` is optional (the adapter derives a stable id on both sides via `useId()`); set it when the id in the markup must be predictable.
+<!-- skillunit:end framework-setup-react-ssr-formname -->
 - `formSubmit`, `formEvent` and every other handler run in the browser only.
 - Custom widgets: ONE module-scope loaders object, spread into the preload call and passed as
   `customWidgetLoaders` in every form config (the registry caches by loader function identity).
@@ -256,17 +258,23 @@ register `gui-form` in `HTMLElementTagNameMap`, so an untyped `querySelector` yi
 `Element` and `el.config` fails to compile. In plain JavaScript, drop the types.)
 
 In every case `formDef` is the whole JSON document (`{ "form": [...], "states": { ... } }`), as
-an object or as a string. Named `states` go in the document. `validateOn` goes in the config,
-next to `formDef` (`config={{ formDef, validateOn: 'blur' }}`). `validateOn` is one
-of `eager` | `change` | `blur` | `submit`. There is also a `formHealth` callback/event and a
+an object or as a string. Named `states` go in the document.
+
+<!-- skillunit:start framework-setup-validate-on -->
+`validateOn` goes in the config, next to `formDef` (`config={{ formDef, validateOn: 'blur' }}`). `validateOn` is one of `eager` | `change` | `blur` | `submit`, or an array of `change` | `blur` | `submit`.
+<!-- skillunit:end framework-setup-validate-on -->
+
+There is also a `formHealth` callback/event and a
 `formEvent` event for host-dispatched widget events. `formHealth` sends `{ status: 'ok' }` or an
 error of the form itself, for example an error in the form definition. It does not report the
 validity of the data. Its first value is `{ status: 'ok' }`, or the error
 (`{ status: 'errored', code, message }`) when the form definition has one.
 
-## Runtime methods — getData, setData, setMeta, setHealth
+<!-- skillunit:start framework-setup-runtime-methods -->
+## Runtime methods — getData, setData, setMeta, setHealth, replaceDefinition
 
-The form component has four methods. A call made before the form has started is kept.
+The form component has 5 methods. A call made before the form has started is kept.
+<!-- skillunit:end framework-setup-runtime-methods -->
 
 - `getData()` returns a copy of the form data, the `data` a form event would carry now: the
   values of hidden inputs are left out. Before the form has started, it returns the data the form
@@ -277,6 +285,8 @@ The form component has four methods. A call made before the form has started is 
   see (e.g. the server is unreachable). `{ status: 'errored', code, message }` freezes the form,
   shows the `formHealthBoundary` and sends `formHealth`; `{ status: 'ok' }` clears it. Codes
   below 1000 belong to the core, so use a code of 1000 or more.
+- `replaceDefinition(formDef)` gives the form a new definition while keeping its data and user
+  interaction state; widgets with the same `uid`, `type`, and `path` keep their component.
 
 | Framework       | Handle                                                                       |
 | --------------- | ---------------------------------------------------------------------------- |
@@ -301,8 +311,11 @@ form.setHealth({ status: 'ok' }); // later, when the server is back
   produce the same output on the server and the client.
 - Validation runs on triggers and error display waits for `touched`, so a server render of an
   untouched form never contains error markup.
-- Server runtime: Node 20 or newer (CI tests on Node 22). Runtimes with standard `crypto` and
-  `Intl` are expected to work but are not tested.
+- Server runtime: Node 20 or newer. Runtimes with standard `crypto` and `Intl` are expected to work
+  but are not tested.
+<!-- skillunit:start framework-setup-ci-node-version -->
+- CI tests on Node 24 (pinned in `.nvmrc`).
+<!-- skillunit:end framework-setup-ci-node-version -->
 
 ## Full component reference
 
@@ -311,5 +324,6 @@ biggest API page: https://golemui.com/json/integration/configuration.md
 
 Per-framework guides: `https://golemui.com/json/integration/{react|angular|vue|lit|vanilla}.md`
 
-SSR starters in the GolemUI repo: `templates/nextjs` (React), `templates/nuxt` (Vue),
-`templates/astro` (Lit).
+<!-- skillunit:start framework-setup-ssr-starters -->
+SSR starters in the GolemUI repo: `templates/nextjs` (React), `templates/analog` (Angular), `templates/nuxt` (Vue), `templates/astro` (Lit).
+<!-- skillunit:end framework-setup-ssr-starters -->

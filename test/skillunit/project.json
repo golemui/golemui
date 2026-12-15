@@ -1,0 +1,15 @@
+{
+  "name": "skillunit-tests",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "test/skillunit",
+  "projectType": "library",
+  "tags": ["scope:app", "type:test"],
+  "targets": {
+    "vite:test": {
+      "dependsOn": ["^generate-validators"]
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

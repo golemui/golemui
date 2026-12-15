@@ -56,6 +56,7 @@ export default [
       //   The impl:* constraint keeps two widget set implementations from importing each other.
       // - ui-testing is tagged scope:framework so any implementation and the apps can import it in tests
       // - apps-shared is intentionally type:lib (not type:app), so the /internals ban does not apply to it
+      // - skillunit-tests (test/skillunit) is scope:app but type:test, not type:app: it reads /internals
       // ------------------------
       '@nx/enforce-module-boundaries': [
         'error',
