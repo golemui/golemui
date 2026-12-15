@@ -12,7 +12,7 @@ npm install @golemui/apps
 
 ## Usage
 
-`decodeAppDocument` checks a parsed JSON value. It returns the typed document, or every issue of the value. Each issue has a code, a message and the JSON Pointer of the wrong value.
+`decodeAppDocument` checks a parsed JSON value. It returns the typed document, or the issues of the value. Each issue has a code, a message and the JSON Pointer of the wrong value.
 
 ```ts
 import { decodeAppDocument } from '@golemui/apps';
@@ -29,6 +29,10 @@ if (result.ok) {
 ```
 
 The decoder checks the structure of the document. It evaluates no expression, and it does not check that a reference such as `pages.home` names an entry that exists.
+
+The list `issues` holds the first 100 issues that the decoder finds. The decoder also adds no issue to a list whose paths and messages already hold 1,000,000 characters (UTF-16 code units). A list that is not complete ends with an issue of the code `TOO_MANY_ISSUES`. Its message has the number of the issues that the decoder found.
+
+The decoder accepts a value with at most 1,000,000 items of arrays and keys of objects, and with at most 100 levels of nesting. A value above one of these limits is an issue. An object or an array that the value holds at several places counts at each place.
 
 A document has the key `formatVersion`. `upgradeAppDocument` brings a document of an older format version to the newest one. Call it before the decoder for a document that can be old.
 

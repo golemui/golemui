@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://golemui.com/schemas/app.schema.json",
-  "$comment": "Written by hand. The function `decodeAppDocument` of `@golemui/apps` checks the same rules. It also rejects a document with more than 100 levels of nesting, which this schema does not check. It also rejects a number that a JSON parser reads as Infinity, such as 1e400. This schema accepts such a number in a place that takes any JSON value.",
+  "$comment": "Written by hand. The function `decodeAppDocument` of `@golemui/apps` checks the same rules. It also rejects a document with more than 100 levels of nesting, which this schema does not check. It also rejects a document with more than 1,000,000 items of arrays and keys of objects, which this schema does not check either. It also rejects a number that a JSON parser reads as Infinity, such as 1e400. This schema accepts such a number in a place that takes any JSON value.",
   "title": "Golem App Document",
   "description": "An app as one JSON object: its pages, dialogs, data sources and handlers. A reference such as `pages.home` has its prefix, a dot and an id. The schema does not check that the entry of a reference exists. No object of the document has the key `__proto__`.",
   "type": "object",
