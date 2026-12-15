@@ -281,6 +281,31 @@ describe('control boundaries (WCAG 1.4.11)', () => {
         });
       });
 
+      // A card's border and fill only group its parts: WCAG 1.4.11 asks nothing of them. The text
+      // on them needs 4.5:1, and the filled card's tint is darker than the page.
+      for (const variant of ['outlined', 'elevated', 'filled']) {
+        it(`.gui-card ${variant}: the title and the subtitle reach 4.5:1 against its fill`, () => {
+          cy.mount(
+            html`<div class="gui-card gui-card--${variant}">
+              <div class="gui-card__header">
+                <h3 class="gui-card__title">Pro</h3>
+                <p class="gui-card__subtitle">For teams up to 20</p>
+              </div>
+            </div>`,
+          );
+
+          cy.get('.gui-card').should(([card]) => {
+            const page = toRgb(getComputedStyle(document.body).backgroundColor, [255, 255, 255]);
+            const fill = toRgb(getComputedStyle(card).backgroundColor, page);
+            for (const part of ['title', 'subtitle']) {
+              const el = card.querySelector(`.gui-card__${part}`) as Element;
+              const text = toRgb(getComputedStyle(el).color, fill);
+              expect(contrast(text, fill), `${part} against the card`).to.be.gte(4.5);
+            }
+          });
+        });
+      }
+
       // A link that looks like a button shows where it is by its fill or its border, and the focus
       // ring of each look shows where focus is: each needs 3:1 against the page. axe checks the
       // text.
