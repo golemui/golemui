@@ -1,0 +1,356 @@
+{
+  "$schema": "https://golemui.com/schemas/app.schema.json",
+  "formatVersion": 1,
+  "start": "pages.orders",
+  "app": {
+    "lastSaved": "",
+    "count": 0,
+    "filters": {
+      "open": true,
+      "tags": ["new", 2, null]
+    }
+  },
+  "sources": {
+    "orders": {
+      "request": "requests.orders.list",
+      "auto": true
+    },
+    "order": {
+      "request": "requests.orders.get",
+      "auto": true,
+      "ssr": true,
+      "pick": ["id", "customer", "lines"],
+      "args": {
+        "id": "{{ $route.params.id }}",
+        "expand": ["lines"],
+        "full": true
+      }
+    }
+  },
+  "handlers": {
+    "openOrder": [
+      {
+        "effect": "navigate",
+        "page": "pages.order",
+        "params": {
+          "id": "{{ $event.row.index }}"
+        },
+        "query": {
+          "tab": "lines"
+        },
+        "replace": false
+      }
+    ],
+    "saveOrder": [
+      {
+        "effect": "validate"
+      },
+      {
+        "effect": "request",
+        "id": "saved",
+        "when": "$form.customer !== ''",
+        "request": "requests.orders.update",
+        "args": {
+          "order": "{{ $event.data }}"
+        },
+        "onError": [
+          {
+            "effect": "formErrors",
+            "issues": "{{ $error.fields }}"
+          },
+          {
+            "effect": "formErrors",
+            "issues": {
+              "customer": "Unknown customer",
+              "lines": ["Too many lines", "No stock"],
+              "note": null
+            }
+          },
+          {
+            "effect": "toast",
+            "level": "error",
+            "text": "Not saved: {{ $error.message }}"
+          }
+        ]
+      },
+      {
+        "effect": "set",
+        "path": "app.lastSaved",
+        "value": "{{ $results.saved.id }}"
+      },
+      {
+        "effect": "reload",
+        "source": "sources.orders"
+      },
+      {
+        "effect": "formData",
+        "path": "note",
+        "value": ""
+      },
+      {
+        "effect": "formProp",
+        "uid": "save",
+        "prop": "loading",
+        "value": false
+      },
+      {
+        "effect": "emit",
+        "name": "orderSaved",
+        "context": {
+          "id": "{{ $results.saved.id }}"
+        }
+      },
+      {
+        "effect": "toast",
+        "level": "success",
+        "text": "Saved"
+      }
+    ],
+    "askCancel": [
+      {
+        "effect": "openDialog",
+        "id": "answer",
+        "dialog": "dialogs.cancelOrder",
+        "context": {
+          "id": "{{ $route.params.id }}"
+        },
+        "data": {
+          "reason": "",
+          "notify": true
+        }
+      },
+      {
+        "effect": "openDialog",
+        "dialog": "dialogs.cancelOrder",
+        "data": "{{ $sources.order.data }}"
+      }
+    ],
+    "closeCancel": [
+      {
+        "effect": "closeDialog",
+        "result": {
+          "confirmed": true
+        }
+      },
+      {
+        "effect": "closeDialog"
+      }
+    ]
+  },
+  "pages": {
+    "orders": {
+      "path": "/orders",
+      "uses": ["sources.orders"],
+      "body": [
+        {
+          "kind": "display",
+          "type": "table",
+          "uid": "orderList",
+          "size": 12,
+          "size.narrow": 6,
+          "include": {
+            "when": "$sources.orders.data.length > 0"
+          },
+          "exclude": {
+            "from": ["narrow"]
+          },
+          "props": {
+            "rows": "{{ $sources.orders.data }}",
+            "columns": [
+              {
+                "key": "id",
+                "label": "Order"
+              }
+            ]
+          },
+          "on": {
+            "click": "handlers.openOrder"
+          }
+        }
+      ],
+      "states": {
+        "narrow": "$app.count > 100"
+      }
+    },
+    "order": {
+      "path": "/orders/:id",
+      "title": "Order {{ $sources.order.data.id }}",
+      "uses": ["sources.order"],
+      "draft": {
+        "from": "sources.order",
+        "leave": "keep"
+      },
+      "on": {
+        "submit": "handlers.saveOrder"
+      },
+      "states": {
+        "business": "$form.type === 'business'",
+        "locked": "$sources.order.data.locked === true"
+      },
+      "body": [
+        {
+          "kind": "layout",
+          "type": "grid",
+          "uid": "main",
+          "size": 12,
+          "props": {
+            "columns": 2
+          },
+          "on": {
+            "change": "orderChanged"
+          },
+          "children": [
+            {
+              "kind": "input",
+              "type": "textinput",
+              "uid": "customer",
+              "path": "customer",
+              "label": "Customer",
+              "label.business": {
+                "key": "order.company",
+                "default": "Company",
+                "params": {
+                  "count": 2
+                }
+              },
+              "size": 6,
+              "size.business": 12,
+              "include": {
+                "in": ["business"]
+              },
+              "exclude": {
+                "when": "$form.hidden === true"
+              },
+              "disabled": {
+                "when": "$form.sent === true"
+              },
+              "disabled.locked": true,
+              "readonly": false,
+              "readonly.locked": true,
+              "defaultValue": "",
+              "validator": {
+                "type": "string",
+                "required": true,
+                "minLength": 2
+              },
+              "validator.business": "{{ $fn.companyRules() }}",
+              "props": {
+                "hint": "The name on the invoice",
+                "hint.business": "The legal name"
+              },
+              "on": {
+                "change": "handlers.saveOrder",
+                "blur": "customerLeft"
+              }
+            },
+            {
+              "kind": "input",
+              "type": "repeater",
+              "path": "lines",
+              "label": "Lines",
+              "label.business": "Lines of the company",
+              "defaultValue": [],
+              "props": {
+                "addLabel": "Add a line",
+                "template": {
+                  "kind": "layout",
+                  "type": "grid",
+                  "size.business": 12,
+                  "children": [
+                    {
+                      "kind": "input",
+                      "type": "textinput",
+                      "path": "lines.items.product"
+                    },
+                    {
+                      "kind": "input",
+                      "type": "number",
+                      "path": "lines.items.quantity",
+                      "validator": "{{ $fn.quantityRules($item) }}"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "kind": "layout",
+              "type": "grid",
+              "children": []
+            },
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "save",
+              "label": {
+                "key": "order.save"
+              },
+              "label.locked": "Locked",
+              "size": 3,
+              "size.business": 4,
+              "include": {
+                "when": "$form.customer !== undefined"
+              },
+              "exclude": {
+                "from": ["locked"]
+              },
+              "disabled": false,
+              "disabled.business": {
+                "when": "$formIsInvalid"
+              },
+              "actionType": "submit",
+              "props": {
+                "variant": "primary"
+              },
+              "on": {
+                "click": "handlers.saveOrder"
+              }
+            },
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "cancel",
+              "actionType": "button",
+              "label": "Cancel",
+              "size": 1
+            }
+          ]
+        }
+      ]
+    },
+    "empty": {
+      "path": "/empty",
+      "body": []
+    }
+  },
+  "dialogs": {
+    "cancelOrder": {
+      "title": "Cancel the order",
+      "uses": ["sources.order"],
+      "states": {
+        "long": "$form.reason.length > 100"
+      },
+      "body": [
+        {
+          "kind": "input",
+          "type": "textarea",
+          "path": "reason",
+          "label": "Reason"
+        },
+        {
+          "kind": "display",
+          "type": "alert",
+          "size": 2.5,
+          "include": {
+            "in": ["long"]
+          },
+          "props": {
+            "text": "Too long"
+          }
+        }
+      ]
+    },
+    "about": {
+      "body": []
+    }
+  }
+}

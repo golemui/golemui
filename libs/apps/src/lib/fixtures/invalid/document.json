@@ -1,0 +1,306 @@
+[
+  {
+    "name": "the root is an array",
+    "document": [],
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Expected an app document object, got an array of 0 items.",
+        "path": ""
+      }
+    ]
+  },
+  {
+    "name": "the root is null",
+    "document": null,
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Expected an app document object, got null.",
+        "path": ""
+      }
+    ]
+  },
+  {
+    "name": "the root is a string",
+    "document": "app",
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Expected an app document object, got the string \"app\".",
+        "path": ""
+      }
+    ]
+  },
+  {
+    "name": "an unknown key that is near an allowed key",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "dialog": {}
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"dialog\" on the app document. Allowed keys: $schema, formatVersion, start, app, sources, handlers, pages, dialogs. Did you mean \"dialogs\"?",
+        "path": "/dialog"
+      }
+    ]
+  },
+  {
+    "name": "the key `state` in place of `app`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "state": {
+        "lastSaved": ""
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"state\" on the app document. Allowed keys: $schema, formatVersion, start, app, sources, handlers, pages, dialogs. Did you mean \"app\"?",
+        "path": "/state"
+      }
+    ]
+  },
+  {
+    "name": "an unknown key that is near no allowed key",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "theme": "dark"
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"theme\" on the app document. Allowed keys: $schema, formatVersion, start, app, sources, handlers, pages, dialogs.",
+        "path": "/theme"
+      }
+    ]
+  },
+  {
+    "name": "no `start` and no `pages`",
+    "document": {
+      "formatVersion": 1
+    },
+    "issues": [
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"start\" on the app document.",
+        "path": "/start"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"pages\" on the app document.",
+        "path": "/pages"
+      }
+    ]
+  },
+  {
+    "name": "values of a wrong type at the root",
+    "document": {
+      "$schema": 5,
+      "formatVersion": 1,
+      "start": "pages.home",
+      "app": null,
+      "sources": [],
+      "handlers": "none",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "dialogs": 3
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"$schema\" on the app document: expected a string, got the number 5.",
+        "path": "/$schema"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"app\" on the app document: expected an object, got null.",
+        "path": "/app"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"sources\" on the app document: expected an object, got an array of 0 items.",
+        "path": "/sources"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"handlers\" on the app document: expected an object, got the string \"none\".",
+        "path": "/handlers"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"dialogs\" on the app document: expected an object, got the number 3.",
+        "path": "/dialogs"
+      }
+    ]
+  },
+  {
+    "name": "`pages` is an array",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": []
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"pages\" on the app document: expected an object, got an array of 0 items.",
+        "path": "/pages"
+      }
+    ]
+  },
+  {
+    "name": "the issues follow the order of the written keys, and the missing keys come last",
+    "document": {
+      "theme": "dark",
+      "start": 5,
+      "formatVersion": 1
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"theme\" on the app document. Allowed keys: $schema, formatVersion, start, app, sources, handlers, pages, dialogs.",
+        "path": "/theme"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"start\" on the app document: expected a reference such as \"pages.<id>\", got the number 5.",
+        "path": "/start"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"pages\" on the app document.",
+        "path": "/pages"
+      }
+    ]
+  },
+  {
+    "name": "the name of an object method as an unknown key",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "constructor": 1,
+      "handlers": {
+        "open": [
+          {
+            "effect": "validate",
+            "valueOf": 1
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "toString": 2,
+          "body": [
+            {
+              "kind": "display",
+              "type": "text",
+              "hasOwnProperty": 3
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"constructor\" on the app document. Allowed keys: $schema, formatVersion, start, app, sources, handlers, pages, dialogs.",
+        "path": "/constructor"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"valueOf\" on step \"validate\". Allowed keys: effect, id, when, onError.",
+        "path": "/handlers/open/0/valueOf"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"toString\" on page \"home\". Allowed keys: path, title, uses, draft, on, states, body.",
+        "path": "/pages/home/toString"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"hasOwnProperty\" on a widget. Allowed keys: kind, type, uid, size, include, exclude, props, on.",
+        "path": "/pages/home/body/0/hasOwnProperty"
+      }
+    ]
+  },
+  {
+    "name": "a value of the app state that is a number, a list and a nested object stays valid beside a wrong key",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "app": {
+        "count": 1,
+        "tags": ["a"],
+        "nested": {
+          "deep": {
+            "deeper": null
+          }
+        }
+      },
+      "extra": 1
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"extra\" on the app document. Allowed keys: $schema, formatVersion, start, app, sources, handlers, pages, dialogs.",
+        "path": "/extra"
+      }
+    ]
+  }
+]

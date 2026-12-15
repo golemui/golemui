@@ -1,0 +1,353 @@
+[
+  {
+    "name": "the key `__proto__` in the app state",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "app": {
+        "lastSaved": "",
+        "__proto__": {
+          "admin": true
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/app/__proto__"
+      }
+    ]
+  },
+  {
+    "name": "the key `__proto__` at the root and as the id of a page",
+    "document": {
+      "formatVersion": 1,
+      "__proto__": {},
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        },
+        "__proto__": {
+          "path": "/x",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/__proto__"
+      },
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/pages/__proto__"
+      }
+    ]
+  },
+  {
+    "name": "the key `__proto__` as the id of a source, of a handler and of a dialog",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "sources": {
+        "__proto__": {
+          "request": "requests.a"
+        }
+      },
+      "handlers": {
+        "__proto__": []
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      },
+      "dialogs": {
+        "__proto__": {
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/sources/__proto__"
+      },
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/handlers/__proto__"
+      },
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/dialogs/__proto__"
+      }
+    ]
+  },
+  {
+    "name": "the key `__proto__` in the issues, the context and the data of a step",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [
+          {
+            "effect": "formErrors",
+            "issues": {
+              "__proto__": "Wrong"
+            }
+          },
+          {
+            "effect": "openDialog",
+            "dialog": "dialogs.a",
+            "context": {
+              "__proto__": 1
+            },
+            "data": {
+              "__proto__": 1
+            }
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/handlers/open/0/issues/__proto__"
+      },
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/handlers/open/1/context/__proto__"
+      },
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/handlers/open/1/data/__proto__"
+      }
+    ]
+  },
+  {
+    "name": "the key `__proto__` with a value of a wrong type gives only the issue of the key",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "sources": {
+        "__proto__": 5
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/sources/__proto__"
+      }
+    ]
+  },
+  {
+    "name": "the key `__proto__` on a widget, in its props, in its events and in a value of a prop",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "display",
+              "type": "text",
+              "__proto__": 1,
+              "props": {
+                "__proto__": 1,
+                "style": {
+                  "deep": [
+                    {
+                      "__proto__": 1
+                    }
+                  ]
+                }
+              },
+              "on": {
+                "__proto__": "handlers.a"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/pages/home/body/0/__proto__"
+      },
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/pages/home/body/0/props/__proto__"
+      },
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/pages/home/body/0/props/style/deep/0/__proto__"
+      },
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/pages/home/body/0/on/__proto__"
+      }
+    ]
+  },
+  {
+    "name": "the key `__proto__` in a step, in its args and in the states of a page",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "handlers": {
+        "open": [
+          {
+            "effect": "request",
+            "request": "requests.a",
+            "__proto__": 1,
+            "args": {
+              "filter": {
+                "__proto__": 1
+              }
+            }
+          }
+        ]
+      },
+      "pages": {
+        "home": {
+          "path": "/",
+          "states": {
+            "__proto__": "true"
+          },
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/handlers/open/0/__proto__"
+      },
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/handlers/open/0/args/filter/__proto__"
+      },
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/pages/home/states/__proto__"
+      }
+    ]
+  },
+  {
+    "name": "the key `__proto__` in a validator, in a label and in a when rule",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "name",
+              "validator": {
+                "type": "string",
+                "__proto__": 1
+              },
+              "label": {
+                "key": "name",
+                "__proto__": 1
+              },
+              "disabled": {
+                "when": "$form.a",
+                "__proto__": 1
+              },
+              "include": {
+                "in": ["a"],
+                "__proto__": 1
+              }
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/pages/home/body/0/validator/__proto__"
+      },
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/pages/home/body/0/label/__proto__"
+      },
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/pages/home/body/0/disabled/__proto__"
+      },
+      {
+        "code": "FORBIDDEN_KEY",
+        "severity": "error",
+        "message": "The key \"__proto__\" is forbidden. Remove it.",
+        "path": "/pages/home/body/0/include/__proto__"
+      }
+    ]
+  }
+]

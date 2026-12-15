@@ -1,0 +1,85 @@
+import { closestName, editDistance } from './closest-name';
+
+describe('editDistance', () => {
+  it('counts one for an added, a removed and a changed character', () => {
+    expect(editDistance('title', 'title')).toBe(0);
+    expect(editDistance('titel', 'title')).toBe(2);
+    expect(editDistance('titl', 'title')).toBe(1);
+    expect(editDistance('titlee', 'title')).toBe(1);
+    expect(editDistance('tible', 'title')).toBe(1);
+  });
+
+  it('counts every character against an empty text', () => {
+    expect(editDistance('', 'uid')).toBe(3);
+    expect(editDistance('uid', '')).toBe(3);
+    expect(editDistance('', '')).toBe(0);
+  });
+
+  it('gives the same number in both directions', () => {
+    expect(editDistance('navigat', 'navigate')).toBe(1);
+    expect(editDistance('navigate', 'navigat')).toBe(1);
+    expect(editDistance('kitten', 'sitting')).toBe(3);
+    expect(editDistance('sitting', 'kitten')).toBe(3);
+  });
+});
+
+describe('closestName', () => {
+  const pageKeys = ['path', 'title', 'uses', 'draft', 'on', 'states', 'body'];
+
+  it('gives the name that needs at most two changes', () => {
+    expect(closestName('titel', pageKeys)).toBe('title');
+    expect(closestName('bodi', pageKeys)).toBe('body');
+    expect(closestName('stats', pageKeys)).toBe('states');
+  });
+
+  it('gives nothing when every name needs three changes or more', () => {
+    expect(closestName('theme', pageKeys)).toBeUndefined();
+    expect(closestName('placeholder', pageKeys)).toBeUndefined();
+  });
+
+  it('gives nothing when the changes are not fewer than the written characters', () => {
+    expect(closestName('o', pageKeys)).toBeUndefined();
+    expect(closestName('no', pageKeys)).toBeUndefined();
+    expect(closestName('', pageKeys)).toBeUndefined();
+  });
+
+  it('gives a name of two changes for a written text of three characters', () => {
+    expect(closestName('usz', ['uses'])).toBe('uses');
+    expect(closestName('xyz', ['xab'])).toBe('xab');
+  });
+
+  it('counts a name that differs only in upper and lower case as the closest one', () => {
+    expect(closestName('Keep', ['Keeq', 'keep'])).toBe('keep');
+    expect(closestName('BODY', pageKeys)).toBe('body');
+  });
+
+  it('keeps the first name when two names need the same number of changes', () => {
+    expect(closestName('uid', ['uis', 'uix'])).toBe('uis');
+    expect(closestName('pat', ['path', 'pot'])).toBe('path');
+  });
+
+  it('takes a later name only when it needs fewer changes', () => {
+    expect(closestName('patch', ['parch1', 'path'])).toBe('path');
+  });
+
+  it('gives nothing for an empty list of names', () => {
+    expect(closestName('title', [])).toBeUndefined();
+  });
+
+  it('rejects a name whose length differs by three or more without a full comparison', () => {
+    // A full comparison costs the length of the text times the length of each name. The
+    // difference of two lengths is a lower limit of the changes, so it rejects these names.
+    const longText = 'a'.repeat(4_000_000);
+    const names = [...pageKeys, 'kind', 'type', 'uid', 'size', 'include', 'exclude', 'props'];
+    const start = performance.now();
+
+    expect(closestName(longText, names)).toBeUndefined();
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it('gives a name with a length that differs by one or two characters', () => {
+    expect(closestName('pat', ['paths'])).toBe('paths');
+    expect(closestName('paths', ['pat'])).toBe('pat');
+    expect(closestName('pa', ['paths'])).toBeUndefined();
+  });
+});

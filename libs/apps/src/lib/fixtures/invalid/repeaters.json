@@ -1,0 +1,291 @@
+[
+  {
+    "name": "a repeater with no `props`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "repeater",
+              "path": "lines"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"props\" on widget \"lines\". A repeater needs \"props.template\", the layout widget of one row.",
+        "path": "/pages/home/body/0/props"
+      }
+    ]
+  },
+  {
+    "name": "a repeater with no row template",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "repeater",
+              "path": "lines",
+              "props": {
+                "addLabel": "Add"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"template\" on the props of a repeater. It is the layout widget of one row.",
+        "path": "/pages/home/body/0/props/template"
+      }
+    ]
+  },
+  {
+    "name": "a row template that is no object",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "repeater",
+              "path": "lines",
+              "props": {
+                "template": "row"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid prop \"template\": expected a widget object, got the string \"row\".",
+        "path": "/pages/home/body/0/props/template"
+      }
+    ]
+  },
+  {
+    "name": "a row template that is no layout",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "repeater",
+              "path": "lines",
+              "props": {
+                "template": {
+                  "kind": "display",
+                  "type": "text",
+                  "uid": "row",
+                  "size.business": 6
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on widget \"row\": expected \"layout\", got the string \"display\". The row template of a repeater is a layout widget.",
+        "path": "/pages/home/body/0/props/template/kind"
+      }
+    ]
+  },
+  {
+    "name": "a wrong widget inside a row template",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "repeater",
+              "path": "lines",
+              "props": {
+                "template": {
+                  "kind": "layout",
+                  "type": "grid",
+                  "children": [
+                    {
+                      "kind": "input",
+                      "type": "textinput",
+                      "path": "lines.items.product",
+                      "lable": "Product"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"lable\" on widget \"lines.items.product\". Allowed keys: kind, type, uid, path, label, size, include, exclude, disabled, readonly, defaultValue, validator, props, on. Did you mean \"label\"?",
+        "path": "/pages/home/body/0/props/template/children/0/lable"
+      }
+    ]
+  },
+  {
+    "name": "a row template with a state suffix",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "repeater",
+              "path": "lines",
+              "props": {
+                "template": {
+                  "kind": "layout",
+                  "type": "grid",
+                  "children": []
+                },
+                "template.wide": {
+                  "kind": "layout",
+                  "type": "grid",
+                  "children": []
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"template.wide\" on the props of a repeater. The row template takes no state suffix.",
+        "path": "/pages/home/body/0/props/template.wide"
+      }
+    ]
+  },
+  {
+    "name": "the props of a repeater that are no object",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "repeater",
+              "path": "lines",
+              "props": "row"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"props\" on widget \"lines\": expected an object, got the string \"row\".",
+        "path": "/pages/home/body/0/props"
+      }
+    ]
+  },
+  {
+    "name": "a repeater that is no input",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "layout",
+              "type": "repeater",
+              "uid": "rows",
+              "size.wide": 6,
+              "children": []
+            },
+            {
+              "kind": "display",
+              "type": "repeater",
+              "uid": "list",
+              "props": {
+                "template": {
+                  "kind": "layout",
+                  "type": "grid",
+                  "children": []
+                }
+              }
+            },
+            {
+              "kind": "action",
+              "type": "repeater",
+              "uid": "add",
+              "actionType": "button"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on widget \"rows\": expected \"input\", got the string \"layout\". A widget of the type \"repeater\" is an input.",
+        "path": "/pages/home/body/0/kind"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on widget \"list\": expected \"input\", got the string \"display\". A widget of the type \"repeater\" is an input.",
+        "path": "/pages/home/body/1/kind"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on widget \"add\": expected \"input\", got the string \"action\". A widget of the type \"repeater\" is an input.",
+        "path": "/pages/home/body/2/kind"
+      }
+    ]
+  }
+]

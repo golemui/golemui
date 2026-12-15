@@ -1,0 +1,47 @@
+{
+  "formatVersion": 1,
+  "start": "pages.constructor",
+  "app": {
+    "toString": "a",
+    "hasOwnProperty": 1,
+    "valueOf": null
+  },
+  "sources": {
+    "constructor": {
+      "request": "requests.toString"
+    }
+  },
+  "handlers": {
+    "toString": [
+      {
+        "effect": "closeDialog"
+      }
+    ]
+  },
+  "pages": {
+    "constructor": {
+      "path": "/",
+      "states": {
+        "valueOf": "true"
+      },
+      "body": [
+        {
+          "kind": "display",
+          "type": "text",
+          "props": {
+            "constructor": "a",
+            "toString": "b"
+          },
+          "on": {
+            "toString": "handlers.toString"
+          }
+        }
+      ]
+    }
+  },
+  "dialogs": {
+    "hasOwnProperty": {
+      "body": []
+    }
+  }
+}

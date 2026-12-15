@@ -1,0 +1,424 @@
+[
+  {
+    "name": "a page that is null",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": null
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid page \"home\": expected a page object, got null.",
+        "path": "/pages/home"
+      }
+    ]
+  },
+  {
+    "name": "an unknown key that is near an allowed key",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "titel": "Home",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"titel\" on page \"home\". Allowed keys: path, title, uses, draft, on, states, body. Did you mean \"title\"?",
+        "path": "/pages/home/titel"
+      }
+    ]
+  },
+  {
+    "name": "the key `form` in place of `body`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "form": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"form\" on page \"home\". Allowed keys: path, title, uses, draft, on, states, body. Did you mean \"body\"?",
+        "path": "/pages/home/form"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"body\" on page \"home\".",
+        "path": "/pages/home/body"
+      }
+    ]
+  },
+  {
+    "name": "a key with a dot on a page, which takes no state suffix",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "title.business": "Company",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"title.business\" on page \"home\". Allowed keys: path, title, uses, draft, on, states, body.",
+        "path": "/pages/home/title.business"
+      }
+    ]
+  },
+  {
+    "name": "no `path`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"path\" on page \"home\".",
+        "path": "/pages/home/path"
+      }
+    ]
+  },
+  {
+    "name": "values of a wrong type",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": 5,
+          "title": false,
+          "uses": "sources.a",
+          "states": [],
+          "body": {}
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"path\" on page \"home\": expected a string, got the number 5.",
+        "path": "/pages/home/path"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"title\" on page \"home\": expected a string, got the boolean false.",
+        "path": "/pages/home/title"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"uses\" on page \"home\": expected an array, got the string \"sources.a\".",
+        "path": "/pages/home/uses"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"states\" on page \"home\": expected an object, got an array of 0 items.",
+        "path": "/pages/home/states"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"body\" on page \"home\": expected an array, got an object.",
+        "path": "/pages/home/body"
+      }
+    ]
+  },
+  {
+    "name": "a state that is no string",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "states": {
+            "business": true,
+            "open": "$form.a"
+          },
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid state \"business\": expected a string, got the boolean true.",
+        "path": "/pages/home/states/business"
+      }
+    ]
+  },
+  {
+    "name": "a draft that is a string",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "draft": "sources.a",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"draft\" on page \"home\": expected a draft object, got the string \"sources.a\".",
+        "path": "/pages/home/draft"
+      }
+    ]
+  },
+  {
+    "name": "a draft with an unknown key and no `from`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "draft": {
+            "source": "sources.a"
+          },
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"source\" on a draft. Allowed keys: from, leave.",
+        "path": "/pages/home/draft/source"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"from\" on a draft.",
+        "path": "/pages/home/draft/from"
+      }
+    ]
+  },
+  {
+    "name": "a `leave` outside its list",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "draft": {
+            "from": "sources.a",
+            "leave": "ask"
+          },
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"leave\" on a draft: expected one of \"confirm\", \"keep\", \"discard\", got the string \"ask\".",
+        "path": "/pages/home/draft/leave"
+      }
+    ]
+  },
+  {
+    "name": "a `leave` that differs from an allowed value only in upper case",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "draft": {
+            "from": "sources.a",
+            "leave": "Keep"
+          },
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"leave\" on a draft: expected one of \"confirm\", \"keep\", \"discard\", got the string \"Keep\". Did you mean \"keep\"?",
+        "path": "/pages/home/draft/leave"
+      }
+    ]
+  },
+  {
+    "name": "a `leave` that is a number",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "draft": {
+            "from": "sources.a",
+            "leave": 5
+          },
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"leave\" on a draft: expected one of \"confirm\", \"keep\", \"discard\", got the number 5.",
+        "path": "/pages/home/draft/leave"
+      }
+    ]
+  },
+  {
+    "name": "an event of a page that is not `submit`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "on": {
+            "load": "handlers.open"
+          },
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"load\" on the events of a page. Allowed keys: submit.",
+        "path": "/pages/home/on/load"
+      }
+    ]
+  },
+  {
+    "name": "the events of a page as a string",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "on": "handlers.open",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"on\" on page \"home\": expected an events object, got the string \"handlers.open\".",
+        "path": "/pages/home/on"
+      }
+    ]
+  },
+  {
+    "name": "an item of the body that is no object",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": ["text", null]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid widget at index 0: expected a widget object, got the string \"text\".",
+        "path": "/pages/home/body/0"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid widget at index 1: expected a widget object, got null.",
+        "path": "/pages/home/body/1"
+      }
+    ]
+  },
+  {
+    "name": "a page id with `/` and `~`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "a/b~c": {
+          "path": "/",
+          "color": "red",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"color\" on page \"a/b~c\". Allowed keys: path, title, uses, draft, on, states, body.",
+        "path": "/pages/a~1b~0c/color"
+      }
+    ]
+  },
+  {
+    "name": "a page id that is longer than 40 characters",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "p1234567890123456789012345678901234567890": null
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid page \"p123456789012345678901234567890123456789...\": expected a page object, got null.",
+        "path": "/pages/p1234567890123456789012345678901234567890"
+      }
+    ]
+  }
+]

@@ -1,0 +1,1498 @@
+[
+  {
+    "name": "no `kind` and no `type`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "uid": "a"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"kind\" on widget \"a\".",
+        "path": "/pages/home/body/0/kind"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"type\" on widget \"a\".",
+        "path": "/pages/home/body/0/type"
+      }
+    ]
+  },
+  {
+    "name": "a `kind` outside its list. A path names the widget only when it is an input",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "field",
+              "type": "textinput",
+              "path": "name"
+            },
+            {
+              "kind": "imput",
+              "type": "textinput",
+              "path": "name"
+            },
+            {
+              "kind": 5,
+              "type": "textinput",
+              "uid": "first"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on a widget: expected one of \"input\", \"action\", \"display\", \"layout\", got the string \"field\".",
+        "path": "/pages/home/body/0/kind"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on a widget: expected one of \"input\", \"action\", \"display\", \"layout\", got the string \"imput\". Did you mean \"input\"?",
+        "path": "/pages/home/body/1/kind"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on widget \"first\": expected one of \"input\", \"action\", \"display\", \"layout\", got the number 5.",
+        "path": "/pages/home/body/2/kind"
+      }
+    ]
+  },
+  {
+    "name": "a widget with no valid kind takes the state suffix of every kind",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "field",
+              "type": "textinput",
+              "label.a": "A",
+              "size.a": 6,
+              "disabled.a": true,
+              "readonly.a": false,
+              "validator.a": "{{ $fn.a() }}",
+              "actionType.a": "submit"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on a widget: expected one of \"input\", \"action\", \"display\", \"layout\", got the string \"field\".",
+        "path": "/pages/home/body/0/kind"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"actionType.a\" on a widget. Allowed keys: kind, type, uid, path, label, size, include, exclude, disabled, readonly, actionType, defaultValue, validator, props, on, children. A state suffix such as \"size.<state>\" is allowed only on label, size, disabled, readonly, validator, with one state name. Did you mean \"actionType\"?",
+        "path": "/pages/home/body/0/actionType.a"
+      }
+    ]
+  },
+  {
+    "name": "a widget with no valid kind has the rules of `actionType` and of `children`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "field",
+              "type": "button",
+              "actionType": "button"
+            },
+            {
+              "kind": "field",
+              "type": "button",
+              "actionType": "submit"
+            },
+            {
+              "kind": "field",
+              "type": "button",
+              "actionType": "reset"
+            },
+            {
+              "kind": "field",
+              "type": "grid",
+              "children": [5]
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on a widget: expected one of \"input\", \"action\", \"display\", \"layout\", got the string \"field\".",
+        "path": "/pages/home/body/0/kind"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on a widget: expected one of \"input\", \"action\", \"display\", \"layout\", got the string \"field\".",
+        "path": "/pages/home/body/1/kind"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on a widget: expected one of \"input\", \"action\", \"display\", \"layout\", got the string \"field\".",
+        "path": "/pages/home/body/2/kind"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"actionType\" on a widget: expected one of \"button\", \"submit\", got the string \"reset\".",
+        "path": "/pages/home/body/2/actionType"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on a widget: expected one of \"input\", \"action\", \"display\", \"layout\", got the string \"field\".",
+        "path": "/pages/home/body/3/kind"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid widget at index 0: expected a widget object, got the number 5.",
+        "path": "/pages/home/body/3/children/0"
+      }
+    ]
+  },
+  {
+    "name": "an empty `uid` and an empty `path` do not name a widget",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "textinput",
+              "uid": "",
+              "path": "name",
+              "lable": "Name"
+            },
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "",
+              "lable": "Name"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"lable\" on widget \"name\". Allowed keys: kind, type, uid, path, label, size, include, exclude, disabled, readonly, defaultValue, validator, props, on. Did you mean \"label\"?",
+        "path": "/pages/home/body/0/lable"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"lable\" on a widget. Allowed keys: kind, type, uid, path, label, size, include, exclude, disabled, readonly, defaultValue, validator, props, on. Did you mean \"label\"?",
+        "path": "/pages/home/body/1/lable"
+      }
+    ]
+  },
+  {
+    "name": "a `type` that is no string",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": 5,
+              "path": "name"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"type\" on widget \"name\": expected a string, got the number 5.",
+        "path": "/pages/home/body/0/type"
+      }
+    ]
+  },
+  {
+    "name": "an input with no `path`, and a layout with no `children`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "textinput"
+            },
+            {
+              "kind": "layout",
+              "type": "grid",
+              "uid": "main"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"path\" on a widget.",
+        "path": "/pages/home/body/0/path"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"children\" on widget \"main\".",
+        "path": "/pages/home/body/1/children"
+      }
+    ]
+  },
+  {
+    "name": "an unknown key that is near an allowed key, and one that is near none",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "name",
+              "lable": "Name",
+              "placeholder": "Ada"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"lable\" on widget \"name\". Allowed keys: kind, type, uid, path, label, size, include, exclude, disabled, readonly, defaultValue, validator, props, on. Did you mean \"label\"?",
+        "path": "/pages/home/body/0/lable"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"placeholder\" on widget \"name\". Allowed keys: kind, type, uid, path, label, size, include, exclude, disabled, readonly, defaultValue, validator, props, on.",
+        "path": "/pages/home/body/0/placeholder"
+      }
+    ]
+  },
+  {
+    "name": "a key of another kind",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "display",
+              "type": "text",
+              "uid": "title",
+              "label": "Title"
+            },
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "name",
+              "children": [],
+              "actionType": "submit"
+            },
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "save",
+              "path": "save",
+              "readonly": true
+            },
+            {
+              "kind": "layout",
+              "type": "grid",
+              "uid": "main",
+              "path": "main",
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"label\" on widget \"title\". Allowed keys: kind, type, uid, size, include, exclude, props, on.",
+        "path": "/pages/home/body/0/label"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"children\" on widget \"name\". Allowed keys: kind, type, uid, path, label, size, include, exclude, disabled, readonly, defaultValue, validator, props, on.",
+        "path": "/pages/home/body/1/children"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"actionType\" on widget \"name\". Allowed keys: kind, type, uid, path, label, size, include, exclude, disabled, readonly, defaultValue, validator, props, on.",
+        "path": "/pages/home/body/1/actionType"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"path\" on widget \"save\". Allowed keys: kind, type, uid, label, size, include, exclude, disabled, actionType, props, on.",
+        "path": "/pages/home/body/2/path"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"readonly\" on widget \"save\". Allowed keys: kind, type, uid, label, size, include, exclude, disabled, actionType, props, on.",
+        "path": "/pages/home/body/2/readonly"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"path\" on widget \"main\". Allowed keys: kind, type, uid, size, include, exclude, props, on, children.",
+        "path": "/pages/home/body/3/path"
+      }
+    ]
+  },
+  {
+    "name": "a reference to a chunk in place of a widget",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "$ref": "./address.form-chunk.json"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"$ref\" on a widget. Allowed keys: kind, type, uid, path, label, size, include, exclude, disabled, readonly, actionType, defaultValue, validator, props, on, children.",
+        "path": "/pages/home/body/0/$ref"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"kind\" on a widget.",
+        "path": "/pages/home/body/0/kind"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"type\" on a widget.",
+        "path": "/pages/home/body/0/type"
+      }
+    ]
+  },
+  {
+    "name": "the key `$schema` on a widget",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "display",
+              "type": "text",
+              "$schema": "https://golemui.com/schemas/form.schema.json"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"$schema\" on a widget. Allowed keys: kind, type, uid, size, include, exclude, props, on.",
+        "path": "/pages/home/body/0/$schema"
+      }
+    ]
+  },
+  {
+    "name": "the keys of every kind with a wrong type",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "display",
+              "type": "text",
+              "uid": 5,
+              "size": "6",
+              "props": [],
+              "on": "handlers.a"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"uid\" on a widget: expected a string, got the number 5.",
+        "path": "/pages/home/body/0/uid"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"size\" on a widget: expected a number from 1 to 12, got the string \"6\".",
+        "path": "/pages/home/body/0/size"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"props\" on a widget: expected an object, got an array of 0 items.",
+        "path": "/pages/home/body/0/props"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"on\" on a widget: expected an object, got the string \"handlers.a\".",
+        "path": "/pages/home/body/0/on"
+      }
+    ]
+  },
+  {
+    "name": "a value of `on` that is no string",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "display",
+              "type": "text",
+              "on": {
+                "click": {
+                  "handler": "open"
+                },
+                "blur": "handlers.a"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid event \"click\": expected a string, got an object.",
+        "path": "/pages/home/body/0/on/click"
+      }
+    ]
+  },
+  {
+    "name": "a `size` outside 1 to 12",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "display",
+              "type": "text",
+              "uid": "a",
+              "size": 0
+            },
+            {
+              "kind": "display",
+              "type": "text",
+              "uid": "b",
+              "size": 13
+            },
+            {
+              "kind": "display",
+              "type": "text",
+              "uid": "c",
+              "size": -1
+            },
+            {
+              "kind": "display",
+              "type": "text",
+              "uid": "d",
+              "size": 12.5,
+              "size.wide": 20
+            },
+            {
+              "kind": "display",
+              "type": "text",
+              "uid": "e",
+              "size": 0.5
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"size\" on widget \"a\": expected a number from 1 to 12, got the number 0.",
+        "path": "/pages/home/body/0/size"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"size\" on widget \"b\": expected a number from 1 to 12, got the number 13.",
+        "path": "/pages/home/body/1/size"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"size\" on widget \"c\": expected a number from 1 to 12, got the number -1.",
+        "path": "/pages/home/body/2/size"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"size\" on widget \"d\": expected a number from 1 to 12, got the number 12.5.",
+        "path": "/pages/home/body/3/size"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"size.wide\" on widget \"d\": expected a number from 1 to 12, got the number 20.",
+        "path": "/pages/home/body/3/size.wide"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"size\" on widget \"e\": expected a number from 1 to 12, got the number 0.5.",
+        "path": "/pages/home/body/4/size"
+      }
+    ]
+  },
+  {
+    "name": "a template in `size`, `disabled`, `readonly`, `include` and `exclude`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "name",
+              "size": "{{ 6 }}",
+              "disabled": "{{ $form.locked }}",
+              "readonly": "Total: {{ $form.total }}",
+              "include": "{{ $form.a }}",
+              "exclude": "{{ $form.b }}"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"size\" on widget \"name\": expected a number from 1 to 12, got the string \"{{ 6 }}\". A {{ }} template cannot stand here.",
+        "path": "/pages/home/body/0/size"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"disabled\" on widget \"name\": expected a boolean or { \"when\": \"...\" }, got the string \"{{ $form.locked }}\". A {{ }} template cannot stand here. Write { \"when\": \"...\" } with the expression and no braces.",
+        "path": "/pages/home/body/0/disabled"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"readonly\" on widget \"name\": expected a boolean or { \"when\": \"...\" }, got the string \"Total: {{ $form.total }}\". A {{ }} template cannot stand here. Write { \"when\": \"...\" } with the expression and no braces.",
+        "path": "/pages/home/body/0/readonly"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"include\" on widget \"name\": expected { \"in\": [...] } or { \"when\": \"...\" }, got the string \"{{ $form.a }}\". A {{ }} template cannot stand here. Write { \"when\": \"...\" } with the expression and no braces.",
+        "path": "/pages/home/body/0/include"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"exclude\" on widget \"name\": expected { \"from\": [...] } or { \"when\": \"...\" }, got the string \"{{ $form.b }}\". A {{ }} template cannot stand here. Write { \"when\": \"...\" } with the expression and no braces.",
+        "path": "/pages/home/body/0/exclude"
+      }
+    ]
+  },
+  {
+    "name": "a `disabled` and a `readonly` that are no boolean and no when rule",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "name",
+              "disabled": "yes",
+              "readonly": null
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"disabled\" on widget \"name\": expected a boolean or { \"when\": \"...\" }, got the string \"yes\".",
+        "path": "/pages/home/body/0/disabled"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"readonly\" on widget \"name\": expected a boolean or { \"when\": \"...\" }, got null.",
+        "path": "/pages/home/body/0/readonly"
+      }
+    ]
+  },
+  {
+    "name": "a when rule with a wrong value, and one with another key",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "name",
+              "disabled": {
+                "when": 5
+              },
+              "readonly": {
+                "if": "$form.a"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"when\" on a when rule: expected a string, got the number 5.",
+        "path": "/pages/home/body/0/disabled/when"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"if\" on a when rule. Allowed keys: when.",
+        "path": "/pages/home/body/0/readonly/if"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"when\" on a when rule.",
+        "path": "/pages/home/body/0/readonly/when"
+      }
+    ]
+  },
+  {
+    "name": "a `label` that is no string and no translation object",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "name",
+              "label": 5
+            },
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "save",
+              "label": ["Save"]
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"label\" on widget \"name\": expected a string or a translation object, got the number 5.",
+        "path": "/pages/home/body/0/label"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"label\" on widget \"save\": expected a string or a translation object, got an array of 1 item.",
+        "path": "/pages/home/body/1/label"
+      }
+    ]
+  },
+  {
+    "name": "a translation object with no `key`, with another key and with wrong values",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "name",
+              "label": {}
+            },
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "city",
+              "label": {
+                "key": "city",
+                "text": "City"
+              }
+            },
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "zip",
+              "label": {
+                "key": 5,
+                "default": 5,
+                "params": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"key\" on a translation object.",
+        "path": "/pages/home/body/0/label/key"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"text\" on a translation object. Allowed keys: key, default, params.",
+        "path": "/pages/home/body/1/label/text"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"key\" on a translation object: expected a string, got the number 5.",
+        "path": "/pages/home/body/2/label/key"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"default\" on a translation object: expected a string, got the number 5.",
+        "path": "/pages/home/body/2/label/default"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"params\" on a translation object: expected an object, got an array of 0 items.",
+        "path": "/pages/home/body/2/label/params"
+      }
+    ]
+  },
+  {
+    "name": "a `validator` as a string that is not exactly one template",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "name",
+              "validator": "required"
+            },
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "a",
+              "validator": "{{ $fn.a() }}{{ $fn.b() }}"
+            },
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "b",
+              "validator": " {{ $fn.a() }}"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"validator\" on widget \"name\": expected a validator object or a string that is exactly one {{ }}, got the string \"required\".",
+        "path": "/pages/home/body/0/validator"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"validator\" on widget \"a\": expected a validator object or a string that is exactly one {{ }}, got the string \"{{ $fn.a() }}{{ $fn.b() }}\".",
+        "path": "/pages/home/body/1/validator"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"validator\" on widget \"b\": expected a validator object or a string that is exactly one {{ }}, got the string \" {{ $fn.a() }}\".",
+        "path": "/pages/home/body/2/validator"
+      }
+    ]
+  },
+  {
+    "name": "a `validator` of a wrong type, with no `type` and with a `type` that is no string",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "name",
+              "validator": 5
+            },
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "a",
+              "validator": {
+                "required": true
+              }
+            },
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "b",
+              "validator": {
+                "type": 5
+              }
+            },
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "c",
+              "validator": ["string"]
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"validator\" on widget \"name\": expected a validator object or a string that is exactly one {{ }}, got the number 5.",
+        "path": "/pages/home/body/0/validator"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"type\" on a validator.",
+        "path": "/pages/home/body/1/validator/type"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"type\" on a validator: expected a string, got the number 5.",
+        "path": "/pages/home/body/2/validator/type"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"validator\" on widget \"c\": expected a validator object or a string that is exactly one {{ }}, got an array of 1 item.",
+        "path": "/pages/home/body/3/validator"
+      }
+    ]
+  },
+  {
+    "name": "an `include` with both keys, with no key and with another key",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "name",
+              "include": {
+                "in": ["business"],
+                "when": "$form.a"
+              }
+            },
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "a",
+              "include": {}
+            },
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "b",
+              "include": {
+                "from": ["business"]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"include\" on widget \"name\": expected { \"in\": [...] } or { \"when\": \"...\" }, got an object with both keys. Keep one of them.",
+        "path": "/pages/home/body/0/include"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"in\" or \"when\" on an include rule.",
+        "path": "/pages/home/body/1/include"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"from\" on an include rule. Allowed keys: in, when.",
+        "path": "/pages/home/body/2/include/from"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"in\" or \"when\" on an include rule.",
+        "path": "/pages/home/body/2/include"
+      }
+    ]
+  },
+  {
+    "name": "an `include` with wrong values",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "name",
+              "include": {
+                "in": "business"
+              }
+            },
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "a",
+              "include": {
+                "in": ["business", 5]
+              }
+            },
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "b",
+              "include": {
+                "when": true
+              }
+            },
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "c",
+              "include": ["business"]
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"in\" on an include rule: expected an array, got the string \"business\".",
+        "path": "/pages/home/body/0/include/in"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid item at index 1: expected a string, got the number 5.",
+        "path": "/pages/home/body/1/include/in/1"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"when\" on an include rule: expected a string, got the boolean true.",
+        "path": "/pages/home/body/2/include/when"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"include\" on widget \"c\": expected { \"in\": [...] } or { \"when\": \"...\" }, got an array of 1 item.",
+        "path": "/pages/home/body/3/include"
+      }
+    ]
+  },
+  {
+    "name": "an `exclude` with both keys, with the key of `include`, with a wrong item and with no key",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "name",
+              "exclude": {
+                "from": ["business"],
+                "when": "$form.a"
+              }
+            },
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "a",
+              "exclude": {
+                "in": ["business"]
+              }
+            },
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "b",
+              "exclude": {
+                "from": [true]
+              }
+            },
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "c",
+              "exclude": {}
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"exclude\" on widget \"name\": expected { \"from\": [...] } or { \"when\": \"...\" }, got an object with both keys. Keep one of them.",
+        "path": "/pages/home/body/0/exclude"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"in\" on an exclude rule. Allowed keys: from, when.",
+        "path": "/pages/home/body/1/exclude/in"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"from\" or \"when\" on an exclude rule.",
+        "path": "/pages/home/body/1/exclude"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid item at index 0: expected a string, got the boolean true.",
+        "path": "/pages/home/body/2/exclude/from/0"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"from\" or \"when\" on an exclude rule.",
+        "path": "/pages/home/body/3/exclude"
+      }
+    ]
+  },
+  {
+    "name": "an `actionType` outside its list",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "save",
+              "actionType": "reset"
+            },
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "send",
+              "actionType": "Submit"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"actionType\" on widget \"save\": expected one of \"button\", \"submit\", got the string \"reset\".",
+        "path": "/pages/home/body/0/actionType"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"actionType\" on widget \"send\": expected one of \"button\", \"submit\", got the string \"Submit\". Did you mean \"submit\"?",
+        "path": "/pages/home/body/1/actionType"
+      }
+    ]
+  },
+  {
+    "name": "a state suffix with two parts, with no state, and on a key that takes none",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "name",
+              "label.a.b": "Name",
+              "label.": "Name",
+              "props.business": {},
+              "on.business": {},
+              "path.business": "company",
+              "kind.business": "input",
+              ".business": 1
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"label.a.b\" on widget \"name\". Allowed keys: kind, type, uid, path, label, size, include, exclude, disabled, readonly, defaultValue, validator, props, on. A state suffix such as \"size.<state>\" is allowed only on label, size, disabled, readonly, validator, with one state name.",
+        "path": "/pages/home/body/0/label.a.b"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"label.\" on widget \"name\". Allowed keys: kind, type, uid, path, label, size, include, exclude, disabled, readonly, defaultValue, validator, props, on. A state suffix such as \"size.<state>\" is allowed only on label, size, disabled, readonly, validator, with one state name. Did you mean \"label\"?",
+        "path": "/pages/home/body/0/label."
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"props.business\" on widget \"name\". Allowed keys: kind, type, uid, path, label, size, include, exclude, disabled, readonly, defaultValue, validator, props, on. A state suffix such as \"size.<state>\" is allowed only on label, size, disabled, readonly, validator, with one state name.",
+        "path": "/pages/home/body/0/props.business"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"on.business\" on widget \"name\". Allowed keys: kind, type, uid, path, label, size, include, exclude, disabled, readonly, defaultValue, validator, props, on. A state suffix such as \"size.<state>\" is allowed only on label, size, disabled, readonly, validator, with one state name.",
+        "path": "/pages/home/body/0/on.business"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"path.business\" on widget \"name\". Allowed keys: kind, type, uid, path, label, size, include, exclude, disabled, readonly, defaultValue, validator, props, on. A state suffix such as \"size.<state>\" is allowed only on label, size, disabled, readonly, validator, with one state name.",
+        "path": "/pages/home/body/0/path.business"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"kind.business\" on widget \"name\". Allowed keys: kind, type, uid, path, label, size, include, exclude, disabled, readonly, defaultValue, validator, props, on. A state suffix such as \"size.<state>\" is allowed only on label, size, disabled, readonly, validator, with one state name.",
+        "path": "/pages/home/body/0/kind.business"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \".business\" on widget \"name\". Allowed keys: kind, type, uid, path, label, size, include, exclude, disabled, readonly, defaultValue, validator, props, on. A state suffix such as \"size.<state>\" is allowed only on label, size, disabled, readonly, validator, with one state name.",
+        "path": "/pages/home/body/0/.business"
+      }
+    ]
+  },
+  {
+    "name": "a state suffix on a key that the kind of the widget does not have",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "display",
+              "type": "text",
+              "uid": "title",
+              "label.business": "Company"
+            },
+            {
+              "kind": "action",
+              "type": "button",
+              "uid": "save",
+              "readonly.locked": true
+            },
+            {
+              "kind": "layout",
+              "type": "grid",
+              "uid": "main",
+              "disabled.locked": true,
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"label.business\" on widget \"title\". Allowed keys: kind, type, uid, size, include, exclude, props, on. A state suffix such as \"size.<state>\" is allowed only on size, with one state name.",
+        "path": "/pages/home/body/0/label.business"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"readonly.locked\" on widget \"save\". Allowed keys: kind, type, uid, label, size, include, exclude, disabled, actionType, props, on. A state suffix such as \"size.<state>\" is allowed only on label, size, disabled, with one state name.",
+        "path": "/pages/home/body/1/readonly.locked"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"disabled.locked\" on widget \"main\". Allowed keys: kind, type, uid, size, include, exclude, props, on, children. A state suffix such as \"size.<state>\" is allowed only on size, with one state name.",
+        "path": "/pages/home/body/2/disabled.locked"
+      }
+    ]
+  },
+  {
+    "name": "a key with a state suffix has the rule of the key with no suffix",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "textinput",
+              "path": "name",
+              "size.business": "half",
+              "label.business": 5,
+              "disabled.locked": "{{ $form.locked }}",
+              "readonly.locked": {
+                "when": 5
+              },
+              "validator.business": "required"
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"size.business\" on widget \"name\": expected a number from 1 to 12, got the string \"half\".",
+        "path": "/pages/home/body/0/size.business"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"label.business\" on widget \"name\": expected a string or a translation object, got the number 5.",
+        "path": "/pages/home/body/0/label.business"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"disabled.locked\" on widget \"name\": expected a boolean or { \"when\": \"...\" }, got the string \"{{ $form.locked }}\". A {{ }} template cannot stand here. Write { \"when\": \"...\" } with the expression and no braces.",
+        "path": "/pages/home/body/0/disabled.locked"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"when\" on a when rule: expected a string, got the number 5.",
+        "path": "/pages/home/body/0/readonly.locked/when"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"validator.business\" on widget \"name\": expected a validator object or a string that is exactly one {{ }}, got the string \"required\".",
+        "path": "/pages/home/body/0/validator.business"
+      }
+    ]
+  },
+  {
+    "name": "`children` that is no list, and a wrong widget two levels down",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "layout",
+              "type": "grid",
+              "uid": "a",
+              "children": {}
+            },
+            {
+              "kind": "layout",
+              "type": "grid",
+              "uid": "b",
+              "children": [
+                {
+                  "kind": "display",
+                  "type": "text"
+                },
+                {
+                  "kind": "layout",
+                  "type": "grid",
+                  "children": [
+                    {
+                      "kind": "display",
+                      "type": 5
+                    },
+                    null
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"children\" on widget \"a\": expected an array, got an object.",
+        "path": "/pages/home/body/0/children"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"type\" on a widget: expected a string, got the number 5.",
+        "path": "/pages/home/body/1/children/1/children/0/type"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid widget at index 1: expected a widget object, got null.",
+        "path": "/pages/home/body/1/children/1/children/1"
+      }
+    ]
+  }
+]

@@ -110,7 +110,7 @@ npx nx run react-playground:serve   # also angular-, vue-, lit-, nuxt-, nextjs-,
 | `libs/gui/schemas`, `libs/schemas`        | JSON Schemas for form definitions, and the tools to generate them  |
 | `libs/gui/mcp`                            | The MCP server                                                     |
 | `libs/lit-utils`                          | Internal helpers shared by the Lit packages                        |
-| `libs/apps`                               | The types of an app document: an app as one JSON object            |
+| `libs/apps`                               | The format of an app document: its types, decoder and JSON Schema  |
 
 ### Conventions
 

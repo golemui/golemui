@@ -1,8 +1,7 @@
 {
   "name": "@golemui/apps",
   "version": "0.0.0",
-  "private": true,
-  "description": "The TypeScript types of a GolemUI app document: an app with its pages, dialogs, data sources and handlers as one JSON object.",
+  "description": "The format of a GolemUI app document: its TypeScript types, its decoder and its JSON Schema. An app document is an app with its pages, dialogs, data sources and handlers as one JSON object.",
   "keywords": [
     "golemui",
     "json",
@@ -22,10 +21,12 @@
       "import": "./index.js",
       "default": "./index.js"
     },
+    "./schemas/*.schema.json": "./schemas/*.schema.json",
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
+    "schemas",
     "index.d.ts",
     "index.js",
     "*.js",
