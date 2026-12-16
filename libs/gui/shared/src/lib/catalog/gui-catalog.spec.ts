@@ -151,6 +151,7 @@ describe('the catalog of the gui widgets', () => {
 
   describe('the events of an entry', () => {
     const typesThatFilter = ['dropdown', 'multiDropdown'];
+    const layoutsThatChange = ['accordion', 'sidebar', 'tabs'];
 
     it('are load, change and blur for an input', () => {
       for (const widgetType of inputWidgets) {
@@ -175,13 +176,16 @@ describe('the catalog of the gui widgets', () => {
     });
 
     it('are change for accordion, sidebar and tabs', () => {
-      for (const widgetType of ['accordion', 'sidebar', 'tabs']) {
+      for (const widgetType of layoutsThatChange) {
         expect(entryOf(widgetType).events, widgetType).toEqual(['change']);
       }
     });
 
-    it('are empty for grid and for each display widget, which send no event', () => {
-      for (const widgetType of ['grid', ...displayWidgets]) {
+    it('are empty for every other layout widget and for each display widget, which send no event', () => {
+      const otherLayouts = layoutWidgets.filter((type) => !layoutsThatChange.includes(type));
+
+      expect(otherLayouts).toEqual(expect.arrayContaining(['grid', 'card']));
+      for (const widgetType of [...otherLayouts, ...displayWidgets]) {
         expect(entryOf(widgetType).events, widgetType).toEqual([]);
       }
     });
@@ -202,7 +206,7 @@ describe('the catalog of the gui widgets', () => {
       }
     });
 
-    it('writes the keys of an entry in one order, and leaves out an empty list', () => {
+    it('writes the keys of an entry in one order, and the last three only with content', () => {
       const keysInOrder = ['kind', 'events', 'props', 'required', 'dependentRequired', '$defs'];
 
       for (const widgetType of widgetTypes) {

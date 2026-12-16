@@ -24,7 +24,8 @@ type PropComparison = {
   readonly acceptedByBoth: number;
   readonly rejectedByBoth: number;
   readonly differences: readonly string[];
-  readonly acceptsOneTemplate: boolean;
+  /** The keys of the prop, its state key included, whose schema rejects a `{{ }}` text. */
+  readonly keysThatRejectOneTemplate: readonly string[];
 };
 
 /** The result of the comparison of the props object of one widget type. */
@@ -50,10 +51,16 @@ const widgetTypes: string[] = [
 const deepestNamedShape = 2;
 
 /**
- * A text that is exactly one `{{ }}`. The schema files accept it at the top level of a prop, and
- * the catalog does not, so no sample is such a text.
+ * A text that is exactly one `{{ }}`. The catalog has no branch for it, so the results differ for
+ * each prop that does not accept every text. No sample is such a text.
  */
 const oneTemplatePattern = /^\{\{(?:[^}]|\}[^}])*\}\}$/;
+
+/**
+ * Texts that are exactly one `{{ }}`: the shortest one and a long one too, because a limit for the
+ * length of a text can reject only some of them.
+ */
+const oneTemplateTexts = ['{{}}', '{{ $form.value }}', `{{ ${'$form.value + '.repeat(100)}1 }}`];
 
 /** A row template of a repeater that the schema files accept. */
 const sampleWidget = {
@@ -86,8 +93,8 @@ const generalValues: unknown[] = [
   { label: 'text', value: 'text' },
 ];
 
-/** One value of each JSON type, with an integer and a number with a fraction. */
-const valuesOfEachJsonType: unknown[] = ['text', 2.5, 2, true, null, [], {}];
+/** Values of each JSON type, with both booleans, an integer and a number with a fraction. */
+const valuesOfEachJsonType: unknown[] = ['text', 2.5, 2, true, false, null, [], {}];
 
 /** Texts for each `pattern`: times and dates in the right form and in a wrong form. */
 const patternTexts = [
@@ -268,10 +275,16 @@ function validValueOf(shape: AppPropShape, namedShapes: NamedShapes, depth: numb
   }
 }
 
-/** A value of the same JSON type that a list of allowed values does not have. */
+/**
+ * A value that a list of allowed values does not have: a number for numbers, the other boolean for
+ * one boolean, and a text for other lists.
+ */
 function otherValueThan(values: readonly unknown[]): unknown {
   if (values.every((value) => typeof value === 'number')) {
     return Math.max(...(values as number[])) + 1;
+  }
+  if (values.length === 1 && typeof values[0] === 'boolean') {
+    return !values[0];
   }
   return 'another value';
 }
@@ -386,6 +399,58 @@ function samplesOf(shape: AppPropShape, namedShapes: NamedShapes, depth: number)
   return samples;
 }
 
+/**
+ * The schema of a prop in the form that the sample builder reads: the target in place of each
+ * `$ref`, and `anyOf` in place of `oneOf`. Samples from it show a rule that the catalog lost. A
+ * `$ref` that leads back to itself stays after its last use, where the samples end.
+ */
+function schemaWithoutReferences(
+  schema: unknown,
+  schemaId: string,
+  targetOf: (reference: string) => unknown,
+  openReferences: readonly string[],
+): AppPropShape {
+  if (!isJsonObject(schema)) {
+    return {};
+  }
+  if (typeof schema['$ref'] === 'string') {
+    const reference = new URL(schema['$ref'], schemaId).href;
+    const uses = openReferences.filter((open) => open === reference).length;
+    if (uses >= deepestNamedShape) {
+      return { $ref: '#/$defs/lastUse' };
+    }
+    const targetId = reference.slice(0, reference.indexOf('#'));
+    const nowOpen = [...openReferences, reference];
+    return schemaWithoutReferences(targetOf(reference), targetId, targetOf, nowOpen);
+  }
+  const inside = (child: unknown) =>
+    schemaWithoutReferences(child, schemaId, targetOf, openReferences);
+  const {
+    oneOf,
+    anyOf = oneOf,
+    items,
+    properties,
+    additionalProperties,
+    ...otherKeywords
+  } = schema;
+  const withoutReferences: JsonObject = { ...otherKeywords };
+  if (Array.isArray(anyOf)) {
+    withoutReferences['anyOf'] = anyOf.map(inside);
+  }
+  if (items !== undefined) {
+    withoutReferences['items'] = inside(items);
+  }
+  if (isJsonObject(properties)) {
+    const entries = Object.entries(properties).map(([key, child]) => [key, inside(child)]);
+    withoutReferences['properties'] = Object.fromEntries(entries);
+  }
+  if (additionalProperties !== undefined) {
+    withoutReferences['additionalProperties'] =
+      additionalProperties === false ? false : inside(additionalProperties);
+  }
+  return withoutReferences as AppPropShape;
+}
+
 /** The samples without a repeated value and without a text that is exactly one `{{ }}`. */
 function distinctSamples(samples: readonly unknown[]): unknown[] {
   const byText = new Map<string, unknown>();
@@ -424,6 +489,12 @@ function propPointer(propName: string): string {
   return `#/properties/props/properties/${encodeURIComponent(escaped)}`;
 }
 
+/** The place of the schema of a prop in a state, such as `label.compact`. */
+function statePointer(propName: string): string {
+  const escaped = propName.replaceAll('~', '~0').replaceAll('/', '~1');
+  return `#/properties/props/patternProperties/${encodeURIComponent(`^${escaped}\\.[^.]+$`)}`;
+}
+
 function entryOf(widgetType: string): AppCatalogEntry {
   const entry = (guiCatalog as { [widgetType: string]: AppCatalogEntry })[widgetType];
   if (entry === undefined) {
@@ -450,11 +521,8 @@ function neededPropsOfSchema(widgetType: string): [string, string[]][] {
 }
 
 /**
- * Samples of a props object for the rule of `dependentRequired`. For each key and its list: the
- * key alone, the key with every prop of the list, every prop of the list without the key, and the
- * key with every prop of the list except one. Each sample also has the required props that the
- * rule does not name. The rules come from the schema file and from the entry, so a rule that
- * only one of them has still gets samples.
+ * Samples of a props object that follow and that break the rule of `dependentRequired`. The rules
+ * come from the schema file and from the entry, so a rule that only one of them has gets samples.
  */
 function dependentRequiredSamples(
   widgetType: string,
@@ -527,6 +595,7 @@ describe('the catalog of the gui widgets against the schema files', () => {
     for (const path of schemaFilesBelow(schemasFolder)) {
       sourceAjv.addSchema(readJson(path) as JsonObject);
     }
+    const targetOf = (reference: string) => sourceAjv.getSchema(reference)?.schema;
 
     for (const widgetType of widgetTypes) {
       const schema = widgetSchemaOf(widgetType);
@@ -540,14 +609,22 @@ describe('the catalog of the gui widgets against the schema files', () => {
         }
         patternsOf(shape, namedShapes, new Set()).forEach((pattern) => patterns.add(pattern));
         const source = sourceAjv.compile({ $ref: `${schema.$id}${propPointer(propName)}` });
+        const inAState = sourceAjv.compile({ $ref: `${schema.$id}${statePointer(propName)}` });
+        const rejectsOneTemplate = (validate: ValidateFunction) =>
+          oneTemplateTexts.some((text) => !validate(text));
         const catalog = catalogAjv.compile({ ...shape, $defs: namedShapes });
         const holdsAWidget = propsThatHoldAWidget.includes(name);
+        const propSchema = schema.properties.props.properties[propName];
+        const schemaOfValue = holdsAWidget
+          ? {}
+          : schemaWithoutReferences(propSchema, schema.$id, targetOf, []);
         const allSamples = distinctSamples([
           ...generalValues,
           ...samplesOf(shape, namedShapes, 0),
+          ...samplesOf(schemaOfValue, {}, deepestNamedShape),
           ...(holdsAWidget ? [sampleWidget] : []),
         ]);
-        // The catalog accepts any object for a widget, and the validator checks the widget.
+        // The catalog accepts any object for a widget, so only one object is a sample.
         const samples = holdsAWidget
           ? allSamples.filter((sample) => !isJsonObject(sample) || sample === sampleWidget)
           : allSamples;
@@ -556,7 +633,10 @@ describe('the catalog of the gui widgets against the schema files', () => {
           shapeIsEmpty: Object.keys(shape).length === 0,
           sampleCount: samples.length,
           ...countResults(samples, source, catalog, name),
-          acceptsOneTemplate: source('{{ $form.value }}') === true,
+          keysThatRejectOneTemplate: [
+            ...(rejectsOneTemplate(source) ? [name] : []),
+            ...(rejectsOneTemplate(inAState) ? [`${name}.<state>`] : []),
+          ],
         });
       }
 
@@ -663,12 +743,12 @@ describe('the catalog of the gui widgets against the schema files', () => {
   });
 
   describe('a schema file', () => {
-    it('accepts a text that is exactly one {{ }} in each prop, except in the row template of a repeater', () => {
-      const propsThatReject = propComparisons
-        .filter((comparison) => !comparison.acceptsOneTemplate)
-        .map((comparison) => comparison.name);
+    it('accepts a text that is exactly one {{ }} in each prop, also in a state, except in the row template of a repeater', () => {
+      const keysThatReject = propComparisons.flatMap(
+        (comparison) => comparison.keysThatRejectOneTemplate,
+      );
 
-      expect(propsThatReject).toEqual(['repeater.template']);
+      expect(keysThatReject).toEqual(['repeater.template', 'repeater.template.<state>']);
     });
   });
 });
