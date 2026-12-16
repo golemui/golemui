@@ -33,6 +33,7 @@ const config = {
     // Publishable libs (public and cross-package entry points)
     'libs/**/src/index.ts',
     'libs/**/src/internals.ts',
+    'libs/gui/shared/src/catalog.ts',
     // MCP server CLI (not exported through index.ts)
     'libs/**/src/cli.ts',
     // Test setup and Cypress support files
