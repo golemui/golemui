@@ -194,17 +194,17 @@ For vanilla JS, import `@golemui/gui-lit` to register the `<gui-form>` custom el
 
 ## Packages
 
-| Package                                             | Description                                                                         |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `@golemui/gui-react` / `-angular` / `-lit` / `-vue` | Framework form component and bindings                                               |
-| `@golemui/gui-shared`                               | The widget definitions, form definition types (`GuiFormInitConfig`) and `forms.css` |
-| `@golemui/gui-components`                           | Lit web components, usable with or without forms, and their stylesheets             |
-| `@golemui/core`                                     | Framework-agnostic form runtime and shared types (`FormEvent`, `ValidateOn`)        |
-| `@golemui/gui-validators`                           | Validation schemas (`@standard-schema/spec`)                                        |
-| `@golemui/schemas`                                  | The shared core JSON Schema (common defs) and the schema tree generator             |
-| `@golemui/gui-schemas`                              | JSON Schemas for gui form definitions, generated from the widget manifest           |
-| `@golemui/gui-mcp`                                  | MCP server for coding assistants                                                    |
-| `@golemui/apps`                                     | The types, the decoder and the JSON Schema of an app document                       |
+| Package                                             | Description                                                                                             |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `@golemui/gui-react` / `-angular` / `-lit` / `-vue` | Framework form component and bindings                                                                   |
+| `@golemui/gui-shared`                               | The widget definitions, the widget catalog, form definition types (`GuiFormInitConfig`) and `forms.css` |
+| `@golemui/gui-components`                           | Lit web components, usable with or without forms, and their stylesheets                                 |
+| `@golemui/core`                                     | Framework-agnostic form runtime and shared types (`FormEvent`, `ValidateOn`)                            |
+| `@golemui/gui-validators`                           | Validation schemas (`@standard-schema/spec`)                                                            |
+| `@golemui/schemas`                                  | The shared core JSON Schema (common defs) and the schema tree generator                                 |
+| `@golemui/gui-schemas`                              | JSON Schemas for gui form definitions, generated from the widget manifest                               |
+| `@golemui/gui-mcp`                                  | MCP server for coding assistants                                                                        |
+| `@golemui/apps`                                     | The types, the decoder and the JSON Schema of an app document, and the types of a widget catalog        |
 
 Import only from a package's public entry points. The `@golemui/*/internals` paths are internal and unstable.
 

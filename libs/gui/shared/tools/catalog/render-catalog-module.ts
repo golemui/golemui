@@ -293,8 +293,8 @@ export function renderCatalogModule(built: BuiltCatalog): string {
   const lines = [
     headerComment,
     `import type { ${importedTypes} } from '@golemui/apps';`,
-    // The built declaration keeps this path, and a host with the module resolution of Node needs
-    // the suffix to find it.
+    // The built declaration keeps this path, and a host with the module resolution `node16` or
+    // `nodenext` needs the suffix to find it.
     "import type { GolemWidget } from '../widgets.js';",
     '',
     ...sharedShapes.map(

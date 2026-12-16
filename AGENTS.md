@@ -99,18 +99,18 @@ npx nx run react-playground:serve   # also angular-, vue-, lit-, nuxt-, nextjs-,
 
 ### Packages
 
-| Package                                   | What it is                                                         |
-| ----------------------------------------- | ------------------------------------------------------------------ |
-| `libs/core`                               | The framework-agnostic forms engine                                |
-| `libs/react`, `angular`, `vue`, `lit`     | Framework bindings of the engine, for building widget sets         |
-| `libs/gui/shared`                         | The GolemUI widget set: the widget definitions and the form styles |
-| `libs/gui/react`, `angular`, `vue`, `lit` | The form components apps render (`GuiForm`, `<gui-form>`)          |
-| `libs/gui/components`                     | GolemUI Components, the web components the widgets render          |
-| `libs/gui/validators`                     | Built-in and custom validators                                     |
-| `libs/gui/schemas`, `libs/schemas`        | JSON Schemas for form definitions, and the tools to generate them  |
-| `libs/gui/mcp`                            | The MCP server                                                     |
-| `libs/lit-utils`                          | Internal helpers shared by the Lit packages                        |
-| `libs/apps`                               | The format of an app document: its types, decoder and JSON Schema  |
+| Package                                   | What it is                                                                                           |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `libs/core`                               | The framework-agnostic forms engine                                                                  |
+| `libs/react`, `angular`, `vue`, `lit`     | Framework bindings of the engine, for building widget sets                                           |
+| `libs/gui/shared`                         | The GolemUI widget set: the widget definitions, the widget catalog and the form styles               |
+| `libs/gui/react`, `angular`, `vue`, `lit` | The form components apps render (`GuiForm`, `<gui-form>`)                                            |
+| `libs/gui/components`                     | GolemUI Components, the web components the widgets render                                            |
+| `libs/gui/validators`                     | Built-in and custom validators                                                                       |
+| `libs/gui/schemas`, `libs/schemas`        | JSON Schemas for form definitions, and the tools to generate them                                    |
+| `libs/gui/mcp`                            | The MCP server                                                                                       |
+| `libs/lit-utils`                          | Internal helpers shared by the Lit packages                                                          |
+| `libs/apps`                               | The format of an app document: its types, decoder and JSON Schema, and the types of a widget catalog |
 
 ### Conventions
 

@@ -85,11 +85,17 @@ export type AppPropShape = {
  */
 export type AppCatalogEntry = {
   readonly kind: AppWidgetKind;
-  /** The names of the events that the widget sends. A key of `on` of a widget is one of them. */
+  /** The names of the events that the widget sends, each with no state suffix. */
   readonly events: readonly string[];
   /**
    * The props of the widget type, each with the shape of its value. A map with no key says that
    * the type has no props. An entry with no `props` key says nothing about the props.
+   *
+   * Two rules hold for every prop, and an entry does not repeat them. A text that is exactly one
+   * `{{ }}` can stand in place of the value. A key with a state suffix, such as `zoom.compact`,
+   * has the shape of `zoom`. The prop `template` of a `repeater` follows neither rule, because its
+   * value is always a layout widget. Its shape is only `{ type: 'object' }`, because the decoder
+   * checks that widget.
    */
   readonly props?: { readonly [name: string]: AppPropShape };
   /** The props that a widget of this type must have. */

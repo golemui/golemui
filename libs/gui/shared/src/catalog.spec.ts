@@ -50,8 +50,8 @@ describe('the entry @golemui/gui-shared/catalog', () => {
     ]);
   });
 
-  // The declaration files keep these names. TypeScript with the module resolution of Node finds
-  // a relative module only by its full file name.
+  // The declaration files keep these names. TypeScript with the module resolution `node16` or
+  // `nodenext` finds a relative module only by its full file name.
   it('names each relative module with the suffix .js', () => {
     const statements = [
       ...(readSource('catalog.ts').match(/^export\b[^;]*;/gm) ?? []),

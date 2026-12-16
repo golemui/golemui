@@ -44,7 +44,7 @@ jobs:
           git add -AN -- libs/schemas libs/gui/schemas
           git diff --exit-code -- libs/schemas libs/gui/schemas
 
-      # The catalog reads the schema files that the step above checks.
+      # The generator of the catalog reads the schema files that the step above checks.
       - name: Check the generated widget catalog is up to date
         run: |
           set -euo pipefail
