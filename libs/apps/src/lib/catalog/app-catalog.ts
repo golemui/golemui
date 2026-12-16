@@ -1,0 +1,143 @@
+import type { AppWidgetKind } from '../format/app-widget.js';
+
+/** A JSON type that a prop shape names. An `integer` is a number with no fraction. */
+type AppPropTypeName = 'string' | 'number' | 'integer' | 'boolean' | 'array' | 'object' | 'null';
+
+/** A value that `enum` or `const` allows. */
+type AppPropConstant = string | number | boolean | null;
+
+/**
+ * The shape of the value of a prop, written with keywords of JSON Schema. Each keyword has its
+ * meaning of JSON Schema draft 2020-12. So a keyword for a text, a number, a list or an object
+ * checks only a value of that type, and an empty shape allows every value. A shape has no other
+ * keyword of JSON Schema.
+ *
+ * @example
+ * const zoom: AppPropShape = { type: 'integer', minimum: 1, maximum: 20 };
+ * const mode: AppPropShape = { enum: ['road', 'satellite'] };
+ * const center: AppPropShape = {
+ *   type: 'object',
+ *   properties: { lat: { type: 'number' }, lng: { type: 'number' } },
+ *   required: ['lat', 'lng'],
+ *   additionalProperties: false,
+ * };
+ */
+export type AppPropShape = {
+  /** The JSON type of the value, or the list of the types that it can have. */
+  readonly type?: AppPropTypeName | readonly AppPropTypeName[];
+  /** The allowed values. */
+  readonly enum?: readonly AppPropConstant[];
+  /** The one allowed value. */
+  readonly const?: AppPropConstant;
+  /** The value fits one or more of these shapes. */
+  readonly anyOf?: readonly AppPropShape[];
+  /** The value fits the shape with this name in `$defs` of the same catalog entry. */
+  readonly $ref?: `#/$defs/${string}`;
+
+  /** The smallest number of characters of a text. */
+  readonly minLength?: number;
+  /** The largest number of characters of a text. */
+  readonly maxLength?: number;
+  /** A regular expression that a text must match somewhere. Anchor it with `^` and `$`. */
+  readonly pattern?: string;
+
+  /** A number is this value or more. */
+  readonly minimum?: number;
+  /** A number is this value or less. */
+  readonly maximum?: number;
+  /** A number is more than this value. */
+  readonly exclusiveMinimum?: number;
+  /** A number is less than this value. */
+  readonly exclusiveMaximum?: number;
+
+  /** The shape of every item of a list. */
+  readonly items?: AppPropShape;
+  /** The smallest number of items of a list. */
+  readonly minItems?: number;
+  /** The largest number of items of a list. */
+  readonly maxItems?: number;
+
+  /** The shape of each named key of an object. */
+  readonly properties?: { readonly [key: string]: AppPropShape };
+  /** The keys that an object must have. */
+  readonly required?: readonly string[];
+  /**
+   * The rule of a key that `properties` does not name: `false` allows no such key, and a shape is
+   * the shape of every such key. With no rule, an object can have any other key.
+   */
+  readonly additionalProperties?: boolean | AppPropShape;
+  /** The smallest number of keys of an object. */
+  readonly minProperties?: number;
+  /** The largest number of keys of an object. */
+  readonly maxProperties?: number;
+};
+
+/**
+ * What a catalog says about one widget type: its kind, the events that it sends and its props.
+ *
+ * @example
+ * const mapPicker: AppCatalogEntry = {
+ *   kind: 'input',
+ *   events: ['load', 'change', 'blur'],
+ *   props: { zoom: { type: 'integer', minimum: 1, maximum: 20 } },
+ *   required: ['zoom'],
+ * };
+ */
+export type AppCatalogEntry = {
+  readonly kind: AppWidgetKind;
+  /** The names of the events that the widget sends. A key of `on` of a widget is one of them. */
+  readonly events: readonly string[];
+  /**
+   * The props of the widget type, each with the shape of its value. A map with no key says that
+   * the type has no props. An entry with no `props` key says nothing about the props.
+   */
+  readonly props?: { readonly [name: string]: AppPropShape };
+  /** The props that a widget of this type must have. */
+  readonly required?: readonly string[];
+  /**
+   * The props that another prop needs. A widget that has the prop of a key must also have each
+   * prop of the list of that key. The meaning is the one of the keyword `dependentRequired` of
+   * JSON Schema.
+   *
+   * @example
+   * // A card with a `subtitle` must also have a `title`.
+   * const card: AppCatalogEntry = {
+   *   kind: 'layout',
+   *   events: [],
+   *   props: { title: { type: 'string' }, subtitle: { type: 'string' } },
+   *   dependentRequired: { subtitle: ['title'] },
+   * };
+   */
+  readonly dependentRequired?: { readonly [prop: string]: readonly string[] };
+  /**
+   * The named shapes of the entry. A shape refers to one of them with `$ref`, which lets a shape
+   * contain itself.
+   *
+   * @example
+   * const menu: AppCatalogEntry = {
+   *   kind: 'action',
+   *   events: ['load', 'click'],
+   *   props: { items: { type: 'array', items: { $ref: '#/$defs/menuItem' } } },
+   *   $defs: {
+   *     menuItem: {
+   *       type: 'object',
+   *       properties: {
+   *         label: { type: 'string' },
+   *         items: { type: 'array', items: { $ref: '#/$defs/menuItem' } },
+   *       },
+   *       required: ['label'],
+   *     },
+   *   },
+   * };
+   */
+  readonly $defs?: { readonly [name: string]: AppPropShape };
+};
+
+/**
+ * The widget types that an app can use, each with its entry. A widget set gives the catalog of
+ * its widgets, and a host adds the entries of its own widget types.
+ *
+ * @example
+ * const catalog: AppCatalog = { ...widgetSetCatalog, 'acme-mapPicker': mapPicker };
+ */
+export type AppCatalog = { readonly [widgetType: string]: AppCatalogEntry };
