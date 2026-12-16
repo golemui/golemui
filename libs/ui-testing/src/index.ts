@@ -31,6 +31,7 @@ export { runWidgetErrorsTests } from './lib/core-features/widget-errors.cy';
 // gui widget suites
 export * from './lib/gui-features/accordion.cy';
 export * from './lib/gui-features/card.cy';
+export * from './lib/gui-features/chart.cy';
 export * from './lib/gui-features/radiogroup.cy';
 export * from './lib/gui-features/rangeslider.cy';
 export * from './lib/gui-features/checkboxgroup.cy';

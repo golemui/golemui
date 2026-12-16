@@ -103,6 +103,11 @@
       "import": "./lib/components/calendar.js",
       "require": "./lib/components/calendar.umd.cjs"
     },
+    "./chart": {
+      "types": "./lib/components/chart.d.ts",
+      "import": "./lib/components/chart.js",
+      "require": "./lib/components/chart.umd.cjs"
+    },
     "./checkbox": {
       "types": "./lib/components/checkbox.d.ts",
       "import": "./lib/components/checkbox.js",

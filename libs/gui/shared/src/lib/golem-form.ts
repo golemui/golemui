@@ -68,6 +68,7 @@ import type {
   SliderProps,
   SpinnerProps,
   TableProps,
+  ChartProps,
   TypographyProps,
   SliderRange,
   RangeSliderProps,
@@ -236,6 +237,7 @@ type GolemWidget<
   | GuiTypography<FormType, States>
   | GuiImage<FormType, States>
   | GuiTable<FormType, States>
+  | GuiChart<FormType, States>
   | GuiButton<FormType, States>
   | GuiLink<FormType, States>
   | GuiMenuButton<FormType, States>
@@ -362,6 +364,13 @@ type GuiTable<FormType extends Record<string, any>, States extends string> = Gui
   States,
   TableProps
 > & { type: 'table' };
+
+/** A chart sends `click` when the user picks a point, so its type keeps `on`. */
+type GuiChart<FormType extends Record<string, any>, States extends string> = DisplayWidget<
+  States,
+  FormType,
+  ChartProps
+> & { type: 'chart' };
 
 type GuiButton<FormType extends Record<string, any>, States extends string> = ActionWidget<
   States,

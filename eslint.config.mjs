@@ -63,7 +63,11 @@ export default [
           enforceBuildableLibDependency: true,
           allow: ['^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$'],
           // The rule checks per project. The server-only ssr entry does not load the element entries that pages import lazily.
-          checkDynamicDependenciesExceptions: ['^@golemui/gui-components/ssr$'],
+          // The playgrounds load a demo chart renderer of apps-shared lazily, and its entry does not load the renderers.
+          checkDynamicDependenciesExceptions: [
+            '^@golemui/gui-components/ssr$',
+            '^@golemui/apps-shared$',
+          ],
           depConstraints: [
             {
               sourceTag: 'type:app',

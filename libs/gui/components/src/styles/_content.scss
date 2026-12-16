@@ -62,3 +62,11 @@ $gui-heading-sizes: (
   background-color: var(--gui-bg-surface-hover);
   font-weight: 600;
 }
+
+// The caption under a figure: an image's, a chart's. Small, secondary text.
+@mixin gui-content-caption {
+  margin-block-start: var(--gui-space-2);
+  color: var(--gui-text-secondary);
+  font-size: var(--gui-font-xs);
+  line-height: var(--gui-md-line-height);
+}

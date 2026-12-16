@@ -30,6 +30,7 @@ export const JSON_VALIDATE_FORM_DEFINITION_TOOL = {
     'must be a built-in layout (`accordion`, `grid`, `tabs`); a widget where it is not allowed is an error ' +
     'with keyword `position`. A `card` whose `media`, `body` or `footer` names no direct child, whose regions name the same child, ' +
     'or with a child that no region names is an error with keyword `cardRegion`. ' +
+    'A `chart` with rows written in the definition whose `x` or a `series[].key` names a key that no row has is an error with keyword `chartKey`. ' +
     'A repeated widget uid is an error with keyword `duplicateUid`. The uids of all ' +
     'widgets must differ in the whole definition, at any depth of layouts and inside repeater templates. ' +
     'A written `uid` cannot be a name that every JavaScript object has (`toString`, `constructor`, `__proto__` and ' +

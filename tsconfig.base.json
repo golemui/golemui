@@ -21,6 +21,7 @@
       "@golemui/apps-shared": ["apps/apps-shared/src/index.ts"],
       "@golemui/demo-engine": ["apps/apps-shared/src/demo-engine/index.tsx"],
       "@golemui/characters": ["apps/apps-shared/src/demo-engine/characters.ts"],
+      "@golemui/chart-renderers/*": ["apps/apps-shared/src/chart-renderers/*"],
       "@golemui/forms-compose-core": ["apps/apps-shared/src/forms-compose/index.tsx"],
       "@golemui/forms-as-data-core": ["apps/apps-shared/src/forms-as-data/index.tsx"],
       "@golemui/forms-from-prompt-core": ["apps/apps-shared/src/forms-from-prompt/index.tsx"],
@@ -52,6 +53,7 @@
       ],
       "@golemui/gui-components/button": ["libs/gui/components/src/lib/components/button.ts"],
       "@golemui/gui-components/calendar": ["libs/gui/components/src/lib/components/calendar.ts"],
+      "@golemui/gui-components/chart": ["libs/gui/components/src/lib/components/chart.ts"],
       "@golemui/gui-components/checkbox": ["libs/gui/components/src/lib/components/checkbox.ts"],
       "@golemui/gui-components/checkbox-group": [
         "libs/gui/components/src/lib/components/checkbox-group.ts"

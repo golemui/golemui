@@ -166,6 +166,11 @@ export const DEFAULT_MESSAGES = {
   fileUploaded: '{name} uploaded.',
   fileRemoved: '{name} removed.',
   fileFailed: '{name} failed to upload.',
+
+  // ─── Charts ───
+  missingChartRenderer: 'Charts are not configured',
+  chartEmpty: 'No data to show',
+  chartFailed: 'The chart could not be drawn',
 } as const;
 
 /** An English default that depends on `{count}`, by `Intl.PluralRules` category. */
