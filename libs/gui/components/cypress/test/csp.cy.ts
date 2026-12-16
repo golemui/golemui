@@ -194,6 +194,33 @@ describe('a strict style-src-attr policy', () => {
     expectNoViolations();
   });
 
+  it('allows a .gui-card to render every part in every variant, and stretch in a grid row', () => {
+    cy.mount(
+      html`<div class="gui-grid gui-grid--row">
+        ${['outlined', 'elevated', 'filled'].map(
+          (variant) =>
+            html`<div class="gui-grid__cell">
+              <div class="gui-card gui-card--${variant}">
+                <div class="gui-card__media">
+                  <figure class="gui-image gui-image--ratio-16-9 gui-image--fit-cover">
+                    <img src="/missing.png" alt="Team working together" />
+                  </figure>
+                </div>
+                <div class="gui-card__header">
+                  <h3 class="gui-card__title">Pro</h3>
+                  <p class="gui-card__subtitle">For teams up to 20</p>
+                </div>
+                <div class="gui-card__body"><p>Unlimited forms and SSO.</p></div>
+                <div class="gui-card__footer"><button type="button">Choose Pro</button></div>
+              </div>
+            </div>`,
+        )}
+      </div>`,
+    );
+    cy.get('.gui-card').should('have.length', 3).first().should('have.css', 'display', 'flex');
+    expectNoViolations();
+  });
+
   for (const fallback of [false, true]) {
     it(`allows a gui-popover to open, follow its anchor and close${fallback ? ', measuring' : ''}`, () => {
       GUIAnchorController.forceFallback = fallback;

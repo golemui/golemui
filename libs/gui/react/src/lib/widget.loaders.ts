@@ -76,6 +76,7 @@ export const widgetLoaders: WidgetLoaders<React.ComponentType<WithWidget>, Golem
   sidebar: async () => (await import('./components/Sidebar')).Sidebar,
   tabs: async () => (await import('./components/Tabs')).Tabs,
   accordion: async () => (await import('./components/Accordion')).Accordion,
+  card: async () => (await import('./components/Card')).Card,
 
   // DISPLAY
   alert: async () => (await import('./components/Alert')).Alert,

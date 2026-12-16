@@ -70,6 +70,7 @@ export const widgetLoaders: WidgetLoaders<Component<WithWidget>, GolemWidget> = 
   sidebar: async () => (await import('./components/Sidebar.vue')).default,
   tabs: async () => (await import('./components/Tabs.vue')).default,
   accordion: async () => (await import('./components/Accordion.vue')).default,
+  card: async () => (await import('./components/Card.vue')).default,
 
   // DISPLAY
   alert: async () => (await import('./components/Alert.vue')).default,

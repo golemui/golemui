@@ -66,6 +66,7 @@ export const guiWidgetManifest: readonly WidgetManifestEntry[] = [
   { type: 'timePicker', schemaFile: 'timepicker.schema.json', kind: 'input' },
   { type: 'toggle', schemaFile: 'toggle.schema.json', kind: 'input' },
   { type: 'accordion', schemaFile: 'accordion.schema.json', kind: 'layout' },
+  { type: 'card', schemaFile: 'card.schema.json', kind: 'layout' },
   { type: 'grid', schemaFile: 'grid.schema.json', kind: 'layout' },
   { type: 'sidebar', schemaFile: 'sidebar.schema.json', kind: 'layout' },
   { type: 'tabs', schemaFile: 'tabs.schema.json', kind: 'layout' },

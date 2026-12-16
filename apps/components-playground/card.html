@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Card · GolemUI Components playground</title>
+    <link rel="stylesheet" href="/src/styles.scss" />
+  </head>
+  <body>
+    <main class="pg-main">
+      <section class="pg-section">
+        <h1>.gui-card</h1>
+        <p>
+          Classes, not an element: a box with optional media, a header, a body and a footer. The
+          media runs edge to edge, and the body grows, so the footers of a row of cards line up.
+        </p>
+      </section>
+
+      <section class="pg-section">
+        <h2>Variants, in a grid row</h2>
+        <div class="gui-container">
+          <div class="gui-grid gui-grid--row">
+            <div class="gui-grid__cell">
+              <div class="gui-card gui-card--outlined">
+                <div class="gui-card__media">
+                  <figure class="gui-image gui-image--ratio-16-9">
+                    <img src="/landscape.svg" alt="Green hills under a sun" />
+                  </figure>
+                </div>
+                <div class="gui-card__header">
+                  <h3 class="gui-card__title">Starter</h3>
+                  <p class="gui-card__subtitle">Outlined</p>
+                </div>
+                <div class="gui-card__body"><p>One form.</p></div>
+                <div class="gui-card__footer">
+                  <gui-link label="Choose Starter" href="#starter" variant="button"></gui-link>
+                </div>
+              </div>
+            </div>
+            <div class="gui-grid__cell">
+              <div class="gui-card gui-card--elevated">
+                <div class="gui-card__media">
+                  <figure class="gui-image gui-image--ratio-16-9">
+                    <img src="/landscape.svg" alt="Green hills under a sun" />
+                  </figure>
+                </div>
+                <div class="gui-card__header">
+                  <h3 class="gui-card__title">Pro</h3>
+                  <p class="gui-card__subtitle">Elevated</p>
+                </div>
+                <div class="gui-card__body">
+                  <p>Unlimited forms, SSO, audit logs and priority support for teams up to 20.</p>
+                </div>
+                <div class="gui-card__footer">
+                  <gui-link label="Choose Pro" href="#pro" variant="button"></gui-link>
+                </div>
+              </div>
+            </div>
+            <div class="gui-grid__cell">
+              <div class="gui-card gui-card--filled">
+                <div class="gui-card__media">
+                  <figure class="gui-image gui-image--ratio-16-9">
+                    <img src="/landscape.svg" alt="Green hills under a sun" />
+                  </figure>
+                </div>
+                <div class="gui-card__header">
+                  <h3 class="gui-card__title">Enterprise</h3>
+                  <p class="gui-card__subtitle">Filled</p>
+                </div>
+                <div class="gui-card__body">
+                  <p>
+                    Everything in Pro, single tenancy, a support contract and a named contact. Ask
+                    for a quote.
+                  </p>
+                </div>
+                <div class="gui-card__footer">
+                  <gui-link label="Talk to sales" href="#enterprise" variant="button"></gui-link>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="pg-section">
+        <h2>Fewer parts</h2>
+        <div class="pg-columns">
+          <div class="gui-card gui-card--outlined">
+            <div class="gui-card__body"><p>A body and nothing else.</p></div>
+          </div>
+          <div class="gui-card gui-card--outlined">
+            <div class="gui-card__header"><h3 class="gui-card__title">A title only</h3></div>
+          </div>
+          <div class="gui-card gui-card--elevated">
+            <div class="gui-card__media">
+              <figure class="gui-image gui-image--ratio-4-3">
+                <img src="/landscape.svg" alt="Green hills under a sun" />
+              </figure>
+            </div>
+          </div>
+          <div class="gui-card gui-card--filled">
+            <div class="gui-card__header">
+              <h3 class="gui-card__title">
+                Averyveryverylongwordwithnobreaksthatwouldotherwiseoverflow
+              </h3>
+              <p class="gui-card__subtitle">A long word wraps inside the card</p>
+            </div>
+            <div class="gui-card__footer">
+              <gui-link label="Read more" href="#more" variant="button"></gui-link>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/pages/card.ts"></script>
+  </body>
+</html>

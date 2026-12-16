@@ -1,0 +1,128 @@
+@use 'content' as *;
+
+// `.gui-card`: a box that groups media, a title, content and actions about one thing. Classes, not
+// an element: a card has no behavior.
+//
+// ```html
+// <div class="gui-card gui-card--outlined">
+//   <div class="gui-card__media"><figure class="gui-image">…</figure></div>
+//   <div class="gui-card__header">
+//     <h3 class="gui-card__title">Pro</h3>
+//     <p class="gui-card__subtitle">For teams up to 20</p>
+//   </div>
+//   <div class="gui-card__body">…</div>
+//   <div class="gui-card__footer">…</div>
+// </div>
+// ```
+//
+// Every part is optional; leave out the ones with no content. The media runs edge to edge, and the
+// body grows, so the footers of cards side by side in a grid row line up. The title looks the same
+// whatever its tag: pick the heading level for the outline of the page.
+//
+// Overrides: `--gui-card-padding`, `--gui-card-gap` (between the parts), `--gui-card-radius`,
+// `--gui-card-border-color` (outlined), `--gui-card-shadow` (elevated) and `--gui-card-bg`.
+.gui-card {
+  --_padding: var(--gui-card-padding, var(--gui-space-4));
+  --_radius: var(--gui-card-radius, var(--gui-radius-lg));
+  // Every variant has the border, transparent but for `--outlined`: cards of different variants
+  // then line up, and forced colors draw the edge of each.
+  --_border-width: 1px;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--gui-card-gap, var(--gui-space-3));
+  box-sizing: border-box;
+  // Fills its grid cell, so cards side by side are as tall as the tallest one.
+  block-size: 100%;
+  min-inline-size: 0;
+  border: var(--_border-width) solid transparent;
+  border-radius: var(--_radius);
+  background: var(--gui-card-bg, var(--gui-bg-surface));
+  color: var(--gui-text-default);
+  font-family: var(--gui-font-family);
+  font-size: var(--gui-font-sm);
+
+  &--outlined {
+    border-color: var(--gui-card-border-color, var(--gui-border-default));
+  }
+
+  &--elevated {
+    box-shadow: var(--gui-card-shadow, var(--gui-shadow-md));
+  }
+
+  // A tint with no edge. A light page and its surface can be the same white, so the fill is the
+  // hover surface, as a table header's. Secondary text on it falls below 4.5:1 in the light theme,
+  // so the subtitle takes a darker shade of it.
+  &--filled {
+    --_subtitle-color: color-mix(in srgb, var(--gui-text-secondary) 70%, var(--gui-text-default));
+
+    background: var(--gui-card-bg, var(--gui-bg-surface-hover));
+  }
+}
+
+// Edge to edge: over the card's border, with the card's top corners.
+.gui-card__media {
+  overflow: hidden;
+  margin-block-start: calc(-1 * var(--_border-width));
+  margin-inline: calc(-1 * var(--_border-width));
+  border-start-start-radius: var(--_radius);
+  border-start-end-radius: var(--_radius);
+
+  // An image's own corners would show inside the card's.
+  .gui-image > img {
+    border-radius: 0;
+  }
+
+  // A card with only media rounds it all round.
+  &:last-child {
+    margin-block-end: calc(-1 * var(--_border-width));
+    border-radius: var(--_radius);
+  }
+}
+
+.gui-card__header,
+.gui-card__body,
+.gui-card__footer {
+  min-inline-size: 0;
+  padding-inline: var(--_padding);
+
+  &:first-child {
+    padding-block-start: var(--_padding);
+  }
+
+  &:last-child {
+    padding-block-end: var(--_padding);
+  }
+}
+
+// The gap after the media is the padding, as on every other edge.
+.gui-card__media + * {
+  margin-block-start: calc(var(--_padding) - var(--gui-card-gap, var(--gui-space-3)));
+}
+
+.gui-card__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gui-space-1);
+}
+
+.gui-card__title {
+  @include gui-heading;
+  @include gui-heading-size(4);
+
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.gui-card__subtitle {
+  margin: 0;
+  color: var(--_subtitle-color, var(--gui-text-secondary));
+  font-size: var(--gui-font-sm);
+  line-height: var(--gui-md-line-height);
+  overflow-wrap: anywhere;
+}
+
+// The body takes the free height, so the footer sits at the bottom of a stretched card.
+.gui-card__body {
+  flex: 1 1 auto;
+}

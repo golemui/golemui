@@ -1025,6 +1025,58 @@ describe('json_validate_form_definition', () => {
     expect(r.expressionWarnings).toEqual([]);
   });
 
+  describe('card regions', () => {
+    const text = { uid: 'text', kind: 'display', type: 'typography', props: { text: 'Seats' } };
+    const choose = {
+      uid: 'choose',
+      kind: 'action',
+      type: 'link',
+      label: 'Choose',
+      props: { href: '/checkout', variant: 'button' },
+    };
+    const card = (props: Record<string, unknown>, children: unknown[]) => ({
+      formDefinition: { form: [{ uid: 'plan', kind: 'layout', type: 'card', props, children }] },
+    });
+    const cardErrors = (r: ReturnType<typeof validateFormDefinition>) =>
+      r.errors.filter((e) => e.keyword === 'cardRegion');
+
+    it('accepts a card whose regions each name a different child', () => {
+      const r = validateFormDefinition(card({ body: 'text', footer: 'choose' }, [text, choose]));
+
+      expect(r.errors).toEqual([]);
+      expect(r.valid).toBe(true);
+    });
+
+    it('rejects a region that names no child, which the schema alone accepts', () => {
+      const r = validateFormDefinition(card({ body: 'text', footer: 'buy' }, [text]));
+
+      expect(r.valid).toBe(false);
+      expect(cardErrors(r)).toEqual([
+        expect.objectContaining({ path: '/form/0/props/footer', keyword: 'cardRegion' }),
+      ]);
+    });
+
+    it('rejects two regions that name the same child', () => {
+      const r = validateFormDefinition(card({ body: 'text', footer: 'text' }, [text]));
+
+      expect(r.valid).toBe(false);
+      expect(cardErrors(r).map((e) => e.path)).toEqual(['/form/0/props/footer']);
+    });
+
+    it('rejects a child that no region names', () => {
+      const r = validateFormDefinition(card({ body: 'text' }, [text, choose]));
+
+      expect(r.valid).toBe(false);
+      expect(cardErrors(r)).toEqual([
+        expect.objectContaining({
+          path: '/form/0/children/1',
+          message:
+            'The card "plan" has a child "choose" that no region names, so it does not render.',
+        }),
+      ]);
+    });
+  });
+
   describe('boolean validator semantics (the mandatory-checkbox trap)', () => {
     const booleanWarnings = (r: ReturnType<typeof validateFormDefinition>) =>
       r.warnings.filter((w) => w.keyword === 'booleanValidator');

@@ -35,6 +35,9 @@ export {
 // The bindings resolve an input's `itemRenderer` the same way, falling back to the default one.
 export { resolveItemRenderer } from './lib/utils/resolve-item-renderer';
 
+// Widget sets warn about a definition they can only partly render, in dev mode only.
+export { isDevMode } from './lib/utils/dev-mode';
+
 // The bindings prefix every DOM id a widget renders with its form's name.
 export { toDomId } from './lib/utils/dom-id';
 
