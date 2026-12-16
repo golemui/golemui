@@ -7,6 +7,7 @@ const pages = [
   'badge',
   'breadcrumb',
   'card',
+  'chart',
   'checkbox-group',
   'content',
   'dialog',

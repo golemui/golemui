@@ -226,6 +226,21 @@ describe('resuming server-rendered standalone elements', () => {
     expect(document.querySelector('[href^="javascript"]')).toBeNull();
   });
 
+  it('resumes a chart with one figure, and the message the client shows without a renderer', async () => {
+    resumeServerRendered();
+    await settle();
+
+    expect(document.querySelectorAll('#seats-chart')).toHaveLength(1);
+    const figure = document.getElementById('seats-chart') as HTMLElement;
+    expect(figure.className).toContain('gui-chart--ratio-4-3');
+    expect(figure.querySelectorAll('.gui-chart__plot')).toHaveLength(1);
+    expect(figure.querySelector('figcaption')?.textContent).toBe('Seats by month');
+    // The renderer was a property of the server render: the client has none.
+    expect(figure.querySelector('.gui-chart__message')?.textContent).toBe(
+      'Charts are not configured',
+    );
+  });
+
   it('accepts user input after the resume', async () => {
     resumeServerRendered();
     await settle();

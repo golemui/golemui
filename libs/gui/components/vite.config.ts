@@ -48,6 +48,7 @@ export default defineConfig(() => ({
         'lib/components/breadcrumb': 'src/lib/components/breadcrumb.ts',
         'lib/components/button': 'src/lib/components/button.ts',
         'lib/components/calendar': 'src/lib/components/calendar.ts',
+        'lib/components/chart': 'src/lib/components/chart.ts',
         'lib/components/checkbox': 'src/lib/components/checkbox.ts',
         'lib/components/checkbox-group': 'src/lib/components/checkbox-group.ts',
         'lib/components/currency': 'src/lib/components/currency.ts',

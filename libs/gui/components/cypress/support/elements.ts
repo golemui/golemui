@@ -1,5 +1,6 @@
 import type { RuleObject } from 'axe-core';
 import { toast } from '../../src/lib/components/toast';
+import type { ChartRenderer } from '../../src/lib/chart/types';
 import type { FileItem, GuiVisibleItem } from '../../src/lib/types';
 
 /** Every GolemUI element, with the props it needs to render something meaningful. */
@@ -20,6 +21,18 @@ export interface ElementCase {
   /** Waits until the element is settled, such as an entry animation, before axe checks it. */
   ready?: () => void;
 }
+
+// A chart's drawing is its renderer's. This one draws a named image, as a library's accessible
+// canvas would, and takes it away again: the contract checks the element's own markup.
+const chartRenderer: ChartRenderer = {
+  mount(element) {
+    const drawn = document.createElement('div');
+    drawn.setAttribute('role', 'img');
+    drawn.setAttribute('aria-label', 'A bar chart');
+    element.append(drawn);
+    return { update: () => undefined, destroy: () => drawn.remove() };
+  },
+};
 
 export const options = [
   { label: 'Red', value: 'red' },
@@ -94,6 +107,18 @@ export const elements: ElementCase[] = [
   { tag: 'gui-link', props: { label: 'Pricing', href: '/pricing', variant: 'outlined' } },
   // An href it does not follow: its label, as text.
   { tag: 'gui-link', props: { label: 'Docs', href: 'javascript:void(0)' } },
+  {
+    tag: 'gui-chart',
+    props: {
+      caption: 'Revenue by quarter',
+      x: 'quarter',
+      rows: [{ quarter: 'Q1', revenue: 12 }],
+      series: [{ key: 'revenue', name: 'Revenue' }],
+      dependencies: { charts: chartRenderer },
+    },
+  },
+  // No renderer: a message in the box.
+  { tag: 'gui-chart', props: { caption: 'Revenue by quarter' } },
   {
     tag: 'gui-calendar',
     props: { label: 'Day' },
