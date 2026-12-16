@@ -38,6 +38,34 @@ A document has the key `formatVersion`. `upgradeAppDocument` brings a document o
 
 The JSON Schema of the format is the raw file `@golemui/apps/schemas/app.schema.json`.
 
+## The widget catalog
+
+A catalog lists the widget types that an app can use. Three types describe it:
+
+- `AppCatalog` maps each widget type to its entry.
+- `AppCatalogEntry` is the entry of one widget type: its `kind`, the `events` that the widget sends, the shape of each prop in `props`, the `required` props, the props that another prop needs in `dependentRequired`, and the named shapes in `$defs`. An entry with no `props` says nothing about the props of its type.
+- `AppPropShape` is the shape of the value of a prop. It uses keywords of JSON Schema, each with its meaning of draft 2020-12: `type`, `enum`, `const`, `anyOf`, `$ref`, `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `items`, `minItems`, `maxItems`, `properties`, `required`, `additionalProperties`, `minProperties` and `maxProperties`. A shape has no other keyword. A `$ref` names a shape in `$defs` of the same entry, so a shape can contain itself.
+
+A widget set gives the catalog of its widgets. The catalog of the GolemUI widgets is `guiCatalog` of `@golemui/gui-shared/catalog`. A host adds an entry for each of its own widget types:
+
+```ts
+import type { AppCatalog } from '@golemui/apps';
+import { guiCatalog } from '@golemui/gui-shared/catalog';
+
+const catalog: AppCatalog = {
+  ...guiCatalog,
+  'acme-mapPicker': {
+    kind: 'input',
+    events: ['load', 'change', 'blur'],
+    props: {
+      zoom: { type: 'integer', minimum: 1, maximum: 20 },
+      mode: { enum: ['road', 'satellite'] },
+    },
+    required: ['zoom'],
+  },
+};
+```
+
 ## Documentation
 
 - Website: https://golemui.com
