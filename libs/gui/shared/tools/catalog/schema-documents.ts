@@ -1,6 +1,9 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
+/** The draft of JSON Schema that the generator reads. In another draft, keywords differ. */
+const schemaDraft = 'https://json-schema.org/draft/2020-12/schema';
+
 /** A JSON object of a schema file. */
 export type JsonObject = { readonly [key: string]: unknown };
 
@@ -52,6 +55,12 @@ export function createSchemaDocuments(
   for (const { file, content } of files) {
     if (!isJsonObject(content) || typeof content['$id'] !== 'string') {
       throw new Error(`${file}: a schema file needs an "$id" text.`);
+    }
+    const draft = content['$schema'];
+    if (draft !== undefined && draft !== schemaDraft) {
+      throw new Error(
+        `${file}: "$schema" is ${JSON.stringify(draft)}, but the generator reads only ${schemaDraft}.`,
+      );
     }
     const id = content['$id'];
     const sameId = byId.get(id);
@@ -133,7 +142,8 @@ export function nodeAt(location: SchemaLocation): unknown {
   for (const segment of location.pointer.slice(1).split('/')) {
     const key = segment.replaceAll('~1', '/').replaceAll('~0', '~');
     if (Array.isArray(node)) {
-      node = node[Number(key)];
+      // `Number` also reads a text that is no index of a JSON Pointer: the empty text and `01`.
+      node = /^(?:0|[1-9][0-9]*)$/.test(key) ? node[Number(key)] : undefined;
     } else if (isJsonObject(node)) {
       // An inherited key is no key of the node.
       node = Object.hasOwn(node, key) ? node[key] : undefined;
@@ -158,6 +168,14 @@ export function resolveReference(
   from: SchemaLocation,
   documents: SchemaDocuments,
 ): SchemaLocation & { readonly node: unknown } {
+  // `new URL` removes a space at each end, and each tab and line break, so the text could name
+  // another key.
+  if (/\s/.test(reference)) {
+    throw new Error(
+      `${describeLocation(from)}: the "$ref" ${JSON.stringify(reference)} has a space, a tab or a ` +
+        'line break, which a reference cannot have.',
+    );
+  }
   const url = new URL(reference, from.document.id);
   const pointer = decodeURIComponent(url.hash.replace(/^#/, ''));
   url.hash = '';

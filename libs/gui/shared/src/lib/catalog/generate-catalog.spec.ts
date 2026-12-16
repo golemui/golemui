@@ -41,7 +41,7 @@ function closedObject(requiredKey: string): { readonly [keyword: string]: unknow
   };
 }
 
-/** The schema file of a text input with one prop `hint`, with another props object. */
+/** The schema file of a text input with this props object. */
 function textInputWithPropsObject(props: { readonly [keyword: string]: unknown }): SchemaFile {
   const schema = widgetSchema('textinput', 'input', {});
   return { ...schema, properties: { ...(schema['properties'] as object), props } };
@@ -168,6 +168,7 @@ describe('the generator of the widget catalog', () => {
     it('finds a $ref target in a list, behind an escaped key and behind a percent-encoded key', () => {
       const entry = inputEntry(
         {
+          firstOfList: { $ref: '#/$defs/choices/anyOf/0' },
           inList: { $ref: '#/$defs/choices/anyOf/1' },
           escaped: { $ref: '#/$defs/a~1b~0c' },
           encoded: { $ref: '#/$defs/my%20item' },
@@ -182,6 +183,7 @@ describe('the generator of the widget catalog', () => {
       );
 
       expect(entry.props).toEqual({
+        firstOfList: { type: 'string' },
         inList: { type: 'number' },
         escaped: { type: 'boolean' },
         encoded: { type: 'null' },
@@ -363,15 +365,13 @@ describe('the generator of the widget catalog', () => {
       });
     });
 
-    it('gives any object for a $ref to each kind of widget schema, and converts other definitions', () => {
+    it('gives any object for a $ref to each list of widget types, and converts other definitions', () => {
       const { catalog } = catalogOf(
         [{ kind: 'input', types: ['textinput'] }],
         [
           widgetSchema('textinput', 'input', {
             layout: { $ref: '../layout-widget.schema.json', description: 'A widget.' },
-            anyWidget: { $ref: '../widgets.schema.json' },
             formWidget: { $ref: '../widgets.schema.json#/$defs/formWidget' },
-            component: { $ref: './grid.schema.json' },
             label: { $ref: '../widgets.schema.json#/$defs/widgetLabel' },
             gap: { $ref: './grid.schema.json#/$defs/gapProp' },
             code: { $ref: '../ranges.schema.json#/$defs/formWidget' },
@@ -387,9 +387,7 @@ describe('the generator of the widget catalog', () => {
 
       expect(catalog['textinput']?.props).toEqual({
         layout: { type: 'object' },
-        anyWidget: { type: 'object' },
         formWidget: { type: 'object' },
-        component: { type: 'object' },
         label: { type: 'string', minLength: 1 },
         gap: { type: 'integer', minimum: 0 },
         code: { type: 'string', maxLength: 20 },
@@ -604,43 +602,13 @@ describe('the generator of the widget catalog', () => {
       expect(entry.props).toEqual({ 'size+large': { type: 'number' } });
     });
 
-    it('accepts a state key that uses an equal named shape of another file', () => {
-      const treeSchema: SchemaFile = {
-        $id: 'https://golemui.com/schemas/gui/core/tree.schema.json',
-        $defs: {
-          node: {
-            type: 'object',
-            properties: { children: { type: 'array', items: { $ref: '#/$defs/node' } } },
-          },
-        },
-      };
-      const { catalog } = catalogOf(
-        [{ kind: 'input', types: ['textinput'] }],
-        [
-          widgetSchema(
-            'textinput',
-            'input',
-            { tree: { $ref: '../core/common.schema.json#/$defs/node' } },
-            {
-              patternProperties: {
-                '^tree\\.[^.]+$': { $ref: '../core/tree.schema.json#/$defs/node' },
-              },
-            },
-          ),
-          treeSchema,
-        ],
-      );
-
-      expect(catalog['textinput']?.props).toEqual({ tree: { $ref: '#/$defs/node' } });
-    });
-
-    it('accepts a state key with another description than its prop', () => {
+    it('accepts a state key with another description or another keyword order than its prop', () => {
       const entry = inputEntry(
-        { hint: { type: 'string', description: 'A hint below the field.' } },
-        { patternProperties: { '^hint\\.[^.]+$': { type: 'string' } } },
+        { hint: { type: 'string', maxLength: 20, description: 'A hint below the field.' } },
+        { patternProperties: { '^hint\\.[^.]+$': { maxLength: 20, type: 'string' } } },
       );
 
-      expect(entry.props).toEqual({ hint: { type: 'string' } });
+      expect(entry.props).toEqual({ hint: { type: 'string', maxLength: 20 } });
     });
   });
 
@@ -764,7 +732,7 @@ describe('the generator of the widget catalog', () => {
   });
 
   describe('an entry', () => {
-    it('has the keys kind, events, props, required, dependentRequired and $defs in this order, and no empty list', () => {
+    it('has the keys kind, events, props, required, dependentRequired and $defs in this order, the last three only with content', () => {
       const withRequired = inputEntry({ hint: { type: 'string' } }, { required: ['hint'] });
       const withoutRequired = inputEntry({ hint: { type: 'string' } }, { required: [] });
       const withoutProps = entryOf('display', 'spinner', {}, { hasOn: false });
@@ -999,7 +967,9 @@ describe('the generator of the widget catalog', () => {
 
     it('is the committed module, so the module is not out of date', async () => {
       const rendered = await generateCatalogModule(repositoryRoot);
-      const committed = readFileSync(join(repositoryRoot, catalogModuleFile), 'utf-8');
+      const fileText = readFileSync(join(repositoryRoot, catalogModuleFile), 'utf-8');
+      // Git can write Windows line ends into the working tree.
+      const committed = fileText.replaceAll('\r\n', '\n');
 
       expect(
         rendered === committed,

@@ -30,7 +30,12 @@ export const baseId = 'https://golemui.com/schemas/gui/';
 /** A reference to the branch for a `{{ }}` text, from a component file. */
 export const oneTemplateReference = { $ref: '../core/common.schema.json#/$defs/oneTemplate' };
 
-/** The place of the schema of a prop of the text input, as a message names it. */
+/**
+ * The place of the schema of a prop of the text input, as a message names it.
+ *
+ * @param keys - The name of the prop, and the keys of a place inside its schema.
+ * @returns The place, as `<file>#<pointer>`.
+ */
 export function propPlace(...keys: string[]): string {
   return ['components/textinput.schema.json#/properties/props/properties', ...keys].join('/');
 }
@@ -114,7 +119,6 @@ const widgetsSchema: SchemaFile = {
     formWidget: { type: 'object', properties: { type: { type: 'string' } } },
     widgetLabel: { type: 'string', minLength: 1 },
   },
-  oneOf: [{ $ref: '#/$defs/formWidget' }],
 };
 
 /**
@@ -138,6 +142,7 @@ export function widgetSchema(
   return {
     $id: `${baseId}components/${widgetType.toLowerCase()}.schema.json`,
     ...(options.$defs === undefined ? {} : { $defs: options.$defs }),
+    type: 'object',
     ...(options.required !== undefined && options.required.length > 0
       ? { required: ['kind', 'type', 'props'] }
       : {}),
@@ -156,6 +161,7 @@ export function widgetSchema(
         additionalProperties: options.additionalProperties ?? false,
       },
     },
+    unevaluatedProperties: false,
   };
 }
 
@@ -172,7 +178,7 @@ export function widgetSchema(
 export function catalogOf(
   widgetLists: readonly WidgetList[],
   widgetSchemas: readonly SchemaFile[],
-  eventTables: EventTables = { ...guiEventTables, onlyForSomeTypes: {} },
+  eventTables: EventTables = { ...guiEventTables, onlyForSomeTypes: { filter: [] } },
 ): BuiltCatalog {
   const idsOfTheSpec = new Set(widgetSchemas.map((schema) => schema.$id));
   const commonFiles = [commonSchema, rangesSchema, layoutWidgetSchema, widgetsSchema].filter(

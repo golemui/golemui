@@ -2,8 +2,10 @@ import type { AppCatalogEntry, AppPropShape, AppWidgetKind } from '@golemui/apps
 import {
   annotationKeywords,
   checkObjectLiteralKey,
+  checkReferenceIsAlone,
   convertPropSchema,
   findRecursiveTargets,
+  haveTheSameRules,
   type ShapeContext,
 } from './prop-shape';
 import {
@@ -16,7 +18,12 @@ import {
   type SchemaDocuments,
   type SchemaLocation,
 } from './schema-documents';
-import { checkTypesThatSendAnEvent, type EventTables, eventsOfWidgetType } from './widget-events';
+import {
+  checkEventsAreInATable,
+  checkTypesThatSendAnEvent,
+  type EventTables,
+  eventsOfWidgetType,
+} from './widget-events';
 
 /** The widget types of one kind, in the order of the catalog. */
 export type WidgetList = {
@@ -43,9 +50,24 @@ const propsObjectKeywords: ReadonlySet<string> = new Set([
   'additionalProperties',
 ]);
 
+/** The keywords that the object `on` of a widget schema can have. */
+const onKeywords: ReadonlySet<string> = new Set([
+  ...annotationKeywords,
+  'type',
+  'properties',
+  'patternProperties',
+  'additionalProperties',
+]);
+
+/** The schema of an event in `on`, without its annotations: the name of a handler. */
+const expectedEventSchema: JsonObject = { type: 'string' };
+
+/** The keys of a widget that a catalog entry describes: its props and its events. */
+const describedKeys = ['props', 'on'];
+
 /**
  * The keywords that the generator reads at the top level of a widget schema. Another keyword can
- * set a rule on the props that the catalog cannot express.
+ * set a rule on the props or on the events that the catalog cannot express.
  */
 const topLevelKeywords: ReadonlySet<string> = new Set([
   ...annotationKeywords,
@@ -62,7 +84,7 @@ const topLevelKeywords: ReadonlySet<string> = new Set([
 
 /**
  * The keywords that the generator reads in a schema behind the `allOf` of a widget schema.
- * Another keyword can set a rule on the props that the catalog cannot express.
+ * Another keyword can set a rule on the props or on the events that the catalog cannot express.
  */
 const keywordsBehindAllOf: ReadonlySet<string> = new Set([
   ...annotationKeywords,
@@ -95,8 +117,8 @@ function checkKnownKeywords(
     if (!knownKeywords.has(keyword)) {
       throw new Error(
         `${describeLocation(childLocation(location, keyword))}: the keyword "${keyword}" can set ` +
-          `a rule on the props that the catalog cannot express. ${nameOfThePlace} can only have ` +
-          `the keywords ${[...knownKeywords].join(', ')}.`,
+          `a rule that the catalog cannot express. ${nameOfThePlace} can only have the keywords ` +
+          `${[...knownKeywords].join(', ')}.`,
       );
     }
   }
@@ -108,10 +130,14 @@ function checkKnownKeywords(
   }
 }
 
-/** True when a key of `patternProperties` can match the key `props`, or is no regular expression. */
-function canMatchTheKeyProps(pattern: string): boolean {
+/**
+ * True when a key of `patternProperties` can match a key that a catalog entry describes, or is no
+ * regular expression.
+ */
+function canMatchADescribedKey(pattern: string): boolean {
   try {
-    return new RegExp(pattern, 'u').test('props');
+    const expression = new RegExp(pattern, 'u');
+    return describedKeys.some((key) => expression.test(key));
   } catch {
     return true;
   }
@@ -119,8 +145,9 @@ function canMatchTheKeyProps(pattern: string): boolean {
 
 /**
  * Checks the keywords at the top level of a widget schema. `patternProperties` can only have
- * keys that do not match `props`, such as the state keys of the keys beside `props`.
- * `unevaluatedProperties` can only be `false`.
+ * keys that do not match `props` or `on`, such as the state keys of the keys beside `props`.
+ * `unevaluatedProperties` must be `false`, because an open widget accepts an `on` that the
+ * schema does not name. `required` cannot name `on`.
  */
 function checkTopLevel(content: JsonObject, root: SchemaLocation): void {
   checkKnownKeywords(content, root, topLevelKeywords, 'The top level of a widget schema');
@@ -131,26 +158,33 @@ function checkTopLevel(content: JsonObject, root: SchemaLocation): void {
     '"patternProperties"',
   );
   for (const key of Object.keys(patternProperties)) {
-    if (canMatchTheKeyProps(key)) {
+    if (canMatchADescribedKey(key)) {
       throw new Error(
         `${describeLocation(childLocation(patternPropertiesLocation, key))}: this key of ` +
-          '"patternProperties" can match the key "props", or is no regular expression, so it ' +
-          'can set a rule on the props that the catalog cannot express.',
+          '"patternProperties" can match the key "props" or the key "on", or is no regular ' +
+          'expression, so it can set a rule that the catalog cannot express.',
       );
     }
   }
-  const unevaluatedProperties = content['unevaluatedProperties'];
-  if (unevaluatedProperties !== undefined && unevaluatedProperties !== false) {
+  if (content['unevaluatedProperties'] !== false) {
     throw new Error(
       `${describeLocation(childLocation(root, 'unevaluatedProperties'))}: ` +
         '"unevaluatedProperties" is not false, which the catalog cannot express.',
     );
   }
+  const required = content['required'];
+  if (Array.isArray(required) && required.includes('on')) {
+    throw new Error(
+      `${describeLocation(childLocation(root, 'required'))}: "required" names "on". The catalog ` +
+        'cannot express an event that a widget must have.',
+    );
+  }
 }
 
 /**
- * Stops when the top-level `required` names `props` and no prop is required, or the other way
- * round. A required prop in the catalog means that the props object must be there.
+ * Stops when the top-level `required` names `props` and no prop is required, and when a prop is
+ * required and the top-level `required` does not name `props`. A required prop in the catalog
+ * means that the props object must be there.
  */
 function checkRequiredPropsObject(
   content: JsonObject,
@@ -219,7 +253,7 @@ function checkAllOf(
 
 /**
  * Checks the target of a `$ref` in a member of `allOf`, or in a schema behind one: it has no
- * rule across keys and no rule on `props`.
+ * rule across keys, and no rule on `props` or on `on`.
  */
 function checkTargetBehindAllOf(
   reference: string,
@@ -235,18 +269,20 @@ function checkTargetBehindAllOf(
   const targetNode = objectAt(target.node, target, 'the target of "$ref" behind "allOf"');
   checkKnownKeywords(targetNode, target, keywordsBehindAllOf, 'A schema behind "allOf"');
   const properties = targetNode['properties'];
-  if (isJsonObject(properties) && Object.hasOwn(properties, 'props')) {
-    throw new Error(
-      `${describeLocation(childLocation(target, 'properties', 'props'))}: a schema behind ` +
-        '"allOf" has a rule on "props", which the catalog does not read.',
-    );
-  }
   const required = targetNode['required'];
-  if (Array.isArray(required) && required.includes('props')) {
-    throw new Error(
-      `${describeLocation(childLocation(target, 'required'))}: a schema behind "allOf" requires ` +
-        '"props", which the catalog does not read.',
-    );
+  for (const key of describedKeys) {
+    if (isJsonObject(properties) && Object.hasOwn(properties, key)) {
+      throw new Error(
+        `${describeLocation(childLocation(target, 'properties', key))}: a schema behind ` +
+          `"allOf" has a rule on "${key}", which the catalog does not read.`,
+      );
+    }
+    if (Array.isArray(required) && required.includes(key)) {
+      throw new Error(
+        `${describeLocation(childLocation(target, 'required'))}: a schema behind "allOf" ` +
+          `requires "${key}", which the catalog does not read.`,
+      );
+    }
   }
   const ownReference = targetNode['$ref'];
   if (typeof ownReference === 'string') {
@@ -413,42 +449,72 @@ function readPropsObject(props: JsonObject, location: SchemaLocation): PropsObje
 /** One prop of a widget schema: its name, its schema and the place of the schema. */
 type PropSchema = readonly [name: string, schema: unknown, location: SchemaLocation];
 
-/** The schema of each prop of the props object, or of the state key of each prop. */
-function propSchemasOf(propsObject: PropsObject, forStateKeys: boolean): PropSchema[] {
-  const keyword = forStateKeys ? 'patternProperties' : 'properties';
-  return Object.keys(propsObject.properties).map((name): PropSchema => {
-    const key = forStateKeys ? stateKeyPattern(name) : name;
-    return [name, propsObject[keyword][key], childLocation(propsObject.location, keyword, key)];
-  });
+function propSchemasOf(propsObject: PropsObject): PropSchema[] {
+  return Object.entries(propsObject.properties).map(
+    ([name, schema]): PropSchema => [
+      name,
+      schema,
+      childLocation(propsObject.location, 'properties', name),
+    ],
+  );
 }
 
 /**
- * Stops when the schema of the state key of a prop gives another shape than the schema of the
- * prop. A description can differ, and the catalog has one shape for both.
+ * Stops when the schema of the state key of a prop is not the schema of the prop. The catalog has
+ * one shape for both, and the shape does not show each difference, such as a missing branch for a
+ * `{{ }}` text. The annotations at the top of the two schemas can differ.
  */
-function checkStateSchemas(
-  stateSchemas: readonly PropSchema[],
-  props: { readonly [name: string]: AppPropShape },
-  propsLocation: SchemaLocation,
-  context: ShapeContext,
-): void {
-  // A named shape that the props have already is a `$ref` here. A new one goes into this map.
-  const stateContext: ShapeContext = { ...context, namedShapes: new Map() };
-  for (const [name, schema, location] of stateSchemas) {
-    const stateShape = convertPropSchema(schema, location, stateContext);
-    if (JSON.stringify(stateShape) !== JSON.stringify(props[name])) {
+function checkStateSchemas(propsObject: PropsObject): void {
+  for (const [name, schema] of Object.entries(propsObject.properties)) {
+    const key = stateKeyPattern(name);
+    if (!haveTheSameRules(propsObject.patternProperties[key], schema)) {
       throw new Error(
-        `${describeLocation(location)}: the state key of the prop "${name}" has another shape ` +
-          'than the prop.',
+        `${describeLocation(childLocation(propsObject.location, 'patternProperties', key))}: the ` +
+          `state key of the prop "${name}" has another schema than the prop.`,
       );
     }
   }
-  for (const [name, shape] of stateContext.namedShapes) {
-    if (JSON.stringify(shape) !== JSON.stringify(context.namedShapes.get(name))) {
+}
+
+/**
+ * Stops when `on` has a rule that the list of its event names does not show: another keyword, an
+ * event that `properties` does not name, or an event whose value is not a text.
+ */
+function checkOnObject(
+  onObject: JsonObject,
+  location: SchemaLocation,
+  eventSchemas: JsonObject,
+): void {
+  checkKnownKeywords(onObject, location, onKeywords, 'The object `on`');
+  if (onObject['additionalProperties'] !== false) {
+    throw new Error(
+      `${describeLocation(location)}: "additionalProperties" of \`on\` is not false, so \`on\` ` +
+        'accepts an event that "properties" does not name.',
+    );
+  }
+  const stateSchemas = objectAt(
+    onObject['patternProperties'] ?? {},
+    childLocation(location, 'patternProperties'),
+    'the "patternProperties" of `on`',
+  );
+  const stateKeys = Object.keys(eventSchemas).map(stateKeyPattern);
+  for (const key of Object.keys(stateSchemas)) {
+    if (!stateKeys.includes(key)) {
       throw new Error(
-        `${describeLocation(propsLocation)}: the state keys use another named shape "${name}" ` +
-          'than the props.',
+        `${describeLocation(childLocation(location, 'patternProperties', key))}: this key of ` +
+          '"patternProperties" of `on` is not the state key of an event.',
       );
+    }
+  }
+  const schemasByKeyword = { properties: eventSchemas, patternProperties: stateSchemas };
+  for (const [keyword, schemas] of Object.entries(schemasByKeyword)) {
+    for (const [key, schema] of Object.entries(schemas)) {
+      if (!haveTheSameRules(schema, expectedEventSchema)) {
+        throw new Error(
+          `${describeLocation(childLocation(location, keyword, key))}: the schema of an event of ` +
+            '`on` is not a text with no other rule, which the catalog cannot express.',
+        );
+      }
     }
   }
 }
@@ -466,6 +532,7 @@ function acceptedEventNames(
   }
   const followedTargets = new Set<string>();
   while (isJsonObject(on) && typeof on['$ref'] === 'string') {
+    checkReferenceIsAlone(on, onLocation);
     const target = resolveReference(on['$ref'], onLocation, documents);
     if (followedTargets.has(describeLocation(target))) {
       throw new Error(
@@ -482,6 +549,7 @@ function acceptedEventNames(
     childLocation(onLocation, 'properties'),
     'the "properties" of `on`',
   );
+  checkOnObject(onObject, onLocation, eventSchemas);
   return Object.keys(eventSchemas);
 }
 
@@ -504,7 +572,7 @@ export type CatalogEntryInput = {
  *
  * @param input - The widget type, its kind, its schema file and the tables of the events.
  * @returns The entry, with the keys `kind`, `events`, `props`, `required`, `dependentRequired`
- * and `$defs`, in this order. A key with no content is left out.
+ * and `$defs`, in this order. An entry has one of the last three keys only with content.
  */
 export function buildCatalogEntry(input: CatalogEntryInput): AppCatalogEntry {
   const { widgetType, kind, document, documents } = input;
@@ -533,13 +601,13 @@ export function buildCatalogEntry(input: CatalogEntryInput): AppCatalogEntry {
     propsLocation,
   );
   checkRequiredPropsObject(document.content, root, propsObject);
-  const propSchemas = propSchemasOf(propsObject, false);
-  const stateSchemas = propSchemasOf(propsObject, true);
+  checkStateSchemas(propsObject);
+  const propSchemas = propSchemasOf(propsObject);
 
   const context: ShapeContext = {
     documents,
     recursiveTargets: findRecursiveTargets(
-      [...propSchemas, ...stateSchemas].map(([, schema, location]) => [schema, location] as const),
+      propSchemas.map(([, schema, location]) => [schema, location] as const),
       documents,
     ),
     namedShapes: new Map(),
@@ -550,10 +618,11 @@ export function buildCatalogEntry(input: CatalogEntryInput): AppCatalogEntry {
   for (const [name, schema, location] of propSchemas) {
     props[name] = convertPropSchema(schema, location, context);
   }
-  checkStateSchemas(stateSchemas, props, propsLocation, context);
 
   const { required, dependentRequired } = propsObject;
   const acceptedNames = acceptedEventNames(properties, propertiesLocation, documents);
+  const onPlace = describeLocation(childLocation(propertiesLocation, 'on'));
+  checkEventsAreInATable(acceptedNames, input.eventTables, onPlace);
   const events = eventsOfWidgetType(widgetType, kind, acceptedNames, input.eventTables);
   return {
     kind,
@@ -584,7 +653,7 @@ export type CatalogInput = {
  * @returns The catalog, and the `$defs` name of the source of each generated shape.
  * @example
  * const { catalog } = buildCatalog({
- *   widgetLists: [{ kind: 'display', types: ['badge'] }],
+ *   widgetLists: [{ kind: 'input', types: ['dropdown', 'multiDropdown'] }],
  *   documents: readSchemaDocuments(repositoryRoot, 'libs/gui/schemas/src/lib'),
  *   componentSchemasFolder: 'libs/gui/schemas/src/lib/components',
  *   eventTables: guiEventTables,

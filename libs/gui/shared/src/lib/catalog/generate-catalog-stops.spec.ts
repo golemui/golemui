@@ -1,5 +1,5 @@
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, parse } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { formatModule } from '../../../tools/catalog/generate-catalog-module';
 import { renderCatalogModule } from '../../../tools/catalog/render-catalog-module';
@@ -65,6 +65,16 @@ describe('the generator of the widget catalog', () => {
       expectStop(build, 'copy/map.schema.json', 'map.schema.json');
     });
 
+    it('stops at a schema file of another draft of JSON Schema', () => {
+      const content = {
+        $id: `${baseId}map.schema.json`,
+        $schema: 'http://json-schema.org/draft-07/schema#',
+      };
+      const build = () => createSchemaDocuments([{ file: 'map.schema.json', content }]);
+
+      expectStop(build, 'map.schema.json', '"http://json-schema.org/draft-07/schema#"');
+    });
+
     it('stops at a $ref to a file that is no schema file of the run', () => {
       const missing = { $ref: '../missing.schema.json' };
       const atTheTop = () => inputEntry({ hint: missing });
@@ -76,11 +86,40 @@ describe('the generator of the widget catalog', () => {
       expectStop(inAKey, propPlace('hint', 'properties', 'name'), 'no schema file');
     });
 
-    it('stops at a $ref to the root of a file that is no widget schema', () => {
-      const build = () => inputEntry({ hint: { $ref: '../ranges.schema.json' } });
+    it.each(['ranges.schema.json', 'widgets.schema.json'])(
+      'stops at a $ref to the root of %s, which is no list of widget types',
+      (file) => {
+        const build = () => inputEntry({ hint: { $ref: `../${file}` } });
 
-      expectStop(build, 'ranges.schema.json#', '"$id"');
-    });
+        expectStop(build, `${file}#`, '"$id"');
+      },
+    );
+
+    it.each(['./grid.schema.json', '../layout-widget.schema.json#/oneOf/0'])(
+      'stops at the $ref %s, which leads to a component file whose rules the catalog would lose',
+      (reference) => {
+        const build = () =>
+          catalogOf(
+            [{ kind: 'input', types: ['textinput'] }],
+            [
+              widgetSchema('textinput', 'input', { child: { $ref: reference } }),
+              widgetSchema('grid', 'layout', {}),
+            ],
+          );
+
+        expectStop(build, 'components/grid.schema.json#', '"$id"');
+      },
+    );
+
+    it.each(['#/$defs/hintProp ', ' #/$defs/hintProp', '#/$defs/hint\tProp', '#/$defs/hint\nProp'])(
+      'stops at the $ref %j, whose white space is no part of a name',
+      (reference) => {
+        const $defs = { hintProp: { type: 'string' } };
+        const build = () => inputEntry({ hint: { $ref: reference } }, { $defs });
+
+        expectStop(build, propPlace('hint'), JSON.stringify(reference));
+      },
+    );
 
     it('stops at a $ref with no JSON Pointer after #', () => {
       const build = () => inputEntry({ hint: { $ref: '#hintProp' } });
@@ -99,6 +138,17 @@ describe('the generator of the widget catalog', () => {
       expectStop(missingDefinition, propPlace('hint'), 'no node');
       expectStop(keyOfAText, propPlace('hint'), 'no node');
     });
+
+    it.each(['', '00', '01', '2', '-1', '1.0', '0x1', 'length'])(
+      'stops at a $ref to the item "%s" of a list, which is no index of an item',
+      (index) => {
+        const $defs = { sizes: { anyOf: [{ type: 'string' }, { type: 'number' }] } };
+        const build = () =>
+          inputEntry({ size: { $ref: `#/$defs/sizes/anyOf/${index}` } }, { $defs });
+
+        expectStop(build, propPlace('size'), 'no node');
+      },
+    );
 
     describe('an $id below the top of a file', () => {
       const wrapper = {
@@ -248,6 +298,16 @@ describe('the generator of the widget catalog', () => {
       expectStop(build, propPlace('value'), `the value of "${keyword}"`);
     });
 
+    // `JSON.stringify` writes such a number as `null`, which is an allowed value.
+    it('stops at a number that is too large or too small, and names it in the message', () => {
+      const { tooLarge, tooSmall } = JSON.parse('{ "tooLarge": 1e400, "tooSmall": -1e400 }');
+      const list = () => inputEntry({ value: { enum: [1, tooLarge] } });
+      const constant = () => inputEntry({ value: { const: tooSmall } });
+
+      expectStop(list, propPlace('value'), 'or null: [1,"Infinity"].');
+      expectStop(constant, propPlace('value'), 'or null: "-Infinity".');
+    });
+
     it('stops at a keyword that a prop shape does not have', () => {
       const build = () =>
         inputEntry(
@@ -321,6 +381,31 @@ describe('the generator of the widget catalog', () => {
       const build = () => inputEntry({ value: { anyOf: [oneTemplateReference] } });
 
       expectStop(build, propPlace('value'), '{{ }}');
+    });
+
+    it('stops at a keyword beside the $ref of the branch for a {{ }} text, and accepts a description', () => {
+      const valueWith = (rule: object) => ({
+        value: { anyOf: [{ type: 'number' }, { ...oneTemplateReference, ...rule }] },
+      });
+      const build = () => inputEntry(valueWith({ maxLength: 20 }));
+
+      expectStop(build, propPlace('value', 'anyOf', '1'), '"maxLength"');
+      expect(inputEntry(valueWith({ description: 'One {{ }}.' })).props).toEqual({
+        value: { type: 'number' },
+      });
+    });
+
+    it.each([
+      ['type', { type: 'number', anyOf: [{ minimum: 1 }, oneTemplateReference] }],
+      ['maxLength', { anyOf: [{ type: 'string' }, oneTemplateReference], maxLength: 20 }],
+      [
+        'minProperties',
+        { minProperties: 1, anyOf: [{ type: 'object' }, { type: 'null' }, oneTemplateReference] },
+      ],
+    ])('stops at "%s" beside an anyOf with the branch for a {{ }} text', (keyword, schema) => {
+      const build = () => inputEntry({ value: schema });
+
+      expectStop(build, propPlace('value'), `"${keyword}"`);
     });
 
     it('stops at a $ref that is no text', () => {
@@ -528,6 +613,19 @@ describe('the generator of the widget catalog', () => {
         'false',
       ],
       [
+        'a missing unevaluatedProperties',
+        { unevaluatedProperties: undefined },
+        '/unevaluatedProperties',
+        'false',
+      ],
+      ['a required that names on', { required: ['kind', 'type', 'on'] }, '/required', '"on"'],
+      [
+        'a patternProperties key that matches on',
+        { patternProperties: { '^on$': { maxProperties: 1 } } },
+        '/patternProperties/^on$',
+        '"on"',
+      ],
+      [
         'a patternProperties key that requires a prop',
         { patternProperties: { '^props$': { required: ['hint'] } } },
         '/patternProperties/^props$',
@@ -645,6 +743,18 @@ describe('the generator of the widget catalog', () => {
           '"props"',
         ],
         [
+          'with on in properties',
+          { base: { properties: { on: { propertyNames: { enum: ['load'] } } } } },
+          '/$defs/base/properties/on',
+          '"on"',
+        ],
+        [
+          'with on in required',
+          { base: { required: ['type', 'on'] } },
+          '/$defs/base/required',
+          '"on"',
+        ],
+        [
           'with a member of its allOf that is no $ref',
           { base: { allOf: [{ not: {} }] } },
           '/$defs/base/allOf/0',
@@ -717,7 +827,10 @@ describe('the generator of the widget catalog', () => {
     });
 
     it('stops at a widget schema with no properties', () => {
-      const build = buildTextInput({ $id: `${baseId}${textInputFile}` });
+      const build = buildTextInput({
+        $id: `${baseId}${textInputFile}`,
+        unevaluatedProperties: false,
+      });
 
       expectStop(build, `${textInputFile}#/properties`, '"properties"');
     });
@@ -943,29 +1056,43 @@ describe('the generator of the widget catalog', () => {
       expectStop(build, propPlace('__proto__'), '"__proto__"');
     });
 
-    it('stops when the state key of a prop has another shape', () => {
-      const build = buildTextInput(
-        textInputSchemaWithPropsObject({
-          patternProperties: { '^hint\\.[^.]+$': { type: 'number' } },
-        }),
-      );
+    it.each([
+      ['another type', { type: 'string' }, { type: 'number' }],
+      [
+        'no branch for a {{ }} text',
+        { anyOf: [{ type: 'number' }, oneTemplateReference] },
+        { type: 'number' },
+      ],
+      [
+        'a branch for a {{ }} text that the prop does not have',
+        { type: 'number' },
+        { anyOf: [{ type: 'number' }, oneTemplateReference] },
+      ],
+      [
+        'another widget schema',
+        layoutWidgetReference,
+        { $ref: '../widgets.schema.json#/$defs/formWidget' },
+      ],
+      [
+        'another named shape with the same name',
+        { $ref: '../core/common.schema.json#/$defs/node' },
+        { $ref: '../ranges.schema.json#/$defs/node' },
+      ],
+      [
+        'another description below the top of the schema',
+        { type: 'array', items: { type: 'string', description: 'A name.' } },
+        { type: 'array', items: { type: 'string' } },
+      ],
+      ['no value, and the prop has any value', {}, false],
+      ['the form true, and the prop has the form {}', {}, true],
+    ])('stops when the schema of a state key has %s', (_case, propSchema, stateSchema) => {
+      const build = () =>
+        inputEntry(
+          { value: propSchema },
+          { patternProperties: { '^value\\.[^.]+$': stateSchema } },
+        );
 
-      expectStop(build, `${propsPlace}/patternProperties/^hint\\.[^.]+$`, '"hint"');
-    });
-
-    it('stops when the state key of a prop uses another named shape with the same name', () => {
-      const build = buildTextInput(
-        widgetSchema(
-          'textinput',
-          'input',
-          { tree: { $ref: '../core/common.schema.json#/$defs/node' } },
-          {
-            patternProperties: { '^tree\\.[^.]+$': { $ref: '../ranges.schema.json#/$defs/node' } },
-          },
-        ),
-      );
-
-      expectStop(build, propsPlace, '"node"');
+      expectStop(build, `${propsPlace}/patternProperties/^value\\.[^.]+$`, '"value"');
     });
 
     it('stops at an on whose $ref leads back to itself', () => {
@@ -984,6 +1111,85 @@ describe('the generator of the widget catalog', () => {
 
       expectStop(noObject, `${textInputFile}#/properties/on`, '`on`');
       expectStop(noProperties, `${textInputFile}#/properties/on/properties`, '`on`');
+    });
+
+    it('stops at a keyword beside the $ref of on, also in the middle of a chain of $ref', () => {
+      const onReference = { $ref: '../core/common.schema.json#/$defs/on' };
+      const closedOn = { ...onReference, propertyNames: { enum: ['load'] } };
+      const schema = textInputSchemaWithProperties({ on: { $ref: '#/$defs/closedOn' } });
+      const direct = buildTextInput(textInputSchemaWithProperties({ on: closedOn }));
+      const behindAReference = buildTextInput({ ...schema, $defs: { closedOn } });
+
+      expectStop(direct, `${textInputFile}#/properties/on`, '"propertyNames"');
+      expectStop(behindAReference, `${textInputFile}#/$defs/closedOn`, '"propertyNames"');
+    });
+
+    describe('the object `on`', () => {
+      const textSchema = { type: 'string' };
+      const onObject = {
+        type: 'object',
+        description: 'The events.',
+        properties: { load: { ...textSchema, description: 'Sent one time.' }, blur: textSchema },
+        patternProperties: {
+          '^load\\.[^.]+$': textSchema,
+          '^blur\\.[^.]+$': { ...textSchema, description: 'In a state.' },
+        },
+        additionalProperties: false,
+      };
+      const buildWith = (changes: { readonly [keyword: string]: unknown }) =>
+        buildTextInput(textInputSchemaWithProperties({ on: { ...onObject, ...changes } }));
+
+      it('accepts events with a text value, their state keys and annotations', () => {
+        expect(buildWith({})).not.toThrow();
+        expect(buildWith({ patternProperties: undefined })).not.toThrow();
+      });
+
+      it.each([
+        ['a required event', { required: ['load'] }, '/required', '"required"'],
+        ['a largest number of events', { maxProperties: 1 }, '/maxProperties', '"maxProperties"'],
+        ['a rule on the names', { propertyNames: {} }, '/propertyNames', '"propertyNames"'],
+        ['a rule across events', { not: { required: ['blur'] } }, '/not', '"not"'],
+        ['a type that is not object', { type: ['object', 'null'] }, '/type', '"object"'],
+        [
+          'no additionalProperties',
+          { additionalProperties: undefined },
+          '',
+          'additionalProperties',
+        ],
+        ['other events', { additionalProperties: textSchema }, '', 'additionalProperties'],
+        [
+          'an event that is not allowed',
+          { properties: { load: textSchema, blur: false } },
+          '/properties/blur',
+          'is not a text',
+        ],
+        [
+          'an event with another rule',
+          { properties: { load: { ...textSchema, maxLength: 3 }, blur: textSchema } },
+          '/properties/load',
+          'is not a text',
+        ],
+        [
+          'a state key that is not allowed',
+          { patternProperties: { '^load\\.[^.]+$': false } },
+          '/patternProperties/^load\\.[^.]+$',
+          'is not a text',
+        ],
+        [
+          'a patternProperties key that matches the name of an event',
+          { patternProperties: { '^blur$': textSchema } },
+          '/patternProperties/^blur$',
+          'state key',
+        ],
+        [
+          'a patternProperties that is no object',
+          { patternProperties: [] },
+          '/patternProperties',
+          '"patternProperties"',
+        ],
+      ])('stops at %s', (_case, changes, pointer, cause) => {
+        expectStop(buildWith(changes), `${textInputFile}#/properties/on${pointer}`, cause);
+      });
     });
 
     it('stops at a widget type that is in two widget lists', () => {
@@ -1024,6 +1230,21 @@ describe('the generator of the widget catalog', () => {
           '"dropdown" is no widget type.',
       );
     });
+
+    it('stops at an event that no table names, and not at one that only other types send', () => {
+      const buildWithEvent = (eventName: string) => {
+        const on = {
+          type: 'object',
+          properties: { [eventName]: { type: 'string' } },
+          additionalProperties: false,
+        };
+        return buildTextInput(textInputSchemaWithProperties({ on }));
+      };
+
+      expectStop(buildWithEvent('rowClick'), `${textInputFile}#/properties/on`, '"rowClick"');
+      expect(buildWithEvent('click')).not.toThrow();
+      expect(buildWithEvent('filter')).not.toThrow();
+    });
   });
 
   describe('the format of the module', () => {
@@ -1047,7 +1268,8 @@ describe('the generator of the widget catalog', () => {
     });
 
     it('stops when prettier finds no config for the module', async () => {
-      const filePath = join(tmpdir(), 'catalog-module-without-a-prettier-config', 'module.ts');
+      // Prettier also searches each folder above the file, so the file is directly below the root.
+      const filePath = join(parse(tmpdir()).root, 'module-without-a-prettier-config.ts');
 
       await expect(formatModule('export const value = 1;\n', filePath)).rejects.toThrow(
         `Prettier finds no config for ${filePath}.`,

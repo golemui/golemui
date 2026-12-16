@@ -2,14 +2,14 @@ import type { AppWidgetKind } from '@golemui/apps';
 
 /** The events that the widgets of a widget set send, by kind and by widget type. */
 export type EventTables = {
-  /** The events that every widget of a kind sends. */
+  /** The events of each kind. A type gets only the ones that its schema accepts in `on`. */
   readonly byKind: Readonly<Record<AppWidgetKind, readonly string[]>>;
   /** The events that only some widget types send, with these types. */
   readonly onlyForSomeTypes: Readonly<Record<string, readonly string[]>>;
 };
 
 // The schema files accept the same five event names for every widget type that has `on`, but a
-// widget sends only some of them. These tables list the events that the widgets really send.
+// widget sends only some of them. These tables name the events that a widget with `on` sends.
 const eventsThatAKindSends = {
   input: ['load', 'change', 'blur'],
   action: ['load', 'click'],
@@ -43,6 +43,33 @@ export function checkTypesThatSendAnEvent(
             `"${eventName}", but "${widgetType}" is no widget type.`,
         );
       }
+    }
+  }
+}
+
+/**
+ * Stops at an event that a schema accepts and that no table names. Without this check, the
+ * catalog would leave out a new event with no message.
+ *
+ * @param acceptedNames - The event names that the schema of a type accepts in `on`.
+ * @param tables - The events that the widgets send.
+ * @param place - The place of `on` in the schema file, for the message.
+ */
+export function checkEventsAreInATable(
+  acceptedNames: readonly string[],
+  tables: EventTables,
+  place: string,
+): void {
+  const namesOfTheTables = [
+    ...Object.values(tables.byKind).flat(),
+    ...Object.keys(tables.onlyForSomeTypes),
+  ];
+  for (const eventName of acceptedNames) {
+    if (!namesOfTheTables.includes(eventName)) {
+      throw new Error(
+        `${place}: the schema accepts the event "${eventName}", but no table of the events that ` +
+          'the widgets send names it.',
+      );
     }
   }
 }

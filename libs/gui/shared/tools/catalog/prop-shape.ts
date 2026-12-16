@@ -82,7 +82,7 @@ type MutableShape = { -readonly [Keyword in keyof AppPropShape]: AppPropShape[Ke
 /** The state of the conversion of the props of one widget type. */
 export type ShapeContext = {
   readonly documents: SchemaDocuments;
-  /** The targets that contain themselves, as `<$id>#<pointer>`. */
+  /** The targets that become named shapes, as `<$id>#<pointer>`. */
   readonly recursiveTargets: ReadonlySet<string>;
   /** The named shapes of the entry, in the order of their first use. */
   readonly namedShapes: Map<string, AppPropShape>;
@@ -107,25 +107,40 @@ function definitionName(location: SchemaLocation): string | undefined {
 
 /**
  * The definition `oneTemplate` of the common file, without its annotations, as the generator
- * expects it. The validator accepts a text that is exactly one `{{ }}` by its own code.
+ * expects it. The generator leaves this branch out of a shape, so the catalog has no copy of the
+ * rule.
  */
 const expectedOneTemplate: JsonObject = {
   type: 'string',
   pattern: '^\\{\\{(?:[^}]|\\}[^}])*\\}\\}$',
 };
 
+function withoutAnnotations(node: unknown): unknown {
+  if (!isJsonObject(node)) {
+    return node;
+  }
+  return Object.fromEntries(keywordsOf(node).map((keyword) => [keyword, node[keyword]]));
+}
+
+/**
+ * Compares two schemas without the annotations at their top level.
+ *
+ * @param first - A schema.
+ * @param second - Another schema.
+ * @returns True when both have the same keywords with the same values.
+ */
+export function haveTheSameRules(first: unknown, second: unknown): boolean {
+  return isDeepStrictEqual(withoutAnnotations(first), withoutAnnotations(second));
+}
+
 /** Stops when the target of the expression branch is not the definition that the generator expects. */
 function checkOneTemplateDefinition(target: SchemaLocation & { readonly node: unknown }): void {
-  const rules = isJsonObject(target.node)
-    ? Object.fromEntries(
-        Object.entries(target.node).filter(([key]) => !annotationKeywords.has(key)),
-      )
-    : target.node;
-  if (!isDeepStrictEqual(rules, expectedOneTemplate)) {
+  if (!haveTheSameRules(target.node, expectedOneTemplate)) {
     throw new Error(
       `${describeLocation(target)}: the definition of a {{ }} text is not the one that the ` +
-        'generator expects. A prop accepts a text that is exactly one {{ }} by code of the ' +
-        'validator, so a person must change this definition together with that code.',
+        'generator expects. The catalog has no copy of this rule, so a person must change the ' +
+        'definition together with `isOneTemplate` of the core package and `expectedOneTemplate` ' +
+        'of the generator.',
     );
   }
 }
@@ -138,20 +153,39 @@ function isOneTemplate(location: SchemaLocation): boolean {
   );
 }
 
-/** True for a whole widget schema: a component file, or a list of widget types. */
+/**
+ * True for the two schemas that list widget types. A `$ref` to one of them says that a prop holds a
+ * widget. A component file is no such list, so a `$ref` to a component file stops the generator.
+ */
 function isWidgetSchema(location: SchemaLocation): boolean {
   const { id } = location.document;
-  if (location.pointer === '') {
-    return (
-      id.endsWith('/layout-widget.schema.json') ||
-      id.endsWith('/widgets.schema.json') ||
-      id.includes('/components/')
-    );
-  }
-  return id.endsWith('/widgets.schema.json') && location.pointer === '/$defs/formWidget';
+  return (
+    (id.endsWith('/layout-widget.schema.json') && location.pointer === '') ||
+    (id.endsWith('/widgets.schema.json') && location.pointer === '/$defs/formWidget')
+  );
 }
 
-/** The target of the `$ref` of a node, or `undefined` for a node with no `$ref` text. */
+/**
+ * Stops at a keyword beside the `$ref` of a node. Such a keyword is a rule of its own, and the
+ * generator reads only the target in place of the node.
+ *
+ * @param node - A node with a `$ref`.
+ * @param location - The place of the node, for the message.
+ */
+export function checkReferenceIsAlone(node: JsonObject, location: SchemaLocation): void {
+  const otherKeyword = keywordsOf(node).find((keyword) => keyword !== '$ref');
+  if (otherKeyword !== undefined) {
+    throw new Error(
+      `${describeLocation(location)}: the keyword "${otherKeyword}" is beside "$ref", so the ` +
+        'generator cannot replace the "$ref" by its target.',
+    );
+  }
+}
+
+/**
+ * The target of the `$ref` of a node, or `undefined` for a node with no `$ref` text. Stops at a
+ * keyword beside the `$ref`.
+ */
 function referenceTargetOf(
   node: unknown,
   location: SchemaLocation,
@@ -160,6 +194,7 @@ function referenceTargetOf(
   if (!isJsonObject(node) || typeof node['$ref'] !== 'string') {
     return undefined;
   }
+  checkReferenceIsAlone(node, location);
   return resolveReference(node['$ref'], location, documents);
 }
 
@@ -194,8 +229,9 @@ function subschemasOf(node: JsonObject, location: SchemaLocation): [unknown, Sch
 }
 
 /**
- * Finds the targets of `$ref` that contain themselves, directly or through other targets. Such a
- * target cannot be replaced by its content, so it becomes a named shape of the entry.
+ * Finds the targets of `$ref` that cannot be replaced by their content, because they contain
+ * themselves, directly or through other targets. Each one becomes a named shape of the entry. Of
+ * two targets that contain each other, a prop gives only the one that it reaches first.
  *
  * @param schemas - The schema of each prop of a widget type, with its place.
  * @param documents - The schema files of the run.
@@ -333,8 +369,8 @@ function branchesExclude(first: NodeTypes | undefined, second: NodeTypes | undef
 
 /**
  * Stops when two branches of a `oneOf` can accept the same value, so `anyOf` would differ. Two
- * branches exclude each other when they accept no common JSON type, or when both accept only
- * objects and one of them requires a key that the other forbids.
+ * branches exclude each other when they have no JSON type in common, or when they have only the
+ * type `object` in common and one of them requires a key that the other forbids.
  */
 function checkBranchesExclude(
   members: readonly unknown[],
@@ -360,11 +396,16 @@ function checkBranchesExclude(
   }
 }
 
+/** True for a number that JSON can write. `JSON.parse` reads `1e400` as `Infinity`. */
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
 function isConstant(value: unknown): value is string | number | boolean | null {
   return (
     value === null ||
     typeof value === 'string' ||
-    typeof value === 'number' ||
+    isFiniteNumber(value) ||
     typeof value === 'boolean'
   );
 }
@@ -383,9 +424,12 @@ function stopForValue(
   value: unknown,
   expected: string,
 ): never {
+  // `JSON.stringify` alone writes `null` for a number that is too large.
+  const written = JSON.stringify(value, (_key, item: unknown) =>
+    typeof item === 'number' && !isFiniteNumber(item) ? String(item) : item,
+  );
   throw new Error(
-    `${describeLocation(location)}: the value of "${keyword}" is not ${expected}: ` +
-      `${JSON.stringify(value)}.`,
+    `${describeLocation(location)}: the value of "${keyword}" is not ${expected}: ${written}.`,
   );
 }
 
@@ -420,13 +464,13 @@ function copyValueKeyword(
       return;
     case 'enum':
       if (!Array.isArray(value) || !value.every(isConstant)) {
-        stopForValue(location, keyword, value, 'a list of texts, numbers, booleans or null');
+        stopForValue(location, keyword, value, 'a list of texts, finite numbers, booleans or null');
       }
       shape.enum = value.slice();
       return;
     case 'const':
       if (!isConstant(value)) {
-        stopForValue(location, keyword, value, 'a text, a number, a boolean or null');
+        stopForValue(location, keyword, value, 'a text, a finite number, a boolean or null');
       }
       shape.const = value;
       return;
@@ -440,8 +484,8 @@ function copyValueKeyword(
     case 'maximum':
     case 'exclusiveMinimum':
     case 'exclusiveMaximum':
-      if (typeof value !== 'number' || !Number.isFinite(value)) {
-        stopForValue(location, keyword, value, 'a number');
+      if (!isFiniteNumber(value)) {
+        stopForValue(location, keyword, value, 'a finite number');
       }
       shape[keyword] = value;
       return;
@@ -550,6 +594,21 @@ function convertMembers(
   return { shapes, removedExpressionBranch };
 }
 
+/**
+ * Stops at a keyword beside the `anyOf` that has the branch for a `{{ }}` text. Such a keyword is
+ * also a rule for the `{{ }}` text, and no shape of the catalog can hold a rule for that text.
+ */
+function checkExpressionBranchHasNoOtherRule(node: JsonObject, location: SchemaLocation): void {
+  const otherKeyword = keywordsOf(node).find((keyword) => keyword !== 'anyOf');
+  if (otherKeyword !== undefined) {
+    throw new Error(
+      `${describeLocation(location)}: the keyword "${otherKeyword}" is beside an "anyOf" with the ` +
+        'branch for a {{ }} text, so it is also a rule for that text, which the catalog cannot ' +
+        'express. Write it into the other members of the "anyOf".',
+    );
+  }
+}
+
 function convertReference(
   reference: unknown,
   node: JsonObject,
@@ -560,13 +619,7 @@ function convertReference(
   if (typeof reference !== 'string') {
     throw new Error(`${describeLocation(location)}: the value of "$ref" is not a text.`);
   }
-  const others = keywordsOf(node).filter((keyword) => keyword !== '$ref');
-  if (others.length > 0) {
-    throw new Error(
-      `${describeLocation(location)}: the keyword "${others[0]}" is beside "$ref", so the ` +
-        'generator cannot replace the "$ref" by its target.',
-    );
-  }
+  checkReferenceIsAlone(node, location);
   const target = resolveReference(reference, location, context.documents);
   if (isOneTemplate(target)) {
     throw new Error(
@@ -632,8 +685,10 @@ function convertNode(
         context,
       );
       const onlyMember = shapes.length === 1 ? shapes[0] : undefined;
-      const isAlone = keywordsOf(node).length === 1;
-      if (removedExpressionBranch && isAlone && onlyMember !== undefined) {
+      if (removedExpressionBranch) {
+        checkExpressionBranchHasNoOtherRule(node, location);
+      }
+      if (removedExpressionBranch && onlyMember !== undefined) {
         return onlyMember;
       }
       shape.anyOf = shapes;
