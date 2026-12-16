@@ -66,6 +66,7 @@ The reference pages for JSON form definitions, one per widget (props, per-prop e
 
 - `alert` - https://golemui.com/json/widgets-reference/display-fields/alert.md
 - `badge` - https://golemui.com/json/widgets-reference/display-fields/badge.md
+- `chart` - https://golemui.com/json/widgets-reference/display-fields/chart.md
 - `image` - https://golemui.com/json/widgets-reference/display-fields/image.md
 - `markdownText` - https://golemui.com/json/widgets-reference/display-fields/markdown-text.md
 - `progress` - https://golemui.com/json/widgets-reference/display-fields/progress.md

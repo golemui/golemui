@@ -45,6 +45,9 @@
         "showFooter": "[undefined]",
         "products": "[undefined]"
       },
+      "charts": {
+        "march": "[undefined]"
+      },
       "listName": "[undefined]",
       "listOwner": "[undefined]",
       "cb1": "[undefined]",
@@ -936,36 +939,46 @@
       "#0.1.14.4.1.0": "action button",
       "#0.1.14.4.1.1": "action button",
       "cards.products-repeater": "input repeater cards.products",
-      "tabGrid": "layout grid",
-      "#0.1.15.0": "display markdownText",
+      "tabChart": "layout grid",
+      "revenueChart": "display chart",
       "#0.1.15.1": "layout grid",
+      "charts.march-number": "input number charts.march",
+      "signupsChart": "display chart",
+      "visitsChart": "display chart",
+      "statsCard": "layout card",
+      "statsCardChart": "display chart",
+      "statsCardText": "display typography",
+      "emptyChart": "display chart",
+      "tabGrid": "layout grid",
+      "#0.1.16.0": "display markdownText",
+      "#0.1.16.1": "layout grid",
       "listName-textinput": "input textinput listName",
       "listOwner-textinput": "input textinput listOwner",
       "cb1-checkbox": "input checkbox cb1",
       "tg1-toggle": "input toggle tg1",
-      "#0.1.15.2": "layout grid",
+      "#0.1.16.2": "layout grid",
       "gridSearch-textinput": "input textinput gridSearch",
-      "#0.1.15.2.1": "action button",
-      "#0.1.15.3": "layout grid",
+      "#0.1.16.2.1": "action button",
+      "#0.1.16.3": "layout grid",
       "gridReport-textinput": "input textinput gridReport",
       "gridPeriod-radiogroup": "input radiogroup gridPeriod",
-      "#0.1.15.4": "display markdownText",
-      "#0.1.15.5": "layout grid",
+      "#0.1.16.4": "display markdownText",
+      "#0.1.16.5": "layout grid",
       "address.street-textinput": "input textinput address.street",
       "address.number-textinput": "input textinput address.number",
       "address.city-textinput": "input textinput address.city",
       "address.state-textinput": "input textinput address.state",
       "address.postcode-textinput": "input textinput address.postcode",
-      "#0.1.15.6": "display markdownText",
-      "#0.1.15.7": "layout grid",
+      "#0.1.16.6": "display markdownText",
+      "#0.1.16.7": "layout grid",
       "quarters.q1-number": "input number quarters.q1",
       "quarters.q2-number": "input number quarters.q2",
       "quarters.q3-number": "input number quarters.q3",
       "quarters.q4-number": "input number quarters.q4",
-      "#0.1.15.8": "display markdownText",
-      "#0.1.15.9": "layout grid",
-      "#0.1.15.9.0": "action button",
-      "#0.1.15.9.1": "action button",
+      "#0.1.16.8": "display markdownText",
+      "#0.1.16.9": "layout grid",
+      "#0.1.16.9.0": "action button",
+      "#0.1.16.9.1": "action button",
       "tabSidebar": "layout sidebar",
       "sidebarMenu": "action menu",
       "sidebarMain": "layout grid",
@@ -1089,7 +1102,7 @@
       "rangeDatePickerReadonly-rangeDatePicker": "input rangeDatePicker rangeDatePickerReadonly",
       "rangeDatePickerValidation-rangeDatePicker": "input rangeDatePicker rangeDatePickerValidation",
       "rangeDatePickerDisabledRanges-rangeDatePicker": "input rangeDatePicker rangeDatePickerDisabledRanges",
-      "#0.1.32.7": "layout grid",
+      "#0.1.33.7": "layout grid",
       "rangeDatePickerDestination-textinput": "input textinput rangeDatePickerDestination",
       "rangeDatePickerTrip-rangeDatePicker": "input rangeDatePicker rangeDatePickerTrip",
       "tabRangeTimeInput": "layout grid",
@@ -1106,7 +1119,7 @@
       "rangeTimePickerDisabled-rangeTimePicker": "input rangeTimePicker rangeTimePickerDisabled",
       "rangeTimePickerReadonly-rangeTimePicker": "input rangeTimePicker rangeTimePickerReadonly",
       "rangeTimePickerValidation-rangeTimePicker": "input rangeTimePicker rangeTimePickerValidation",
-      "#0.1.34.6": "layout grid",
+      "#0.1.35.6": "layout grid",
       "rangeTimePickerShiftNote-textinput": "input textinput rangeTimePickerShiftNote",
       "rangeTimePickerShift-rangeTimePicker": "input rangeTimePicker rangeTimePickerShift",
       "tabRangeDateTimeCalendar": "layout grid",
@@ -1130,7 +1143,7 @@
       "rangeDateTimePickerReadonly-rangeDateTimePicker": "input rangeDateTimePicker rangeDateTimePickerReadonly",
       "rangeDateTimePickerValidation-rangeDateTimePicker": "input rangeDateTimePicker rangeDateTimePickerValidation",
       "rangeDateTimePickerConstraints-rangeDateTimePicker": "input rangeDateTimePicker rangeDateTimePickerConstraints",
-      "#0.1.37.6": "layout grid",
+      "#0.1.38.6": "layout grid",
       "rangeDateTimePickerRentalNote-textinput": "input textinput rangeDateTimePickerRentalNote",
       "rangeDateTimePickerRental-rangeDateTimePicker": "input rangeDateTimePicker rangeDateTimePickerRental",
       "tabMultiRangeCalendar": "layout grid",
@@ -1222,7 +1235,7 @@
       "checkboxGroups.days-checkboxGroup": "input checkboxGroup checkboxGroups.days",
       "checkboxGroups.disabled-checkboxGroup": "input checkboxGroup checkboxGroups.disabled",
       "checkboxGroups.readonly-checkboxGroup": "input checkboxGroup checkboxGroups.readonly",
-      "#0.1.50.6": "layout grid",
+      "#0.1.51.6": "layout grid",
       "checkboxGroups.name-textinput": "input textinput checkboxGroups.name",
       "checkboxGroups.contact-checkboxGroup": "input checkboxGroup checkboxGroups.contact",
       "tabRating": "layout grid",
@@ -1231,7 +1244,7 @@
       "ratings.stay-rating": "input rating ratings.stay",
       "ratings.disabled-rating": "input rating ratings.disabled",
       "ratings.readonly-rating": "input rating ratings.readonly",
-      "#0.1.51.5": "layout grid",
+      "#0.1.52.5": "layout grid",
       "ratings.reviewer-textinput": "input textinput ratings.reviewer",
       "ratings.overall-rating": "input rating ratings.overall",
       "tabSelect": "layout grid",
@@ -1248,7 +1261,7 @@
       "sliders.rating-slider": "input slider sliders.rating",
       "sliders.disabled-slider": "input slider sliders.disabled",
       "sliders.readonly-slider": "input slider sliders.readonly",
-      "#0.1.53.6": "layout grid",
+      "#0.1.54.6": "layout grid",
       "sliders.speaker-textinput": "input textinput sliders.speaker",
       "sliders.bass-slider": "input slider sliders.bass",
       "tabRangeSlider": "layout grid",
@@ -1256,7 +1269,7 @@
       "rangeSliders.age-rangeSlider": "input rangeSlider rangeSliders.age",
       "rangeSliders.hours-rangeSlider": "input rangeSlider rangeSliders.hours",
       "rangeSliders.disabled-rangeSlider": "input rangeSlider rangeSliders.disabled",
-      "#0.1.54.4": "layout grid",
+      "#0.1.55.4": "layout grid",
       "rangeSliders.city-textinput": "input textinput rangeSliders.city",
       "rangeSliders.budget-rangeSlider": "input rangeSlider rangeSliders.budget",
       "tabOtp": "layout grid",
@@ -1265,7 +1278,7 @@
       "otp.short-otp": "input otp otp.short",
       "otp.disabled-otp": "input otp otp.disabled",
       "otp.readonly-otp": "input otp otp.readonly",
-      "#0.1.55.5": "layout grid",
+      "#0.1.56.5": "layout grid",
       "otp.email-textinput": "input textinput otp.email",
       "otp.emailCode-otp": "input otp otp.emailCode",
       "tabDropdown": "layout grid",
@@ -1279,7 +1292,7 @@
       "dropdowns.invalidValueList-dropdown": "input dropdown dropdowns.invalidValueList",
       "dropdowns.customItemRenderer-dropdown": "input dropdown dropdowns.customItemRenderer",
       "tabFileUpload": "layout grid",
-      "#0.1.57.0": "layout grid",
+      "#0.1.58.0": "layout grid",
       "fileUploads.title-textinput": "input textinput fileUploads.title",
       "fileUploads.basic-fileUpload": "input fileUpload fileUploads.basic",
       "fileUploads.pdfOnly-fileUpload": "input fileUpload fileUploads.pdfOnly",
@@ -1321,7 +1334,7 @@
       "tags.disabled-tags": "input tags tags.disabled",
       "tags.readonly-tags": "input tags tags.readonly",
       "tabCustomWidget": "layout grid",
-      "#0.1.63.0": "display heading",
+      "#0.1.64.0": "display heading",
       "clientName-textinput": "input textinput clientName",
       "registerMode-toggle": "input toggle registerMode",
       "submit-button": "action button"
@@ -1383,6 +1396,10 @@
             {
               "label": "Card Layout",
               "uid": "tabCard"
+            },
+            {
+              "label": "Chart Component",
+              "uid": "tabChart"
             },
             {
               "label": "Checkbox Component",
@@ -1630,6 +1647,7 @@
           "tabMarkdownText",
           "tabAccordion",
           "tabCard",
+          "tabChart",
           "tabGrid",
           "tabSidebar",
           "tabTextinput",
@@ -3714,26 +3732,252 @@
         },
         "keysWithUndefined": "size include exclude disabled readonly validator defaultValue"
       },
+      "tabChart": {
+        "uid": "tabChart",
+        "type": "grid",
+        "kind": "layout",
+        "children": [
+          "revenueChart",
+          "#0.1.15.1",
+          "visitsChart",
+          "statsCard",
+          "emptyChart"
+        ],
+        "keysWithUndefined": "size include exclude"
+      },
+      "revenueChart": {
+        "uid": "revenueChart",
+        "type": "chart",
+        "kind": "display",
+        "props": {
+          "chartType": "bar",
+          "caption": "Revenue by quarter, in thousands",
+          "rows": [
+            {
+              "quarter": "Q1",
+              "y2025": 12,
+              "y2026": 14
+            },
+            {
+              "quarter": "Q2",
+              "y2025": 18,
+              "y2026": 21
+            },
+            {
+              "quarter": "Q3",
+              "y2025": 15,
+              "y2026": 19
+            },
+            {
+              "quarter": "Q4",
+              "y2025": 22,
+              "y2026": 27
+            }
+          ],
+          "x": "quarter",
+          "series": [
+            {
+              "key": "y2025",
+              "name": "2025"
+            },
+            {
+              "key": "y2026",
+              "name": "2026"
+            }
+          ]
+        },
+        "keysWithUndefined": "size include exclude"
+      },
+      "#0.1.15.1": {
+        "uid": "#0.1.15.1",
+        "type": "grid",
+        "kind": "layout",
+        "props": {
+          "direction": "row"
+        },
+        "children": [
+          "charts.march-number",
+          "signupsChart"
+        ],
+        "keysWithUndefined": "size include exclude"
+      },
+      "charts.march-number": {
+        "uid": "charts.march-number",
+        "type": "number",
+        "kind": "input",
+        "label": "Sign-ups in March",
+        "path": "charts.march",
+        "props": {
+          "hint": "The chart follows this value",
+          "minimum": 0
+        },
+        "keysWithUndefined": "size include exclude disabled readonly validator defaultValue"
+      },
+      "signupsChart": {
+        "uid": "signupsChart",
+        "type": "chart",
+        "kind": "display",
+        "props": {
+          "chartType": "line",
+          "caption": "Sign-ups by month",
+          "ratio": "4/3",
+          "rows": [
+            {
+              "month": "Jan",
+              "signups": 140
+            },
+            {
+              "month": "Feb",
+              "signups": 180
+            },
+            {
+              "month": "Mar",
+              "signups": 0
+            },
+            {
+              "month": "Apr",
+              "signups": 260
+            }
+          ],
+          "x": "month",
+          "series": [
+            {
+              "key": "signups",
+              "name": "Sign-ups"
+            }
+          ]
+        },
+        "keysWithUndefined": "size include exclude"
+      },
+      "visitsChart": {
+        "uid": "visitsChart",
+        "type": "chart",
+        "kind": "display",
+        "props": {
+          "chartType": "area",
+          "caption": "Visits by day",
+          "ratio": "21/9",
+          "rows": "[undefined]",
+          "x": "day",
+          "series": [
+            {
+              "key": "web",
+              "name": "Web"
+            },
+            {
+              "key": "ios",
+              "name": "iOS"
+            },
+            {
+              "key": "android",
+              "name": "Android"
+            }
+          ]
+        },
+        "keysWithUndefined": "size include exclude"
+      },
+      "statsCard": {
+        "uid": "statsCard",
+        "type": "card",
+        "kind": "layout",
+        "props": {
+          "title": "This week",
+          "media": "statsCardChart",
+          "body": "statsCardText"
+        },
+        "children": [
+          "statsCardChart",
+          "statsCardText"
+        ],
+        "keysWithUndefined": "size include exclude"
+      },
+      "statsCardChart": {
+        "uid": "statsCardChart",
+        "type": "chart",
+        "kind": "display",
+        "props": {
+          "chartType": "bar",
+          "caption": "Orders by day",
+          "rows": [
+            {
+              "day": "Mon",
+              "orders": 32
+            },
+            {
+              "day": "Tue",
+              "orders": 41
+            },
+            {
+              "day": "Wed",
+              "orders": 38
+            },
+            {
+              "day": "Thu",
+              "orders": 45
+            },
+            {
+              "day": "Fri",
+              "orders": 52
+            }
+          ],
+          "x": "day",
+          "series": [
+            {
+              "key": "orders",
+              "name": "Orders"
+            }
+          ]
+        },
+        "keysWithUndefined": "size include exclude"
+      },
+      "statsCardText": {
+        "uid": "statsCardText",
+        "type": "typography",
+        "kind": "display",
+        "props": {
+          "text": "208 orders, 12% more than last week."
+        },
+        "keysWithUndefined": "size include exclude"
+      },
+      "emptyChart": {
+        "uid": "emptyChart",
+        "type": "chart",
+        "kind": "display",
+        "props": {
+          "chartType": "line",
+          "caption": "Refunds by month",
+          "ratio": "3/2",
+          "rows": [],
+          "x": "month",
+          "series": [
+            {
+              "key": "refunds",
+              "name": "Refunds"
+            }
+          ]
+        },
+        "keysWithUndefined": "size include exclude"
+      },
       "tabGrid": {
         "uid": "tabGrid",
         "type": "grid",
         "kind": "layout",
         "children": [
-          "#0.1.15.0",
-          "#0.1.15.1",
-          "#0.1.15.2",
-          "#0.1.15.3",
-          "#0.1.15.4",
-          "#0.1.15.5",
-          "#0.1.15.6",
-          "#0.1.15.7",
-          "#0.1.15.8",
-          "#0.1.15.9"
+          "#0.1.16.0",
+          "#0.1.16.1",
+          "#0.1.16.2",
+          "#0.1.16.3",
+          "#0.1.16.4",
+          "#0.1.16.5",
+          "#0.1.16.6",
+          "#0.1.16.7",
+          "#0.1.16.8",
+          "#0.1.16.9"
         ],
         "keysWithUndefined": "size include exclude"
       },
-      "#0.1.15.0": {
-        "uid": "#0.1.15.0",
+      "#0.1.16.0": {
+        "uid": "#0.1.16.0",
         "type": "markdownText",
         "kind": "display",
         "props": {
@@ -3741,8 +3985,8 @@
         },
         "keysWithUndefined": "size include exclude"
       },
-      "#0.1.15.1": {
-        "uid": "#0.1.15.1",
+      "#0.1.16.1": {
+        "uid": "#0.1.16.1",
         "type": "grid",
         "kind": "layout",
         "props": {
@@ -3803,8 +4047,8 @@
         "path": "tg1",
         "keysWithUndefined": "size include exclude disabled readonly validator defaultValue"
       },
-      "#0.1.15.2": {
-        "uid": "#0.1.15.2",
+      "#0.1.16.2": {
+        "uid": "#0.1.16.2",
         "type": "grid",
         "kind": "layout",
         "props": {
@@ -3812,7 +4056,7 @@
         },
         "children": [
           "gridSearch-textinput",
-          "#0.1.15.2.1"
+          "#0.1.16.2.1"
         ],
         "keysWithUndefined": "size include exclude"
       },
@@ -3825,15 +4069,15 @@
         "path": "gridSearch",
         "keysWithUndefined": "include exclude disabled readonly validator defaultValue"
       },
-      "#0.1.15.2.1": {
-        "uid": "#0.1.15.2.1",
+      "#0.1.16.2.1": {
+        "uid": "#0.1.16.2.1",
         "type": "button",
         "kind": "action",
         "label": "Search",
         "keysWithUndefined": "size include exclude disabled actionType"
       },
-      "#0.1.15.3": {
-        "uid": "#0.1.15.3",
+      "#0.1.16.3": {
+        "uid": "#0.1.16.3",
         "type": "grid",
         "kind": "layout",
         "props": {
@@ -3880,8 +4124,8 @@
         },
         "keysWithUndefined": "size include exclude disabled readonly validator defaultValue"
       },
-      "#0.1.15.4": {
-        "uid": "#0.1.15.4",
+      "#0.1.16.4": {
+        "uid": "#0.1.16.4",
         "type": "markdownText",
         "kind": "display",
         "props": {
@@ -3889,8 +4133,8 @@
         },
         "keysWithUndefined": "size include exclude"
       },
-      "#0.1.15.5": {
-        "uid": "#0.1.15.5",
+      "#0.1.16.5": {
+        "uid": "#0.1.16.5",
         "type": "grid",
         "kind": "layout",
         "props": {
@@ -3951,8 +4195,8 @@
         "path": "address.postcode",
         "keysWithUndefined": "size include exclude disabled readonly defaultValue"
       },
-      "#0.1.15.6": {
-        "uid": "#0.1.15.6",
+      "#0.1.16.6": {
+        "uid": "#0.1.16.6",
         "type": "markdownText",
         "kind": "display",
         "props": {
@@ -3960,8 +4204,8 @@
         },
         "keysWithUndefined": "size include exclude"
       },
-      "#0.1.15.7": {
-        "uid": "#0.1.15.7",
+      "#0.1.16.7": {
+        "uid": "#0.1.16.7",
         "type": "grid",
         "kind": "layout",
         "props": {
@@ -4007,8 +4251,8 @@
         "path": "quarters.q4",
         "keysWithUndefined": "size include exclude disabled readonly validator defaultValue"
       },
-      "#0.1.15.8": {
-        "uid": "#0.1.15.8",
+      "#0.1.16.8": {
+        "uid": "#0.1.16.8",
         "type": "markdownText",
         "kind": "display",
         "props": {
@@ -4016,8 +4260,8 @@
         },
         "keysWithUndefined": "size include exclude"
       },
-      "#0.1.15.9": {
-        "uid": "#0.1.15.9",
+      "#0.1.16.9": {
+        "uid": "#0.1.16.9",
         "type": "grid",
         "kind": "layout",
         "props": {
@@ -4026,13 +4270,13 @@
           "gap": "sm"
         },
         "children": [
-          "#0.1.15.9.0",
-          "#0.1.15.9.1"
+          "#0.1.16.9.0",
+          "#0.1.16.9.1"
         ],
         "keysWithUndefined": "size include exclude"
       },
-      "#0.1.15.9.0": {
-        "uid": "#0.1.15.9.0",
+      "#0.1.16.9.0": {
+        "uid": "#0.1.16.9.0",
         "type": "button",
         "kind": "action",
         "label": "Cancel",
@@ -4041,8 +4285,8 @@
         },
         "keysWithUndefined": "size include exclude disabled actionType"
       },
-      "#0.1.15.9.1": {
-        "uid": "#0.1.15.9.1",
+      "#0.1.16.9.1": {
+        "uid": "#0.1.16.9.1",
         "type": "button",
         "kind": "action",
         "label": "Save",
@@ -5919,7 +6163,7 @@
           "rangeDatePickerReadonly-rangeDatePicker",
           "rangeDatePickerValidation-rangeDatePicker",
           "rangeDatePickerDisabledRanges-rangeDatePicker",
-          "#0.1.32.7"
+          "#0.1.33.7"
         ],
         "keysWithUndefined": "size include exclude"
       },
@@ -6050,8 +6294,8 @@
         },
         "keysWithUndefined": "size include exclude disabled readonly validator"
       },
-      "#0.1.32.7": {
-        "uid": "#0.1.32.7",
+      "#0.1.33.7": {
+        "uid": "#0.1.33.7",
         "type": "grid",
         "kind": "layout",
         "props": {
@@ -6207,7 +6451,7 @@
           "rangeTimePickerDisabled-rangeTimePicker",
           "rangeTimePickerReadonly-rangeTimePicker",
           "rangeTimePickerValidation-rangeTimePicker",
-          "#0.1.34.6"
+          "#0.1.35.6"
         ],
         "keysWithUndefined": "size include exclude"
       },
@@ -6346,8 +6590,8 @@
         },
         "keysWithUndefined": "size include exclude disabled readonly defaultValue"
       },
-      "#0.1.34.6": {
-        "uid": "#0.1.34.6",
+      "#0.1.35.6": {
+        "uid": "#0.1.35.6",
         "type": "grid",
         "kind": "layout",
         "props": {
@@ -6621,7 +6865,7 @@
           "rangeDateTimePickerReadonly-rangeDateTimePicker",
           "rangeDateTimePickerValidation-rangeDateTimePicker",
           "rangeDateTimePickerConstraints-rangeDateTimePicker",
-          "#0.1.37.6"
+          "#0.1.38.6"
         ],
         "keysWithUndefined": "size include exclude"
       },
@@ -6729,8 +6973,8 @@
         },
         "keysWithUndefined": "size include exclude disabled readonly validator defaultValue"
       },
-      "#0.1.37.6": {
-        "uid": "#0.1.37.6",
+      "#0.1.38.6": {
+        "uid": "#0.1.38.6",
         "type": "grid",
         "kind": "layout",
         "props": {
@@ -8097,7 +8341,7 @@
           "checkboxGroups.days-checkboxGroup",
           "checkboxGroups.disabled-checkboxGroup",
           "checkboxGroups.readonly-checkboxGroup",
-          "#0.1.50.6"
+          "#0.1.51.6"
         ],
         "keysWithUndefined": "size include exclude"
       },
@@ -8280,8 +8524,8 @@
         },
         "keysWithUndefined": "size include exclude disabled validator"
       },
-      "#0.1.50.6": {
-        "uid": "#0.1.50.6",
+      "#0.1.51.6": {
+        "uid": "#0.1.51.6",
         "type": "grid",
         "kind": "layout",
         "props": {
@@ -8326,7 +8570,7 @@
           "ratings.stay-rating",
           "ratings.disabled-rating",
           "ratings.readonly-rating",
-          "#0.1.51.5"
+          "#0.1.52.5"
         ],
         "keysWithUndefined": "size include exclude"
       },
@@ -8395,8 +8639,8 @@
         "defaultValue": 4,
         "keysWithUndefined": "size include exclude disabled validator"
       },
-      "#0.1.51.5": {
-        "uid": "#0.1.51.5",
+      "#0.1.52.5": {
+        "uid": "#0.1.52.5",
         "type": "grid",
         "kind": "layout",
         "props": {
@@ -8545,7 +8789,7 @@
           "sliders.rating-slider",
           "sliders.disabled-slider",
           "sliders.readonly-slider",
-          "#0.1.53.6"
+          "#0.1.54.6"
         ],
         "keysWithUndefined": "size include exclude"
       },
@@ -8644,8 +8888,8 @@
         "defaultValue": 70,
         "keysWithUndefined": "size include exclude disabled validator"
       },
-      "#0.1.53.6": {
-        "uid": "#0.1.53.6",
+      "#0.1.54.6": {
+        "uid": "#0.1.54.6",
         "type": "grid",
         "kind": "layout",
         "props": {
@@ -8703,7 +8947,7 @@
           "rangeSliders.age-rangeSlider",
           "rangeSliders.hours-rangeSlider",
           "rangeSliders.disabled-rangeSlider",
-          "#0.1.54.4"
+          "#0.1.55.4"
         ],
         "keysWithUndefined": "size include exclude"
       },
@@ -8803,8 +9047,8 @@
         },
         "keysWithUndefined": "size include exclude readonly validator"
       },
-      "#0.1.54.4": {
-        "uid": "#0.1.54.4",
+      "#0.1.55.4": {
+        "uid": "#0.1.55.4",
         "type": "grid",
         "kind": "layout",
         "props": {
@@ -8864,7 +9108,7 @@
           "otp.short-otp",
           "otp.disabled-otp",
           "otp.readonly-otp",
-          "#0.1.55.5"
+          "#0.1.56.5"
         ],
         "keysWithUndefined": "size include exclude"
       },
@@ -8946,8 +9190,8 @@
         "defaultValue": "482913",
         "keysWithUndefined": "size include exclude disabled validator"
       },
-      "#0.1.55.5": {
-        "uid": "#0.1.55.5",
+      "#0.1.56.5": {
+        "uid": "#0.1.56.5",
         "type": "grid",
         "kind": "layout",
         "props": {
@@ -9391,7 +9635,7 @@
         "type": "grid",
         "kind": "layout",
         "children": [
-          "#0.1.57.0",
+          "#0.1.58.0",
           "fileUploads.pdfOnly-fileUpload",
           "fileUploads.preloaded-fileUpload",
           "fileUploads.images-multiFileUpload",
@@ -9401,8 +9645,8 @@
         ],
         "keysWithUndefined": "size include exclude"
       },
-      "#0.1.57.0": {
-        "uid": "#0.1.57.0",
+      "#0.1.58.0": {
+        "uid": "#0.1.58.0",
         "type": "grid",
         "kind": "layout",
         "props": {
@@ -10166,7 +10410,7 @@
           "addLabel": "Add new developer",
           "removeLabel": "Delete",
           "template": {
-            "rowTemplateUid": "#0.1.61.0.t"
+            "rowTemplateUid": "#0.1.62.0.t"
           }
         },
         "keysWithUndefined": "size include exclude disabled readonly defaultValue"
@@ -10310,14 +10554,14 @@
         "type": "grid",
         "kind": "layout",
         "children": [
-          "#0.1.63.0",
+          "#0.1.64.0",
           "clientName-textinput",
           "registerMode-toggle"
         ],
         "keysWithUndefined": "size include exclude"
       },
-      "#0.1.63.0": {
-        "uid": "#0.1.63.0",
+      "#0.1.64.0": {
+        "uid": "#0.1.64.0",
         "type": "heading",
         "kind": "display",
         "props": {
@@ -10390,6 +10634,7 @@
         "cards.products": null,
         "cards.showFooter": null,
         "cb1": null,
+        "charts.march": null,
         "checkboxGroups.contact": null,
         "checkboxGroups.days": null,
         "checkboxGroups.disabled": null,
@@ -10840,6 +11085,7 @@
         "cards.products": true,
         "cards.showFooter": true,
         "cb1": true,
+        "charts.march": true,
         "checkboxGroups.contact": true,
         "checkboxGroups.days": true,
         "checkboxGroups.disabled": true,
@@ -11314,6 +11560,53 @@
           {
             "firstName": "Diana",
             "lastName": "Rodriguez"
+          }
+        ]
+      },
+      "charts": {
+        "march": 210,
+        "visits": [
+          {
+            "day": "Mon",
+            "web": 1200,
+            "ios": 640,
+            "android": 520
+          },
+          {
+            "day": "Tue",
+            "web": 1350,
+            "ios": 700,
+            "android": 610
+          },
+          {
+            "day": "Wed",
+            "web": 1280,
+            "ios": 720,
+            "android": 590
+          },
+          {
+            "day": "Thu",
+            "web": 1500,
+            "ios": 810,
+            "android": 690
+          },
+          {
+            "day": "Fri",
+            "web": 1620,
+            "ios": 900,
+            "android": 760
+          },
+          {
+            "day": "Sat",
+            "web": 980,
+            "ios": 1100,
+            "android": 940
+          },
+          {
+            "day": "Sun",
+            "web": 870,
+            "ios": 1050,
+            "android": 900
           }
         ]
       },
@@ -12253,36 +12546,46 @@
         "productImage[2]",
         "productText[2]",
         "productBuy[2]",
-        "tabGrid",
-        "#0.1.15.0",
+        "tabChart",
+        "revenueChart",
         "#0.1.15.1",
+        "charts.march-number",
+        "signupsChart",
+        "visitsChart",
+        "statsCard",
+        "statsCardChart",
+        "statsCardText",
+        "emptyChart",
+        "tabGrid",
+        "#0.1.16.0",
+        "#0.1.16.1",
         "listName-textinput",
         "listOwner-textinput",
         "cb1-checkbox",
         "tg1-toggle",
-        "#0.1.15.2",
+        "#0.1.16.2",
         "gridSearch-textinput",
-        "#0.1.15.2.1",
-        "#0.1.15.3",
+        "#0.1.16.2.1",
+        "#0.1.16.3",
         "gridReport-textinput",
         "gridPeriod-radiogroup",
-        "#0.1.15.4",
-        "#0.1.15.5",
+        "#0.1.16.4",
+        "#0.1.16.5",
         "address.street-textinput",
         "address.number-textinput",
         "address.city-textinput",
         "address.state-textinput",
         "address.postcode-textinput",
-        "#0.1.15.6",
-        "#0.1.15.7",
+        "#0.1.16.6",
+        "#0.1.16.7",
         "quarters.q1-number",
         "quarters.q2-number",
         "quarters.q3-number",
         "quarters.q4-number",
-        "#0.1.15.8",
-        "#0.1.15.9",
-        "#0.1.15.9.0",
-        "#0.1.15.9.1",
+        "#0.1.16.8",
+        "#0.1.16.9",
+        "#0.1.16.9.0",
+        "#0.1.16.9.1",
         "tabSidebar",
         "sidebarMenu",
         "sidebarMain",
@@ -12406,7 +12709,7 @@
         "rangeDatePickerReadonly-rangeDatePicker",
         "rangeDatePickerValidation-rangeDatePicker",
         "rangeDatePickerDisabledRanges-rangeDatePicker",
-        "#0.1.32.7",
+        "#0.1.33.7",
         "rangeDatePickerDestination-textinput",
         "rangeDatePickerTrip-rangeDatePicker",
         "tabRangeTimeInput",
@@ -12423,7 +12726,7 @@
         "rangeTimePickerDisabled-rangeTimePicker",
         "rangeTimePickerReadonly-rangeTimePicker",
         "rangeTimePickerValidation-rangeTimePicker",
-        "#0.1.34.6",
+        "#0.1.35.6",
         "rangeTimePickerShiftNote-textinput",
         "rangeTimePickerShift-rangeTimePicker",
         "tabRangeDateTimeCalendar",
@@ -12447,7 +12750,7 @@
         "rangeDateTimePickerReadonly-rangeDateTimePicker",
         "rangeDateTimePickerValidation-rangeDateTimePicker",
         "rangeDateTimePickerConstraints-rangeDateTimePicker",
-        "#0.1.37.6",
+        "#0.1.38.6",
         "rangeDateTimePickerRentalNote-textinput",
         "rangeDateTimePickerRental-rangeDateTimePicker",
         "tabMultiRangeCalendar",
@@ -12539,7 +12842,7 @@
         "checkboxGroups.days-checkboxGroup",
         "checkboxGroups.disabled-checkboxGroup",
         "checkboxGroups.readonly-checkboxGroup",
-        "#0.1.50.6",
+        "#0.1.51.6",
         "checkboxGroups.name-textinput",
         "checkboxGroups.contact-checkboxGroup",
         "tabRating",
@@ -12548,7 +12851,7 @@
         "ratings.stay-rating",
         "ratings.disabled-rating",
         "ratings.readonly-rating",
-        "#0.1.51.5",
+        "#0.1.52.5",
         "ratings.reviewer-textinput",
         "ratings.overall-rating",
         "tabSelect",
@@ -12565,7 +12868,7 @@
         "sliders.rating-slider",
         "sliders.disabled-slider",
         "sliders.readonly-slider",
-        "#0.1.53.6",
+        "#0.1.54.6",
         "sliders.speaker-textinput",
         "sliders.bass-slider",
         "tabRangeSlider",
@@ -12573,7 +12876,7 @@
         "rangeSliders.age-rangeSlider",
         "rangeSliders.hours-rangeSlider",
         "rangeSliders.disabled-rangeSlider",
-        "#0.1.54.4",
+        "#0.1.55.4",
         "rangeSliders.city-textinput",
         "rangeSliders.budget-rangeSlider",
         "tabOtp",
@@ -12582,7 +12885,7 @@
         "otp.short-otp",
         "otp.disabled-otp",
         "otp.readonly-otp",
-        "#0.1.55.5",
+        "#0.1.56.5",
         "otp.email-textinput",
         "otp.emailCode-otp",
         "tabDropdown",
@@ -12596,7 +12899,7 @@
         "dropdowns.invalidValueList-dropdown",
         "dropdowns.customItemRenderer-dropdown",
         "tabFileUpload",
-        "#0.1.57.0",
+        "#0.1.58.0",
         "fileUploads.title-textinput",
         "fileUploads.basic-fileUpload",
         "fileUploads.pdfOnly-fileUpload",
@@ -12627,19 +12930,19 @@
         "multiLists.disabled-multiList",
         "tabRepeater",
         "repeaters.users-repeater",
-        "#0.1.61.0.t[0]",
+        "#0.1.62.0.t[0]",
         "repeaters.users.items.firstName-textinput[0]",
         "repeaters.users.items.lastName-textinput[0]",
         "userRowMenu[0]",
-        "#0.1.61.0.t[1]",
+        "#0.1.62.0.t[1]",
         "repeaters.users.items.firstName-textinput[1]",
         "repeaters.users.items.lastName-textinput[1]",
         "userRowMenu[1]",
-        "#0.1.61.0.t[2]",
+        "#0.1.62.0.t[2]",
         "repeaters.users.items.firstName-textinput[2]",
         "repeaters.users.items.lastName-textinput[2]",
         "userRowMenu[2]",
-        "#0.1.61.0.t[3]",
+        "#0.1.62.0.t[3]",
         "repeaters.users.items.firstName-textinput[3]",
         "repeaters.users.items.lastName-textinput[3]",
         "userRowMenu[3]",
@@ -12654,7 +12957,7 @@
         "tags.disabled-tags",
         "tags.readonly-tags",
         "tabCustomWidget",
-        "#0.1.63.0",
+        "#0.1.64.0",
         "clientName-textinput",
         "registerMode-toggle",
         "submit-button"
@@ -12675,19 +12978,19 @@
         "productImage[2]": "display image",
         "productText[2]": "display typography",
         "productBuy[2]": "action button",
-        "#0.1.61.0.t[0]": "layout grid",
+        "#0.1.62.0.t[0]": "layout grid",
         "repeaters.users.items.firstName-textinput[0]": "input textinput repeaters.users.0.firstName",
         "repeaters.users.items.lastName-textinput[0]": "input textinput repeaters.users.0.lastName",
         "userRowMenu[0]": "action menuButton",
-        "#0.1.61.0.t[1]": "layout grid",
+        "#0.1.62.0.t[1]": "layout grid",
         "repeaters.users.items.firstName-textinput[1]": "input textinput repeaters.users.1.firstName",
         "repeaters.users.items.lastName-textinput[1]": "input textinput repeaters.users.1.lastName",
         "userRowMenu[1]": "action menuButton",
-        "#0.1.61.0.t[2]": "layout grid",
+        "#0.1.62.0.t[2]": "layout grid",
         "repeaters.users.items.firstName-textinput[2]": "input textinput repeaters.users.2.firstName",
         "repeaters.users.items.lastName-textinput[2]": "input textinput repeaters.users.2.lastName",
         "userRowMenu[2]": "action menuButton",
-        "#0.1.61.0.t[3]": "layout grid",
+        "#0.1.62.0.t[3]": "layout grid",
         "repeaters.users.items.firstName-textinput[3]": "input textinput repeaters.users.3.firstName",
         "repeaters.users.items.lastName-textinput[3]": "input textinput repeaters.users.3.lastName",
         "userRowMenu[3]": "action menuButton"
@@ -12713,25 +13016,25 @@
           ],
           "itemPath": "cards.products.2"
         },
-        "#0.1.61.0.t[0]": {
+        "#0.1.62.0.t[0]": {
           "rowIndexes": [
             0
           ],
           "itemPath": "repeaters.users.0"
         },
-        "#0.1.61.0.t[1]": {
+        "#0.1.62.0.t[1]": {
           "rowIndexes": [
             1
           ],
           "itemPath": "repeaters.users.1"
         },
-        "#0.1.61.0.t[2]": {
+        "#0.1.62.0.t[2]": {
           "rowIndexes": [
             2
           ],
           "itemPath": "repeaters.users.2"
         },
-        "#0.1.61.0.t[3]": {
+        "#0.1.62.0.t[3]": {
           "rowIndexes": [
             3
           ],
@@ -13134,8 +13437,114 @@
           },
           "keysWithUndefined": "size include exclude disabled actionType"
         },
-        "#0.1.61.0.t[0]": {
-          "uid": "#0.1.61.0.t[0]",
+        "signupsChart": {
+          "uid": "signupsChart",
+          "type": "chart",
+          "kind": "display",
+          "props": {
+            "chartType": "line",
+            "caption": "Sign-ups by month",
+            "ratio": "4/3",
+            "rows": [
+              {
+                "month": "Jan",
+                "signups": 140
+              },
+              {
+                "month": "Feb",
+                "signups": 180
+              },
+              {
+                "month": "Mar",
+                "signups": 210
+              },
+              {
+                "month": "Apr",
+                "signups": 260
+              }
+            ],
+            "x": "month",
+            "series": [
+              {
+                "key": "signups",
+                "name": "Sign-ups"
+              }
+            ]
+          },
+          "keysWithUndefined": "size include exclude"
+        },
+        "visitsChart": {
+          "uid": "visitsChart",
+          "type": "chart",
+          "kind": "display",
+          "props": {
+            "chartType": "area",
+            "caption": "Visits by day",
+            "ratio": "21/9",
+            "rows": [
+              {
+                "day": "Mon",
+                "web": 1200,
+                "ios": 640,
+                "android": 520
+              },
+              {
+                "day": "Tue",
+                "web": 1350,
+                "ios": 700,
+                "android": 610
+              },
+              {
+                "day": "Wed",
+                "web": 1280,
+                "ios": 720,
+                "android": 590
+              },
+              {
+                "day": "Thu",
+                "web": 1500,
+                "ios": 810,
+                "android": 690
+              },
+              {
+                "day": "Fri",
+                "web": 1620,
+                "ios": 900,
+                "android": 760
+              },
+              {
+                "day": "Sat",
+                "web": 980,
+                "ios": 1100,
+                "android": 940
+              },
+              {
+                "day": "Sun",
+                "web": 870,
+                "ios": 1050,
+                "android": 900
+              }
+            ],
+            "x": "day",
+            "series": [
+              {
+                "key": "web",
+                "name": "Web"
+              },
+              {
+                "key": "ios",
+                "name": "iOS"
+              },
+              {
+                "key": "android",
+                "name": "Android"
+              }
+            ]
+          },
+          "keysWithUndefined": "size include exclude"
+        },
+        "#0.1.62.0.t[0]": {
+          "uid": "#0.1.62.0.t[0]",
           "type": "grid",
           "kind": "layout",
           "props": {
@@ -13199,8 +13608,8 @@
           },
           "keysWithUndefined": "size include exclude label disabled actionType"
         },
-        "#0.1.61.0.t[1]": {
-          "uid": "#0.1.61.0.t[1]",
+        "#0.1.62.0.t[1]": {
+          "uid": "#0.1.62.0.t[1]",
           "type": "grid",
           "kind": "layout",
           "props": {
@@ -13264,8 +13673,8 @@
           },
           "keysWithUndefined": "size include exclude label disabled actionType"
         },
-        "#0.1.61.0.t[2]": {
-          "uid": "#0.1.61.0.t[2]",
+        "#0.1.62.0.t[2]": {
+          "uid": "#0.1.62.0.t[2]",
           "type": "grid",
           "kind": "layout",
           "props": {
@@ -13329,8 +13738,8 @@
           },
           "keysWithUndefined": "size include exclude label disabled actionType"
         },
-        "#0.1.61.0.t[3]": {
-          "uid": "#0.1.61.0.t[3]",
+        "#0.1.62.0.t[3]": {
+          "uid": "#0.1.62.0.t[3]",
           "type": "grid",
           "kind": "layout",
           "props": {
@@ -13435,6 +13844,9 @@
       "cards": {
         "showFooter": "[undefined]",
         "products": "[undefined]"
+      },
+      "charts": {
+        "march": "[undefined]"
       },
       "listName": "[undefined]",
       "listOwner": "[undefined]",
@@ -14212,19 +14624,19 @@
         "productImage[2]",
         "productText[2]",
         "productBuy[2]",
-        "#0.1.61.0.t[0]",
+        "#0.1.62.0.t[0]",
         "repeaters.users.items.firstName-textinput[0]",
         "repeaters.users.items.lastName-textinput[0]",
         "userRowMenu[0]",
-        "#0.1.61.0.t[1]",
+        "#0.1.62.0.t[1]",
         "repeaters.users.items.firstName-textinput[1]",
         "repeaters.users.items.lastName-textinput[1]",
         "userRowMenu[1]",
-        "#0.1.61.0.t[2]",
+        "#0.1.62.0.t[2]",
         "repeaters.users.items.firstName-textinput[2]",
         "repeaters.users.items.lastName-textinput[2]",
         "userRowMenu[2]",
-        "#0.1.61.0.t[3]",
+        "#0.1.62.0.t[3]",
         "repeaters.users.items.firstName-textinput[3]",
         "repeaters.users.items.lastName-textinput[3]",
         "userRowMenu[3]"
@@ -14253,19 +14665,19 @@
         "productImage[2]",
         "productText[2]",
         "productBuy[2]",
-        "#0.1.61.0.t[0]",
+        "#0.1.62.0.t[0]",
         "repeaters.users.items.firstName-textinput[0]",
         "repeaters.users.items.lastName-textinput[0]",
         "userRowMenu[0]",
-        "#0.1.61.0.t[1]",
+        "#0.1.62.0.t[1]",
         "repeaters.users.items.firstName-textinput[1]",
         "repeaters.users.items.lastName-textinput[1]",
         "userRowMenu[1]",
-        "#0.1.61.0.t[2]",
+        "#0.1.62.0.t[2]",
         "repeaters.users.items.firstName-textinput[2]",
         "repeaters.users.items.lastName-textinput[2]",
         "userRowMenu[2]",
-        "#0.1.61.0.t[3]",
+        "#0.1.62.0.t[3]",
         "repeaters.users.items.firstName-textinput[3]",
         "repeaters.users.items.lastName-textinput[3]",
         "userRowMenu[3]"
@@ -14286,6 +14698,69 @@
           "children": [
             "orderCardText"
           ],
+          "keysWithUndefined": "size include exclude"
+        },
+        "signupsChart": {
+          "uid": "signupsChart",
+          "type": "chart",
+          "kind": "display",
+          "props": {
+            "chartType": "line",
+            "caption": "Sign-ups by month",
+            "ratio": "4/3",
+            "rows": [
+              {
+                "month": "Jan",
+                "signups": 140
+              },
+              {
+                "month": "Feb",
+                "signups": 180
+              },
+              {
+                "month": "Mar",
+                "signups": 0
+              },
+              {
+                "month": "Apr",
+                "signups": 260
+              }
+            ],
+            "x": "month",
+            "series": [
+              {
+                "key": "signups",
+                "name": "Sign-ups"
+              }
+            ]
+          },
+          "keysWithUndefined": "size include exclude"
+        },
+        "visitsChart": {
+          "uid": "visitsChart",
+          "type": "chart",
+          "kind": "display",
+          "props": {
+            "chartType": "area",
+            "caption": "Visits by day",
+            "ratio": "21/9",
+            "rows": "[undefined]",
+            "x": "day",
+            "series": [
+              {
+                "key": "web",
+                "name": "Web"
+              },
+              {
+                "key": "ios",
+                "name": "iOS"
+              },
+              {
+                "key": "android",
+                "name": "Android"
+              }
+            ]
+          },
           "keysWithUndefined": "size include exclude"
         }
       }

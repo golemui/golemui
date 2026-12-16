@@ -1023,12 +1023,13 @@ const HOST_SERVICES_CONCEPT: GetConceptResult = {
   concept: 'host-services',
   summary:
     'Some widgets need a service the library deliberately does not ship: a markdown parser, or an ' +
-    'HTTP transport for file uploads. The host application injects them through the `dependencies` ' +
+    'HTTP transport for file uploads, or a charts library. The host application injects them through the `dependencies` ' +
     'entry of the form init config (a sibling of `functions`). The object is passed by reference to ' +
     'the widgets that read it and never enters the form state — so it may hold async functions and ' +
     'closures over tokens. Known keys: `markdown` (`{ parse(markdown) => SanitizedHtml }`, read by the ' +
-    '`markdown` and `markdownText` widgets) and `uploadService` (read by `fileUpload` and ' +
-    '`multiFileUpload`). This is unrelated to the "dependencies between fields" feature (a field ' +
+    '`markdown` and `markdownText` widgets), `uploadService` (read by `fileUpload` and ' +
+    '`multiFileUpload`) and `charts` (a `ChartRenderer`, or a function that loads one, read by ' +
+    '`chart`). This is unrelated to the "dependencies between fields" feature (a field ' +
     "reacting to another field's value), which is expressed with reactive expressions.",
 
   patterns: [
@@ -1086,7 +1087,15 @@ const HOST_SERVICES_CONCEPT: GetConceptResult = {
       'Micromark and markdown-it escape both with their default options. In TypeScript, cast the ' +
       'result to `SanitizedHtml` (exported by `@golemui/gui-shared`).',
     'A widget that needs a missing service does not break the form: `fileUpload` renders disabled ' +
-      'with an inline "not configured" error and logs to the console; `markdown` renders blank.',
+      'with an inline "not configured" error and logs to the console; `markdown` renders blank; ' +
+      '`chart` shows "Charts are not configured" in its box.',
+    "`charts` is the host's own code: GolemUI publishes the `ChartRenderer` type (from " +
+      '`@golemui/gui-shared`), not a renderer for any library. `mount(element, spec, context)` draws ' +
+      "the chart in `element` with the host's library and returns `{ update, resize?, destroy }`. " +
+      '`spec` holds `chartType`, `rows`, `x` and `series`; `context` holds the theme colours and ' +
+      'font, the locale, the direction and `onSelect`, which the renderer calls when the user picks ' +
+      "a point. Pass a function, `charts: () => import('./charts').then((m) => m.renderer)`, to " +
+      'load the library only when a chart renders.',
     'Never put a `File` object in the form value — the value is the plain envelope the widget ' +
       'builds from the `upload` result; form events and submit payloads deep-clone data, which ' +
       'turns non-plain objects into `{}`.',

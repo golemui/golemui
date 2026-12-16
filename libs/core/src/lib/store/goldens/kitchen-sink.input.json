@@ -53,6 +53,10 @@
               "uid": "tabCard"
             },
             {
+              "label": "Chart Component",
+              "uid": "tabChart"
+            },
+            {
               "label": "Checkbox Component",
               "uid": "tabCheckbox"
             },
@@ -2061,6 +2065,197 @@
                       }
                     ]
                   }
+                }
+              }
+            ]
+          },
+          {
+            "uid": "tabChart",
+            "kind": "layout",
+            "type": "grid",
+            "children": [
+              {
+                "uid": "revenueChart",
+                "kind": "display",
+                "type": "chart",
+                "on": {
+                  "click": "chartPointPicked"
+                },
+                "props": {
+                  "chartType": "bar",
+                  "caption": "Revenue by quarter, in thousands",
+                  "rows": [
+                    {
+                      "quarter": "Q1",
+                      "y2025": 12,
+                      "y2026": 14
+                    },
+                    {
+                      "quarter": "Q2",
+                      "y2025": 18,
+                      "y2026": 21
+                    },
+                    {
+                      "quarter": "Q3",
+                      "y2025": 15,
+                      "y2026": 19
+                    },
+                    {
+                      "quarter": "Q4",
+                      "y2025": 22,
+                      "y2026": 27
+                    }
+                  ],
+                  "x": "quarter",
+                  "series": [
+                    {
+                      "key": "y2025",
+                      "name": "2025"
+                    },
+                    {
+                      "key": "y2026",
+                      "name": "2026"
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "layout",
+                "type": "grid",
+                "props": {
+                  "direction": "row"
+                },
+                "children": [
+                  {
+                    "kind": "input",
+                    "type": "number",
+                    "path": "charts.march",
+                    "label": "Sign-ups in March",
+                    "props": {
+                      "hint": "The chart follows this value",
+                      "minimum": 0
+                    }
+                  },
+                  {
+                    "uid": "signupsChart",
+                    "kind": "display",
+                    "type": "chart",
+                    "props": {
+                      "chartType": "line",
+                      "caption": "Sign-ups by month",
+                      "ratio": "4/3",
+                      "rows": "{{ [{ month: 'Jan', signups: 140 }, { month: 'Feb', signups: 180 }, { month: 'Mar', signups: $form.charts.march ?? 0 }, { month: 'Apr', signups: 260 }] }}",
+                      "x": "month",
+                      "series": [
+                        {
+                          "key": "signups",
+                          "name": "Sign-ups"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "uid": "visitsChart",
+                "kind": "display",
+                "type": "chart",
+                "props": {
+                  "chartType": "area",
+                  "caption": "Visits by day",
+                  "ratio": "21/9",
+                  "rows": "{{ $form.charts.visits }}",
+                  "x": "day",
+                  "series": [
+                    {
+                      "key": "web",
+                      "name": "Web"
+                    },
+                    {
+                      "key": "ios",
+                      "name": "iOS"
+                    },
+                    {
+                      "key": "android",
+                      "name": "Android"
+                    }
+                  ]
+                }
+              },
+              {
+                "uid": "statsCard",
+                "kind": "layout",
+                "type": "card",
+                "props": {
+                  "title": "This week",
+                  "media": "statsCardChart",
+                  "body": "statsCardText"
+                },
+                "children": [
+                  {
+                    "uid": "statsCardChart",
+                    "kind": "display",
+                    "type": "chart",
+                    "props": {
+                      "chartType": "bar",
+                      "caption": "Orders by day",
+                      "rows": [
+                        {
+                          "day": "Mon",
+                          "orders": 32
+                        },
+                        {
+                          "day": "Tue",
+                          "orders": 41
+                        },
+                        {
+                          "day": "Wed",
+                          "orders": 38
+                        },
+                        {
+                          "day": "Thu",
+                          "orders": 45
+                        },
+                        {
+                          "day": "Fri",
+                          "orders": 52
+                        }
+                      ],
+                      "x": "day",
+                      "series": [
+                        {
+                          "key": "orders",
+                          "name": "Orders"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "uid": "statsCardText",
+                    "kind": "display",
+                    "type": "typography",
+                    "props": {
+                      "text": "208 orders, 12% more than last week."
+                    }
+                  }
+                ]
+              },
+              {
+                "uid": "emptyChart",
+                "kind": "display",
+                "type": "chart",
+                "props": {
+                  "chartType": "line",
+                  "caption": "Refunds by month",
+                  "ratio": "3/2",
+                  "rows": [],
+                  "x": "month",
+                  "series": [
+                    {
+                      "key": "refunds",
+                      "name": "Refunds"
+                    }
+                  ]
                 }
               }
             ]
@@ -7837,6 +8032,53 @@
         {
           "firstName": "Diana",
           "lastName": "Rodriguez"
+        }
+      ]
+    },
+    "charts": {
+      "march": 210,
+      "visits": [
+        {
+          "day": "Mon",
+          "web": 1200,
+          "ios": 640,
+          "android": 520
+        },
+        {
+          "day": "Tue",
+          "web": 1350,
+          "ios": 700,
+          "android": 610
+        },
+        {
+          "day": "Wed",
+          "web": 1280,
+          "ios": 720,
+          "android": 590
+        },
+        {
+          "day": "Thu",
+          "web": 1500,
+          "ios": 810,
+          "android": 690
+        },
+        {
+          "day": "Fri",
+          "web": 1620,
+          "ios": 900,
+          "android": 760
+        },
+        {
+          "day": "Sat",
+          "web": 980,
+          "ios": 1100,
+          "android": 940
+        },
+        {
+          "day": "Sun",
+          "web": 870,
+          "ios": 1050,
+          "android": 900
         }
       ]
     },

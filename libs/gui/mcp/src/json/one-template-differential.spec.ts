@@ -16,6 +16,7 @@ const LINT_KEYWORDS = new Set([
   'duplicateUid',
   'invalidUid',
   'cardRegion',
+  'chartKey',
 ]);
 
 const ONE_TEMPLATE = '{{ $form.value }}';

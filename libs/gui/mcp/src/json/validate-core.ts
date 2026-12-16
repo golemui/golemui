@@ -6,6 +6,7 @@ import {
 } from '../shared/lint/reactive-expressions';
 import { lintBooleanValidators } from '../shared/lint/boolean-validator';
 import { lintCardRegions } from '../shared/lint/card-regions';
+import { lintChartKeys } from '../shared/lint/chart-keys';
 import { lintStringInterpolations, type InterpolationFinding } from './string-interpolation';
 
 export type ValidateInput = {
@@ -73,6 +74,16 @@ export function runValidation(
       message: finding.message,
       suggestion: finding.suggestion,
       keyword: 'cardRegion',
+    });
+  }
+  // The schema can't tie a chart's `x` and `series[].key` to the keys of its rows. A key that no
+  // row has draws nothing, so these are hard errors.
+  for (const finding of lintChartKeys(input.formDefinition)) {
+    errors.push({
+      path: finding.path,
+      message: finding.message,
+      suggestion: finding.suggestion,
+      keyword: 'chartKey',
     });
   }
   errors.push(...uidErrors);

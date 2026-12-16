@@ -59,10 +59,23 @@ const config: GuiFormInitConfig = {
               type: 'button',
               props: { icon: 'delete', ariaLabel: 'Delete', tooltip: 'Deletes the account' },
             },
-            // The upload widgets read their service on their first update, so they must stay
-            // inert until the client has bound `dependencies` (see the defer-hydration test).
+            // The upload widgets and the chart read their service on their first update, so they
+            // must stay inert until the client has bound `dependencies` (see the defer-hydration
+            // test).
             { kind: 'input', type: 'fileUpload', path: 'avatar', label: 'Avatar' },
             { kind: 'input', type: 'multiFileUpload', path: 'documents', label: 'Documents' },
+            {
+              uid: 'seatsChart',
+              kind: 'display',
+              type: 'chart',
+              props: {
+                chartType: 'bar',
+                caption: 'Seats by plan',
+                rows: [{ plan: 'Pro', seats: 3 }],
+                x: 'plan',
+                series: [{ key: 'seats', name: 'Seats' }],
+              },
+            },
             {
               kind: 'input',
               type: 'repeater',
@@ -230,6 +243,8 @@ describe('server rendering the gui widget set in plain node', () => {
     expect(markup).toMatch(/<gui-textinput[^>]*defer-hydration=""/);
     expect(markup).toMatch(/<gui-file-upload[^>]*defer-hydration=""/);
     expect(markup).toMatch(/<gui-multi-file-upload[^>]*defer-hydration=""/);
+    expect(markup).toMatch(/<gui-chart-display[^>]*class="[^"]*gui-chart-field[^"]*gui-field/);
+    expect(markup).toMatch(/<gui-chart[^->][^>]*defer-hydration=""/);
   });
 
   it('marks every custom element this fixture renders', () => {
@@ -248,7 +263,12 @@ describe('server rendering the gui widget set in plain node', () => {
     );
 
     expect(customElements.map(([, tag]) => tag)).toEqual(
-      expect.arrayContaining(['gui-textinput', 'gui-file-upload', 'gui-multi-file-upload']),
+      expect.arrayContaining([
+        'gui-textinput',
+        'gui-file-upload',
+        'gui-multi-file-upload',
+        'gui-chart',
+      ]),
     );
     for (const [, tag, attributes] of customElements) {
       expect(attributes, tag).toContain('defer-hydration=""');

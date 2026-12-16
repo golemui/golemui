@@ -10,6 +10,11 @@ export type { GuiFormInitConfig } from './lib/form-init-config';
 
 // ─── shared (external libs dependency injection) ───
 export type {
+  ChartContext,
+  ChartHandle,
+  ChartRenderer,
+  ChartSelectDetail,
+  ChartSpec,
   Dependencies,
   FileItem,
   FileStatus,

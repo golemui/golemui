@@ -29,6 +29,15 @@ const noopValidators: ValidatorFn<any> = () =>
     },
   }) as StandardSchemaV1;
 
+// The server renders the chart's box and caption, and never draws the chart.
+let chartMounts = 0;
+const chartRenderer = {
+  mount: () => {
+    chartMounts++;
+    return { update: () => undefined, destroy: () => undefined };
+  },
+};
+
 const config: FormInitConfig<Type<WithWidget>> = {
   formName: 'gui-lit-ssr-form',
   formDef: {
@@ -260,10 +269,25 @@ const config: FormInitConfig<Type<WithWidget>> = {
             rows: [{ name: 'Ada', cost: 1200 }],
           },
         },
+        {
+          uid: 'seatsChart',
+          kind: 'display',
+          type: 'chart',
+          on: { click: 'pickSeat' },
+          props: {
+            chartType: 'bar',
+            caption: 'Seats by plan',
+            ratio: '4/3',
+            rows: [{ plan: 'Pro', seats: 3 }],
+            x: 'plan',
+            series: [{ key: 'seats', name: 'Seats' }],
+          },
+        },
       ],
     },
   },
   widgetLoaders,
+  dependencies: { charts: chartRenderer },
   data: {
     firstName: 'Ada',
     code: '123',
@@ -413,6 +437,18 @@ describe('server rendering the gui widget set in plain node', () => {
       /<th scope="col"[^>]*class="gui-table__cell--end"[^>]*>\s*(<!--[^>]*-->)*\s*Cost/,
     );
     expect(markup).toMatch(/<td[^>]*class="gui-table__cell--end"[^>]*>\s*(<!--[^>]*-->)*\s*1,200/);
+  });
+
+  it('renders the box and the caption of a chart widget, and never draws the chart', () => {
+    expect(markup).toMatch(/<gui-chart-display[^>]*class="[^"]*gui-chart-field[^"]*gui-field/);
+    const chart = markup.slice(markup.indexOf('id="gui-lit-ssr-form-seatsChart"') - 8);
+    expect(chart).toMatch(
+      /^<figure\s+id="gui-lit-ssr-form-seatsChart"\s+class="\s*gui-chart gui-chart--ratio-4-3\s*"/,
+    );
+    expect(chart).toMatch(/^[^]*?<div class="gui-chart__plot"><\/div>/);
+    expect(chart).toMatch(/<figcaption[^>]*>(<!--[^>]*-->)*Seats by plan/);
+    expect(chart.slice(0, chart.indexOf('</figure>'))).not.toContain('gui-chart__message');
+    expect(chartMounts).toBe(0);
   });
 
   it('renders labels, values and the layout structure', () => {

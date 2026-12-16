@@ -4,6 +4,7 @@ export {
   GuiAccordionItem as GuiAccordionItemReact,
   GuiButton as GuiButtonReact,
   GuiCalendar as GuiCalendarReact,
+  GuiChart as GuiChartReact,
   GuiCheckbox as GuiCheckboxReact,
   GuiCheckboxGroup as GuiCheckboxGroupReact,
   GuiCurrency as GuiCurrencyReact,

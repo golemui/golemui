@@ -132,7 +132,12 @@ export const chartJsRenderer: ChartRenderer = {
         chart.options = { ...next.options, onClick: chart.options.onClick };
         chart.update();
       },
-      resize: (width, height) => chart.resize(width, height),
+      resize(width, height) {
+        // Chart.js holds a resize while an animation runs, until its next draw. A chart that
+        // mounted in a hidden box, at 0×0, never draws again, so stop the animation first.
+        chart.stop();
+        chart.resize(width, height);
+      },
       destroy() {
         chart.destroy();
         canvas.remove();
