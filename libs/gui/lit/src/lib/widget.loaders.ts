@@ -5,6 +5,7 @@ import { type Type } from '@golemui/lit';
 export const widgetLoaders: WidgetLoaders<Type<WithWidget>, GolemWidget> = {
   // ACTION
   button: async () => (await import('./components/button.element')).ButtonElement,
+  link: async () => (await import('./components/link.element')).LinkElement,
   menuButton: async () => (await import('./components/menu-button.element')).MenuButtonElement,
   breadcrumb: async () => (await import('./components/breadcrumb.element')).BreadcrumbElement,
   menu: async () => (await import('./components/menu.element')).MenuElement,
@@ -89,6 +90,7 @@ export const widgetLoaders: WidgetLoaders<Type<WithWidget>, GolemWidget> = {
   sidebar: async () => (await import('./components/sidebar.element')).SidebarElement,
   tabs: async () => (await import('./components/tabs.element')).TabsElement,
   accordion: async () => (await import('./components/accordion.element')).AccordionElement,
+  card: async () => (await import('./components/card.element')).CardElement,
 
   // DISPLAY
   alert: async () => (await import('./components/alert.element')).AlertElement,
@@ -96,6 +98,7 @@ export const widgetLoaders: WidgetLoaders<Type<WithWidget>, GolemWidget> = {
   image: async () => (await import('./components/image.element')).ImageElement,
   progress: async () => (await import('./components/progress.element')).ProgressElement,
   spinner: async () => (await import('./components/spinner.element')).SpinnerElement,
+  chart: async () => (await import('./components/chart.element')).ChartElement,
   table: async () => (await import('./components/table.element')).TableElement,
   typography: async () => (await import('./components/typography.element')).TypographyElement,
   markdownText: async () =>

@@ -4,6 +4,7 @@ import type { GolemWidget } from '@golemui/gui-shared/internals';
 export const widgetLoaders: WidgetLoaders<React.ComponentType<WithWidget>, GolemWidget> = {
   // INTERACTIVE
   button: async () => (await import('./components/Button')).Button,
+  link: async () => (await import('./components/Link')).Link,
   menuButton: async () => (await import('./components/MenuButton')).MenuButton,
   breadcrumb: async () => (await import('./components/Breadcrumb')).Breadcrumb,
   menu: async () => (await import('./components/Menu')).Menu,
@@ -75,6 +76,7 @@ export const widgetLoaders: WidgetLoaders<React.ComponentType<WithWidget>, Golem
   sidebar: async () => (await import('./components/Sidebar')).Sidebar,
   tabs: async () => (await import('./components/Tabs')).Tabs,
   accordion: async () => (await import('./components/Accordion')).Accordion,
+  card: async () => (await import('./components/Card')).Card,
 
   // DISPLAY
   alert: async () => (await import('./components/Alert')).Alert,
@@ -82,6 +84,7 @@ export const widgetLoaders: WidgetLoaders<React.ComponentType<WithWidget>, Golem
   image: async () => (await import('./components/Image')).Image,
   progress: async () => (await import('./components/Progress')).Progress,
   spinner: async () => (await import('./components/Spinner')).Spinner,
+  chart: async () => (await import('./components/Chart')).Chart,
   table: async () => (await import('./components/Table')).Table,
   typography: async () => (await import('./components/Typography')).Typography,
   markdownText: async () => (await import('./components/MarkdownText')).MarkdownText,

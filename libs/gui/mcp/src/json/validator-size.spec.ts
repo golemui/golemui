@@ -16,7 +16,7 @@ describe('form-definition validator size', () => {
     console.info(formatValidatorSizeReport(report));
   });
 
-  it('loads at most 52 KB gzipped to validate a typical form with the lazy entry', () => {
+  it('loads at most 54 KB gzipped to validate a typical form with the lazy entry', () => {
     expect(report.lazy.referenceFormGzipBytes).toBeLessThanOrEqual(
       BUDGETS.lazyReferenceFormGzipBytes,
     );
@@ -30,7 +30,7 @@ describe('form-definition validator size', () => {
     );
   });
 
-  it('keeps the synchronous validator under 3.1 MB minified', () => {
+  it('keeps the synchronous validator under 3.2 MB minified', () => {
     expect(report.sync.validator.minifiedBytes).toBeLessThanOrEqual(
       BUDGETS.syncValidatorMinifiedBytes,
     );

@@ -166,6 +166,23 @@ describe('control boundaries (WCAG 1.4.11)', () => {
         });
       });
 
+      // A series is told apart by its color alone, so each one in the palette the element gives
+      // its renderer needs 3:1 against the page, and the axis labels, small text, 4.5:1.
+      it('gui-chart: each series color reaches 3:1 against the page, and the text 4.5:1', () => {
+        cy.mount(html`<gui-chart caption="Revenue"></gui-chart>`);
+
+        cy.get('gui-chart .gui-chart').should(([figure]) => {
+          const page = toRgb(getComputedStyle(document.body).backgroundColor, [255, 255, 255]);
+          const style = getComputedStyle(figure);
+          for (let index = 1; index <= 6; index++) {
+            const color = style.getPropertyValue(`--_chart-color-${index}`).trim();
+            expect(contrast(toRgb(color, page), page), `series ${index}`).to.be.gte(3);
+          }
+          const text = style.getPropertyValue('--_chart-text').trim();
+          expect(contrast(toRgb(text, page), page), 'text').to.be.gte(4.5);
+        });
+      });
+
       // The glyph is all a spinner shows. It takes the color of the text it sits in: here, the
       // theme's text, as on a themed page.
       it('gui-spinner: the glyph reaches 3:1 against the page', () => {
@@ -279,6 +296,60 @@ describe('control boundaries (WCAG 1.4.11)', () => {
           const ring = toRgb(getComputedStyle(toggle).outlineColor, page());
           expect(contrast(ring, page()), 'focus ring against the page').to.be.gte(3);
         });
+      });
+
+      // A card's border and fill only group its parts: WCAG 1.4.11 asks nothing of them. The text
+      // on them needs 4.5:1, and the filled card's tint is darker than the page.
+      for (const variant of ['outlined', 'elevated', 'filled']) {
+        it(`.gui-card ${variant}: the title and the subtitle reach 4.5:1 against its fill`, () => {
+          cy.mount(
+            html`<div class="gui-card gui-card--${variant}">
+              <div class="gui-card__header">
+                <h3 class="gui-card__title">Pro</h3>
+                <p class="gui-card__subtitle">For teams up to 20</p>
+              </div>
+            </div>`,
+          );
+
+          cy.get('.gui-card').should(([card]) => {
+            const page = toRgb(getComputedStyle(document.body).backgroundColor, [255, 255, 255]);
+            const fill = toRgb(getComputedStyle(card).backgroundColor, page);
+            for (const part of ['title', 'subtitle']) {
+              const el = card.querySelector(`.gui-card__${part}`) as Element;
+              const text = toRgb(getComputedStyle(el).color, fill);
+              expect(contrast(text, fill), `${part} against the card`).to.be.gte(4.5);
+            }
+          });
+        });
+      }
+
+      // A link that looks like a button shows where it is by its fill or its border, and the focus
+      // ring of each look shows where focus is: each needs 3:1 against the page. axe checks the
+      // text.
+      it('gui-link: the fill, the border and the focus ring reach 3:1 against the page', () => {
+        cy.mount(
+          html`<p><gui-link label="Docs" href="#docs"></gui-link></p>
+            <p><gui-link label="Start" href="#start" variant="button"></gui-link></p>
+            <p><gui-link label="Plans" href="#plans" variant="outlined"></gui-link></p>`,
+        );
+
+        const page = () => toRgb(getComputedStyle(document.body).backgroundColor, [255, 255, 255]);
+        cy.get('gui-link a.gui-link--button').should(([link]) => {
+          const fill = toRgb(getComputedStyle(link).backgroundColor, page());
+          expect(contrast(fill, page()), 'fill against the page').to.be.gte(3);
+        });
+        cy.get('gui-link a.gui-link--outlined').should(([link]) => {
+          const border = toRgb(getComputedStyle(link).borderTopColor, page());
+          expect(contrast(border, page()), 'border against the page').to.be.gte(3);
+        });
+        for (const variant of ['inline', 'button', 'outlined']) {
+          cy.get(`gui-link a.gui-link--${variant}`).focus();
+          cy.get(`gui-link a.gui-link--${variant}`).should(([link]) => {
+            expect(getComputedStyle(link).outlineStyle, `${variant} focus ring`).to.equal('solid');
+            const ring = toRgb(getComputedStyle(link).outlineColor, page());
+            expect(contrast(ring, page()), `${variant} focus ring against the page`).to.be.gte(3);
+          });
+        }
       });
 
       // The header row's text is the column's name: it needs 4.5:1 against the row's tint. The cell

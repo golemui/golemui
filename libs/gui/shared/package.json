@@ -37,6 +37,11 @@
       "import": "./internals.js",
       "require": "./internals.umd.cjs"
     },
+    "./catalog": {
+      "types": "./catalog.d.ts",
+      "import": "./catalog.js",
+      "require": "./catalog.umd.cjs"
+    },
     "./forms.css": "./forms.css"
   },
   "files": [
@@ -47,6 +52,9 @@
     "internals.d.ts",
     "internals.js",
     "internals.umd.cjs",
+    "catalog.d.ts",
+    "catalog.js",
+    "catalog.umd.cjs",
     "*.js",
     "*.cjs",
     "*.md",
@@ -55,7 +63,8 @@
   "dependencies": {
     "@golemui/core": "*",
     "@golemui/gui-validators": "*",
-    "@golemui/gui-components": "*"
+    "@golemui/gui-components": "*",
+    "@golemui/apps": "*"
   },
   "repository": {
     "type": "git",

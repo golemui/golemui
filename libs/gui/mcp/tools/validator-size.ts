@@ -16,7 +16,7 @@ import { planStandaloneValidators } from '../src/json/schemas/validator-schemas'
 
 export const BUDGETS = {
   /** Everything the lazy entry loads to validate {@link REFERENCE_FORM}, gzipped. */
-  lazyReferenceFormGzipBytes: 52 * 1024,
+  lazyReferenceFormGzipBytes: 54 * 1024,
   /** The largest single validator module of the lazy entry, minified. */
   largestValidatorMinifiedBytes: 300 * 1024,
   /**
@@ -24,7 +24,7 @@ export const BUDGETS = {
    * `@golemui/gui-mcp/json` (the generators, `get-widget-spec` with the JSON schemas,
    * `get-concept`) is reported but has no budget here.
    */
-  syncValidatorMinifiedBytes: 3.1 * 1024 * 1024,
+  syncValidatorMinifiedBytes: 3.2 * 1024 * 1024,
 };
 
 /** A typical form: text input, number, select, checkbox, date picker and button. */

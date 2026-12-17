@@ -56,6 +56,7 @@ The reference pages for JSON form definitions, one per widget (props, per-prop e
 ## Action widgets
 
 - `button` - https://golemui.com/json/widgets-reference/interactive-fields/button.md
+- `link` - https://golemui.com/json/widgets-reference/interactive-fields/link.md
 - `menuButton` - https://golemui.com/json/widgets-reference/interactive-fields/menu-button.md
 - `breadcrumb` - https://golemui.com/json/widgets-reference/interactive-fields/breadcrumb.md
 - `menu` - https://golemui.com/json/widgets-reference/interactive-fields/menu.md
@@ -65,6 +66,7 @@ The reference pages for JSON form definitions, one per widget (props, per-prop e
 
 - `alert` - https://golemui.com/json/widgets-reference/display-fields/alert.md
 - `badge` - https://golemui.com/json/widgets-reference/display-fields/badge.md
+- `chart` - https://golemui.com/json/widgets-reference/display-fields/chart.md
 - `image` - https://golemui.com/json/widgets-reference/display-fields/image.md
 - `markdownText` - https://golemui.com/json/widgets-reference/display-fields/markdown-text.md
 - `progress` - https://golemui.com/json/widgets-reference/display-fields/progress.md
@@ -76,6 +78,7 @@ The reference pages for JSON form definitions, one per widget (props, per-prop e
 ## Layout widgets
 
 - `accordion` - https://golemui.com/json/widgets-reference/layout-fields/accordion.md
+- `card` - https://golemui.com/json/widgets-reference/layout-fields/card.md
 - `grid` - https://golemui.com/json/widgets-reference/layout-fields/grid.md
 - `sidebar` - https://golemui.com/json/widgets-reference/layout-fields/sidebar.md
 - `tabs` - https://golemui.com/json/widgets-reference/layout-fields/tabs.md

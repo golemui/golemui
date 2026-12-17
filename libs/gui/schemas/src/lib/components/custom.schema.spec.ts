@@ -73,7 +73,7 @@ describe('Custom widget schema validation', () => {
     it('should validate a custom layout widget with children', () => {
       const widget = {
         kind: 'layout',
-        type: 'card',
+        type: 'acme-card',
         props: { elevation: 2 },
         children: [{ kind: 'input', type: 'textinput', path: 'name', props: {} }],
       };
@@ -193,7 +193,7 @@ describe('Custom widget schema validation', () => {
     });
 
     it('should reject a custom layout without children', () => {
-      const widget = { kind: 'layout', type: 'card', props: {} };
+      const widget = { kind: 'layout', type: 'acme-card', props: {} };
       expect(validate(widget)).toBe(false);
     });
 

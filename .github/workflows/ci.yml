@@ -44,6 +44,14 @@ jobs:
           git add -AN -- libs/schemas libs/gui/schemas
           git diff --exit-code -- libs/schemas libs/gui/schemas
 
+      # The generator of the catalog reads the schema files that the step above checks.
+      - name: Check the generated widget catalog is up to date
+        run: |
+          set -euo pipefail
+          npm run generate:catalog
+          git add -AN -- libs/gui/shared/src/lib/catalog
+          git diff --exit-code -- libs/gui/shared/src/lib/catalog
+
       # The release tool chooses the npm tag of a release. The root project has no test target, so
       # the affected targets below do not run this test.
       - name: Test the release tools

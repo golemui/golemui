@@ -27,6 +27,58 @@ const EXAMPLES: Record<string, Record<string, unknown>> = {
       { kind: 'input', type: 'checkbox', path: 'newsletter', label: 'Newsletter' },
     ],
   },
+  card: {
+    uid: 'proPlan',
+    kind: 'layout',
+    type: 'card',
+    props: {
+      title: 'Pro',
+      subtitle: 'For teams up to 20',
+      media: 'proPlanMedia',
+      body: 'proPlanBody',
+      footer: 'proPlanActions',
+    },
+    children: [
+      {
+        uid: 'proPlanMedia',
+        kind: 'display',
+        type: 'image',
+        props: { src: '/img/pro.png', alt: 'Team working together', ratio: '16/9' },
+      },
+      {
+        uid: 'proPlanBody',
+        kind: 'layout',
+        type: 'accordion',
+        props: {
+          sections: [
+            { uid: 'features', label: "What's included" },
+            { uid: 'limits', label: 'Limits' },
+          ],
+        },
+        children: [
+          {
+            uid: 'features',
+            kind: 'display',
+            type: 'markdownText',
+            props: { md: '- Unlimited forms\n- SSO' },
+          },
+          {
+            uid: 'limits',
+            kind: 'display',
+            type: 'typography',
+            props: { text: 'Up to 20 seats.' },
+          },
+        ],
+      },
+      {
+        uid: 'proPlanActions',
+        kind: 'action',
+        type: 'link',
+        label: 'Choose Pro',
+        props: { href: '/checkout?plan=pro', variant: 'button' },
+      },
+    ],
+  },
   textinput: {
     kind: 'input',
     type: 'textinput',
@@ -299,6 +351,12 @@ const EXAMPLES: Record<string, Record<string, unknown>> = {
     label: 'Submit',
     props: { variant: 'filled' },
   },
+  link: {
+    kind: 'action',
+    type: 'link',
+    label: 'Read the setup guide',
+    props: { href: 'https://example.com/docs/setup', target: '_blank' },
+  },
   menuButton: {
     uid: 'rowActions',
     kind: 'action',
@@ -401,6 +459,26 @@ const EXAMPLES: Record<string, Record<string, unknown>> = {
         { id: 'A-1043', date: '2026-11-22', total: 310 },
       ],
       emptyMessage: 'No open orders',
+    },
+  },
+  chart: {
+    uid: 'revenueChart',
+    kind: 'display',
+    type: 'chart',
+    on: { click: 'pickQuarter' },
+    props: {
+      chartType: 'bar',
+      caption: 'Revenue by quarter',
+      ratio: '16/9',
+      rows: [
+        { quarter: 'Q1', y2025: 12, y2026: 14 },
+        { quarter: 'Q2', y2025: 18, y2026: 21 },
+      ],
+      x: 'quarter',
+      series: [
+        { key: 'y2025', name: '2025' },
+        { key: 'y2026', name: '2026' },
+      ],
     },
   },
   markdownText: {
@@ -689,6 +767,26 @@ const NOTES: Record<string, string[]> = {
     'An icon-only button (no `label`) MUST set `props.ariaLabel` or `props.tooltip` (both localizable), its accessible name for screen readers, e.g. `{ "icon": "close", "ariaLabel": "Close" }`. With a `label`, the label is the name and `ariaLabel` is ignored.',
     '`props.tooltip` (localizable) shows a short text next to the button while the pointer rests on it or it has keyboard focus, e.g. `{ "icon": "delete", "ariaLabel": "Delete", "tooltip": "Deletes the order for everyone" }`, where it is the button\'s description. On a button with no `label` and no `ariaLabel` it is the button\'s name instead, so `{ "icon": "close", "tooltip": "Close" }` is an icon-only button named "Close" that shows its name on hover. It never shows on touch, and a disabled button shows none (it takes no pointer or focus). Supports state suffixes.',
   ],
+  card: [
+    'A box about one thing, such as a plan or a product, with up to three regions: `props.media`, `props.body` and `props.footer`. Each one names ONE direct child by its `uid`, as an accordion names its sections. All three are optional, and `props.title` and `props.subtitle` (localizable, plain text) fill the header between the media and the body.',
+    'Every child must be in a region: a child that no region names does not render. So a card has one to three children. For more than one widget in a region, name a layout child, such as a `grid` of two buttons or an `accordion`.',
+    '`json_validate_form_definition` reports a region that names no direct child, two regions that name the same child, and a child in no region, as errors with keyword `cardRegion`. The form renders what is right and warns in the console in dev mode.',
+    '`media` runs edge to edge, with no padding: an `image` fits it, but text there (an image `caption`, a grid with text) touches the edges of the card.',
+    'A card and its title take no `href`, and the card is not clickable. A card that leads somewhere puts a `link` with `props.variant: "button"` in its footer. When the host handles navigation, a `button` whose click runs a `navigate` step works too.',
+    '`props.variant`: `"outlined"` (default, a border), `"elevated"` (a shadow) or `"filled"` (a tinted fill). `props.headingLevel` (`"h2"` to `"h6"`, default `"h3"`) sets the tag of the title for the outline of the page; the title looks the same at every level. `props.subtitle` needs `props.title`.',
+    "Cards side by side in a grid row are as tall as the tallest one, and their footers line up. In a repeater, a card per row can interpolate its props and its children's props from the row.",
+  ],
+  link: [
+    'A `link` goes to a URL; a `button` runs an action. Use `link` when the user leaves the form for another page, a file, an email (`mailto:`) or a phone number (`tel:`).',
+    '`props.href` is required. It is checked when the link renders: only `http:`, `https:`, `mailto:`, `tel:` and relative URLs (`/docs`, `?tab=2`, `#top`) render as a link. Any other, such as `javascript:` or `data:`, renders the `label` as plain text, with no link. The schema accepts any text, because `{{ }}` is only known at render.',
+    '`props.href` interpolates `{{ }}`, e.g. `"https://example.com/orders/{{ $form.orderId }}"`. The value is NOT URL-encoded: a value with spaces, `&`, `?` or `#` breaks the URL or changes its meaning. Interpolate ids, numbers and slugs as they are. For any other text, have the host pass an encoding function in the `functions` entry of the init config (`functions: { encode: encodeURIComponent }`) and call it: `"https://example.com/search?q={{ $fn.encode($form.query) }}"`.',
+    '`props.target`: `"_self"` (default, this page) or `"_blank"` (a new tab, always with `rel="noopener noreferrer"`). No other target is accepted.',
+    '`props.variant`: `"inline"` (default, a link in text), `"button"` or `"outlined"` (a link that looks like a button). The button looks take the height of a `button`; a link has no size prop, as `size` is the widget\'s grid size. `props.icon` and `props.iconPosition` work as on a `button`.',
+    'An icon-only link (no `label`) MUST set `props.ariaLabel` or `props.tooltip` (both localizable), its accessible name. With a `label`, the label is the name and `ariaLabel` is ignored. `props.tooltip` describes the link, as on a `button`.',
+    '`disabled: true` (or a `{ when }` or a state suffix) renders the label as text, with no link and no button look.',
+    'A click follows the link and dispatches `on.click` with `detail.href`, the URL it follows, or no `href` when it renders as text. It never submits the form: for that, use a `button` with `actionType: "submit"`.',
+    'To show another page of the same app, use a `button` whose click runs a `navigate` step, not a `link`.',
+  ],
   menuButton: [
     'A button that opens a menu of actions. Picking an item dispatches ONE event, `on.click`, with the item\'s `value` in `detail.value`: the host\'s `formEvent` handler receives `{ name: "rowAction", detail: { value: "edit" } }` and switches on the value. There is no event name per item.',
     '`props.items` is an array of actions `{ label, value, disabled? }` and separators `{ separator: true }`. `label` is localizable. A menu is not an input: it has no `path` and stores nothing in the form data.',
@@ -744,6 +842,14 @@ const NOTES: Record<string, string[]> = {
     'Column `type`: `text` (default) shows the value as it is; `number` formats it in the form\'s language (and aligns it at the end unless `align` says otherwise); `date` formats an ISO date such as `"2026-11-20"`. Pass numbers and ISO dates, not formatted strings: the widget formats them. A value that doesn\'t parse is shown as it is.',
     '`rows` is a list written in the definition (or in a state override such as `"rows.<stateName>"`), or the whole list from the data with a value that is exactly one `{{ }}`: `"rows": "{{ $form.orders }}"`. Strings inside a written `rows` list do NOT interpolate `{{ }}`. Keep a table to a few dozen rows: there is no sorting, paging, row selection or row actions.',
     'A table wider than its cell scrolls sideways inside its own region, never the page, and the region is keyboard-focusable while it does. Labels and the caption are localizable; cell text is not translated.',
+  ],
+  chart: [
+    'REQUIRES a renderer in the form init config: `dependencies: { charts }`, a `ChartRenderer` that the host writes for its own charts library, or a function that returns a promise of one. GolemUI ships no charts library. Without it the chart shows "Charts are not configured" in its box. Call `get_concept({ concept: "host-services" })`.',
+    'A bar, line or area chart. `props.chartType` (`bar`, `line` or `area`), `props.caption`, `props.rows`, `props.x` and `props.series` are REQUIRED. `caption` (localizable) names the chart for screen readers and shows below it. `rows` is an array of objects, one category each, every value a string, a number, a boolean or null. `x` is the key of each row that holds its category. `series` is an array of `{ key, name }`: `key` is the key of each row whose number the series draws, `name` (localizable) its name in the legend, which shows with two series or more.',
+    "`x` and every `series[].key` must be keys of the rows: a key that no row has draws nothing, and `validate_form_definition` reports it as `chartKey` when `rows` is written in the definition. Pass numbers, not formatted strings: the renderer formats them in the form's language.",
+    '`rows` is a list written in the definition (or in a state override such as `"rows.<stateName>"`), or the whole list from the data with a value that is exactly one `{{ }}`: `"rows": "{{ $form.sales }}"`. Strings inside a written `rows` list do NOT interpolate `{{ }}`. With no rows the box shows "No data to show".',
+    '`props.ratio` is one of `"1/1"`, `"4/3"`, `"3/2"`, `"16/9"` (the default), `"21/9"`: the chart fills the width of its cell and takes its height from the ratio. There are no library options in the definition (no colours, no `options`, no axis settings): the theme gives the colours, and the host changes the rest in its renderer.',
+    'When the user picks a point, the chart sends its `click` event with the detail `{ row, seriesKey, value }`: the index of the row, the key of the series and its value. Map it in `on: { click: "<action>" }`. There is no `pie`, no stacked bar and no chart that mixes bars and lines.',
   ],
   spinner: [
     'An indeterminate spinner for a wait of unknown length. Show it only while a named state holds: `include: { in: ["loading"] }` with a state such as `"loading": "$form.status === \'loading\'"`. Call `get_concept({ concept: "states" })` for the pattern.',

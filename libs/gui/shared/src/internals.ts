@@ -15,6 +15,9 @@ export type {
   BadgeProps,
   ButtonProps,
   CalendarProps,
+  CardHeadingLevel,
+  CardProps,
+  CardVariant,
   DateTimeCalendarProps,
   DateTimePickerProps,
   CheckboxProps,
@@ -33,6 +36,7 @@ export type {
   GridGap,
   GridJustify,
   GridProps,
+  LinkProps,
   ListItem,
   ListProps,
   MarkdownProps,
@@ -48,6 +52,9 @@ export type {
   TableColumn,
   TableProps,
   TableRow,
+  ChartProps,
+  ChartWidgetSeries,
+  ChartWidgetType,
   MenuButtonAction,
   MenuButtonItem,
   MenuButtonProps,
@@ -151,6 +158,15 @@ export {
   sidebarSideLabel,
   sidebarToggleLabel,
 } from './lib/utils/sidebar';
+export {
+  CARD_REGIONS,
+  cardClasses,
+  cardHeadingTag,
+  cardProblemMessage,
+  cardRegions,
+  warnCardProblems,
+} from './lib/utils/card';
+export type { CardRegion, CardRegionProblem, CardRegions } from './lib/utils/card';
 export { widgetTooltip, type WidgetTooltip } from './lib/utils/tooltip';
 export {
   isMenuGroup,

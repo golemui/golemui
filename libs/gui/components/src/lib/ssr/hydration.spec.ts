@@ -213,6 +213,34 @@ describe('resuming server-rendered standalone elements', () => {
     expect(table().outerHTML).toBe(before.replace(' defer-hydration=""', ''));
   });
 
+  it('resumes a link, and a link it renders as text, with one render each', async () => {
+    resumeServerRendered();
+    await settle();
+
+    expect(document.querySelectorAll('#terms-link')).toHaveLength(1);
+    const link = document.getElementById('terms-link') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/terms');
+    expect(link.rel).toBe('ugc noopener noreferrer');
+    expect(document.getElementById('unsafe-link')?.localName).toBe('span');
+    expect(document.querySelectorAll('#unsafe-link')).toHaveLength(1);
+    expect(document.querySelector('[href^="javascript"]')).toBeNull();
+  });
+
+  it('resumes a chart with one figure, and the message the client shows without a renderer', async () => {
+    resumeServerRendered();
+    await settle();
+
+    expect(document.querySelectorAll('#seats-chart')).toHaveLength(1);
+    const figure = document.getElementById('seats-chart') as HTMLElement;
+    expect(figure.className).toContain('gui-chart--ratio-4-3');
+    expect(figure.querySelectorAll('.gui-chart__plot')).toHaveLength(1);
+    expect(figure.querySelector('figcaption')?.textContent).toBe('Seats by month');
+    // The renderer was a property of the server render: the client has none.
+    expect(figure.querySelector('.gui-chart__message')?.textContent).toBe(
+      'Charts are not configured',
+    );
+  });
+
   it('accepts user input after the resume', async () => {
     resumeServerRendered();
     await settle();

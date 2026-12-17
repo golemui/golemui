@@ -46,6 +46,32 @@ export type ButtonProps = {
   tooltip?: Localizable;
 };
 
+export type LinkProps = {
+  /**
+   * The URL the link goes to. It interpolates `{{ }}`, and it is checked when the link renders:
+   * only `http:`, `https:`, `mailto:`, `tel:` and relative URLs render as a link. Any other, such
+   * as `javascript:`, renders the label as text.
+   */
+  href: string;
+  /** Where the link opens: `_self`, this page (the default), or `_blank`, a new one. */
+  target?: '_self' | '_blank';
+  /** How the link looks: `inline`, a link in text (the default), or a `button` or `outlined` button. */
+  variant?: 'inline' | 'button' | 'outlined';
+  icon?: string;
+  iconPosition?: 'left' | 'right';
+  /**
+   * The link's accessible name when it shows no label, such as an icon-only link. Screen readers
+   * announce it; with a label, the label is the name and this is ignored.
+   */
+  ariaLabel?: Localizable;
+  /**
+   * A short text shown next to the link while the pointer rests on it or it has keyboard focus,
+   * with `gui-tooltip`. It describes the link; on a link with no label and no `ariaLabel`, such as
+   * an icon-only one, it is the link's name instead.
+   */
+  tooltip?: Localizable;
+};
+
 /** An action in a menu. */
 export type MenuButtonAction = {
   /** The text of the item. */
@@ -926,6 +952,32 @@ export type TableProps = {
   emptyMessage?: Localizable;
 };
 
+/** The kind of chart a chart widget draws. */
+export type ChartWidgetType = 'bar' | 'line' | 'area';
+
+/** A chart's series: the key of each row whose value it draws, and its name in the legend. */
+export type ChartWidgetSeries = {
+  /** The key of each row whose value the series draws. */
+  key: string;
+  /** The series' name, in the legend and the tooltip. */
+  name: Localizable;
+};
+
+export type ChartProps = {
+  /** The kind of chart: `bar`, `line` or `area`. */
+  chartType: ChartWidgetType;
+  /** The chart's name, shown below it. Screen readers announce it with the chart. */
+  caption: Localizable;
+  /** The rows, in order: one category each. */
+  rows: TableRow[];
+  /** The key of each row that holds its category, shown along the axis. */
+  x: string;
+  /** The series, in order. The legend shows when there are two or more. */
+  series: ChartWidgetSeries[];
+  /** The proportions of the chart's box. Defaults to `16/9`. */
+  ratio?: ImageRatio;
+};
+
 export type MarkdownTextProps = {
   md: string;
 };
@@ -1098,6 +1150,45 @@ export type GridProps = {
    * value keeps each child at its own width, ignores `size`, and places the children on the row.
    */
   justify?: GridJustify;
+};
+
+/** The look of a card: a border, a shadow or a tinted fill. */
+export type CardVariant = 'outlined' | 'elevated' | 'filled';
+
+/** The tag of a card's title. */
+export type CardHeadingLevel = 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+
+/**
+ * A box that groups media, a title, content and actions about one thing, such as a plan or a
+ * product. `media`, `body` and `footer` each name one of the card's children by its uid, and
+ * every child goes in one of them. A region that needs more than one widget names a layout child,
+ * such as a `grid`. A card that leads somewhere puts a `link` with `variant: "button"` in its
+ * footer: the card and its title take no `href`.
+ */
+export type CardProps = {
+  /** The card's title, plain text, in the header. */
+  title?: Localizable;
+  /** A line below the title. It needs a `title`. */
+  subtitle?: Localizable;
+  /**
+   * The tag of the title, for the outline of the page: `h3` by default. The title looks the same
+   * at every level.
+   */
+  headingLevel?: CardHeadingLevel;
+  /** `outlined` (the default) has a border, `elevated` a shadow, `filled` a tinted fill. */
+  variant?: CardVariant;
+  /**
+   * The uid of the child shown first, edge to edge, such as an `image`. Text in it touches the
+   * card's edges.
+   */
+  media?: string;
+  /** The uid of the child below the header. It takes the free height of the card. */
+  body?: string;
+  /**
+   * The uid of the child at the bottom of the card, such as a `link` or a `grid` of buttons.
+   * Footers of cards side by side in a grid row line up.
+   */
+  footer?: string;
 };
 
 export type SidebarSide = 'start' | 'end';

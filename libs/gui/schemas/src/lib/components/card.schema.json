@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://golemui.com/schemas/gui/components/card.schema.json",
+  "title": "Card Widget",
+  "description": "A box that groups media, a title, content and actions about one thing, such as a plan or a product. `media`, `body` and `footer` each name one of the card's children by its uid, and every child must be in one of them, so a card has one to three children. A region that needs more than one widget names a layout child, such as a `grid`. The card and its title take no `href`: a card that leads somewhere puts a `link` with `variant: \"button\"` in its footer.",
+  "type": "object",
+  "$defs": {
+    "titleProp": {
+      "$ref": "../core/common.schema.json#/$defs/localizable",
+      "description": "The card's title, plain text, in the header."
+    },
+    "subtitleProp": {
+      "$ref": "../core/common.schema.json#/$defs/localizable",
+      "description": "A line below the title. It needs a `title`."
+    },
+    "headingLevelProp": {
+      "anyOf": [
+        {
+          "enum": ["h2", "h3", "h4", "h5", "h6"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "The tag of the title, for the outline of the page: `h3` by default. The title looks the same at every level."
+    },
+    "variantProp": {
+      "anyOf": [
+        {
+          "enum": ["outlined", "elevated", "filled"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "`outlined` (the default) has a border, `elevated` a shadow, `filled` a tinted fill."
+    },
+    "mediaProp": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The uid of the child shown first, edge to edge, such as an `image`. Text in it touches the card's edges."
+    },
+    "bodyProp": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The uid of the child below the header. It takes the free height of the card."
+    },
+    "footerProp": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The uid of the child at the bottom of the card, such as a `link` or a `grid` of buttons. Footers of cards side by side in a grid row line up."
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "../core/common.schema.json#/$defs/baseWidget"
+    }
+  ],
+  "properties": {
+    "kind": {
+      "const": "layout"
+    },
+    "type": {
+      "const": "card"
+    },
+    "children": {
+      "type": "array",
+      "description": "One to three widgets, each named by `media`, `body` or `footer`. A child that no region names does not render.",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "$ref": "../widgets.schema.json#/$defs/formWidget"
+      }
+    },
+    "props": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/titleProp"
+        },
+        "subtitle": {
+          "$ref": "#/$defs/subtitleProp"
+        },
+        "headingLevel": {
+          "$ref": "#/$defs/headingLevelProp"
+        },
+        "variant": {
+          "$ref": "#/$defs/variantProp"
+        },
+        "media": {
+          "$ref": "#/$defs/mediaProp"
+        },
+        "body": {
+          "$ref": "#/$defs/bodyProp"
+        },
+        "footer": {
+          "$ref": "#/$defs/footerProp"
+        }
+      },
+      "patternProperties": {
+        "^title\\.[^.]+$": {
+          "$ref": "#/$defs/titleProp"
+        },
+        "^subtitle\\.[^.]+$": {
+          "$ref": "#/$defs/subtitleProp"
+        },
+        "^headingLevel\\.[^.]+$": {
+          "$ref": "#/$defs/headingLevelProp"
+        },
+        "^variant\\.[^.]+$": {
+          "$ref": "#/$defs/variantProp"
+        },
+        "^media\\.[^.]+$": {
+          "$ref": "#/$defs/mediaProp"
+        },
+        "^body\\.[^.]+$": {
+          "$ref": "#/$defs/bodyProp"
+        },
+        "^footer\\.[^.]+$": {
+          "$ref": "#/$defs/footerProp"
+        }
+      },
+      "dependentRequired": {
+        "subtitle": ["title"]
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": ["kind", "type", "children"],
+  "unevaluatedProperties": false
+}

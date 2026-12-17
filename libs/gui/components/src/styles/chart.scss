@@ -1,0 +1,76 @@
+@use 'content' as *;
+@use 'ratios' as *;
+
+// `gui-chart`: a `<figure>` with the box the renderer draws the chart in, and its caption. The box
+// takes the width of its container and the height of its `--ratio-*` modifier; the chart fills it.
+//
+// ```html
+// <figure class="gui-chart gui-chart--ratio-16-9">
+//   <div class="gui-chart__plot"><!-- the renderer's nodes --></div>
+//   <figcaption>Revenue by quarter</figcaption>
+// </figure>
+// ```
+//
+// The element reads the chart's colors and font from the resolved `--_chart-*` properties below,
+// with `getComputedStyle`. Overrides: `--gui-chart-color-1` to `--gui-chart-color-6` (the series),
+// `--gui-chart-text-color`, `--gui-chart-grid-color` and `--gui-chart-font-size`.
+gui-chart {
+  display: block;
+  min-inline-size: 0;
+}
+
+.gui-chart {
+  --_chart-color-1: var(--gui-chart-color-1, var(--gui-intent-primary));
+  // Not the warning intent: on a white page it is under the 3:1 a series needs (WCAG 1.4.11).
+  --_chart-color-2: var(--gui-chart-color-2, var(--gui-color-warning-600));
+  --_chart-color-3: var(--gui-chart-color-3, var(--gui-intent-success));
+  --_chart-color-4: var(--gui-chart-color-4, var(--gui-intent-error));
+  --_chart-color-5: var(--gui-chart-color-5, var(--gui-intent-info));
+  --_chart-color-6: var(--gui-chart-color-6, var(--gui-text-secondary));
+  --_chart-text: var(--gui-chart-text-color, var(--gui-text-secondary));
+  --_chart-grid: var(--gui-chart-grid-color, var(--gui-border-subtle));
+
+  // The box and its message share the first cell: the message shows in the box's place.
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+
+  > figcaption {
+    @include gui-content-caption;
+  }
+}
+
+.gui-chart__plot,
+.gui-chart__message {
+  grid-area: 1 / 1;
+}
+
+.gui-chart__plot {
+  position: relative;
+  min-inline-size: 0;
+  overflow: hidden;
+  font-size: var(--gui-chart-font-size, var(--gui-font-xs));
+}
+
+@each $name, $ratio in $gui-ratios {
+  .gui-chart--ratio-#{$name} > .gui-chart__plot {
+    aspect-ratio: #{$ratio};
+  }
+}
+
+// No renderer, no rows, or a renderer that threw: the box keeps its size and shows why it is empty.
+.gui-chart--message > .gui-chart__plot {
+  visibility: hidden;
+}
+
+.gui-chart__message {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--gui-space-4);
+  border: 1px dashed var(--gui-border-default);
+  border-radius: var(--gui-radius-md);
+  color: var(--gui-text-secondary);
+  font-size: var(--gui-font-sm);
+  text-align: center;
+}

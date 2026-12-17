@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { renderTemplate } from '../../ssr';
-import { serverTemplate } from './ssr.fixture';
+import { chartCalls, serverTemplate } from './ssr.fixture';
 
 /**
  * Server-markup spec: renders standalone elements, with no form engine, to a string in plain
@@ -106,13 +106,30 @@ describe('server rendering standalone elements in plain node', () => {
     expect(markup).toMatch(/<gui-dialog[^>]*>\s*<dialog id="plan-dialog"[^>]*>\s*<h2/);
     expect(markup).not.toMatch(/<dialog[^>]*\sopen/);
     expect(markup).toMatch(/<input[^>]*id="coupon"/);
+    // A link carries its href, its target and its rel, with noopener noreferrer for a new page. An
+    // href it does not follow renders its label as text, and the markup holds it nowhere.
+    expect(markup).toMatch(
+      /<a\s+id="terms-link"[^>]*href="\/terms"[^>]*target="_blank"[^>]*rel="ugc noopener noreferrer"/,
+    );
+    expect(markup).toMatch(/<span\s+id="unsafe-link"\s+class="gui-link gui-link--inert"[^>]*>/);
+    expect(markup).not.toContain('javascript:');
+    // A chart is its box and its caption: the renderer draws on the client only, so the server
+    // calls neither the renderer nor the loader, and the box is empty, with no message.
+    expect(markup).toMatch(
+      /<figure\s+id="seats-chart"\s+class="\s*gui-chart gui-chart--ratio-4-3\s*"[^>]*>\s*<div class="gui-chart__plot"><\/div>\s*<figcaption>Seats by month<\/figcaption>/,
+    );
+    expect(markup).toMatch(
+      /<figure\s+id="usage-chart"\s+class="\s*gui-chart gui-chart--ratio-16-9\s*"/,
+    );
+    expect(markup).not.toContain('gui-chart__message');
+    expect(chartCalls).toEqual({ mount: 0, load: 0 });
     // An empty toaster: its region is created in the browser.
     expect(markup).toMatch(/<gui-toaster[^>]*placement="top-end"[^>]*><\/gui-toaster>/);
   });
 
   it('holds every GolemUI element inert through defer-hydration', () => {
     const tags = [...markup.matchAll(/<(gui-[a-z-]+)([^>]*)>/g)];
-    expect(tags.length).toBe(33);
+    expect(tags.length).toBe(37);
     for (const [, tag, attributes] of tags) {
       expect(attributes, tag).toContain('defer-hydration');
     }

@@ -12,7 +12,11 @@ type ComponentSchema = {
   properties: {
     kind: { const: string };
     type: { const: string };
-    props?: { properties?: Record<string, unknown>; required?: string[] };
+    props?: {
+      properties?: Record<string, unknown>;
+      required?: string[];
+      dependentRequired?: Record<string, string[]>;
+    };
   };
 };
 
@@ -95,9 +99,15 @@ function propNames(schema: ComponentSchema): string[] {
   return Object.keys(schema.properties.props?.properties ?? {});
 }
 
-/** The props that the schema requires, each one with a value that the schema accepts. */
+/**
+ * The props that the schema requires, each one with a value that the schema accepts. A prop that
+ * another one needs, such as a card's `title` for its `subtitle`, is there too.
+ */
 function requiredProps({ type, schema }: Widget): Record<string, unknown> {
-  const required = schema.properties.props?.required ?? [];
+  const required = [
+    ...(schema.properties.props?.required ?? []),
+    ...Object.values(schema.properties.props?.dependentRequired ?? {}).flat(),
+  ];
   return {
     ...Object.fromEntries(required.map((name) => [name, ONE_TEMPLATE])),
     ...WIDGET_TREE_PROPS[type],

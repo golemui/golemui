@@ -1,0 +1,80 @@
+// The look of a button: `gui-button`'s inner button, and a `gui-link` that looks like a button.
+//
+// $block names the modifier classes (`#{$block}--sm`, `--lg`, `--outlined`), and $icon the class
+// of the icon. $focus is the focus indicator: `shadow`, the focus shadow of a form control, on
+// any focus; `ring`, an outline, on keyboard focus only. $display is `flex`, or `inline-flex` for
+// a button in a line of text.
+@mixin gui-button-look($block, $icon, $focus: shadow, $display: flex) {
+  display: $display;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  height: 42px;
+  background: var(--gui-intent-primary);
+  color: var(--gui-intent-primary-text);
+  border-radius: var(--gui-radius-md);
+  border: 0;
+  padding: 0 0.75rem;
+  font-weight: 500;
+  text-align: center;
+  text-decoration: none;
+  transition: background-color var(--gui-transition-normal, 0.2s);
+
+  &.#{$block}--sm {
+    height: 32px;
+
+    .#{$icon} {
+      width: 20px;
+      height: 20px;
+    }
+  }
+
+  &.#{$block}--lg {
+    height: 50px;
+    padding: 0 1rem;
+  }
+
+  .#{$icon} {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin: 0;
+    color: inherit;
+    position: relative;
+  }
+
+  @if $focus == shadow {
+    &:focus {
+      outline: 0;
+      border-color: var(--gui-border-focus);
+      box-shadow: var(--gui-shadow-focus);
+    }
+  } @else {
+    &:focus-visible {
+      outline: 2px solid var(--gui-border-focus);
+      outline-offset: 2px;
+    }
+  }
+
+  &:hover {
+    background: var(--gui-intent-primary-hover);
+  }
+
+  &:active {
+    background: var(--gui-intent-primary-active);
+  }
+
+  &.#{$block}--outlined {
+    background: transparent;
+    border: 1px solid var(--gui-intent-primary);
+    color: var(--gui-intent-primary);
+
+    &:hover {
+      background: color-mix(in srgb, var(--gui-intent-primary) 10%, transparent);
+    }
+
+    &:active {
+      background: color-mix(in srgb, var(--gui-intent-primary) 20%, transparent);
+    }
+  }
+}

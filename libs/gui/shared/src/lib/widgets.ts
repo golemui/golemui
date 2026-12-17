@@ -47,10 +47,11 @@ export const inputWidgets = [
   'timePicker',
   'toggle',
 ] as const;
-export const layoutWidgets = ['accordion', 'grid', 'sidebar', 'tabs'] as const;
+export const layoutWidgets = ['accordion', 'card', 'grid', 'sidebar', 'tabs'] as const;
 export const displayWidgets = [
   'alert',
   'badge',
+  'chart',
   'image',
   'markdownText',
   'progress',
@@ -58,7 +59,7 @@ export const displayWidgets = [
   'table',
   'typography',
 ] as const;
-export const actionWidgets = ['button', 'menuButton', 'breadcrumb', 'menu'] as const;
+export const actionWidgets = ['button', 'link', 'menuButton', 'breadcrumb', 'menu'] as const;
 
 export const golemWidgets = [
   ...inputWidgets,

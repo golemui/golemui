@@ -6,10 +6,13 @@ import { nxViteTsPaths } from '@nx/vite/plugins/nx-tsconfig-paths.plugin';
 const pages = [
   'badge',
   'breadcrumb',
+  'card',
+  'chart',
   'checkbox-group',
   'content',
   'dialog',
   'index',
+  'link',
   'menu',
   'menu-button',
   'otp',

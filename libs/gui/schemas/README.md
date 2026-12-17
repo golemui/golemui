@@ -30,6 +30,11 @@ The generated files derive from the widget manifest
 after changing the manifest or the `@golemui/schemas` core sources. CI fails
 when generated files are stale.
 
+The widget catalog of `@golemui/gui-shared` is generated from the schema files of
+the widgets. After a change of one of them, or of a file that they refer to, run
+`npm run generate:catalog`. When the change also needs `generate:schemas`, run that
+command first.
+
 The shared `common.schema.json` moved to the `@golemui/schemas` package and is
 vendored here under `schemas/core/`. Raw-asset imports of
 `@golemui/gui-schemas/schemas/common.schema.json` must switch to

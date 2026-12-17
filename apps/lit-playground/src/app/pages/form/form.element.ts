@@ -57,6 +57,8 @@ export class FormElement extends LitElement {
       dependencies: {
         markdown: mockMarkdownParser,
         uploadService: mockUploadService,
+        // The demo renderer of the charts, loaded with Chart.js when a chart first renders.
+        charts: () => import('@golemui/chart-renderers/chartjs').then((m) => m.chartJsRenderer),
       },
       functions: mock.functions,
       customWidgetLoaders: {

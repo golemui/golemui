@@ -31,6 +31,7 @@ import {
 } from './lib/components/breadcrumb';
 import { GuiButton as GuiButtonElement } from './lib/components/button';
 import { GuiCalendar as GuiCalendarElement, GuiCalendarEvents } from './lib/components/calendar';
+import { GuiChart as GuiChartElement, GuiChartEvents } from './lib/components/chart';
 import { GuiCheckbox as GuiCheckboxElement, GuiCheckboxEvents } from './lib/components/checkbox';
 import {
   GuiCheckboxGroup as GuiCheckboxGroupElement,
@@ -62,6 +63,7 @@ import {
   GuiFileUploadEvents,
 } from './lib/components/file-upload';
 import { GuiLabel as GuiLabelElement } from './lib/components/label';
+import { GuiLink as GuiLinkElement } from './lib/components/link';
 import { GuiList as GuiListElement, GuiListEvents } from './lib/components/list';
 import { GuiMarkdown as GuiMarkdownElement, GuiMarkdownEvents } from './lib/components/markdown';
 import { GuiMarkdownText as GuiMarkdownTextElement } from './lib/components/markdown-text';
@@ -325,6 +327,7 @@ export const GuiBadge = wrap('gui-badge', GuiBadgeElement);
 export const GuiBreadcrumb = wrap('gui-breadcrumb', GuiBreadcrumbElement, GuiBreadcrumbEvents);
 export const GuiButton = wrap('gui-button', GuiButtonElement, { click: fires<MouseEvent>() });
 export const GuiCalendar = wrap('gui-calendar', GuiCalendarElement, GuiCalendarEvents);
+export const GuiChart = wrap('gui-chart', GuiChartElement, GuiChartEvents);
 export const GuiCheckbox = wrap('gui-checkbox', GuiCheckboxElement, GuiCheckboxEvents);
 export const GuiCheckboxGroup = wrap(
   'gui-checkbox-group',
@@ -350,6 +353,7 @@ export const GuiDropdown = wrap('gui-dropdown', GuiDropdownElement, GuiDropdownE
 export const GuiErrors = wrap('gui-errors', GuiErrorsElement);
 export const GuiFileUpload = wrap('gui-file-upload', GuiFileUploadElement, GuiFileUploadEvents);
 export const GuiLabel = wrap('gui-label', GuiLabelElement);
+export const GuiLink = wrap('gui-link', GuiLinkElement, { click: fires<MouseEvent>() });
 export const GuiList = wrap('gui-list', GuiListElement, GuiListEvents);
 export const GuiMarkdown = wrap('gui-markdown', GuiMarkdownElement, GuiMarkdownEvents);
 export const GuiMarkdownText = wrap('gui-markdown-text', GuiMarkdownTextElement);

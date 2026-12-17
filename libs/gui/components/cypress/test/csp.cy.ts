@@ -1,4 +1,5 @@
 import { html } from 'lit';
+import type { ChartRenderer } from '../../src/lib/chart/types';
 import { toast } from '../../src/lib/components/toast';
 import { GUIAnchorController } from '../../src/lib/controllers/anchor.controller';
 import { options } from '../support/elements';
@@ -112,6 +113,62 @@ describe('a strict style-src-attr policy', () => {
     expectNoViolations();
   });
 
+  it('allows a gui-chart to mount, resize, show its messages and destroy', () => {
+    // A renderer that sizes what it draws through the CSSOM, as Chart.js does with its canvas.
+    const renderer: ChartRenderer = {
+      mount(element) {
+        const drawn = element.appendChild(document.createElement('div'));
+        drawn.className = 'csp-chart';
+        return {
+          update: () => undefined,
+          resize: (width, height) => {
+            drawn.style.width = `${width}px`;
+            drawn.style.height = `${height}px`;
+          },
+          destroy: () => drawn.remove(),
+        };
+      },
+    };
+    const rows = [{ quarter: 'Q1', revenue: 12 }];
+    cy.mount(
+      html`<div id="csp-charts">
+        <gui-chart
+          caption="Revenue"
+          x="quarter"
+          ratio="4/3"
+          .rows=${rows}
+          .series=${[{ key: 'revenue', name: 'Revenue' }]}
+          .dependencies=${{ charts: renderer }}
+        ></gui-chart>
+        <gui-chart caption="Revenue"></gui-chart>
+      </div>`,
+    );
+    cy.get('#csp-charts').then(([container]) =>
+      container.style.setProperty('inline-size', '320px'),
+    );
+    cy.get('.csp-chart').should('have.css', 'width', '320px');
+    cy.get('#csp-charts').then(([container]) =>
+      container.style.setProperty('inline-size', '240px'),
+    );
+    cy.get('.csp-chart').should('have.css', 'height', '180px');
+    cy.get('gui-chart').first().invoke('prop', 'rows', []);
+    cy.get('gui-chart .gui-chart__message').should('have.length', 2);
+    cy.get('.csp-chart').should('not.exist');
+    expectNoViolations();
+  });
+
+  it('allows a gui-link to render in every look, take focus and turn to text', () => {
+    cy.mount(
+      html`<p>Read <gui-link label="the guide" href="#guide" icon="icon-help"></gui-link>.</p>
+        <gui-link label="Start" href="#start" variant="button" size="sm"></gui-link>
+        <gui-link label="Plans" href="#plans" variant="outlined" target="_blank"></gui-link>`,
+    );
+    cy.get('gui-link a').first().focus();
+    cy.get('gui-link').eq(1).invoke('prop', 'href', 'javascript:void(0)');
+    cy.get('gui-link .gui-link--inert').should('have.length', 1);
+    expectNoViolations();
+  });
+
   it('allows a gui-breadcrumb to render its separators, wrap and fire', () => {
     cy.mount(
       html`<div id="box">
@@ -179,6 +236,33 @@ describe('a strict style-src-attr policy', () => {
     cy.get('#box').then(([box]) => box.style.setProperty('inline-size', '80px'));
     cy.get('gui-table td').first().invoke('text', 'A-1042 '.repeat(20));
     cy.get('gui-table').should('have.attr', 'role', 'region').invoke('scrollLeft', 40);
+    expectNoViolations();
+  });
+
+  it('allows a .gui-card to render every part in every variant, and stretch in a grid row', () => {
+    cy.mount(
+      html`<div class="gui-grid gui-grid--row">
+        ${['outlined', 'elevated', 'filled'].map(
+          (variant) =>
+            html`<div class="gui-grid__cell">
+              <div class="gui-card gui-card--${variant}">
+                <div class="gui-card__media">
+                  <figure class="gui-image gui-image--ratio-16-9 gui-image--fit-cover">
+                    <img src="/missing.png" alt="Team working together" />
+                  </figure>
+                </div>
+                <div class="gui-card__header">
+                  <h3 class="gui-card__title">Pro</h3>
+                  <p class="gui-card__subtitle">For teams up to 20</p>
+                </div>
+                <div class="gui-card__body"><p>Unlimited forms and SSO.</p></div>
+                <div class="gui-card__footer"><button type="button">Choose Pro</button></div>
+              </div>
+            </div>`,
+        )}
+      </div>`,
+    );
+    cy.get('.gui-card').should('have.length', 3).first().should('have.css', 'display', 'flex');
     expectNoViolations();
   });
 

@@ -29,6 +29,15 @@ const noopValidators: ValidatorFn<any> = () =>
     },
   }) as StandardSchemaV1;
 
+// The server renders the chart's box and caption, and never draws the chart.
+let chartMounts = 0;
+const chartRenderer = {
+  mount: () => {
+    chartMounts++;
+    return { update: () => undefined, destroy: () => undefined };
+  },
+};
+
 const config: FormInitConfig<Type<WithWidget>> = {
   formName: 'gui-lit-ssr-form',
   formDef: {
@@ -121,6 +130,20 @@ const config: FormInitConfig<Type<WithWidget>> = {
         },
         { kind: 'action', type: 'button', label: 'Create account', action: 'submit' },
         {
+          uid: 'termsLink',
+          kind: 'action',
+          type: 'link',
+          label: 'Read the terms of {{ $form.firstName }}',
+          props: { href: '/terms?lang={{ $form.firstName }}', target: '_blank' },
+        },
+        {
+          uid: 'unsafeLink',
+          kind: 'action',
+          type: 'link',
+          label: 'Unsafe',
+          props: { href: 'javascript:alert(1)' },
+        },
+        {
           uid: 'moreActions',
           kind: 'action',
           type: 'menuButton',
@@ -199,6 +222,41 @@ const config: FormInitConfig<Type<WithWidget>> = {
           props: { src: '/plan.png', alt: 'The pro plan', ratio: '16/9', caption: 'Pro' },
         },
         {
+          uid: 'proPlan',
+          kind: 'layout',
+          type: 'card',
+          props: {
+            title: 'Pro',
+            subtitle: 'For teams up to 20',
+            headingLevel: 'h4',
+            variant: 'elevated',
+            media: 'proPlanMedia',
+            body: 'proPlanBody',
+            footer: 'proPlanChoose',
+          },
+          children: [
+            {
+              uid: 'proPlanChoose',
+              kind: 'action',
+              type: 'link',
+              label: 'Choose Pro',
+              props: { href: '/checkout?plan=pro', variant: 'button' },
+            },
+            {
+              uid: 'proPlanMedia',
+              kind: 'display',
+              type: 'image',
+              props: { src: '/pro.png', alt: 'Team working together' },
+            },
+            {
+              uid: 'proPlanBody',
+              kind: 'display',
+              type: 'typography',
+              props: { text: 'Unlimited forms.' },
+            },
+          ],
+        },
+        {
           uid: 'seats',
           kind: 'display',
           type: 'table',
@@ -211,10 +269,25 @@ const config: FormInitConfig<Type<WithWidget>> = {
             rows: [{ name: 'Ada', cost: 1200 }],
           },
         },
+        {
+          uid: 'seatsChart',
+          kind: 'display',
+          type: 'chart',
+          on: { click: 'pickSeat' },
+          props: {
+            chartType: 'bar',
+            caption: 'Seats by plan',
+            ratio: '4/3',
+            rows: [{ plan: 'Pro', seats: 3 }],
+            x: 'plan',
+            series: [{ key: 'seats', name: 'Seats' }],
+          },
+        },
       ],
     },
   },
   widgetLoaders,
+  dependencies: { charts: chartRenderer },
   data: {
     firstName: 'Ada',
     code: '123',
@@ -255,6 +328,17 @@ describe('server rendering the gui widget set in plain node', () => {
     expect(markup).toMatch(
       /<gui-menu-button-interactive[^>]*class="[^"]*gui-menu-button[^"]*gui-field/,
     );
+  });
+
+  it('renders a link widget as a link to its interpolated href, and an unsafe one as text', () => {
+    expect(markup).toMatch(/<gui-link-interactive[^>]*class="[^"]*gui-link[^"]*gui-field/);
+    expect(markup).toMatch(
+      /<a[^>]*id="gui-lit-ssr-form-termsLink"[^>]*href="\/terms\?lang=[^"]*"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/,
+    );
+    expect(markup).toMatch(
+      /<span\s+id="gui-lit-ssr-form-unsafeLink"\s+class="gui-link gui-link--inert"[^>]*>\s*<span>Unsafe<\/span>\s*<\/span\s*>/,
+    );
+    expect(markup).not.toContain('javascript:');
   });
 
   it("renders a menu button's tooltip, which its button names as its description", () => {
@@ -326,6 +410,25 @@ describe('server rendering the gui widget set in plain node', () => {
     expect(markup).toMatch(/<figcaption>(<!--[^>]*-->)*Pro/);
   });
 
+  it('renders a card with its regions in order, whatever the order of its children', () => {
+    expect(markup).toMatch(/<gui-card-layout[^>]*class="[^"]*gui-card-field[^"]*gui-field/);
+    const card = markup.slice(markup.indexOf('id="gui-lit-ssr-form-proPlan"') - 5);
+    expect(card).toMatch(
+      /^<div\s+id="gui-lit-ssr-form-proPlan"\s+class="gui-card gui-card--elevated"/,
+    );
+    const parts = ['media', 'header', 'body', 'footer'].map((part) =>
+      card.indexOf(`class="gui-card__${part}"`),
+    );
+    expect(parts.every((index) => index > 0)).toBe(true);
+    expect([...parts].sort((a, b) => a - b)).toEqual(parts);
+    expect(card).toMatch(/<h4[^>]*class="gui-card__title"[^>]*>(<!--[^>]*-->)*Pro<\/h4>/);
+    expect(card).toMatch(
+      /<p[^>]*class="gui-card__subtitle"[^>]*>(<!--[^>]*-->)*For teams up to 20/,
+    );
+    expect(card.slice(parts[0], parts[1])).toContain('alt="Team working together"');
+    expect(card.slice(parts[3])).toMatch(/<a[^>]*href="\/checkout\?plan=pro"/);
+  });
+
   it('renders a table widget as a native table in gui-table, its cells formatted', () => {
     expect(markup).toMatch(/<gui-table-display[^>]*class="[^"]*gui-table[^"]*gui-field/);
     expect(markup).toMatch(/<gui-table[^>]*id="gui-lit-ssr-form-seats"/);
@@ -334,6 +437,18 @@ describe('server rendering the gui widget set in plain node', () => {
       /<th scope="col"[^>]*class="gui-table__cell--end"[^>]*>\s*(<!--[^>]*-->)*\s*Cost/,
     );
     expect(markup).toMatch(/<td[^>]*class="gui-table__cell--end"[^>]*>\s*(<!--[^>]*-->)*\s*1,200/);
+  });
+
+  it('renders the box and the caption of a chart widget, and never draws the chart', () => {
+    expect(markup).toMatch(/<gui-chart-display[^>]*class="[^"]*gui-chart-field[^"]*gui-field/);
+    const chart = markup.slice(markup.indexOf('id="gui-lit-ssr-form-seatsChart"') - 8);
+    expect(chart).toMatch(
+      /^<figure\s+id="gui-lit-ssr-form-seatsChart"\s+class="\s*gui-chart gui-chart--ratio-4-3\s*"/,
+    );
+    expect(chart).toMatch(/^[^]*?<div class="gui-chart__plot"><\/div>/);
+    expect(chart).toMatch(/<figcaption[^>]*>(<!--[^>]*-->)*Seats by plan/);
+    expect(chart.slice(0, chart.indexOf('</figure>'))).not.toContain('gui-chart__message');
+    expect(chartMounts).toBe(0);
   });
 
   it('renders labels, values and the layout structure', () => {

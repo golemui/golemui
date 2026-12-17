@@ -17,6 +17,7 @@ import type { GuiDateTimePicker } from '@golemui/gui-components/date-time-picker
 import type { GuiErrors } from '@golemui/gui-components/errors';
 import type { GuiFileUpload } from '@golemui/gui-components/file-upload';
 import type { GuiLabel } from '@golemui/gui-components/label';
+import type { GuiLink } from '@golemui/gui-components/link';
 import type { GuiList } from '@golemui/gui-components/list';
 import type { GuiMarkdown } from '@golemui/gui-components/markdown';
 import type { GuiMarkdownText } from '@golemui/gui-components/markdown-text';
@@ -82,6 +83,8 @@ declare module 'react' {
         OwnProps<GuiPopover>;
       'gui-button': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> &
         Partial<GuiButton>;
+      'gui-link': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> &
+        Partial<GuiLink>;
       'gui-calendar': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> &
         Partial<GuiCalendar>;
       'gui-date-time-calendar': React.DetailedHTMLProps<

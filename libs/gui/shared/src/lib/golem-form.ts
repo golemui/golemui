@@ -14,6 +14,7 @@ import type {
   BadgeProps,
   ButtonProps,
   CalendarProps,
+  CardProps,
   CheckboxProps,
   CurrencyProps,
   DatePickerProps,
@@ -25,6 +26,7 @@ import type {
   DropdownProps,
   FileUploadProps,
   ImageProps,
+  LinkProps,
   MultiDropdownProps,
   MultiFileUploadProps,
   MultiListProps,
@@ -66,6 +68,7 @@ import type {
   SliderProps,
   SpinnerProps,
   TableProps,
+  ChartProps,
   TypographyProps,
   SliderRange,
   RangeSliderProps,
@@ -226,6 +229,7 @@ type GolemWidget<
   CustomWidget extends FormWidget<any, FormType> = never,
 > =
   | GuiAccordion<FormType, States, V, CustomWidget>
+  | GuiCard<FormType, States, V, CustomWidget>
   | GuiAlert<FormType, States>
   | GuiBadge<FormType, States>
   | GuiProgress<FormType, States>
@@ -233,7 +237,9 @@ type GolemWidget<
   | GuiTypography<FormType, States>
   | GuiImage<FormType, States>
   | GuiTable<FormType, States>
+  | GuiChart<FormType, States>
   | GuiButton<FormType, States>
+  | GuiLink<FormType, States>
   | GuiMenuButton<FormType, States>
   | GuiBreadcrumb<FormType, States>
   | GuiMenu<FormType, States>
@@ -301,6 +307,15 @@ type GuiAccordion<
   GolemWidget<FormType, States, V, CustomWidget>[]
 > & { type: 'accordion' };
 
+type GuiCard<
+  FormType extends Record<string, any>,
+  States extends string,
+  V,
+  CustomWidget extends FormWidget<any, FormType>,
+> = LayoutWidget<States, FormType, CardProps, GolemWidget<FormType, States, V, CustomWidget>[]> & {
+  type: 'card';
+};
+
 /** A gui display widget sends no event, so its type has no `on`. */
 type GuiDisplayWidget<
   FormType extends Record<string, any>,
@@ -350,11 +365,24 @@ type GuiTable<FormType extends Record<string, any>, States extends string> = Gui
   TableProps
 > & { type: 'table' };
 
+/** A chart sends `click` when the user picks a point, so its type keeps `on`. */
+type GuiChart<FormType extends Record<string, any>, States extends string> = DisplayWidget<
+  States,
+  FormType,
+  ChartProps
+> & { type: 'chart' };
+
 type GuiButton<FormType extends Record<string, any>, States extends string> = ActionWidget<
   States,
   FormType,
   ButtonProps
 > & { type: 'button' };
+
+type GuiLink<FormType extends Record<string, any>, States extends string> = ActionWidget<
+  States,
+  FormType,
+  LinkProps
+> & { type: 'link' };
 
 type GuiMenuButton<FormType extends Record<string, any>, States extends string> = ActionWidget<
   States,

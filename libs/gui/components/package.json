@@ -103,6 +103,11 @@
       "import": "./lib/components/calendar.js",
       "require": "./lib/components/calendar.umd.cjs"
     },
+    "./chart": {
+      "types": "./lib/components/chart.d.ts",
+      "import": "./lib/components/chart.js",
+      "require": "./lib/components/chart.umd.cjs"
+    },
     "./checkbox": {
       "types": "./lib/components/checkbox.d.ts",
       "import": "./lib/components/checkbox.js",
@@ -162,6 +167,11 @@
       "types": "./lib/components/label.d.ts",
       "import": "./lib/components/label.js",
       "require": "./lib/components/label.umd.cjs"
+    },
+    "./link": {
+      "types": "./lib/components/link.d.ts",
+      "import": "./lib/components/link.js",
+      "require": "./lib/components/link.umd.cjs"
     },
     "./list": {
       "types": "./lib/components/list.d.ts",

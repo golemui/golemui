@@ -28,6 +28,7 @@ export default defineConfig(() => ({
       entry: {
         index: 'src/index.ts',
         internals: 'src/internals.ts',
+        catalog: 'src/catalog.ts',
       },
       formats: ['es', 'cjs'],
       fileName: (format, entryName) =>
@@ -41,6 +42,7 @@ export default defineConfig(() => ({
         '@golemui/gui-components',
         /^@golemui\/gui-components\/.+/,
         '@golemui/gui-validators',
+        '@golemui/apps',
       ],
     },
   },

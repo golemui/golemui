@@ -1,8 +1,9 @@
 @use 'sass:map';
 
-// The look of headings and images in content: `gui-markdown-text` styles its rendered markdown
-// with these, and the `.gui-typography` and `.gui-image` classes their own markup, so a heading
-// or an image looks the same in both. The `--gui-md-heading-*` tokens style the headings of both.
+// The look of headings, links and images in content: `gui-markdown-text` styles its rendered
+// markdown with these, and the `.gui-typography` and `.gui-image` classes and an inline `gui-link`
+// their own markup, so a heading, a link or an image looks the same in both. The
+// `--gui-md-heading-*` tokens style the headings of both, and `--gui-md-link-*` the links.
 
 $gui-heading-sizes: (
   1: var(--gui-font-3xl),
@@ -23,6 +24,17 @@ $gui-heading-sizes: (
 // The font size of a heading level, from 1 to 6.
 @mixin gui-heading-size($level) {
   font-size: map.get($gui-heading-sizes, $level);
+}
+
+// A link in text: the link color, underlined, so color is not all that tells it from the text.
+@mixin gui-content-link {
+  color: var(--gui-md-link-color);
+  text-decoration: underline;
+
+  &:hover,
+  &:visited {
+    color: var(--gui-md-link-hover-color);
+  }
 }
 
 // An image that never overflows its container and keeps its proportions.
@@ -49,4 +61,12 @@ $gui-heading-sizes: (
 @mixin gui-content-table-header {
   background-color: var(--gui-bg-surface-hover);
   font-weight: 600;
+}
+
+// The caption under a figure: an image's, a chart's. Small, secondary text.
+@mixin gui-content-caption {
+  margin-block-start: var(--gui-space-2);
+  color: var(--gui-text-secondary);
+  font-size: var(--gui-font-xs);
+  line-height: var(--gui-md-line-height);
 }

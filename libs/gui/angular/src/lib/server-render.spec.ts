@@ -59,10 +59,23 @@ const config: GuiFormInitConfig = {
               type: 'button',
               props: { icon: 'delete', ariaLabel: 'Delete', tooltip: 'Deletes the account' },
             },
-            // The upload widgets read their service on their first update, so they must stay
-            // inert until the client has bound `dependencies` (see the defer-hydration test).
+            // The upload widgets and the chart read their service on their first update, so they
+            // must stay inert until the client has bound `dependencies` (see the defer-hydration
+            // test).
             { kind: 'input', type: 'fileUpload', path: 'avatar', label: 'Avatar' },
             { kind: 'input', type: 'multiFileUpload', path: 'documents', label: 'Documents' },
+            {
+              uid: 'seatsChart',
+              kind: 'display',
+              type: 'chart',
+              props: {
+                chartType: 'bar',
+                caption: 'Seats by plan',
+                rows: [{ plan: 'Pro', seats: 3 }],
+                x: 'plan',
+                series: [{ key: 'seats', name: 'Seats' }],
+              },
+            },
             {
               kind: 'input',
               type: 'repeater',
@@ -97,6 +110,28 @@ const config: GuiFormInitConfig = {
                   type: 'textarea',
                   path: 'notes',
                   label: 'Notes',
+                },
+              ],
+            },
+            {
+              uid: 'proPlan',
+              kind: 'layout',
+              type: 'card',
+              props: {
+                title: 'Pro',
+                subtitle: 'For teams up to 20',
+                headingLevel: 'h4',
+                variant: 'elevated',
+                body: 'proPlanBody',
+                footer: 'proPlanChoose',
+              },
+              children: [
+                { uid: 'proPlanChoose', kind: 'action', type: 'button', label: 'Choose Pro' },
+                {
+                  uid: 'proPlanBody',
+                  kind: 'display',
+                  type: 'typography',
+                  props: { text: 'Unlimited forms.' },
                 },
               ],
             },
@@ -171,6 +206,23 @@ describe('server rendering the gui widget set in plain node', () => {
     expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
   });
 
+  it('renders a card with its regions in order, whatever the order of its children', () => {
+    expect(markup).toMatch(/<gui-card-layout[^>]*class="[^"]*gui-card-field[^"]*gui-field/);
+    const start = markup.search(/<div[^>]*id="gui-angular-ssr-form-proPlan"/);
+    expect(start).toBeGreaterThan(0);
+    const card = markup.slice(start, markup.indexOf('</gui-card-layout>', start));
+    expect(card).toMatch(/^<div[^>]*class="gui-card gui-card--elevated"/);
+    const parts = ['header', 'body', 'footer'].map((part) =>
+      card.indexOf(`class="gui-card__${part}"`),
+    );
+    expect(parts.every((index) => index > 0)).toBe(true);
+    expect([...parts].sort((a, b) => a - b)).toEqual(parts);
+    expect(card).not.toContain('gui-card__media');
+    expect(card).toMatch(/<h4[^>]*class="gui-card__title"[^>]*>\s*Pro\s*<\/h4>/);
+    expect(card).toMatch(/<p[^>]*class="gui-card__subtitle"[^>]*>\s*For teams up to 20\s*<\/p>/);
+    expect(card.slice(parts[2])).toContain('id="host-gui-angular-ssr-form-proPlanChoose"');
+  });
+
   it("renders a button's tooltip, which its button names as its description", () => {
     expect(markup).toMatch(
       /<gui-button[^>]*aria-describedby="gui-angular-ssr-form-deleteAccount_tooltip"/,
@@ -191,6 +243,8 @@ describe('server rendering the gui widget set in plain node', () => {
     expect(markup).toMatch(/<gui-textinput[^>]*defer-hydration=""/);
     expect(markup).toMatch(/<gui-file-upload[^>]*defer-hydration=""/);
     expect(markup).toMatch(/<gui-multi-file-upload[^>]*defer-hydration=""/);
+    expect(markup).toMatch(/<gui-chart-display[^>]*class="[^"]*gui-chart-field[^"]*gui-field/);
+    expect(markup).toMatch(/<gui-chart[^->][^>]*defer-hydration=""/);
   });
 
   it('marks every custom element this fixture renders', () => {
@@ -209,7 +263,12 @@ describe('server rendering the gui widget set in plain node', () => {
     );
 
     expect(customElements.map(([, tag]) => tag)).toEqual(
-      expect.arrayContaining(['gui-textinput', 'gui-file-upload', 'gui-multi-file-upload']),
+      expect.arrayContaining([
+        'gui-textinput',
+        'gui-file-upload',
+        'gui-multi-file-upload',
+        'gui-chart',
+      ]),
     );
     for (const [, tag, attributes] of customElements) {
       expect(attributes, tag).toContain('defer-hydration=""');

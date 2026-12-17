@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chart · GolemUI Components playground</title>
+    <link rel="stylesheet" href="/src/styles.scss" />
+  </head>
+  <body data-pg-events="gui-select">
+    <main class="pg-main">
+      <section class="pg-section">
+        <h1>gui-chart</h1>
+        <p>
+          The element owns the box, the caption and the data; a renderer the page writes draws the
+          chart with its own library. Each chart below shows the same definition twice, once per
+          demo renderer: Chart.js on the left, AG Charts on the right. Click a bar or a point to log
+          <code>gui-select</code>. Drag the corner of a box to resize it; the theme and direction
+          switches above apply on the next update.
+        </p>
+        <div class="pg-row">
+          <label>
+            Chart type
+            <select id="chart-type">
+              <option value="">As defined</option>
+              <option value="bar">Bar</option>
+              <option value="line">Line</option>
+              <option value="area">Area</option>
+            </select>
+          </label>
+          <button type="button" class="pg-button" id="shuffle">New data</button>
+          <button type="button" class="pg-button" id="remount">Move the charts</button>
+          <label>
+            Locale
+            <select id="locale">
+              <option value="en-US">en-US</option>
+              <option value="es-ES">es-ES</option>
+              <option value="de-DE">de-DE</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section class="pg-section">
+        <h2>Revenue by quarter: two series, a legend</h2>
+        <div class="pg-charts" data-definition="revenue"></div>
+      </section>
+
+      <section class="pg-section">
+        <h2>Sign-ups by month: one series, no legend, a square box</h2>
+        <div class="pg-charts" data-definition="signups"></div>
+      </section>
+
+      <section class="pg-section">
+        <h2>Visits by channel: three series, a wide box, large numbers</h2>
+        <div class="pg-charts" data-definition="visits"></div>
+      </section>
+
+      <section class="pg-section">
+        <h2>States</h2>
+        <p>
+          What the box shows with no renderer, with no rows, and with a renderer that throws, and a
+          renderer the page loads only when the chart shows (two seconds late here).
+        </p>
+        <div class="pg-charts" id="states"></div>
+      </section>
+    </main>
+    <script type="module" src="/src/pages/chart.ts"></script>
+  </body>
+</html>

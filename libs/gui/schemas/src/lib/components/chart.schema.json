@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://golemui.com/schemas/gui/components/chart.schema.json",
+  "title": "Chart Widget",
+  "description": "A bar, line or area chart of rows written in the definition or read from the form data, in a box of fixed proportions with a caption. The host draws it with its own charts library, through `dependencies.charts`.",
+  "type": "object",
+  "$defs": {
+    "chartTypeProp": {
+      "anyOf": [
+        {
+          "enum": ["bar", "line", "area"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "The kind of chart: `bar`, `line` or `area`."
+    },
+    "captionProp": {
+      "$ref": "../core/common.schema.json#/$defs/localizable",
+      "description": "The chart's name, shown below it and announced with it by screen readers. Required, so every chart has a name."
+    },
+    "rowsProp": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": {
+              "type": ["string", "number", "boolean", "null"]
+            }
+          }
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "The rows, in order: one category each, an object of values by key. Nested strings don't interpolate `{{ }}`. A text that is exactly one `{{ }}` gives the whole list from the form data."
+    },
+    "xProp": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The key of each row that holds its category, shown along the axis."
+    },
+    "seriesProp": {
+      "anyOf": [
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/series"
+          }
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "The series, in order. The legend shows when there are two or more."
+    },
+    "ratioProp": {
+      "anyOf": [
+        {
+          "enum": ["1/1", "4/3", "3/2", "16/9", "21/9"]
+        },
+        {
+          "$ref": "../core/common.schema.json#/$defs/oneTemplate"
+        }
+      ],
+      "description": "The proportions of the chart's box, width to height. Defaults to `16/9`."
+    },
+    "series": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The key of each row whose value the series draws."
+        },
+        "name": {
+          "$ref": "../core/common.schema.json#/$defs/localizable",
+          "description": "The series' name, in the legend and the tooltip."
+        }
+      },
+      "required": ["key", "name"],
+      "additionalProperties": false
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "../core/common.schema.json#/$defs/baseWidget"
+    }
+  ],
+  "properties": {
+    "kind": {
+      "const": "display"
+    },
+    "type": {
+      "const": "chart"
+    },
+    "on": {
+      "$ref": "../core/common.schema.json#/$defs/displayOn"
+    },
+    "props": {
+      "type": "object",
+      "properties": {
+        "chartType": {
+          "$ref": "#/$defs/chartTypeProp"
+        },
+        "caption": {
+          "$ref": "#/$defs/captionProp"
+        },
+        "rows": {
+          "$ref": "#/$defs/rowsProp"
+        },
+        "x": {
+          "$ref": "#/$defs/xProp"
+        },
+        "series": {
+          "$ref": "#/$defs/seriesProp"
+        },
+        "ratio": {
+          "$ref": "#/$defs/ratioProp"
+        }
+      },
+      "patternProperties": {
+        "^chartType\\.[^.]+$": {
+          "$ref": "#/$defs/chartTypeProp"
+        },
+        "^caption\\.[^.]+$": {
+          "$ref": "#/$defs/captionProp"
+        },
+        "^rows\\.[^.]+$": {
+          "$ref": "#/$defs/rowsProp"
+        },
+        "^x\\.[^.]+$": {
+          "$ref": "#/$defs/xProp"
+        },
+        "^series\\.[^.]+$": {
+          "$ref": "#/$defs/seriesProp"
+        },
+        "^ratio\\.[^.]+$": {
+          "$ref": "#/$defs/ratioProp"
+        }
+      },
+      "required": ["chartType", "caption", "rows", "x", "series"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["kind", "type", "props"],
+  "unevaluatedProperties": false
+}

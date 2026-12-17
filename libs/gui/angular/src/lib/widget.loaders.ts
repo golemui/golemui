@@ -5,6 +5,7 @@ import type { GolemWidget } from '@golemui/gui-shared/internals';
 export const widgetLoaders: WidgetLoaders<Type<WithWidget>, GolemWidget> = {
   // ACTION WIDGETS
   button: async () => (await import('./components/button/button.component')).ButtonComponent,
+  link: async () => (await import('./components/link/link.component')).LinkComponent,
   menuButton: async () =>
     (await import('./components/menu-button/menu-button.component')).MenuButtonComponent,
   breadcrumb: async () =>
@@ -124,6 +125,7 @@ export const widgetLoaders: WidgetLoaders<Type<WithWidget>, GolemWidget> = {
   tabs: async () => (await import('./components/tabs/tabs.component')).TabsComponent,
   accordion: async () =>
     (await import('./components/accordion/accordion.component')).AccordionComponent,
+  card: async () => (await import('./components/card/card.component')).CardComponent,
 
   // DISPLAY WIDGETS
   alert: async () => (await import('./components/alert/alert.component')).AlertComponent,
@@ -132,6 +134,7 @@ export const widgetLoaders: WidgetLoaders<Type<WithWidget>, GolemWidget> = {
   progress: async () =>
     (await import('./components/progress/progress.component')).ProgressComponent,
   spinner: async () => (await import('./components/spinner/spinner.component')).SpinnerComponent,
+  chart: async () => (await import('./components/chart/chart.component')).ChartComponent,
   table: async () => (await import('./components/table/table.component')).TableComponent,
   typography: async () =>
     (await import('./components/typography/typography.component')).TypographyComponent,

@@ -54,11 +54,13 @@ import timeinputSchemaJson from './lib/components/timeinput.schema.json';
 import timepickerSchemaJson from './lib/components/timepicker.schema.json';
 import toggleSchemaJson from './lib/components/toggle.schema.json';
 import accordionSchemaJson from './lib/components/accordion.schema.json';
+import cardSchemaJson from './lib/components/card.schema.json';
 import gridSchemaJson from './lib/components/grid.schema.json';
 import sidebarSchemaJson from './lib/components/sidebar.schema.json';
 import tabsSchemaJson from './lib/components/tabs.schema.json';
 import alertSchemaJson from './lib/components/alert.schema.json';
 import badgeSchemaJson from './lib/components/badge.schema.json';
+import chartSchemaJson from './lib/components/chart.schema.json';
 import imageSchemaJson from './lib/components/image.schema.json';
 import markdowntextSchemaJson from './lib/components/markdowntext.schema.json';
 import progressSchemaJson from './lib/components/progress.schema.json';
@@ -66,6 +68,7 @@ import spinnerSchemaJson from './lib/components/spinner.schema.json';
 import tableSchemaJson from './lib/components/table.schema.json';
 import typographySchemaJson from './lib/components/typography.schema.json';
 import buttonSchemaJson from './lib/components/button.schema.json';
+import linkSchemaJson from './lib/components/link.schema.json';
 import menubuttonSchemaJson from './lib/components/menubutton.schema.json';
 import breadcrumbSchemaJson from './lib/components/breadcrumb.schema.json';
 import menuSchemaJson from './lib/components/menu.schema.json';
@@ -128,11 +131,13 @@ export const timeinputSchema: Record<string, unknown> = timeinputSchemaJson;
 export const timepickerSchema: Record<string, unknown> = timepickerSchemaJson;
 export const toggleSchema: Record<string, unknown> = toggleSchemaJson;
 export const accordionSchema: Record<string, unknown> = accordionSchemaJson;
+export const cardSchema: Record<string, unknown> = cardSchemaJson;
 export const gridSchema: Record<string, unknown> = gridSchemaJson;
 export const sidebarSchema: Record<string, unknown> = sidebarSchemaJson;
 export const tabsSchema: Record<string, unknown> = tabsSchemaJson;
 export const alertSchema: Record<string, unknown> = alertSchemaJson;
 export const badgeSchema: Record<string, unknown> = badgeSchemaJson;
+export const chartSchema: Record<string, unknown> = chartSchemaJson;
 export const imageSchema: Record<string, unknown> = imageSchemaJson;
 export const markdowntextSchema: Record<string, unknown> = markdowntextSchemaJson;
 export const progressSchema: Record<string, unknown> = progressSchemaJson;
@@ -140,6 +145,7 @@ export const spinnerSchema: Record<string, unknown> = spinnerSchemaJson;
 export const tableSchema: Record<string, unknown> = tableSchemaJson;
 export const typographySchema: Record<string, unknown> = typographySchemaJson;
 export const buttonSchema: Record<string, unknown> = buttonSchemaJson;
+export const linkSchema: Record<string, unknown> = linkSchemaJson;
 export const menubuttonSchema: Record<string, unknown> = menubuttonSchemaJson;
 export const breadcrumbSchema: Record<string, unknown> = breadcrumbSchemaJson;
 export const menuSchema: Record<string, unknown> = menuSchemaJson;
@@ -195,11 +201,13 @@ export const COMPONENT_SCHEMAS_BY_TYPE = {
   timePicker: timepickerSchema,
   toggle: toggleSchema,
   accordion: accordionSchema,
+  card: cardSchema,
   grid: gridSchema,
   sidebar: sidebarSchema,
   tabs: tabsSchema,
   alert: alertSchema,
   badge: badgeSchema,
+  chart: chartSchema,
   image: imageSchema,
   markdownText: markdowntextSchema,
   progress: progressSchema,
@@ -207,6 +215,7 @@ export const COMPONENT_SCHEMAS_BY_TYPE = {
   table: tableSchema,
   typography: typographySchema,
   button: buttonSchema,
+  link: linkSchema,
   menuButton: menubuttonSchema,
   breadcrumb: breadcrumbSchema,
   menu: menuSchema,

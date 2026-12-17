@@ -5,6 +5,7 @@ import type { Component } from 'vue';
 export const widgetLoaders: WidgetLoaders<Component<WithWidget>, GolemWidget> = {
   // INTERACTIVE
   button: async () => (await import('./components/Button.vue')).default,
+  link: async () => (await import('./components/Link.vue')).default,
   menuButton: async () => (await import('./components/MenuButton.vue')).default,
   breadcrumb: async () => (await import('./components/Breadcrumb.vue')).default,
   menu: async () => (await import('./components/Menu.vue')).default,
@@ -69,6 +70,7 @@ export const widgetLoaders: WidgetLoaders<Component<WithWidget>, GolemWidget> = 
   sidebar: async () => (await import('./components/Sidebar.vue')).default,
   tabs: async () => (await import('./components/Tabs.vue')).default,
   accordion: async () => (await import('./components/Accordion.vue')).default,
+  card: async () => (await import('./components/Card.vue')).default,
 
   // DISPLAY
   alert: async () => (await import('./components/Alert.vue')).default,
@@ -76,6 +78,7 @@ export const widgetLoaders: WidgetLoaders<Component<WithWidget>, GolemWidget> = 
   image: async () => (await import('./components/Image.vue')).default,
   progress: async () => (await import('./components/Progress.vue')).default,
   spinner: async () => (await import('./components/Spinner.vue')).default,
+  chart: async () => (await import('./components/Chart.vue')).default,
   table: async () => (await import('./components/Table.vue')).default,
   typography: async () => (await import('./components/Typography.vue')).default,
   markdownText: async () => (await import('./components/MarkdownText.vue')).default,
