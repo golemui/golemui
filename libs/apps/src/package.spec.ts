@@ -30,6 +30,19 @@ describe('the package files of @golemui/apps', () => {
     });
   });
 
+  it('names one ES module file as the entry `./validator`, for import and for require', () => {
+    const manifest: { exports: Record<string, unknown>; files: string[] } = JSON.parse(
+      readFileSync(join(LIBRARY_DIRECTORY, 'package.json'), 'utf8'),
+    );
+
+    expect(manifest.exports['./validator']).toEqual({
+      types: './validator.d.ts',
+      import: './validator.js',
+      default: './validator.js',
+    });
+    expect(manifest.files).toEqual(expect.arrayContaining(['validator.d.ts', 'validator.js']));
+  });
+
   it('gives each JSON Schema file as a raw file below `schemas`', () => {
     const manifest: { exports: Record<string, unknown>; files: string[] } = JSON.parse(
       readFileSync(join(LIBRARY_DIRECTORY, 'package.json'), 'utf8'),

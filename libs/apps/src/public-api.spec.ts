@@ -15,6 +15,12 @@ describe('the public entry of @golemui/apps', () => {
     `);
   });
 
+  it('does not export the validator of a page body', async () => {
+    const publicApi = await import('./index');
+
+    expect(Object.keys(publicApi)).not.toContain('validatePageBody');
+  });
+
   it('gives 1 as the newest version of the format', () => {
     expect(appFormatVersion).toBe(1);
   });
@@ -45,5 +51,17 @@ describe('the public entry of @golemui/apps', () => {
       'requests',
       'app',
     ]);
+  });
+});
+
+describe('the entry @golemui/apps/validator', () => {
+  it('exports exactly these values', async () => {
+    const validatorApi = await import('./validator');
+
+    expect(Object.keys(validatorApi).sort()).toMatchInlineSnapshot(`
+      [
+        "validatePageBody",
+      ]
+    `);
   });
 });
