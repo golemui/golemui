@@ -2,7 +2,7 @@ import { css, html, render, type PropertyValues } from 'lit';
 import { property, query, state } from 'lit/decorators.js';
 import { cspStyleMap } from '@golemui/lit-utils';
 import { safeDefine } from '@golemui/lit-utils';
-import { gridKeyStep, listPageSize, nextEnabledIndex } from '../utils/grid-nav';
+import { gridKeyStep, listPageSize, nextEnabledIndex, pageStepIndex } from '../utils/grid-nav';
 import { updateListItems } from './list-items';
 import { isOptionValueOf } from './one-of';
 import type { GuiVisibleItem, ListItem, ListItemInput, OptionValue } from '../types';
@@ -266,12 +266,7 @@ export class GuiList extends GuiFormControl {
     }
 
     const landing = Math.max(0, Math.min(this._focusedIndex + intent.delta, length - 1));
-    this.setFocusedIndex(
-      nextEnabledIndex(landing, intent.delta > 0 ? 1 : -1, length, isDisabled, {
-        includeStart: true,
-        outOfBounds: 'none',
-      }),
-    );
+    this.setFocusedIndex(pageStepIndex(this._focusedIndex, landing, length, isDisabled));
   };
 
   /** A click on one of the list's options picks its item, as Enter does. */

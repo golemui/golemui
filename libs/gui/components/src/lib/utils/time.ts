@@ -177,6 +177,38 @@ export interface TimeOption {
 }
 
 /**
+ * The option an arrow key moves a time to: the first enabled option after `current` (`direction`
+ * 1) or the last enabled one before it (-1). `current` need not be one of the options: a time off
+ * the minute step, or one written without seconds, steps to its neighbours. With no `current`, the
+ * first or the last enabled option.
+ *
+ * @param {readonly TimeOption[]} options - The ordered slots, from {@link buildTimeOptions}.
+ * @param {string | null | undefined} current - The time the key moves from.
+ * @param {1 | -1} direction - 1 for the next option, -1 for the previous one.
+ * @return {number} The index of the option, or -1 when there is none in that direction.
+ */
+export function adjacentTimeOptionIndex(
+  options: readonly TimeOption[],
+  current: string | null | undefined,
+  direction: 1 | -1,
+): number {
+  let index = direction === 1 ? 0 : options.length - 1;
+  if (current) {
+    while (
+      index >= 0 &&
+      index < options.length &&
+      compareISOTimes(options[index].value, current) * direction <= 0
+    ) {
+      index += direction;
+    }
+  }
+  while (index >= 0 && index < options.length && options[index].disabled) {
+    index += direction;
+  }
+  return index >= 0 && index < options.length ? index : -1;
+}
+
+/**
  * Compares two ISO time strings chronologically. HH:mm values are normalized
  * to HH:mm:ss so the comparison stays lexicographic like the calendar's
  * ISO date comparisons.
