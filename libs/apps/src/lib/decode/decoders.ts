@@ -164,28 +164,57 @@ export function reportIssue(
   message: string,
 ): void {
   context.issueCount += 1;
-  const isListFull =
-    context.issues.length >= MOST_REPORTED_ISSUES ||
-    context.issueTextLength >= MOST_REPORTED_TEXT_LENGTH;
-  if (isListFull) {
+  if (isIssueListFull(context)) {
     return;
   }
   context.issues.push({ code, severity: 'error', message, path });
   context.issueTextLength += path.length + message.length;
 }
 
+function isIssueListFull(context: DecodeContext): boolean {
+  return (
+    context.issues.length >= MOST_REPORTED_ISSUES ||
+    context.issueTextLength >= MOST_REPORTED_TEXT_LENGTH
+  );
+}
+
+/**
+ * Counts an issue with the severity `error`, and builds its message only when the list has room
+ * for it. Use it for a message with a list of names or with a "Did you mean" hint, so that a
+ * document with a million faults does not build a million such messages.
+ *
+ * @param context - The state of the call.
+ * @param code - The cause of the issue.
+ * @param path - The JSON Pointer of the value.
+ * @param messageOf - Builds the full message.
+ */
+export function reportCostlyIssue(
+  context: DecodeContext,
+  code: AppIssueCode,
+  path: string,
+  messageOf: () => string,
+): void {
+  if (isIssueListFull(context)) {
+    context.issueCount += 1;
+    return;
+  }
+  reportIssue(context, code, path, messageOf());
+}
+
 /**
  * Gives the list of issues of a call that has read its value.
  *
  * @param context - The state of the call.
+ * @param finder - The words for the code that found the issues, for the message of the last
+ * issue.
  * @returns The issues of the list. When the call found more, one last issue has both numbers.
  */
-export function reportedIssues(context: DecodeContext): AppIssue[] {
+export function reportedIssues(context: DecodeContext, finder = 'decoder'): AppIssue[] {
   if (context.issueCount === context.issues.length) {
     return context.issues;
   }
   const message =
-    `The decoder found ${context.issueCount} issues, and this list has the first ` +
+    `The ${finder} found ${context.issueCount} issues, and this list has the first ` +
     `${context.issues.length}. A list ends at ${MOST_REPORTED_ISSUES} issues or at ` +
     `${MOST_REPORTED_TEXT_LENGTH} characters of paths and messages.`;
   const lastIssue: AppIssue = {

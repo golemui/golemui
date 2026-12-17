@@ -12,6 +12,17 @@ type AppPropConstant = string | number | boolean | null;
  * checks only a value of that type, and an empty shape allows every value. A shape has no other
  * keyword of JSON Schema.
  *
+ * The type accepts some values that are no valid shape. The validator refuses a catalog that has
+ * one of them:
+ *
+ * - A list of `type`, `enum` or `anyOf` with no item, or with one item two times.
+ * - A count, such as `minLength` or `maxItems`, that is not a whole number of 0 or more.
+ * - A `pattern` that is not a regular expression with the flag `u`.
+ * - A `$ref` to a shape that `$defs` of the entry does not have.
+ * - A named shape that leads back to itself through `$ref` and `anyOf` alone. A shape that
+ *   contains itself through `items` or `properties` is valid.
+ * - A boolean in place of a shape. A shape is always an object, and `{}` allows every value.
+ *
  * @example
  * const zoom: AppPropShape = { type: 'integer', minimum: 1, maximum: 20 };
  * const mode: AppPropShape = { enum: ['road', 'satellite'] };
@@ -34,11 +45,14 @@ export type AppPropShape = {
   /** The value fits the shape with this name in `$defs` of the same catalog entry. */
   readonly $ref?: `#/$defs/${string}`;
 
-  /** The smallest number of characters of a text. */
+  /** The smallest number of characters of a text. One Unicode code point is one character. */
   readonly minLength?: number;
   /** The largest number of characters of a text. */
   readonly maxLength?: number;
-  /** A regular expression that a text must match somewhere. Anchor it with `^` and `$`. */
+  /**
+   * A regular expression that a text must match somewhere. Anchor it with `^` and `$`. It runs
+   * with the flag `u`, as in JSON Schema, so `\-` outside a character class is not valid.
+   */
   readonly pattern?: string;
 
   /** A number is this value or more. */
@@ -85,11 +99,15 @@ export type AppPropShape = {
  */
 export type AppCatalogEntry = {
   readonly kind: AppWidgetKind;
-  /** The names of the events that the widget sends, each with no state suffix. */
+  /**
+   * The names of the events that the widget sends, each with no state suffix. A name is not empty
+   * and has no dot. A document can write each event with a state suffix, such as `click.busy`.
+   */
   readonly events: readonly string[];
   /**
    * The props of the widget type, each with the shape of its value. A map with no key says that
-   * the type has no props. An entry with no `props` key says nothing about the props.
+   * the type has no props. An entry with no `props` key says nothing about the props. The name of
+   * a prop is not empty and has no dot, because a dot starts a state suffix in a document.
    *
    * Two rules hold for every prop, and an entry does not repeat them. A text that is exactly one
    * `{{ }}` can stand in place of the value. A key with a state suffix, such as `zoom.compact`,
@@ -98,7 +116,7 @@ export type AppCatalogEntry = {
    * checks that widget.
    */
   readonly props?: { readonly [name: string]: AppPropShape };
-  /** The props that a widget of this type must have. */
+  /** The props that a widget of this type must have. Each one is a key of `props`. */
   readonly required?: readonly string[];
   /**
    * The props that another prop needs. A widget that has the prop of a key must also have each
@@ -117,7 +135,7 @@ export type AppCatalogEntry = {
   readonly dependentRequired?: { readonly [prop: string]: readonly string[] };
   /**
    * The named shapes of the entry. A shape refers to one of them with `$ref`, which lets a shape
-   * contain itself.
+   * contain itself. A name has only the characters `A-Z`, `a-z`, `0-9`, `_`, `.` and `-`.
    *
    * @example
    * const menu: AppCatalogEntry = {
@@ -141,7 +159,8 @@ export type AppCatalogEntry = {
 
 /**
  * The widget types that an app can use, each with its entry. A widget set gives the catalog of
- * its widgets, and a host adds the entries of its own widget types.
+ * its widgets, and a host adds the entries of its own widget types. `validatePageBody` of
+ * `@golemui/apps/validator` checks the widgets of a page against it.
  *
  * @example
  * const catalog: AppCatalog = { ...widgetSetCatalog, 'acme-mapPicker': mapPicker };
