@@ -34,10 +34,9 @@ These are the silent failure modes. All of them compile/parse cleanly and then b
    `config={{ formDef, validateOn: 'blur' }}`.
 2. **`include`/`exclude` (conditional visibility) are top-level widget keys**, next to `label`,
    `validator` and `on`. Widget-specific options go under `props`.
-3. **Every validator has an explicit `type`**: `string`, `number`, `integer`, `boolean`, `array`,
-   `file`, `files`, `range` or `custom`. For example
-   `"validator": { "type": "string", "required": true }`. The schema rejects a validator without
-   `type`.
+<!-- skillunit:start skill-validator-types -->
+3. **Every validator has an explicit `type`**: `string`, `number`, `integer`, `boolean`, `array`, `file`, `files`, `range` or `custom`. For example `"validator": { "type": "string", "required": true }`. The schema rejects a validator without `type`.
+<!-- skillunit:end skill-validator-types -->
 4. **The type `markdown` is an input, not a display.** It is a markdown _editor_. For a heading
    or a static block, use the display type `markdownText` (it needs the `markdown` dependency of
    the host), or a custom display widget ([references/extending.md](references/extending.md)).

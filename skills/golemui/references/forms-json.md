@@ -41,7 +41,7 @@ from a backend. All docs for JSON forms live under `https://golemui.com/json/<pa
   keys; widget-specific options (`items`, `options`, `placeholder`, `minDate`, …) go under
   `props`.
 <!-- skillunit:start forms-json-layout-types -->
-- Layouts (`"kind": "layout"`, types `accordion`/`grid`/`sidebar`/`tabs`) hold a `children` array of widgets. A `grid` stacks them by default; `"direction": "row"` puts them on one line, `"columns"` wraps them, and `"gap"` is a step (`"sm"`, `"md"`, `"lg"`…), never a number.
+- Layouts (`"kind": "layout"`, types `accordion`/`card`/`grid`/`sidebar`/`tabs`) hold a `children` array of widgets. A `grid` stacks them by default; `"direction": "row"` puts them on one line, `"columns"` wraps them, and `"gap"` is a step (`"sm"`, `"md"`, `"lg"`…), never a number.
 <!-- skillunit:end forms-json-layout-types -->
 <!-- skillunit:start forms-json-validator-types -->
 - Validators in JSON always carry an explicit `"type"` (`string`, `number`, `integer`, `boolean`, `array`, `file`, `files`, `range` or `custom`) plus rules and optional per-rule `messages`.

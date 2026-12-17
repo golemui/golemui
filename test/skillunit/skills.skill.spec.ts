@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import ts from 'typescript';
-import { expect } from 'vitest';
+import { expect, it } from 'vitest';
 import { and, code, key, or, unit } from 'skillunit/vitest';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import {
@@ -13,15 +13,31 @@ import {
   identityTranslator,
   isStandardValidateSuccess,
   standardValidate,
+  widgetErrors,
   type FormHealth,
   type FormInitConfig,
   type ValidateOn,
+  type WidgetErrors,
 } from '@golemui/core';
 import { initValidators, type Validator } from '@golemui/gui-validators';
 import { FormComponent, type FormComponentHandle } from '@golemui/react';
-import { GET_CONCEPT_TOOL, getConcept } from '@golemui/gui-mcp';
+import {
+  GET_CONCEPT_TOOL,
+  JSON_GENERATE_FROM_OPENAPI_TOOL,
+  JSON_GENERATE_FROM_SCHEMA_TOOL,
+  JSON_GET_WIDGET_SPEC_TOOL,
+  JSON_VALIDATE_FORM_DEFINITION_TOOL,
+  getConcept,
+  validateFormDefinition,
+} from '@golemui/gui-mcp';
 import { gridSchema, validatorsSchema } from '@golemui/gui-schemas';
-import { displayWidgets, layoutWidgets } from '@golemui/gui-shared/internals';
+import {
+  actionWidgets,
+  displayWidgets,
+  inputWidgets,
+  layoutWidgets,
+  resolveGrid,
+} from '@golemui/gui-shared/internals';
 
 const REPO_ROOT = resolve(__dirname, '../..');
 
@@ -162,8 +178,22 @@ function validatorSchemaHasRequiredMessage(type: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// 1. skills/golemui/references/mcp.md — get_concept enum
+// 1. skills/golemui/references/mcp.md — validate-json output & get_concept enum
 // ---------------------------------------------------------------------------
+unit('mcp-validate-result', { target: './skills/golemui/references/mcp.md' }, (u) => {
+  const result = validateFormDefinition({ formDefinition: { form: [] } });
+  expect(result.valid).toBe(true);
+  const keys = Object.keys(result);
+  expect(keys).toEqual([
+    'valid',
+    'errors',
+    'warnings',
+    'expressionWarnings',
+    'interpolationWarnings',
+  ]);
+  u.value(`Output is a single JSON result on stdout (\`{ ${keys.join(', ')} }\`).`);
+});
+
 unit('mcp-get-concept', { target: './skills/golemui/references/mcp.md' }, (u) => {
   const concepts = [...GET_CONCEPT_TOOL.inputSchema.properties.concept.enum];
   expect(concepts.length).toBeGreaterThan(0);
@@ -201,12 +231,22 @@ unit('forms-json-layout-types', { target: './skills/golemui/references/forms-jso
     expect(schema.properties?.kind?.const).toBe('layout');
     expect(schema.required).toContain('children');
   }
-  // Verify grid props referenced in the prose match grid.schema.json.
+  // Verify grid props and runtime defaults referenced in the prose match grid.schema.json and resolveGrid.
   const directionEnum = gridJson.$defs.directionProp.anyOf[0].enum;
   const gapEnum = gridJson.$defs.gapProp.anyOf[0].enum;
   expect(directionEnum).toContain('row');
+  expect(resolveGrid().mode).toBe('stack');
+  expect(resolveGrid({ direction: 'row' }).mode).toBe('row');
+  expect(resolveGrid({ columns: 2 }).mode).toBe('columns');
   expect(gridJson.properties.props.properties).toHaveProperty('columns');
   expect(gapEnum).toEqual(expect.arrayContaining(['sm', 'md', 'lg']));
+  expect(
+    validateFormDefinition({
+      formDefinition: {
+        form: [{ kind: 'layout', type: 'grid', props: { gap: 16 }, children: [] }],
+      },
+    }).valid,
+  ).toBe(false);
 
   const types = code([...layoutWidgets]).join('/');
   u.value(
@@ -215,15 +255,40 @@ unit('forms-json-layout-types', { target: './skills/golemui/references/forms-jso
 });
 
 // ---------------------------------------------------------------------------
-// 4. skills/golemui/references/forms-json.md — validator types
+// 4. Validator types (skills/golemui/SKILL.md & references/forms-json.md)
 // ---------------------------------------------------------------------------
-unit('forms-json-validator-types', { target: './skills/golemui/references/forms-json.md' }, (u) => {
+function verifyValidatorTypes(): string[] {
   const types = readValidatorTypesFromSchema();
   const buildValidator = initValidators({});
   for (const type of types) {
     const schema = buildValidator({ type } as Validator);
     expect(schema['~standard']).toBeDefined();
   }
+  expect(
+    validateFormDefinition({
+      formDefinition: {
+        form: [{ kind: 'input', type: 'textinput', path: 'name', validator: { required: true } }],
+      },
+    }).valid,
+  ).toBe(false);
+  return types;
+}
+
+const SKILL_VALIDATOR_RULE_NUMBER = 3;
+
+unit(
+  'skill-validator-types',
+  { target: './skills/golemui/SKILL.md', values: { rule: SKILL_VALIDATOR_RULE_NUMBER } },
+  (u) => {
+    const types = verifyValidatorTypes();
+    u.value(
+      `${SKILL_VALIDATOR_RULE_NUMBER}. **Every validator has an explicit \`type\`**: ${or(code(types))}. For example \`"validator": { "type": "string", "required": true }\`. The schema rejects a validator without \`type\`.`,
+    );
+  },
+);
+
+unit('forms-json-validator-types', { target: './skills/golemui/references/forms-json.md' }, (u) => {
+  const types = verifyValidatorTypes();
   u.value(
     `- Validators in JSON always carry an explicit \`"type"\` (${or(code(types))}) plus rules and optional per-rule \`messages\`.`,
   );
@@ -281,6 +346,33 @@ unit(
       }
     }
 
+    // Verify mandatory checkbox pairing (`invalid` for missing value, `const` for `false`).
+    const mandatoryCheckbox = buildValidator({
+      type: 'boolean',
+      required: true,
+      const: true,
+      messages: { invalid: 'INVALID_MSG', const: 'CONST_MSG' },
+    });
+    const checkboxUndef = standardValidate<StandardSchemaV1>(
+      mandatoryCheckbox,
+      undefined,
+    ) as StandardSchemaV1.Result<unknown>;
+    const checkboxFalse = standardValidate<StandardSchemaV1>(
+      mandatoryCheckbox,
+      false,
+    ) as StandardSchemaV1.Result<unknown>;
+    const checkboxTrue = standardValidate<StandardSchemaV1>(
+      mandatoryCheckbox,
+      true,
+    ) as StandardSchemaV1.Result<unknown>;
+    expect(!isStandardValidateSuccess(checkboxUndef) && checkboxUndef.issues[0]?.message).toBe(
+      'INVALID_MSG',
+    );
+    expect(!isStandardValidateSuccess(checkboxFalse) && checkboxFalse.issues[0]?.message).toBe(
+      'CONST_MSG',
+    );
+    expect(isStandardValidateSuccess(checkboxTrue)).toBe(true);
+
     u.value(
       `- **Custom messages**: add a \`"messages"\` map (rule name → text) on production forms — defaults are developer-facing. For ${and(code(failsWithInvalid))}, when \`"required": true\`, ALWAYS also set \`"messages": { "invalid": … }\`: an \`undefined\`/\`null\` value (pristine or cleared field) fails the base type check and shows the \`invalid\` message, not the \`required\` one. ${and(code(invalidWithRequiredKey))} also have a \`required\` message key (pair it with \`invalid\`, same text); for ${and(code(invalidOnly))}, \`invalid\` is the only missing-value message (for a mandatory checkbox, pair \`invalid\` with \`const\`). By contrast, ${and(code(reportsRequiredDirectly))} also have a \`required\` message key and report it directly for \`undefined\`/\`null\`.`,
     );
@@ -325,6 +417,34 @@ unit('features-form-events', { target: './skills/golemui/references/features.md'
     payload: { formName: 'test-err', formDef: 'not valid json {' },
   });
   expect(ctxErrored.store.getState().formHealth.status).toBe('errored');
+
+  const ctxWidgetErr = new FormContext();
+  ctxWidgetErr.initialize({}, [], initValidators(), 'eager', {}, identityTranslator('en-US'), {});
+  const seenWidgetErrors: WidgetErrors[] = [];
+  const sub2 = widgetErrors(ctxWidgetErr.store.state$).subscribe((errs) =>
+    seenWidgetErrors.push(errs),
+  );
+  ctxWidgetErr.store.dispatch({
+    type: 'INITIALIZE',
+    payload: {
+      formName: 'test-widget-err',
+      formDef: {
+        form: [
+          {
+            uid: 'brokenLabel',
+            kind: 'input',
+            type: 'textinput',
+            path: 'name',
+            label: '{{ $form.name = 1 }}',
+          },
+        ],
+      },
+    },
+  });
+  ctxWidgetErr.store.dispatch({ type: 'SET_DATA', payload: { data: {} } });
+  expect(ctxWidgetErr.store.getState().formHealth).toEqual({ status: 'ok' });
+  expect(seenWidgetErrors.at(-1)?.brokenLabel).toBeDefined();
+  sub2.unsubscribe();
 
   expect(Object.keys(formEventNames)).toEqual(['submit', 'health', 'event', 'widgetErrors']);
 
@@ -507,3 +627,36 @@ unit(
     u.value(`SSR starters in the GolemUI repo: ${list}.`);
   },
 );
+
+// ---------------------------------------------------------------------------
+// 13. Completeness guards — widgets-index.md & mcp.md form tools
+// ---------------------------------------------------------------------------
+it('lists every built-in widget in references/widgets-index.md and every form tool in references/mcp.md', () => {
+  const widgetsIndex = readFileSync(
+    join(REPO_ROOT, 'skills/golemui/references/widgets-index.md'),
+    'utf8',
+  );
+  const extractSectionWidgets = (heading: string): string[] => {
+    const start = widgetsIndex.indexOf(`## ${heading}`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const after = widgetsIndex.slice(start + heading.length + 3);
+    const nextHeading = after.indexOf('\n## ');
+    const section = nextHeading === -1 ? after : after.slice(0, nextHeading);
+    return [...section.matchAll(/^- `([^`]+)` - /gm)].map((m) => m[1]).sort();
+  };
+
+  expect(extractSectionWidgets('Input widgets')).toEqual([...inputWidgets].sort());
+  expect(extractSectionWidgets('Action widgets')).toEqual([...actionWidgets].sort());
+  expect(extractSectionWidgets('Display widgets')).toEqual([...displayWidgets].sort());
+  expect(extractSectionWidgets('Layout widgets')).toEqual([...layoutWidgets].sort());
+
+  const mcpDoc = readFileSync(join(REPO_ROOT, 'skills/golemui/references/mcp.md'), 'utf8');
+  for (const tool of [
+    JSON_GENERATE_FROM_SCHEMA_TOOL,
+    JSON_GENERATE_FROM_OPENAPI_TOOL,
+    JSON_GET_WIDGET_SPEC_TOOL,
+    JSON_VALIDATE_FORM_DEFINITION_TOOL,
+  ]) {
+    expect(mcpDoc).toContain(`\`${tool.name}(`);
+  }
+});

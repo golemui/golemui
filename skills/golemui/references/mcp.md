@@ -13,10 +13,12 @@ configuration (Node 18+):
 npx -y @golemui/gui-mcp validate-json <file.json> # validates a JSON definition
 ```
 
-Output is a single JSON result on stdout
-(`{ valid, errors, warnings, expressionWarnings, interpolationWarnings }`). Exit codes:
-0 = pass, 1 = problems found (fix and re-run), 2 = usage or file error. The package bundles
-the schemas, so the command works even before GolemUI is installed in the project.
+<!-- skillunit:start mcp-validate-result -->
+Output is a single JSON result on stdout (`{ valid, errors, warnings, expressionWarnings, interpolationWarnings }`).
+<!-- skillunit:end mcp-validate-result -->
+
+Exit codes: 0 = pass, 1 = problems found (fix and re-run), 2 = usage or file error. The package
+bundles the schemas, so the command works even before GolemUI is installed in the project.
 
 **Corporate / restricted environments**: where MCP connectors need IT approval or the
 agent's shell cannot reach the public registry, add the package as a devDependency —

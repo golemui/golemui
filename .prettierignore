@@ -21,3 +21,5 @@ CHANGELOG.md
 /libs/gui/components/src/lib/ssr/goldens
 # server-render.spec.ts compares this file byte for byte
 /libs/gui/lit/src/lib/goldens
+# skillunit proof compares target blocks byte for byte
+/skills/golemui
