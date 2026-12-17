@@ -27,7 +27,7 @@ import {
   valueEvents,
   type GuiInputErrorEventDetail,
 } from '../utils/events';
-import { message } from '../utils/messages';
+import { message, requiredName } from '../utils/messages';
 
 const DATE_PART_TYPES: readonly DateTimePartType[] = ['day', 'month', 'year'];
 
@@ -340,7 +340,7 @@ export class GuiDate extends GuiFormControl {
     const result = this.parseParts();
     if (result.kind === 'invalid') return result.message;
     return this.groupCompleteness() === 'partial'
-      ? message('incompleteDate', this.incompleteMessage)
+      ? requiredName('incompleteDate', this.incompleteMessage)
       : null;
   }
 
@@ -381,7 +381,7 @@ export class GuiDate extends GuiFormControl {
       this.value = undefined;
     }
     dispatchValue(this, null);
-    this._parts.surfaceInputError(message('incompleteDate', this.incompleteMessage));
+    this._parts.surfaceInputError(requiredName('incompleteDate', this.incompleteMessage));
   }
 }
 

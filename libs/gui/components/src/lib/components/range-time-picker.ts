@@ -9,7 +9,12 @@ import './time-list';
 import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
 import { fieldPanel, GUIPopupController } from '../controllers/popup.controller';
 import { completeRange } from '../utils/range-commit';
-import { buildTimeOptions, oneStepAfterISOTime, type HourFormat } from '../utils/time';
+import {
+  adjacentTimeOptionIndex,
+  buildTimeOptions,
+  oneStepAfterISOTime,
+  type HourFormat,
+} from '../utils/time';
 import { timeRangesValidity } from '../utils/range-validity';
 import { addErrors, addIcon, addLabel } from '../utils/templates';
 import type { TimeRange } from '../types';
@@ -543,13 +548,8 @@ export class GuiRangeTimePicker extends GuiFormControl {
     if (!options.length) return;
 
     const current = group === 'start' ? this.shownStart : this.shownEnd;
-    const currentIndex = options.findIndex((option) => option.value === current);
-    let index =
-      currentIndex === -1 ? (direction === 1 ? 0 : options.length - 1) : currentIndex + direction;
-    while (index >= 0 && index < options.length && options[index].disabled) {
-      index += direction;
-    }
-    if (index < 0 || index >= options.length) return;
+    const index = adjacentTimeOptionIndex(options, current, direction);
+    if (index === -1) return;
 
     const value = options[index].value;
     const start = group === 'start' ? value : this.shownStart;

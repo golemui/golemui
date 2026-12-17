@@ -27,6 +27,7 @@ import {
   computeDayStatus,
   orderedDaySpan,
   type DaySpan,
+  focusTargetISO,
 } from '../utils/day-status';
 import {
   idleRangeSelection,
@@ -364,7 +365,7 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
       return;
     }
 
-    this.emitInputError(message('incompleteDateTime', this.incompleteMessage));
+    this.emitInputError(requiredName('incompleteDateTime', this.incompleteMessage));
   }
 
   /**
@@ -398,6 +399,21 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
   override connectedCallback() {
     super.connectedCallback();
     this.classList.add('gui-field');
+  }
+
+  /**
+   * Also drops the days being picked, a rejected range and an open time list: a reset leaves only
+   * the value. The time pickers inside reset their own times.
+   */
+  override formResetCallback(): void {
+    super.formResetCallback();
+    this._selection = idleRangeSelection();
+    this._workingStart = undefined;
+    this._workingEnd = undefined;
+    this._invalidRange = null;
+    this._openList = null;
+    this.startPicker?.closeList();
+    this.endPicker?.closeList();
   }
 
   override willUpdate(changedProperties: PropertyValues): void {
@@ -435,8 +451,25 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
 
   /** A range outside the allowed days or date-times, or over a disabled range, then `required`. */
   protected override validate(): GuiValidity | null {
-    return dateTimeRangesValidity(this.valueRanges(), this) ?? super.validate();
+    return (
+      dateTimeRangesValidity(this.valueRanges(), this) ?? this.timeBadInput() ?? super.validate()
+    );
   }
+
+  /** A time typed in a time picker that the picker cannot take, such as an hour with no minutes. */
+  private timeBadInput(): GuiValidity | null {
+    for (const picker of [this.startPicker, this.endPicker]) {
+      const badInput = picker?.querySelector<GuiTime>('gui-time')?.partsBadInput();
+      if (badInput) return { flags: { badInput: true }, message: badInput };
+    }
+    return null;
+  }
+
+  /**
+   * The parts of a time picker's field changed, and with them {@link timeBadInput}. Caught on the
+   * way down: the picker stops the event at its field.
+   */
+  private onTimePartsChange = { handleEvent: () => this.requestUpdate(), capture: true };
 
   override render() {
     return renderCalendarChrome({
@@ -532,6 +565,7 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
             @gui-change=${this.onTimeChange}
             @gui-blur=${stopPropagation}
             @gui-input-error=${this.onTimeInputError}
+            @gui-parts-change=${this.onTimePartsChange}
             @gui-list-toggle=${(e: CustomEvent<{ open: boolean }>) => this.onListToggle(e, 'start')}
           ></gui-time-picker>
         </div>
@@ -567,6 +601,7 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
             @gui-change=${this.onTimeChange}
             @gui-blur=${stopPropagation}
             @gui-input-error=${this.onTimeInputError}
+            @gui-parts-change=${this.onTimePartsChange}
             @gui-list-toggle=${(e: CustomEvent<{ open: boolean }>) => this.onListToggle(e, 'end')}
           ></gui-time-picker>
         </div>
@@ -718,6 +753,15 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
         )
       : null;
 
+    // The first range start, else today: one tab stop.
+    const focusDates = [
+      ...this.valueRanges()
+        .map((range) => this.endpointDay(range.start))
+        .sort((a, b) => a.getTime() - b.getTime()),
+      new Date(),
+    ];
+    const focusTarget = focusTargetISO(focusDates, this._currentDate, this.numberOfMonths ?? 1);
+
     return buildMonthDays({
       currentDate: this._currentDate,
       offset,
@@ -747,16 +791,13 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
           isDisabled: base.isDisabled,
           isOneDayRange: status.isOneDayRange,
           isAnchor: status.isAnchor,
-          isFocusable: base.isToday || status.isRangeStart,
+          isFocusable: base.isCurrentMonth && toISODateString(base.date) === focusTarget,
           isSelecting: status.isSelecting && base.isCurrentMonth,
           isEditSelected: status.isEditSelected && base.isCurrentMonth,
           isEditMuted: status.isEditMuted && base.isCurrentMonth,
         };
       },
-      focusFallbackDates: [
-        new Date(),
-        ...this.valueRanges().map((range) => this.endpointDay(range.start)),
-      ],
+      focusFallbackDates: focusDates,
     });
   }
 
@@ -783,7 +824,10 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
     if (this.spanCoversBlockedDay(commit.start, commit.end)) {
       this._invalidRange = { start: commit.start, end: commit.end };
       this.emitInputError(
-        message('disabledDateRange', this.disabledDateRangeMessage ?? this.disabledRangeMessage),
+        requiredName(
+          'disabledDateRange',
+          this.disabledDateRangeMessage || this.disabledRangeMessage,
+        ),
       );
       this.requestUpdate();
       return;
@@ -833,6 +877,8 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
    */
   private onTimeInput(event: CustomEvent, endpoint: 'start' | 'end') {
     event.stopPropagation();
+    // The picker took the time: an error it reported earlier no longer holds.
+    this.clearTimeError(event.currentTarget);
 
     const time = (event.detail.value as string | null) ?? undefined;
     if (endpoint === 'start') {
@@ -891,7 +937,7 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
     const ordered = orderDateTimeRange(`${startDate}T${timeIn}`, `${endDate}T${timeOut}`);
 
     if (dateTimeRangeOverlaps(ordered, this.disabledRanges)) {
-      this.emitInputError(message('disabledDateRange', this.disabledRangeMessage));
+      this.emitInputError(requiredName('disabledDateRange', this.disabledRangeMessage));
       return { kind: 'rejected' };
     }
 
@@ -914,6 +960,7 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
     // The form layer clears injected issues on every change, so the mirror
     // flag resets with it.
     this._surfacedError = false;
+    this._timeErrorPickers.clear();
     dispatchValue(this, value);
   }
 
@@ -1002,7 +1049,7 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
     });
     if (bound) return bound;
     if (isTimeDisabled(time, disabledSlots)) {
-      return message('disabledDateRange', this.disabledRangeMessage);
+      return requiredName('disabledDateRange', this.disabledRangeMessage);
     }
     return null;
   }
@@ -1031,7 +1078,23 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
    */
   private onTimeInputError(event: CustomEvent<GuiInputErrorEventDetail>) {
     stopPropagation(event);
-    dispatchInputError(this, event.detail.message);
+    if (!event.detail.message) {
+      this.clearTimeError(event.currentTarget);
+      return;
+    }
+    if (event.currentTarget) this._timeErrorPickers.add(event.currentTarget);
+    this.emitInputError(event.detail.message);
+  }
+
+  /** The time pickers whose error this calendar reports, until they take a time again. */
+  private _timeErrorPickers = new Set<EventTarget>();
+
+  /** Clears the error relayed from a time picker, once no other time picker has one. */
+  private clearTimeError(picker: EventTarget | null) {
+    if (!picker || !this._timeErrorPickers.delete(picker) || this._timeErrorPickers.size > 0)
+      return;
+    this._surfacedError = false;
+    dispatchInputError(this, '');
   }
 
   protected emitInputError(message: string) {

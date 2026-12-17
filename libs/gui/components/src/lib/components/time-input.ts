@@ -31,7 +31,7 @@ import {
   valueEvents,
   type GuiInputErrorEventDetail,
 } from '../utils/events';
-import { message } from '../utils/messages';
+import { message, requiredName } from '../utils/messages';
 
 /** What <gui-time-input> renders besides the control state: its presentation props. */
 export type GuiTimeProps = {
@@ -359,7 +359,7 @@ export class GuiTime extends GuiFormControl {
     const result = this.parseParts();
     if (result.kind === 'invalid') return result.message;
     return this.groupCompleteness() === 'partial'
-      ? message('incompleteTime', this.incompleteMessage)
+      ? requiredName('incompleteTime', this.incompleteMessage)
       : null;
   }
 
@@ -405,7 +405,7 @@ export class GuiTime extends GuiFormControl {
       this.value = undefined;
     }
     dispatchValue(this, null);
-    this._parts.surfaceInputError(message('incompleteTime', this.incompleteMessage));
+    this._parts.surfaceInputError(requiredName('incompleteTime', this.incompleteMessage));
   }
 }
 

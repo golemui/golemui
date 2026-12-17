@@ -206,6 +206,28 @@ describe('gui-date-time-calendar', () => {
         .should('deep.equal', { message: 'Too late' });
     });
 
+    it('clears the error of a typed time once the time is corrected, with no day picked', () => {
+      const onInputError = cy.spy().as('inputError');
+      mountEmpty(
+        html`<gui-date-time-calendar
+          label="Start"
+          locale-id="en-US"
+          hour-format="24"
+          allow-custom-time
+          value="2026-03-15T10:00:00"
+          max-time="17:00:00"
+          @gui-input-error=${onInputError}
+        ></gui-date-time-calendar>`,
+      );
+
+      timePart('hour').type('18');
+      timePart('minute').type('00');
+      cy.get('@inputError').its('lastCall.args.0.detail.message').should('not.equal', '');
+
+      timePart('hour').type('{selectAll}11');
+      cy.get('@inputError').its('lastCall.args.0.detail.message').should('equal', '');
+    });
+
     it('fires gui-blur and reports a day without a time as incomplete when focus leaves', () => {
       const onBlur = cy.spy().as('blur');
       const onInput = cy.spy().as('input');
@@ -293,6 +315,71 @@ describe('gui-date-time-calendar', () => {
       cy.get('@inputError')
         .its('lastCall.args.0.detail')
         .should('deep.equal', { message: 'Too late' });
+    });
+  });
+
+  describe('form', () => {
+    it('blocks submission while the custom time is partly typed', () => {
+      cy.mount(
+        html`<form>
+          <gui-date-time-calendar
+            name="at"
+            label="At"
+            locale-id="en-US"
+            hour-format="24"
+            allow-custom-time
+            value="2026-03-15T10:00:00"
+          ></gui-date-time-calendar>
+        </form>`,
+      );
+      cy.get('form').should(([form]) =>
+        expect((form as HTMLFormElement).checkValidity()).to.equal(true),
+      );
+
+      // The parts take what was typed when the focus leaves the part.
+      timePart('minute').clear();
+      timePart('hour').focus();
+
+      cy.get('form').should(([form]) =>
+        expect((form as HTMLFormElement).checkValidity()).to.equal(false),
+      );
+      element().should(([el]) => {
+        expect(el.validity?.badInput).to.equal(true);
+        expect(el.validationMessage).to.equal('Incomplete time: fill in all time parts.');
+      });
+    });
+
+    it('drops a picked day on reset, so a later time commits nothing', () => {
+      cy.clock(new Date(2026, 2, 10).getTime(), ['Date']);
+      const onInput = cy.spy().as('input');
+      cy.mount(
+        html`<form>
+          <gui-date-time-calendar
+            name="at"
+            label="At"
+            locale-id="en-US"
+            min-time="09:00:00"
+            max-time="11:00:00"
+            @gui-input=${onInput}
+          ></gui-date-time-calendar>
+        </form>`,
+      );
+
+      day('2026-03-18').click();
+      day('2026-03-18').should('have.attr', 'aria-selected', 'true');
+
+      cy.get('form').then(([form]) => (form as HTMLFormElement).reset());
+
+      day('2026-03-18').should('have.attr', 'aria-selected', 'false');
+      timePart('hour').click();
+      timeList().should('not.have.attr', 'hidden');
+      cy.get('form').then(([form]) => (form as HTMLFormElement).reset());
+      timeList().should('have.attr', 'hidden');
+      cy.get('gui-date-time-calendar .gui-calendar__days-grid').should('exist');
+      timePart('hour').click();
+      option('10:30:00').click();
+      cy.get('@input').should('not.have.been.called');
+      element().should(([el]) => expect(el.value).to.equal(undefined));
     });
   });
 

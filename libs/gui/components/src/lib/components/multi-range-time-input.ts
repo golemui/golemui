@@ -22,6 +22,7 @@ import {
   buildPillItems,
   findRangeByKey,
   formatRangeLabel,
+  indexOfRangeContaining,
   removeRangeByKey,
   sameRanges,
   sortRangesByStart,
@@ -238,10 +239,10 @@ export class GuiMultiRangeTimeInput extends GuiFormControl {
     },
     onEnter: () => {
       const wasEditing = !!this._edit.editing;
-      this.tryCreatePill();
-      if (!wasEditing && this.value && this.value.length > 0) {
-        this.onPillClick(this.value[this.value.length - 1]);
-      }
+      // Only a range Enter added is reported, so a host picker shows that one.
+      if (!this.tryCreatePill() || wasEditing) return;
+      const range = this.composedRange();
+      if (range) this.onPillClick(range);
     },
     getHourFormat: () => this.timeLocaleData.effectiveHourFormat,
     getDayPeriodLabels: () => this.timeLocaleData.dayPeriodLabels,
@@ -347,6 +348,22 @@ export class GuiMultiRangeTimeInput extends GuiFormControl {
       this._parts.seedDayPeriods();
     }
     this._edit.reconcileValue(this.value);
+  }
+
+  /**
+   * Also drops the draft, its error and an open edit session: the reset emptied the parts, and a
+   * draft is not part of the value it restores.
+   */
+  override formResetCallback(): void {
+    super.formResetCallback();
+    this._edit.cancel({ silent: true, keepCompose: true });
+    this._edit.clearSelection();
+    this._parts.clearGroup('start');
+    this._parts.clearGroup('end');
+    this._parts.seedDayPeriods();
+    this._parts.resetSurfacedInputError();
+    this._validationTriggered = false;
+    this._workingISO = { start: null, end: null };
   }
 
   /** A range outside `minTime`/`maxTime` or over a disabled range, then `required`. */
@@ -546,7 +563,13 @@ export class GuiMultiRangeTimeInput extends GuiFormControl {
       'time',
       this.timeLocaleData.effectiveHourFormat,
     );
-    this._parts.setGroupFromISO('end', range.end, 'time', this.timeLocaleData.effectiveHourFormat);
+    // A range set from code may have no end: its pill shows the start as the end.
+    this._parts.setGroupFromISO(
+      'end',
+      range.end ?? range.start,
+      'time',
+      this.timeLocaleData.effectiveHourFormat,
+    );
     this._validationTriggered = true;
     this.syncParts();
     this._parts.focusFirst('start', true);
@@ -679,6 +702,17 @@ export class GuiMultiRangeTimeInput extends GuiFormControl {
     return sortRangesByStart(this.value, compareISOTimes);
   }
 
+  /** The range Enter added, found by its start: the commit may have merged it into a neighbor. */
+  private composedRange(): TimeRange | undefined {
+    const sorted = this.getSortedPills();
+    return sorted[indexOfRangeContaining(sorted, this._lastComposedStart ?? '', compareISOTimes)];
+  }
+
+  /** The first field of the start, which the user types in: the pills come before it. */
+  protected override validationAnchor(): HTMLElement | undefined {
+    return this.querySelector<HTMLElement>('input[data-group="start"]') ?? undefined;
+  }
+
   /**
    * The bad input the draft holds now: the error the field shows, or a time that is partly
    * typed or impossible. An empty draft has none, and neither has a complete one, which leaving or
@@ -704,7 +738,7 @@ export class GuiMultiRangeTimeInput extends GuiFormControl {
       if (result.kind === 'invalid') return result.message;
     }
     if (results.every((result) => result.kind === 'valid')) return null;
-    return message('incompleteTime', this.incompleteMessage);
+    return requiredName('incompleteTime', this.incompleteMessage);
   }
 
   /**
@@ -831,7 +865,7 @@ export class GuiMultiRangeTimeInput extends GuiFormControl {
 
     this._validationTriggered = true;
     this._parts.surfaceInputError(
-      invalidMessage ?? message('incompleteTime', this.incompleteMessage),
+      invalidMessage ?? requiredName('incompleteTime', this.incompleteMessage),
     );
   }
 
@@ -845,9 +879,9 @@ export class GuiMultiRangeTimeInput extends GuiFormControl {
     const outcome = commitRange(start, end, this._edit.baseRanges(this.value), {
       validate: (ordered) =>
         compareISOTimes(ordered.end, ordered.start) <= 0
-          ? message('timeRangeOrder', this.rangeOrderMessage)
+          ? requiredName('timeRangeOrder', this.rangeOrderMessage)
           : isTimeRangeDisabled(ordered.start, ordered.end, this.disabledRanges)
-            ? message('disabledTimeRange', this.disabledRangeMessage)
+            ? requiredName('disabledTimeRange', this.disabledRangeMessage)
             : null,
       toRange: (ordered) => {
         this._lastComposedStart = ordered.start;

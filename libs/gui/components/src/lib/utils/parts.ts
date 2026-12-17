@@ -8,7 +8,7 @@ import {
   toISOTimeString,
   type HourFormat,
 } from './time';
-import { message } from './messages';
+import { requiredName } from './messages';
 
 export type DateTimePartType =
   | 'day'
@@ -282,7 +282,7 @@ export function parseDateGroup(
 
   if (dayVal > maxValidDayInMonth(monthVal, yearVal)) {
     return {
-      result: { kind: 'invalid', message: message('invalidDate', options.invalidDateMessage) },
+      result: { kind: 'invalid', message: requiredName('invalidDate', options.invalidDateMessage) },
       writeBacks,
     };
   }
@@ -364,7 +364,7 @@ export function parseDateTimeGroup(
 
   if (dayVal > maxValidDayInMonth(monthVal, yearVal)) {
     return {
-      result: { kind: 'invalid', message: message('invalidDate', options.invalidDateMessage) },
+      result: { kind: 'invalid', message: requiredName('invalidDate', options.invalidDateMessage) },
       writeBacks,
     };
   }
@@ -452,10 +452,10 @@ export interface TimeBounds {
  */
 export function timeBoundsError(iso: string, bounds: TimeBounds): string | null {
   if (bounds.minTime && compareISOTimes(iso, bounds.minTime) < 0) {
-    return bounds.minTimeMessage ?? message('minTime');
+    return requiredName('minTime', bounds.minTimeMessage);
   }
   if (bounds.maxTime && compareISOTimes(iso, bounds.maxTime) > 0) {
-    return bounds.maxTimeMessage ?? message('maxTime');
+    return requiredName('maxTime', bounds.maxTimeMessage);
   }
   return null;
 }

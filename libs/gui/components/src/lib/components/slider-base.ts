@@ -3,7 +3,7 @@ import { property, state } from 'lit/decorators.js';
 import { cspStyleMap } from '@golemui/lit-utils';
 import { GuiFormControl, type GuiValidity } from '../gui-form-control';
 import { dispatchBlur } from '../utils/events';
-import { message } from '../utils/messages';
+import { message, requiredName } from '../utils/messages';
 import { isRealNumber } from '../utils/numeric';
 import {
   formatSliderValue,
@@ -226,13 +226,13 @@ export abstract class GuiSliderBase extends GuiFormControl {
     if (value < min) {
       return {
         flags: { rangeUnderflow: true },
-        message: message('rangeUnderflow', undefined, { min }),
+        message: requiredName('rangeUnderflow', undefined, { min }),
       };
     }
     if (value > max) {
       return {
         flags: { rangeOverflow: true },
-        message: message('rangeOverflow', undefined, { max }),
+        message: requiredName('rangeOverflow', undefined, { max }),
       };
     }
     return null;
@@ -247,7 +247,7 @@ export abstract class GuiSliderBase extends GuiFormControl {
     if (Math.abs(nearest - value) <= step * 1e-9) return null;
     return {
       flags: { stepMismatch: true },
-      message: message('stepMismatch', undefined, { nearest: this.formatValue(nearest) }),
+      message: requiredName('stepMismatch', undefined, { nearest: this.formatValue(nearest) }),
     };
   }
 

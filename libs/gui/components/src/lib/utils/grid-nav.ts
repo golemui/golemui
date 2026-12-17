@@ -43,6 +43,34 @@ export function nextEnabledIndex(
   return outOfBounds === 'index' ? index : -1;
 }
 
+/**
+ * The enabled index PageUp or PageDown moves to from `from`, when the page step lands on
+ * `landing`: the first enabled index from `landing` on in the direction of the key, else, as the
+ * day grid does, the nearest enabled index back toward `from`.
+ *
+ * @param {number} from - The index the focus is on.
+ * @param {number} landing - The index one page away, clamped to the list.
+ * @param {number} length - Number of entries in the list.
+ * @param {(index: number) => boolean} isDisabled - Whether the entry at an index is disabled.
+ * @return {number} The index to move to, or -1 when there is no enabled entry past `from`.
+ */
+export function pageStepIndex(
+  from: number,
+  landing: number,
+  length: number,
+  isDisabled: (index: number) => boolean,
+): number {
+  if (landing === from) return -1;
+  const direction = landing > from ? 1 : -1;
+  const ahead = nextEnabledIndex(landing, direction, length, isDisabled, {
+    includeStart: true,
+    outOfBounds: 'none',
+  });
+  if (ahead !== -1) return ahead;
+  const back = nextEnabledIndex(landing, -direction, length, isDisabled, { outOfBounds: 'none' });
+  return back !== -1 && (back - from) * direction > 0 ? back : -1;
+}
+
 export interface GridKeyStepOptions {
   /** Items per visual row (7 for the day grid, 4 for the year grid). */
   columns: number;

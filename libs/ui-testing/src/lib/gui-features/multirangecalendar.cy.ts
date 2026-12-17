@@ -60,6 +60,18 @@ export const runMultiRangeCalendarComponentTests = (mountFn: MountComponentFn) =
       return cy.get(formSubmitAlias).then((stub: any) => stub.getCall(0).args[0].data);
     };
 
+    describe('rendering', () => {
+      it('should mark its host with the gui-multi-range-calendar class', () => {
+        mountCalendar();
+
+        cy.get(cal)
+          .parent()
+          .should('have.class', 'gui-multi-range-calendar')
+          .and('have.class', 'gui-field')
+          .and('not.have.class', 'gui-calendar');
+      });
+    });
+
     describe('add flow', () => {
       it('should commit a two-click span as a pill with day highlights', () => {
         const formSubmit = cy.stub().as('formSubmit');

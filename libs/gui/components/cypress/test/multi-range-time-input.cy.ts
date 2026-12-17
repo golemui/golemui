@@ -289,6 +289,51 @@ describe('gui-multi-range-time', () => {
     });
   });
 
+  describe('enter', () => {
+    it('fires gui-range-click only for the range Enter adds', () => {
+      const onRangeClick = cy.spy().as('rangeClick');
+      cy.mount(
+        html`<gui-multi-range-time
+          label="Shift"
+          locale-id="en-US"
+          hour-format="24"
+          .value=${[{ start: '14:00:00', end: '17:00:00' }]}
+          @gui-range-click=${onRangeClick}
+        ></gui-multi-range-time>`,
+      );
+
+      typeTime('start', '09', '00');
+      cy.focused().type('{enter}');
+      cy.get('@rangeClick').should('not.have.been.called');
+
+      typeTime('end', '10', '00');
+      cy.focused().type('{enter}');
+      cy.get('@rangeClick').should('have.been.calledOnce');
+      cy.get('@rangeClick')
+        .its('lastCall.args.0.detail.range')
+        .should('deep.equal', { start: '09:00:00', end: '10:00:00' });
+    });
+
+    it('edits a range with no end, with its start as the end', () => {
+      cy.mount(
+        html`<gui-multi-range-time
+          label="Shift"
+          locale-id="en-US"
+          hour-format="24"
+          allow-edit
+          .value=${[{ start: '10:00:00' }]}
+        ></gui-multi-range-time>`,
+      );
+
+      pills().first().click({ force: true });
+      pills().first().type('e', { force: true });
+
+      part('start', 'hour').should('have.value', '10');
+      part('end', 'hour').should('have.value', '10');
+      part('end', 'minute').should('have.value', '00');
+    });
+  });
+
   describe('keyboard', () => {
     it('steps a part with the arrow keys and removes the last pill from the first part', () => {
       const onChange = cy.spy().as('change');

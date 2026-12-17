@@ -4,7 +4,13 @@ import { booleanAttribute } from '../utils/converters';
 import { cspStyleMap } from '@golemui/lit-utils';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import { chunk, gridKeyStep, listPageSize, nextEnabledIndex } from '../utils/grid-nav';
+import {
+  chunk,
+  gridKeyStep,
+  listPageSize,
+  nextEnabledIndex,
+  pageStepIndex,
+} from '../utils/grid-nav';
 import {
   buildTimeOptions,
   compareISOTimes,
@@ -184,17 +190,9 @@ export class GuiTimeList extends GuiElement {
       return;
     }
 
-    const step = intent.delta;
-    const landing = Math.min(Math.max(currentIndex + step, 0), buttons.length - 1);
-    if (landing === currentIndex) return;
-    const next = nextEnabledIndex(
-      landing,
-      step > 0 ? 1 : -1,
-      this.timeOptions.length,
-      isOptionDisabled,
-      { includeStart: true, outOfBounds: 'none' },
-    );
-    if (next !== -1 && next !== currentIndex) buttons[next].focus();
+    const landing = Math.min(Math.max(currentIndex + intent.delta, 0), buttons.length - 1);
+    const next = pageStepIndex(currentIndex, landing, this.timeOptions.length, isOptionDisabled);
+    if (next !== -1) buttons[next].focus();
   }
 
   private renderOption(option: TimeOption & { template: string }, index: number, role: string) {

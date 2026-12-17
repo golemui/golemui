@@ -247,6 +247,30 @@ describe('gui-multi-range-date-time-calendar', () => {
         .should('deep.equal', { message: 'Closed that day' });
     });
 
+    it('clears the error of a typed time once the time is corrected', () => {
+      const onError = cy.spy().as('error');
+      cy.mount(
+        html`<gui-multi-range-date-time-calendar
+          label="Shift"
+          locale-id="en-US"
+          allow-custom-time
+          hour-format="24"
+          max-date-time="2026-06-20T12:00:00"
+          .value=${june}
+          @gui-input-error=${onError}
+        ></gui-multi-range-date-time-calendar>`,
+      );
+
+      day('2026-06-19').click();
+      day('2026-06-20').click();
+      picker('end').find('gui-time input[data-type="hour"]').type('13');
+      picker('end').find('gui-time input[data-type="minute"]').type('00');
+      cy.get('@error').its('lastCall.args.0.detail.message').should('not.equal', '');
+
+      picker('end').find('gui-time input[data-type="hour"]').type('{selectAll}11');
+      cy.get('@error').its('lastCall.args.0.detail.message').should('equal', '');
+    });
+
     it('fires gui-input-error for a time past max-date-time', () => {
       const onError = cy.spy().as('error');
       const onChange = cy.spy().as('change');

@@ -23,7 +23,7 @@ import {
   parseISODateString,
   toISODateString,
 } from '../utils/date';
-import { buildMonthDays, computeDayStatus } from '../utils/day-status';
+import { buildMonthDays, computeDayStatus, focusTargetISO } from '../utils/day-status';
 import { timeBoundsError } from '../utils/parts';
 import {
   isTimeDisabled,
@@ -47,7 +47,7 @@ import {
   type GuiInputErrorEventDetail,
 } from '../utils/events';
 import { dateTimeValueBoundsError } from '../utils/date-time-bounds';
-import { message, requiredName } from '../utils/messages';
+import { requiredName } from '../utils/messages';
 
 export interface DateTimeCalendarDay {
   date: Date;
@@ -327,6 +327,19 @@ export class GuiDateTimeCalendar extends GuiFormControl {
     }
   }
 
+  /**
+   * Also drops a day or a time picked with no value yet, and closes the time list: the selection
+   * follows the restored value, like a value set from outside.
+   */
+  override formResetCallback(): void {
+    super.formResetCallback();
+    const date = this.value ? parseISODateTimeString(this.value) : undefined;
+    const valid = !!date && !isNaN(date.getTime());
+    this._selectedDate = valid ? toISODateString(date) : undefined;
+    this._selectedTime = valid ? toISOTimeString(date) : undefined;
+    this.timePicker?.closeList();
+  }
+
   private navigateToDate(date: Date): void {
     if (!isDateInVisibleMonths(date, this._nav.currentDate, this.numberOfMonths ?? 1)) {
       this._nav.currentDate = date;
@@ -344,11 +357,13 @@ export class GuiDateTimeCalendar extends GuiFormControl {
    */
   private emitValue(value: string | null) {
     this._surfacedError = false;
+    this._timeErrorRelayed = false;
     dispatchValue(this, value, { commit: false });
   }
 
   /**
-   * A value outside the bounds, then `required`. A picked day keeps the time already chosen, even
+   * A value outside the bounds, then a time typed in the time field that it cannot take yet, such
+   * as an hour with no minutes, then `required`. A picked day keeps the time already chosen, even
    * when that time is not allowed on that day, and a typed custom time can be outside the bounds:
    * both are reported here, not only as `gui-input-error`.
    */
@@ -360,9 +375,22 @@ export class GuiDateTimeCalendar extends GuiFormControl {
         this.value?.slice(0, 10),
         this.minDate,
         this.maxDate,
-      ) ?? super.validate()
+      ) ??
+      this.timeBadInput() ??
+      super.validate()
     );
   }
+
+  private timeBadInput(): GuiValidity | null {
+    const badInput = this.timePicker?.querySelector<GuiTime>('gui-time')?.partsBadInput();
+    return badInput ? { flags: { badInput: true }, message: badInput } : null;
+  }
+
+  /**
+   * The parts of the time field changed, and with them {@link timeBadInput}. Caught on the way
+   * down: the time picker stops the event at its field.
+   */
+  private onTimePartsChange = { handleEvent: () => this.requestUpdate(), capture: true };
 
   /** @internal */
   selectDate(day: DateTimeCalendarDay) {
@@ -393,6 +421,8 @@ export class GuiDateTimeCalendar extends GuiFormControl {
 
   private onTimePickerInput(event: CustomEvent) {
     event.stopPropagation();
+    // The time picker took the time: an error it reported earlier no longer holds.
+    this.clearTimeError();
 
     const time = event.detail.value as string | null;
     if (!time) {
@@ -430,7 +460,22 @@ export class GuiDateTimeCalendar extends GuiFormControl {
   /** The time picker's error is reported as the calendar's own. */
   private onTimePickerInputError(event: CustomEvent<GuiInputErrorEventDetail>) {
     stopPropagation(event);
-    dispatchInputError(this, event.detail.message);
+    if (!event.detail.message) {
+      this.clearTimeError();
+      return;
+    }
+    this._timeErrorRelayed = true;
+    this.emitInputError(event.detail.message);
+  }
+
+  /** Whether this calendar reports an error of the time picker, until it takes a time again. */
+  private _timeErrorRelayed = false;
+
+  private clearTimeError() {
+    if (!this._timeErrorRelayed) return;
+    this._timeErrorRelayed = false;
+    this._surfacedError = false;
+    dispatchInputError(this, '');
   }
 
   /** Live-syncs the working halves to a host picker (never wired by forms). */
@@ -461,7 +506,7 @@ export class GuiDateTimeCalendar extends GuiFormControl {
 
     const ranges = resolveDisabledTimeRangesForDate(this.disabledTimeRanges, isoDate);
     if (isTimeDisabled(isoTime, ranges)) {
-      return message('disabledTimeRange', this.disabledTimeRangeMessage);
+      return requiredName('disabledTimeRange', this.disabledTimeRangeMessage);
     }
     return null;
   }
@@ -490,7 +535,7 @@ export class GuiDateTimeCalendar extends GuiFormControl {
     }
 
     this.emitValue(null);
-    this.emitInputError(message('incompleteDateTime', this.incompleteMessage));
+    this.emitInputError(requiredName('incompleteDateTime', this.incompleteMessage));
   }
 
   private onListToggle(event: CustomEvent<{ open: boolean }>) {
@@ -584,6 +629,7 @@ export class GuiDateTimeCalendar extends GuiFormControl {
           @gui-change=${this.onTimePickerChange}
           @gui-blur=${stopPropagation}
           @gui-input-error=${this.onTimePickerInputError}
+          @gui-parts-change=${this.onTimePartsChange}
           @gui-list-toggle=${this.onListToggle}
         ></gui-time-picker>
       </div>
@@ -646,6 +692,10 @@ export class GuiDateTimeCalendar extends GuiFormControl {
   getDaysInMonth(offset: number): DateTimeCalendarDay[] {
     const selectedDate = this._selectedDate;
 
+    // The selected day, else today: one tab stop.
+    const focusDates = [...(selectedDate ? [parseISODateString(selectedDate)] : []), new Date()];
+    const focusTarget = focusTargetISO(focusDates, this._nav.currentDate, this.numberOfMonths ?? 1);
+
     return buildMonthDays<DateTimeCalendarDay>({
       currentDate: this._nav.currentDate,
       offset,
@@ -662,10 +712,10 @@ export class GuiDateTimeCalendar extends GuiFormControl {
           isToday: base.isToday,
           isDisabled: base.isDisabled,
           isSelected,
-          isFocusable: (isSelected || base.isToday) && base.isCurrentMonth,
+          isFocusable: base.isCurrentMonth && toISODateString(base.date) === focusTarget,
         };
       },
-      focusFallbackDates: [selectedDate ? parseISODateString(selectedDate) : new Date()],
+      focusFallbackDates: focusDates,
     });
   }
 

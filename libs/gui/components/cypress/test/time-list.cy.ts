@@ -169,6 +169,42 @@ describe('gui-time-list', () => {
       cy.get('@change').its('firstCall.args.0.detail').should('deep.equal', { value: '10:30:00' });
     });
 
+    it('pages to the last enabled time when the times past the page are disabled', () => {
+      cy.mount(
+        html`<gui-time-list
+          label="At"
+          locale-id="en-US"
+          min-time="09:00:00"
+          max-time="11:00:00"
+          minute-step="30"
+          height="120"
+          item-height="40"
+          .disabledRanges=${[{ start: '10:30:00', end: '11:00:00' }]}
+        ></gui-time-list>`,
+      );
+
+      option('09:00:00').focus().type('{pageDown}');
+      cy.focused().should('have.attr', 'data-value', '10:00:00');
+    });
+
+    it('pages to the first enabled time when the times before the page are disabled', () => {
+      cy.mount(
+        html`<gui-time-list
+          label="At"
+          locale-id="en-US"
+          min-time="09:00:00"
+          max-time="11:00:00"
+          minute-step="30"
+          height="120"
+          item-height="40"
+          .disabledRanges=${[{ start: '09:00:00', end: '09:30:00' }]}
+        ></gui-time-list>`,
+      );
+
+      option('11:00:00').focus().type('{pageUp}');
+      cy.focused().should('have.attr', 'data-value', '10:00:00');
+    });
+
     it('moves across columns with the left and right arrows in a grid', () => {
       cy.mount(
         html`<gui-time-list
