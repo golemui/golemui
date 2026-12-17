@@ -1,5 +1,6 @@
-import { type FormWidget, isActionWidget, isInputWidget, isLayoutWidget } from '../form-widget';
-import { isRepeaterWidget } from './repeater';
+// Only type imports: the internals entry re-exports this module, and a value import of the widget
+// decoders would add them to every bundle of that entry, also when nothing calls this function.
+import type { FormWidget, LayoutWidget } from '../form-widget';
 
 /**
  * Tells whether a widget of a decoded form definition is a submit button, or holds one at any
@@ -13,14 +14,18 @@ import { isRepeaterWidget } from './repeater';
  * hasSubmitAction(state.formDef.form); // true for a sign-in form, false for a list of customers
  */
 export function hasSubmitAction(widget: FormWidget<string>): boolean {
-  if (isActionWidget(widget)) {
-    return widget.actionType === 'submit';
+  switch (widget.kind) {
+    case 'action':
+      return widget.actionType === 'submit';
+    case 'layout':
+      return widget.children.some(hasSubmitAction);
+    case 'input':
+      // A decoded repeater always has its row layout in `props.template`.
+      return (
+        widget.type === 'repeater' &&
+        hasSubmitAction((widget.props as { template: LayoutWidget<string> }).template)
+      );
+    default:
+      return false;
   }
-  if (isLayoutWidget(widget)) {
-    return widget.children.some(hasSubmitAction);
-  }
-  if (isInputWidget(widget) && isRepeaterWidget(widget)) {
-    return hasSubmitAction(widget.props.template);
-  }
-  return false;
 }
