@@ -223,6 +223,31 @@ describe('gui-otp', () => {
       shows('123456');
     });
 
+    it('reports the same code again after a reset or a value set from code', () => {
+      const onChange = cy.spy().as('change');
+      cy.mount(
+        html`<form>
+          <gui-otp name="code" label="Code" length="4" @gui-change=${onChange}></gui-otp>
+        </form>`,
+      );
+
+      input().type('1234');
+      cy.get('@change').should('have.been.calledOnce');
+
+      cy.get('form').then(([form]) => (form as HTMLFormElement).reset());
+      shows('    ');
+      input().type('1234');
+      cy.get('@change').should('have.been.calledTwice');
+
+      element().then(([host]) => {
+        host.value = '';
+      });
+      shows('    ');
+      input().type('1234');
+      cy.get('@change').should('have.been.calledThrice');
+      cy.get('@change').its('lastCall.args.0.detail.value').should('equal', '1234');
+    });
+
     it('blocks an empty required code and an incomplete one', () => {
       cy.mount(html`<form><gui-otp name="code" label="Code" required></gui-otp></form>`);
 

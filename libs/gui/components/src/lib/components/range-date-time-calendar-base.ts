@@ -400,6 +400,21 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
     this.classList.add('gui-field');
   }
 
+  /**
+   * Also drops the days being picked, a rejected range and an open time list: a reset leaves only
+   * the value. The time pickers inside reset their own times.
+   */
+  override formResetCallback(): void {
+    super.formResetCallback();
+    this._selection = idleRangeSelection();
+    this._workingStart = undefined;
+    this._workingEnd = undefined;
+    this._invalidRange = null;
+    this._openList = null;
+    this.startPicker?.closeList();
+    this.endPicker?.closeList();
+  }
+
   override willUpdate(changedProperties: PropertyValues): void {
     this.adoptWorkingSelection(changedProperties);
     if (changedProperties.has('invalidRange')) {

@@ -219,6 +219,13 @@ export class GuiDateTimePicker extends GuiFormControl {
     this.classList.add('gui-field');
   }
 
+  /** Also drops a day or a time picked with no value yet: a reset leaves only the value. */
+  override formResetCallback(): void {
+    super.formResetCallback();
+    this._workingDate = undefined;
+    this._workingTime = undefined;
+  }
+
   override willUpdate(changedProperties: PropertyValues): void {
     if (!changedProperties.has('value')) return;
     if (this._internalValueChange) {

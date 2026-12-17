@@ -183,6 +183,29 @@ describe('gui-range-date-time-calendar', () => {
     });
   });
 
+  describe('form', () => {
+    it('closes an open time list on reset', () => {
+      cy.mount(
+        html`<form>
+          <gui-range-date-time-calendar
+            name="rental"
+            label="Rental"
+            locale-id="en-US"
+            .value=${june}
+          ></gui-range-date-time-calendar>
+        </form>`,
+      );
+
+      picker('start').find('gui-time input[data-type="hour"]').click();
+      cy.get(`${tag} .gui-range-date-time-calendar__time-column.is-open`).should('exist');
+
+      cy.get('form').then(([form]) => (form as HTMLFormElement).reset());
+
+      cy.get(`${tag} .gui-range-date-time-calendar__time-column.is-open`).should('not.exist');
+      cy.get(`${tag} .gui-time-list`).should('not.exist');
+    });
+  });
+
   describe('states', () => {
     it('ignores picks while read-only', () => {
       const onInput = cy.spy().as('input');

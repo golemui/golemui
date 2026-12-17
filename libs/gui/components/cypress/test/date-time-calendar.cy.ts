@@ -296,6 +296,41 @@ describe('gui-date-time-calendar', () => {
     });
   });
 
+  describe('form', () => {
+    it('drops a picked day on reset, so a later time commits nothing', () => {
+      cy.clock(new Date(2026, 2, 10).getTime(), ['Date']);
+      const onInput = cy.spy().as('input');
+      cy.mount(
+        html`<form>
+          <gui-date-time-calendar
+            name="at"
+            label="At"
+            locale-id="en-US"
+            min-time="09:00:00"
+            max-time="11:00:00"
+            @gui-input=${onInput}
+          ></gui-date-time-calendar>
+        </form>`,
+      );
+
+      day('2026-03-18').click();
+      day('2026-03-18').should('have.attr', 'aria-selected', 'true');
+
+      cy.get('form').then(([form]) => (form as HTMLFormElement).reset());
+
+      day('2026-03-18').should('have.attr', 'aria-selected', 'false');
+      timePart('hour').click();
+      timeList().should('not.have.attr', 'hidden');
+      cy.get('form').then(([form]) => (form as HTMLFormElement).reset());
+      timeList().should('have.attr', 'hidden');
+      cy.get('gui-date-time-calendar .gui-calendar__days-grid').should('exist');
+      timePart('hour').click();
+      option('10:30:00').click();
+      cy.get('@input').should('not.have.been.called');
+      element().should(([el]) => expect(el.value).to.equal(undefined));
+    });
+  });
+
   describe('keyboard', () => {
     it('picks a day with the arrow keys and Enter, and a time from the list with Enter', () => {
       const onChange = cy.spy().as('change');

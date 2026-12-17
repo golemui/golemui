@@ -237,6 +237,14 @@ export class GuiRangeDatePicker extends GuiFormControl {
     );
   }
 
+  /** Also drops the working range and a rejected one: a reset leaves only the value. */
+  override formResetCallback(): void {
+    super.formResetCallback();
+    this._workingStart = undefined;
+    this._workingEnd = undefined;
+    this._invalidRange = null;
+  }
+
   override render() {
     const datePickerIcon = addIcon('datePicker', { icon: this.icon });
 

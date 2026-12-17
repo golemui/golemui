@@ -308,6 +308,15 @@ export abstract class GuiRangeCalendarBase extends GuiFormControl {
     this.classList.add('gui-field');
   }
 
+  /** Also drops a pick in progress and a rejected range: a reset leaves only the value. */
+  override formResetCallback(): void {
+    super.formResetCallback();
+    this._selection = idleRangeSelection();
+    this._workingStart = undefined;
+    this._workingEnd = undefined;
+    this._invalidRange = null;
+  }
+
   override willUpdate(changedProperties: PropertyValues): void {
     if (changedProperties.has('workingStart') || changedProperties.has('workingEnd')) {
       this.adoptWorkingEndpoints();

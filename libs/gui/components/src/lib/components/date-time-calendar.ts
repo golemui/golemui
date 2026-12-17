@@ -327,6 +327,19 @@ export class GuiDateTimeCalendar extends GuiFormControl {
     }
   }
 
+  /**
+   * Also drops a day or a time picked with no value yet, and closes the time list: the selection
+   * follows the restored value, like a value set from outside.
+   */
+  override formResetCallback(): void {
+    super.formResetCallback();
+    const date = this.value ? parseISODateTimeString(this.value) : undefined;
+    const valid = !!date && !isNaN(date.getTime());
+    this._selectedDate = valid ? toISODateString(date) : undefined;
+    this._selectedTime = valid ? toISOTimeString(date) : undefined;
+    this.timePicker?.closeList();
+  }
+
   private navigateToDate(date: Date): void {
     if (!isDateInVisibleMonths(date, this._nav.currentDate, this.numberOfMonths ?? 1)) {
       this._nav.currentDate = date;

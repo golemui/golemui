@@ -476,6 +476,48 @@ describe('native form association of pickers and range fields', () => {
     });
   }
 
+  // The parts hold the draft, not the value: a reset must empty them, and the form is valid again.
+  for (const { tag, first } of partlyTyped) {
+    it(`${tag} drops a partly typed entry on reset`, () => {
+      mount(tag);
+
+      part(tag, first).type('12');
+      cy.get('#outside').focus();
+      expectValid(false);
+
+      form().then(([element]) => element.reset());
+
+      part(tag, first).should('have.value', '');
+      expectValid(true);
+      control(tag).should(([el]) => expect(el.validity?.badInput).to.equal(false));
+    });
+  }
+
+  const typedStart = [
+    'gui-range-date-picker',
+    'gui-multi-range-date-picker',
+    'gui-range-date-time-picker',
+    'gui-multi-range-date-time-picker',
+  ];
+
+  for (const tag of typedStart) {
+    it(`${tag} drops a typed start on reset, in the fields and in the calendar`, () => {
+      mount(tag);
+
+      // Typing opens the calendar, which follows the typed start.
+      part(tag, 'month').type('06');
+      cy.focused().type('16');
+      cy.focused().type('2026');
+      cy.get(`${tag} [data-date="2026-06-16"]`).should('have.class', 'is-anchor');
+
+      form().then(([element]) => element.reset());
+
+      part(tag, 'month').should('have.value', '');
+      cy.get(`${tag} [data-date="2026-06-16"]`).should('not.have.class', 'is-anchor');
+      expectValid(true);
+    });
+  }
+
   it('gui-multi-range-date-picker blocks submission when a typed endpoint is impossible', () => {
     mount('gui-multi-range-date-picker');
 
@@ -488,6 +530,111 @@ describe('native form association of pickers and range fields', () => {
       expect(el.validity?.badInput).to.equal(true),
     );
   });
+});
+
+// A range calendar holds a pick in progress next to its value: a reset drops it, also when the
+// value it restores is the one it had.
+describe('native form reset of range calendars', () => {
+  const dates = [{ start: '2026-06-20', end: '2026-06-20' }];
+  const dateTimes = [{ start: '2026-06-20T00:00:00', end: '2026-06-20T23:59:59' }];
+  const cases = [
+    {
+      tag: 'gui-range-calendar',
+      value: { start: '2026-06-01', end: '2026-06-02' },
+      disabledRanges: dates,
+    },
+    {
+      tag: 'gui-multi-range-calendar',
+      value: [{ start: '2026-06-01', end: '2026-06-02' }],
+      disabledRanges: dates,
+    },
+    {
+      tag: 'gui-range-date-time-calendar',
+      value: { start: '2026-06-01T09:00:00', end: '2026-06-02T17:00:00' },
+      disabledRanges: dateTimes,
+    },
+    {
+      tag: 'gui-multi-range-date-time-calendar',
+      value: [{ start: '2026-06-01T09:00:00', end: '2026-06-02T17:00:00' }],
+      disabledRanges: dateTimes,
+    },
+  ];
+
+  for (const { tag, value, disabledRanges } of cases) {
+    describe(tag, () => {
+      const day = (date: string) => cy.get(`${tag} .gui-calendar__day-button[data-date="${date}"]`);
+
+      beforeEach(() => {
+        cy.mount(
+          html`<form>
+            <${unsafeStatic(tag)}
+              ${ref((node) => node && Object.assign(node, { name: 'when', value, disabledRanges }))}
+              label="When"
+              locale-id="en-US"
+            ></${unsafeStatic(tag)}>
+          </form>`,
+        );
+      });
+
+      it('drops a picked day on reset', () => {
+        day('2026-06-16').click();
+        day('2026-06-16').should('have.class', 'is-anchor');
+
+        form().then(([element]) => element.reset());
+
+        cy.get(`${tag} .is-anchor`).should('not.exist');
+        day('2026-06-02').should('have.class', 'range-end');
+      });
+
+      it('drops a rejected range on reset', () => {
+        day('2026-06-18').click();
+        day('2026-06-22').click();
+        day('2026-06-18').should('have.class', 'invalid-range-start');
+
+        form().then(([element]) => element.reset());
+
+        cy.get(`${tag} .invalid-range-start`).should('not.exist');
+      });
+    });
+  }
+});
+
+// A reset restores the value, so an edit of one of its ranges ends with it.
+describe('native form reset of an edit session', () => {
+  const dates = [{ start: '2026-06-10', end: '2026-06-12' }];
+  const times = [{ start: '09:00:00', end: '10:00:00' }];
+  const dateTimes = [{ start: '2026-06-10T09:00:00', end: '2026-06-12T17:00:00' }];
+  const cases = [
+    { tag: 'gui-multi-range-date', value: dates },
+    { tag: 'gui-multi-range-time', value: times },
+    { tag: 'gui-multi-range-date-time', value: dateTimes },
+    { tag: 'gui-multi-range-calendar', value: dates },
+    { tag: 'gui-multi-range-date-time-calendar', value: dateTimes },
+  ];
+
+  for (const { tag, value } of cases) {
+    it(`${tag} ends an open edit on reset`, () => {
+      cy.mount(
+        html`<form>
+          <${unsafeStatic(tag)}
+            ${ref((node) => node && Object.assign(node, { name: 'when', value }))}
+            label="When"
+            locale-id="en-US"
+            allow-edit
+          ></${unsafeStatic(tag)}>
+        </form>`,
+      );
+
+      cy.get(`${tag} .gui-pills__pill`).first().click({ force: true });
+      cy.get(`${tag} .gui-pills__pill`).first().type('e', { force: true });
+      cy.get(`${tag} .gui-pills__pill--editing`).should('exist');
+
+      form().then(([element]) => element.reset());
+
+      cy.get(`${tag} .gui-pills__pill--editing`).should('not.exist');
+      control(tag).should('have.prop', 'value').and('deep.equal', value);
+    });
+  }
 });
 
 // `required` and the bounds block a native submit: a value outside them, set from code or kept by

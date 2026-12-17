@@ -70,6 +70,8 @@ export class GuiOtp extends GuiFormControl {
 
   /** The code `gui-change` last reported, so a code is reported complete once. */
   private committed: string | undefined = undefined;
+  /** The code the user entered last, to tell it from a value set from outside. */
+  private entered: string | undefined = undefined;
 
   private ariaController = new GUIAriaController(this, {
     getTargets: () => this.querySelectorAll(`input[id="${this.domId}"]`),
@@ -203,6 +205,16 @@ export class GuiOtp extends GuiFormControl {
     </div>`;
   }
 
+  /**
+   * A value set from outside, or restored by a reset, is not a code the user entered: the next
+   * complete code is reported, also when it is the one reported last, such as the same code typed
+   * again after a failed check.
+   */
+  protected override willUpdate(changed: PropertyValues<this>) {
+    super.willUpdate(changed);
+    if (changed.has('value') && this.value !== this.entered) this.committed = undefined;
+  }
+
   protected override updated(changed: PropertyValues<this>) {
     super.updated(changed);
     if (this.groups !== undefined && !this.validGroups) {
@@ -247,6 +259,7 @@ export class GuiOtp extends GuiFormControl {
     if (input.value !== code) input.value = code;
     if (code === this.code) return;
 
+    this.entered = code;
     this.value = code;
     dispatchValue(this, code, { commit: false });
     if (code.length === this.codeLength) this.commit();

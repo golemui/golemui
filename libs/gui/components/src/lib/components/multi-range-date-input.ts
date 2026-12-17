@@ -626,6 +626,21 @@ export class GuiMultiRangeDateInput extends GuiFormControl {
     dispatch(this, 'gui-range-click', { range });
   }
 
+  /**
+   * Also drops the draft, its error and an open edit session: the reset emptied the parts, and a
+   * draft is not part of the value it restores.
+   */
+  override formResetCallback(): void {
+    super.formResetCallback();
+    this._edit.cancel({ silent: true, keepCompose: true });
+    this._edit.clearSelection();
+    this._parts.clearGroup('start');
+    this._parts.clearGroup('end');
+    this._parts.resetSurfacedInputError();
+    this._validationTriggered = false;
+    this._workingISO = { start: null, end: null };
+  }
+
   /** A draft the element cannot add as a range (see partsBadInput), then `required`. */
   protected override validate(): GuiValidity | null {
     const badInput = this.partsBadInput();
