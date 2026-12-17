@@ -182,6 +182,13 @@ export class GuiMultiRangeCalendar extends GuiRangeCalendarBase {
     this._edit.handleEscape(e);
   };
 
+  /** Also ends an open edit session. */
+  override formResetCallback(): void {
+    this._edit.cancel({ silent: true, keepCompose: true });
+    this._edit.clearSelection();
+    super.formResetCallback();
+  }
+
   override willUpdate(changedProperties: PropertyValues): void {
     this._edit.reconcileValue(this.value);
     super.willUpdate(changedProperties);

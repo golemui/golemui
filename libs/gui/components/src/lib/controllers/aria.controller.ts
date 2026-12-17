@@ -13,6 +13,12 @@ export class GUIAriaController<T, ExtraProps extends { hint?: string; required?:
   };
   private host: ReactiveControllerHost;
   private requiresLabel: boolean;
+  /**
+   * What this controller wrote on each target, with the value it replaced. A target can be a
+   * control the app built, whose own ARIA attributes stay: the controller takes back only what it
+   * wrote, and gives back the value it replaced.
+   */
+  private written = new WeakMap<Element, Map<string, { value: string; previous: string | null }>>();
 
   constructor(
     host: ReactiveControllerHost,
@@ -61,21 +67,13 @@ export class GUIAriaController<T, ExtraProps extends { hint?: string; required?:
     const { touched, errors, readonly, disabled, hint, required } = templateData;
     const showErrors = showsErrors(touched, errors);
 
-    const toggleAttr = (element: Element, attr: string, value: string | null) => {
-      if (value) {
-        element.setAttribute(attr, value);
-      } else {
-        element.removeAttribute(attr);
-      }
-    };
-
     for (const element of elements) {
       if (!element) continue;
 
-      toggleAttr(element, 'aria-describedby', hint ? `${domId}_hint` : null);
-      toggleAttr(element, 'aria-invalid', showErrors ? 'true' : null);
-      toggleAttr(element, 'aria-errormessage', showErrors ? `${domId}_errors` : null);
-      toggleAttr(element, 'aria-disabled', disabled ? 'true' : null);
+      this.writeDescribedBy(element, hint ? `${domId}_hint` : null);
+      this.writeAttr(element, 'aria-invalid', showErrors ? 'true' : null);
+      this.writeAttr(element, 'aria-errormessage', showErrors ? `${domId}_errors` : null);
+      this.writeAttr(element, 'aria-disabled', disabled ? 'true' : null);
 
       // A group (the parts of a date or time field, the input of a tags field) supports neither
       // aria-readonly nor aria-required: the controls inside it carry them.
@@ -84,13 +82,63 @@ export class GUIAriaController<T, ExtraProps extends { hint?: string; required?:
         ? Array.from(element.querySelectorAll('[role="spinbutton"], input[type="text"]'))
         : [element];
       if (isGroup) {
-        toggleAttr(element, 'aria-readonly', null);
-        toggleAttr(element, 'aria-required', null);
+        this.writeAttr(element, 'aria-readonly', null);
+        this.writeAttr(element, 'aria-required', null);
       }
       for (const target of stateTargets) {
-        toggleAttr(target, 'aria-readonly', readonly ? 'true' : null);
-        toggleAttr(target, 'aria-required', required ? 'true' : null);
+        this.writeAttr(target, 'aria-readonly', readonly ? 'true' : null);
+        this.writeAttr(target, 'aria-required', required ? 'true' : null);
       }
     }
+  }
+
+  private records(element: Element) {
+    let records = this.written.get(element);
+    if (!records) {
+      records = new Map();
+      this.written.set(element, records);
+    }
+    return records;
+  }
+
+  /** Sets `attr` to `value`, or, for `null`, takes back the value this controller wrote. */
+  private writeAttr(element: Element, attr: string, value: string | null) {
+    const records = this.records(element);
+    const record = records.get(attr);
+    const current = element.getAttribute(attr);
+
+    if (value) {
+      // The value the app had before the first write, unless the app changed it since.
+      const previous = record && current === record.value ? record.previous : current;
+      if (current !== value) element.setAttribute(attr, value);
+      records.set(attr, { value, previous });
+      return;
+    }
+
+    if (!record) return;
+    records.delete(attr);
+    if (current !== record.value) return;
+    if (record.previous === null) element.removeAttribute(attr);
+    else element.setAttribute(attr, record.previous);
+  }
+
+  /** Adds the hint's id to the ids of `aria-describedby`, or takes away the one it added. */
+  private writeDescribedBy(element: Element, id: string | null) {
+    const attr = 'aria-describedby';
+    const records = this.records(element);
+    const added = records.get(attr)?.value;
+    const ids = (element.getAttribute(attr) ?? '').split(/\s+/).filter(Boolean);
+    if (id && id === added && ids.includes(id)) return;
+
+    const next = ids.filter((other) => other !== added);
+    // An id the app listed itself stays the app's.
+    const adds = id && !next.includes(id) ? id : null;
+    if (adds) next.push(adds);
+
+    if (adds) records.set(attr, { value: adds, previous: null });
+    else records.delete(attr);
+    if (next.join(' ') === ids.join(' ')) return;
+    if (next.length) element.setAttribute(attr, next.join(' '));
+    else element.removeAttribute(attr);
   }
 }

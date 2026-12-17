@@ -2,6 +2,7 @@ import { nothing } from 'lit';
 import { ref } from 'lit/directives/ref.js';
 import { html, unsafeStatic } from 'lit/static-html.js';
 import type { GuiFormControl } from '../../src/lib/gui-form-control';
+import { configureMessages, DEFAULT_MESSAGES } from '../../src/lib/utils/messages';
 
 const form = () => cy.get<HTMLFormElement>('form');
 const control = (tag: string) => cy.get<GuiFormControl & HTMLElement>(tag);
@@ -476,6 +477,48 @@ describe('native form association of pickers and range fields', () => {
     });
   }
 
+  // The parts hold the draft, not the value: a reset must empty them, and the form is valid again.
+  for (const { tag, first } of partlyTyped) {
+    it(`${tag} drops a partly typed entry on reset`, () => {
+      mount(tag);
+
+      part(tag, first).type('12');
+      cy.get('#outside').focus();
+      expectValid(false);
+
+      form().then(([element]) => element.reset());
+
+      part(tag, first).should('have.value', '');
+      expectValid(true);
+      control(tag).should(([el]) => expect(el.validity?.badInput).to.equal(false));
+    });
+  }
+
+  const typedStart = [
+    'gui-range-date-picker',
+    'gui-multi-range-date-picker',
+    'gui-range-date-time-picker',
+    'gui-multi-range-date-time-picker',
+  ];
+
+  for (const tag of typedStart) {
+    it(`${tag} drops a typed start on reset, in the fields and in the calendar`, () => {
+      mount(tag);
+
+      // Typing opens the calendar, which follows the typed start.
+      part(tag, 'month').type('06');
+      cy.focused().type('16');
+      cy.focused().type('2026');
+      cy.get(`${tag} [data-date="2026-06-16"]`).should('have.class', 'is-anchor');
+
+      form().then(([element]) => element.reset());
+
+      part(tag, 'month').should('have.value', '');
+      cy.get(`${tag} [data-date="2026-06-16"]`).should('not.have.class', 'is-anchor');
+      expectValid(true);
+    });
+  }
+
   it('gui-multi-range-date-picker blocks submission when a typed endpoint is impossible', () => {
     mount('gui-multi-range-date-picker');
 
@@ -488,6 +531,111 @@ describe('native form association of pickers and range fields', () => {
       expect(el.validity?.badInput).to.equal(true),
     );
   });
+});
+
+// A range calendar holds a pick in progress next to its value: a reset drops it, also when the
+// value it restores is the one it had.
+describe('native form reset of range calendars', () => {
+  const dates = [{ start: '2026-06-20', end: '2026-06-20' }];
+  const dateTimes = [{ start: '2026-06-20T00:00:00', end: '2026-06-20T23:59:59' }];
+  const cases = [
+    {
+      tag: 'gui-range-calendar',
+      value: { start: '2026-06-01', end: '2026-06-02' },
+      disabledRanges: dates,
+    },
+    {
+      tag: 'gui-multi-range-calendar',
+      value: [{ start: '2026-06-01', end: '2026-06-02' }],
+      disabledRanges: dates,
+    },
+    {
+      tag: 'gui-range-date-time-calendar',
+      value: { start: '2026-06-01T09:00:00', end: '2026-06-02T17:00:00' },
+      disabledRanges: dateTimes,
+    },
+    {
+      tag: 'gui-multi-range-date-time-calendar',
+      value: [{ start: '2026-06-01T09:00:00', end: '2026-06-02T17:00:00' }],
+      disabledRanges: dateTimes,
+    },
+  ];
+
+  for (const { tag, value, disabledRanges } of cases) {
+    describe(tag, () => {
+      const day = (date: string) => cy.get(`${tag} .gui-calendar__day-button[data-date="${date}"]`);
+
+      beforeEach(() => {
+        cy.mount(
+          html`<form>
+            <${unsafeStatic(tag)}
+              ${ref((node) => node && Object.assign(node, { name: 'when', value, disabledRanges }))}
+              label="When"
+              locale-id="en-US"
+            ></${unsafeStatic(tag)}>
+          </form>`,
+        );
+      });
+
+      it('drops a picked day on reset', () => {
+        day('2026-06-16').click();
+        day('2026-06-16').should('have.class', 'is-anchor');
+
+        form().then(([element]) => element.reset());
+
+        cy.get(`${tag} .is-anchor`).should('not.exist');
+        day('2026-06-02').should('have.class', 'range-end');
+      });
+
+      it('drops a rejected range on reset', () => {
+        day('2026-06-18').click();
+        day('2026-06-22').click();
+        day('2026-06-18').should('have.class', 'invalid-range-start');
+
+        form().then(([element]) => element.reset());
+
+        cy.get(`${tag} .invalid-range-start`).should('not.exist');
+      });
+    });
+  }
+});
+
+// A reset restores the value, so an edit of one of its ranges ends with it.
+describe('native form reset of an edit session', () => {
+  const dates = [{ start: '2026-06-10', end: '2026-06-12' }];
+  const times = [{ start: '09:00:00', end: '10:00:00' }];
+  const dateTimes = [{ start: '2026-06-10T09:00:00', end: '2026-06-12T17:00:00' }];
+  const cases = [
+    { tag: 'gui-multi-range-date', value: dates },
+    { tag: 'gui-multi-range-time', value: times },
+    { tag: 'gui-multi-range-date-time', value: dateTimes },
+    { tag: 'gui-multi-range-calendar', value: dates },
+    { tag: 'gui-multi-range-date-time-calendar', value: dateTimes },
+  ];
+
+  for (const { tag, value } of cases) {
+    it(`${tag} ends an open edit on reset`, () => {
+      cy.mount(
+        html`<form>
+          <${unsafeStatic(tag)}
+            ${ref((node) => node && Object.assign(node, { name: 'when', value }))}
+            label="When"
+            locale-id="en-US"
+            allow-edit
+          ></${unsafeStatic(tag)}>
+        </form>`,
+      );
+
+      cy.get(`${tag} .gui-pills__pill`).first().click({ force: true });
+      cy.get(`${tag} .gui-pills__pill`).first().type('e', { force: true });
+      cy.get(`${tag} .gui-pills__pill--editing`).should('exist');
+
+      form().then(([element]) => element.reset());
+
+      cy.get(`${tag} .gui-pills__pill--editing`).should('not.exist');
+      control(tag).should('have.prop', 'value').and('deep.equal', value);
+    });
+  }
 });
 
 // `required` and the bounds block a native submit: a value outside them, set from code or kept by
@@ -661,6 +809,201 @@ describe('native form validity of file uploads', () => {
         expectValid(false);
         control(tag).should(([el]) => expect(el.validity?.customError).to.equal(true));
       });
+    });
+  }
+});
+
+// An error message must not be empty: an empty one would read as no error, so the form would submit
+// the bad entry and `gui-input-error` would clear the error. An empty message attribute or
+// translation falls back to the English default.
+describe('native form validity with empty error messages', () => {
+  afterEach(() => configureMessages(null));
+
+  const mount = (tag: string, props: Record<string, unknown>) => {
+    const onInputError = cy.spy().as('inputError');
+    cy.mount(
+      html`<form>
+          <${unsafeStatic(tag)}
+            ${ref((node) => node && Object.assign(node, { name: 'when', ...props }))}
+            label="When"
+            locale-id="en-US"
+            ?allow-custom-time=${tag.endsWith('time-picker') && !tag.includes('date')}
+            @gui-input-error=${onInputError}
+          ></${unsafeStatic(tag)}>
+        </form>
+        <button id="outside">Outside</button>`,
+    );
+  };
+  const part = (tag: string, type: string) => cy.get(`${tag} [data-type="${type}"]`).first();
+  const expectBadInput = (tag: string, text: string) => {
+    form().should(([element]) => expect(element.checkValidity()).to.equal(false));
+    control(tag).should(([el]) => {
+      expect(el.validity?.badInput).to.equal(true);
+      expect(el.validationMessage).to.equal(text);
+    });
+    cy.get('@inputError').its('lastCall.args.0.detail.message').should('equal', text);
+  };
+  const incompleteText = (tag: string) =>
+    tag.includes('date-time')
+      ? DEFAULT_MESSAGES.incompleteDateTime
+      : tag.includes('date')
+        ? DEFAULT_MESSAGES.incompleteDate
+        : DEFAULT_MESSAGES.incompleteTime;
+
+  const partlyTyped = [
+    { tag: 'gui-date', first: 'month' },
+    { tag: 'gui-time', first: 'hour' },
+    { tag: 'gui-date-time', first: 'month' },
+    { tag: 'gui-date-picker', first: 'month' },
+    { tag: 'gui-time-picker', first: 'hour' },
+    { tag: 'gui-date-time-picker', first: 'month' },
+    { tag: 'gui-range-date', first: 'month' },
+    { tag: 'gui-range-time', first: 'hour' },
+    { tag: 'gui-range-date-time', first: 'month' },
+    { tag: 'gui-range-date-picker', first: 'month' },
+    { tag: 'gui-range-time-picker', first: 'hour' },
+    { tag: 'gui-range-date-time-picker', first: 'month' },
+    { tag: 'gui-multi-range-date', first: 'month' },
+    { tag: 'gui-multi-range-time', first: 'hour' },
+    { tag: 'gui-multi-range-date-time', first: 'month' },
+    { tag: 'gui-multi-range-date-picker', first: 'month' },
+    { tag: 'gui-multi-range-time-picker', first: 'hour' },
+    { tag: 'gui-multi-range-date-time-picker', first: 'month' },
+  ];
+
+  for (const { tag, first } of partlyTyped) {
+    it(`${tag} reports a partly typed entry with an empty incomplete-message`, () => {
+      mount(tag, { incompleteMessage: '' });
+
+      part(tag, first).type('12');
+      cy.get('#outside').focus();
+
+      expectBadInput(tag, incompleteText(tag));
+    });
+  }
+
+  const impossible = [
+    'gui-date',
+    'gui-date-picker',
+    'gui-range-date',
+    'gui-range-date-picker',
+    'gui-multi-range-date',
+    'gui-multi-range-date-picker',
+  ];
+
+  for (const tag of impossible) {
+    it(`${tag} reports an impossible date with an empty invalid-date-message`, () => {
+      mount(tag, { invalidDateMessage: '' });
+
+      part(tag, 'month').type('02');
+      cy.focused().type('31');
+      cy.focused().type('2024');
+      cy.get('#outside').focus();
+
+      expectBadInput(tag, DEFAULT_MESSAGES.invalidDate);
+    });
+  }
+
+  const bounds = [
+    {
+      tag: 'gui-date-picker',
+      props: { maxDate: '2024-12-31', maxDateMessage: '', value: '2025-01-01' },
+      text: DEFAULT_MESSAGES.maxDate,
+    },
+    {
+      tag: 'gui-range-date-picker',
+      props: {
+        minDate: '2024-01-01',
+        minDateMessage: '',
+        value: { start: '2023-12-30', end: '2024-01-02' },
+      },
+      text: DEFAULT_MESSAGES.minDate,
+    },
+    {
+      tag: 'gui-time-picker',
+      props: { minTime: '09:00:00', minTimeMessage: '', value: '08:00:00' },
+      text: DEFAULT_MESSAGES.minTime,
+    },
+    {
+      tag: 'gui-date-time-picker',
+      props: { maxTime: '17:00:00', maxTimeMessage: '', value: '2024-03-15T18:00:00' },
+      text: DEFAULT_MESSAGES.maxTime,
+    },
+  ];
+
+  for (const { tag, props, text } of bounds) {
+    it(`${tag} blocks a value outside its bounds with an empty bounds message`, () => {
+      mount(tag, props);
+
+      form().should(([element]) => expect(element.checkValidity()).to.equal(false));
+      control(tag).should(([el]) => expect(el.validationMessage).to.equal(text));
+    });
+  }
+
+  it('falls back to the default text when the translation is empty', () => {
+    configureMessages(() => '');
+    cy.mount(
+      html`<form>
+          <gui-textinput name="email" label="Email" required></gui-textinput>
+          <gui-number name="age" label="Age" minimum="18" value="12"></gui-number>
+          <gui-date name="day" label="Day" locale-id="en-US"></gui-date>
+        </form>
+        <button id="outside">Outside</button>`,
+    );
+
+    cy.get('gui-date [data-type="month"]').type('12');
+    cy.get('#outside').focus();
+
+    form().should(([element]) => expect(element.checkValidity()).to.equal(false));
+    control('gui-textinput').should(([el]) =>
+      expect(el.validationMessage).to.equal(DEFAULT_MESSAGES.valueMissing),
+    );
+    control('gui-number').should(([el]) =>
+      expect(el.validationMessage).to.equal('Value must be greater than or equal to 18.'),
+    );
+    control('gui-date').should(([el]) =>
+      expect(el.validationMessage).to.equal(DEFAULT_MESSAGES.incompleteDate),
+    );
+  });
+});
+
+// When the form reports an invalid value, the browser focuses the anchor and shows the message
+// there. In a range field that is the field the user types in, not a pill of a range.
+describe('native form validation anchor of range fields', () => {
+  const dates = [{ start: '2026-06-01', end: '2026-06-05' }];
+  const times = [{ start: '14:00:00', end: '15:00:00' }];
+  const dateTimes = [{ start: '2026-06-01T09:00:00', end: '2026-06-05T17:00:00' }];
+  const cases = [
+    { tag: 'gui-multi-range-date', value: dates },
+    { tag: 'gui-multi-range-time', value: times },
+    { tag: 'gui-multi-range-date-time', value: dateTimes },
+    { tag: 'gui-multi-range-date-picker', value: dates },
+    { tag: 'gui-multi-range-time-picker', value: times },
+    { tag: 'gui-multi-range-date-time-picker', value: dateTimes },
+  ];
+
+  for (const { tag, value } of cases) {
+    it(`${tag} points at its first field, not at a pill`, () => {
+      cy.mount(
+        html`<form>
+            <${unsafeStatic(tag)}
+              ${ref((node) => node && Object.assign(node, { name: 'when', value }))}
+              label="When"
+              locale-id="en-US"
+              ?allow-custom-time=${tag === 'gui-multi-range-time-picker'}
+            ></${unsafeStatic(tag)}>
+          </form>
+          <button id="outside">Outside</button>`,
+      );
+
+      cy.get(`${tag} input[data-group="start"]`).first().type('12');
+      cy.get('#outside').focus();
+      form().then(([element]) => expect(element.reportValidity()).to.equal(false));
+
+      cy.focused()
+        .should('have.attr', 'data-group', 'start')
+        .and('match', 'input')
+        .and(($input) => expect($input[0].closest('gui-pills')).to.equal(null));
     });
   }
 });

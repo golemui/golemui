@@ -13,7 +13,13 @@ import {
   getDirectionFromLanguage,
   widgetErrors,
 } from '@golemui/core';
-import { cloneObject, createWidgetErrorLogger, shortUUID } from '@golemui/core/internals';
+import {
+  cloneObject,
+  createWidgetErrorLogger,
+  hasSubmitAction,
+  shortUUID,
+  warnOfInnerFormSubmit,
+} from '@golemui/core/internals';
 import { provide } from '@lit/context';
 import { html, LitElement, nothing, notEqual, type PropertyDeclaration } from 'lit';
 import { property, state } from 'lit/decorators.js';
@@ -45,6 +51,14 @@ export class FormElement extends LitElement {
   @provide({ context: widgetErrorFallbackContext })
   @property({ attribute: false })
   widgetErrorFallback?: WidgetErrorFallback;
+  /**
+   * Renders a `div` with the `id` and the `dir` of the form in the place of the `<form>` when the
+   * definition has no action with `actionType: 'submit'`. Without it, every definition gets a
+   * `<form>`.
+   *
+   * @internal
+   */
+  @property({ attribute: false }) formOnlyWithSubmit = false;
 
   @state() direction: 'ltr' | 'rtl' = 'ltr';
   @state() health: FormHealth = { status: 'ok' };
@@ -69,6 +83,10 @@ export class FormElement extends LitElement {
   private eventSub: Subscription[] = [];
   private unsubscribeI18n: () => void = () => undefined;
   private readonly _defaultFormName = shortUUID();
+  // The root layout that `definitionHasSubmit` was computed for. The render runs at each change of
+  // the store, and the root layout changes only with a new definition.
+  private checkedRoot: State['formDef']['form'] | undefined;
+  private definitionHasSubmit = false;
   // False before the first initialization, and from the start of each initialization until the
   // calls kept for it were dispatched. The calls in that time wait in `callsBeforeStart`.
   private started = false;
@@ -94,6 +112,7 @@ export class FormElement extends LitElement {
   override connectedCallback() {
     super.connectedCallback();
     this.classList.add('gui-form');
+    this.addEventListener('submit', this.onInnerFormSubmit, { capture: true });
     this.configureLongLivedEvents();
     this.detached = false;
     if (this.storeGeneration > 0) {
@@ -338,7 +357,8 @@ export class FormElement extends LitElement {
     const isErrored = this.health.status === 'errored';
 
     // Always render the form inside the boundary so a recovered health clears the error in place.
-    const form = html`
+    const widgets = this.renderWidgets(ready, isErrored);
+    const formElement = html`
       <form
         id=${formName}
         novalidate
@@ -346,26 +366,56 @@ export class FormElement extends LitElement {
         autocomplete=${this.autocomplete || nothing}
         @submit=${this.onFormSubmit}
       >
-        ${when(
-          ready,
-          () =>
-            keyed(
-              this.storeGeneration,
-              html` <gui-widget .widget=${this.formState?.formDef.form}></gui-widget>`,
-            ),
-          () => (isErrored ? nothing : html` <div>Loading form...</div>`),
-        )}
+        ${widgets}
       </form>
     `;
+    const form = this.rendersForm()
+      ? formElement
+      : html`<div id=${formName} dir=${this.direction}>${widgets}</div>`;
 
     const boundary = this.formHealthBoundary ?? defaultFormHealthBoundary;
     return boundary({ health: this.health, form });
+  }
+
+  private renderWidgets(ready: unknown, isErrored: boolean) {
+    return when(
+      ready,
+      () =>
+        keyed(
+          this.storeGeneration,
+          html` <gui-widget .widget=${this.formState?.formDef.form}></gui-widget>`,
+        ),
+      () => (isErrored ? nothing : html` <div>Loading form...</div>`),
+    );
+  }
+
+  // The definition decides, so the element stays while the user changes the data.
+  private rendersForm(): boolean {
+    if (!this.formOnlyWithSubmit) {
+      return true;
+    }
+    const root = this.formState?.formDef.form;
+    if (root !== this.checkedRoot) {
+      this.checkedRoot = root;
+      this.definitionHasSubmit = root !== undefined && hasSubmitAction(root);
+    }
+    return this.definitionHasSubmit;
   }
 
   private onFormSubmit(event: SubmitEvent) {
     event.preventDefault();
     this.context.emitSubmitEvent();
   }
+
+  // The browser stops the submit of a `<form>` inside the form at the form, so `onFormSubmit` never
+  // gets it. Only a capture listener sees it. HTML does not allow a form inside a form.
+  private readonly onInnerFormSubmit = (event: Event) => {
+    const ownForm = this.rendersForm() ? this.querySelector('form') : null;
+    const target = event.target as Node | null;
+    if (ownForm && target !== ownForm && ownForm.contains(target)) {
+      warnOfInnerFormSubmit(this.config?.formName ?? this._defaultFormName, target);
+    }
+  };
 
   /**
    * Returns a copy of the form data, as a form event would carry it now: without the values of
@@ -417,6 +467,7 @@ export class FormElement extends LitElement {
   override disconnectedCallback() {
     super.disconnectedCallback();
     this.detached = true;
+    this.removeEventListener('submit', this.onInnerFormSubmit, { capture: true });
     // `connectedCallback` refills the array on a reconnect, so it must be emptied here.
     unsubscribeAll(this.eventSub);
     // The translator belongs to the app, so its listener would keep a removed form in memory.

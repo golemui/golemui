@@ -180,13 +180,13 @@ export class GuiFileUpload extends GuiFormControl {
     if (failed) {
       return {
         flags: { customError: true },
-        message: message('uploadErrored', this.uploadErrorMessage, { name: failed.name }),
+        message: requiredName('uploadErrored', this.uploadErrorMessage, { name: failed.name }),
       };
     }
     if (items.some((item) => item.status !== 'uploaded')) {
       return {
         flags: { customError: true },
-        message: message('uploadPending', this.pendingMessage),
+        message: requiredName('uploadPending', this.pendingMessage),
       };
     }
     return super.validate();

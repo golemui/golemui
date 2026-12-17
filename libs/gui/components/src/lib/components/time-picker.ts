@@ -9,7 +9,13 @@ import type { GuiTime } from './time-input';
 import type { GuiTimeList } from './time-list';
 import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
 import { fieldPanel, GUIPopupController } from '../controllers/popup.controller';
-import { buildTimeOptions, isTimeDisabled, type HourFormat, type TimeRange } from '../utils/time';
+import {
+  adjacentTimeOptionIndex,
+  buildTimeOptions,
+  isTimeDisabled,
+  type HourFormat,
+  type TimeRange,
+} from '../utils/time';
 import { timeBoundsError } from '../utils/parts';
 import { addErrors, addIcon, addLabel, addPickerPanel } from '../utils/templates';
 import { boundsValidity, GuiFormControl, type GuiValidity } from '../gui-form-control';
@@ -23,7 +29,7 @@ import {
   valueEvents,
   type GuiInputErrorEventDetail,
 } from '../utils/events';
-import { message, requiredName } from '../utils/messages';
+import { requiredName } from '../utils/messages';
 
 /**
  * A time field with a list of times in a popup.
@@ -367,7 +373,7 @@ export class GuiTimePicker extends GuiFormControl {
     });
     if (boundsError) return boundsError;
     if (isTimeDisabled(value, this.disabledRanges)) {
-      return message('disabledTimeRange', this.disabledRangeMessage);
+      return requiredName('disabledTimeRange', this.disabledRangeMessage);
     }
     return null;
   }
@@ -408,13 +414,8 @@ export class GuiTimePicker extends GuiFormControl {
     });
     if (!options.length) return;
 
-    const currentIndex = options.findIndex((option) => option.value === this.value);
-    let index =
-      currentIndex === -1 ? (direction === 1 ? 0 : options.length - 1) : currentIndex + direction;
-    while (index >= 0 && index < options.length && options[index].disabled) {
-      index += direction;
-    }
-    if (index < 0 || index >= options.length) return;
+    const index = adjacentTimeOptionIndex(options, this.value, direction);
+    if (index === -1) return;
 
     this.commitValue(options[index].value);
     this._popup.show();

@@ -274,6 +274,31 @@ describe('gui-multi-range-date', () => {
     });
   });
 
+  describe('enter', () => {
+    it('fires gui-range-click only for the range Enter adds', () => {
+      const onRangeClick = cy.spy().as('rangeClick');
+      cy.mount(
+        html`<gui-multi-range-date
+          label="Stay"
+          locale-id="en-US"
+          .value=${june}
+          @gui-range-click=${onRangeClick}
+        ></gui-multi-range-date>`,
+      );
+
+      typeDate('start', '03', '15', '2026');
+      cy.focused().type('{enter}');
+      cy.get('@rangeClick').should('not.have.been.called');
+
+      typeDate('end', '03', '18', '2026');
+      cy.focused().type('{enter}');
+      cy.get('@rangeClick').should('have.been.calledOnce');
+      cy.get('@rangeClick')
+        .its('lastCall.args.0.detail.range')
+        .should('deep.equal', { start: '2026-03-15', end: '2026-03-18' });
+    });
+  });
+
   describe('keyboard', () => {
     it('steps a part with the arrow keys', () => {
       cy.mount(html`<gui-multi-range-date label="Stay" locale-id="en-US"></gui-multi-range-date>`);

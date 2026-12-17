@@ -183,6 +183,81 @@ describe('gui-range-date-time-calendar', () => {
     });
   });
 
+  describe('time errors', () => {
+    it('clears the error of a typed time once the time is corrected', () => {
+      const onInputError = cy.spy().as('inputError');
+      cy.mount(
+        html`<gui-range-date-time-calendar
+          label="Rental"
+          locale-id="en-US"
+          hour-format="24"
+          allow-custom-time
+          max-date-time="2026-06-18T12:00:00"
+          .value=${june}
+          @gui-input-error=${onInputError}
+        ></gui-range-date-time-calendar>`,
+      );
+
+      day('2026-06-16').click();
+      day('2026-06-18').click();
+      picker('end').find('gui-time input[data-type="hour"]').type('{selectAll}13');
+      cy.get('@inputError').its('lastCall.args.0.detail.message').should('not.equal', '');
+
+      picker('end').find('gui-time input[data-type="hour"]').type('{selectAll}11');
+      cy.get('@inputError').its('lastCall.args.0.detail.message').should('equal', '');
+    });
+  });
+
+  describe('form', () => {
+    it('blocks submission while a custom time is partly typed', () => {
+      cy.mount(
+        html`<form>
+          <gui-range-date-time-calendar
+            name="rental"
+            label="Rental"
+            locale-id="en-US"
+            hour-format="24"
+            allow-custom-time
+            .value=${june}
+          ></gui-range-date-time-calendar>
+        </form>`,
+      );
+      cy.get('form').should(([form]) =>
+        expect((form as HTMLFormElement).checkValidity()).to.equal(true),
+      );
+
+      // The parts take what was typed when the focus leaves the part.
+      picker('start').find('gui-time input[data-type="minute"]').clear();
+      picker('start').find('gui-time input[data-type="hour"]').focus();
+
+      cy.get('form').should(([form]) =>
+        expect((form as HTMLFormElement).checkValidity()).to.equal(false),
+      );
+      element().should(([el]) => expect(el.validity?.badInput).to.equal(true));
+    });
+
+    it('closes an open time list on reset', () => {
+      cy.mount(
+        html`<form>
+          <gui-range-date-time-calendar
+            name="rental"
+            label="Rental"
+            locale-id="en-US"
+            .value=${june}
+          ></gui-range-date-time-calendar>
+        </form>`,
+      );
+
+      picker('start').find('gui-time input[data-type="hour"]').click();
+      cy.get(`${tag} .gui-range-date-time-calendar__time-column.is-open`).should('exist');
+
+      cy.get('form').then(([form]) => (form as HTMLFormElement).reset());
+
+      cy.get(`${tag} .gui-range-date-time-calendar__time-column.is-open`).should('not.exist');
+      cy.get(`${tag} .gui-time-list`).should('not.exist');
+    });
+  });
+
   describe('states', () => {
     it('ignores picks while read-only', () => {
       const onInput = cy.spy().as('input');

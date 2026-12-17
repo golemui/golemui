@@ -269,6 +269,30 @@ describe('gui-date-time-picker', () => {
     });
   });
 
+  describe('form', () => {
+    it('drops a day picked in the calendar on reset', () => {
+      cy.clock(new Date(2026, 2, 10).getTime(), ['Date']);
+      cy.mount(
+        html`<form>
+          <gui-date-time-picker name="at" label="At" locale-id="en-US"></gui-date-time-picker>
+        </form>`,
+      );
+
+      toggle().click();
+      day('2026-03-18').click();
+      day('2026-03-18').should('have.attr', 'aria-selected', 'true');
+      toggle().click();
+      calendar().should('not.exist');
+
+      cy.get('form').then(([form]) => (form as HTMLFormElement).reset());
+
+      part('day').should('have.value', '');
+      toggle().click();
+      day('2026-03-18').should('have.attr', 'aria-selected', 'false');
+      element().should(([el]) => expect(el.value).to.equal(undefined));
+    });
+  });
+
   describe('keyboard', () => {
     it('picks another day with the arrow keys and Enter, keeping the popup open', () => {
       const onInput = cy.spy().as('input');

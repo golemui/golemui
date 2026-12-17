@@ -41,7 +41,7 @@ import {
   valueEvents,
   type GuiInputErrorEventDetail,
 } from '../utils/events';
-import { message, optionalName } from '../utils/messages';
+import { message, optionalName, requiredName } from '../utils/messages';
 
 const TIME_PART_TYPES: readonly DateTimePartType[] = ['hour', 'minute'];
 
@@ -400,9 +400,9 @@ export class GuiRangeTimeInput extends GuiFormControl {
     return resolveRangeEndpoints(start, end, {
       validate: (ordered) =>
         compareISOTimes(ordered.end, ordered.start) <= 0
-          ? message('timeRangeOrder', this.rangeOrderMessage)
+          ? requiredName('timeRangeOrder', this.rangeOrderMessage)
           : isTimeRangeDisabled(ordered.start, ordered.end, this.disabledRanges)
-            ? message('disabledTimeRange', this.disabledRangeMessage)
+            ? requiredName('disabledTimeRange', this.disabledRangeMessage)
             : null,
     });
   }
@@ -495,7 +495,7 @@ export class GuiRangeTimeInput extends GuiFormControl {
     const resolved = this.resolve(this.parseGroup('start', false), this.parseGroup('end', false));
     if (resolved.kind === 'invalid') return resolved.message;
     if (resolved.kind === 'complete') return null;
-    return message('incompleteTime', this.incompleteMessage);
+    return requiredName('incompleteTime', this.incompleteMessage);
   }
 
   /** Also refills the parts, which the reset emptied, and drops the error they showed. */
@@ -531,7 +531,7 @@ export class GuiRangeTimeInput extends GuiFormControl {
       this.value = undefined;
     }
     dispatchValue(this, null);
-    this._parts.surfaceInputError(message('incompleteTime', this.incompleteMessage));
+    this._parts.surfaceInputError(requiredName('incompleteTime', this.incompleteMessage));
   }
 
   /**

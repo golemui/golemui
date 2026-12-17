@@ -270,6 +270,51 @@ describe('gui-multi-range-date-time', () => {
     });
   });
 
+  describe('enter', () => {
+    it('fires gui-range-click only for the range Enter adds', () => {
+      const onRangeClick = cy.spy().as('rangeClick');
+      cy.mount(
+        html`<gui-multi-range-date-time
+          label="Shifts"
+          locale-id="en-US"
+          hour-format="24"
+          .value=${june}
+          @gui-range-click=${onRangeClick}
+        ></gui-multi-range-date-time>`,
+      );
+
+      typeEndpoint('start', ['03', '15', '2026', '10', '00']);
+      cy.focused().type('{enter}');
+      cy.get('@rangeClick').should('not.have.been.called');
+
+      typeEndpoint('end', ['03', '18', '2026', '12', '00']);
+      cy.focused().type('{enter}');
+      cy.get('@rangeClick').should('have.been.calledOnce');
+      cy.get('@rangeClick')
+        .its('lastCall.args.0.detail.range')
+        .should('deep.equal', { start: '2026-03-15T10:00:00', end: '2026-03-18T12:00:00' });
+    });
+
+    it('edits a range with no end, with its start as the end', () => {
+      cy.mount(
+        html`<gui-multi-range-date-time
+          label="Shifts"
+          locale-id="en-US"
+          hour-format="24"
+          allow-edit
+          .value=${[{ start: '2026-03-15T10:00:00' }]}
+        ></gui-multi-range-date-time>`,
+      );
+
+      pills().first().click({ force: true });
+      pills().first().type('e', { force: true });
+
+      part('start', 'day').should('have.value', '15');
+      part('end', 'day').should('have.value', '15');
+      part('end', 'hour').should('have.value', '10');
+    });
+  });
+
   describe('keyboard', () => {
     it('steps a part and toggles AM/PM with the arrow keys', () => {
       cy.mount(

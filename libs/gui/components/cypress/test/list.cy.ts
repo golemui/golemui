@@ -177,6 +177,24 @@ describe('gui-list', () => {
       activeItem(0);
     });
 
+    it('pages to the nearest enabled item when the items past the page are disabled', () => {
+      const items = Array.from({ length: 10 }, (_, i) => ({
+        label: `Item ${i}`,
+        value: `item-${i}`,
+        disabled: i < 2 || i > 4,
+      }));
+      cy.mount(
+        html`<gui-list uid="colors" height="120" item-height="40" .items=${items}></gui-list>`,
+      );
+
+      element().focus().type('{downArrow}');
+      activeItem(2);
+      element().type('{pageDown}');
+      activeItem(4);
+      element().type('{pageUp}');
+      activeItem(2);
+    });
+
     it('moves the active item to the last enabled one when the items shrink past it', () => {
       const onFocus = cy.spy().as('focus');
       const onChange = cy.spy().as('change');

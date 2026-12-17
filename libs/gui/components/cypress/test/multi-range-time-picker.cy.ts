@@ -298,6 +298,29 @@ describe('gui-multi-range-time-picker', () => {
   });
 
   describe('keyboard', () => {
+    it('steps a time off the minute step to the next and previous times', () => {
+      cy.mount(
+        html`<gui-multi-range-time-picker
+          label="Shift"
+          locale-id="en-US"
+          minute-step="15"
+          allow-edit
+          .value=${[{ start: '10:07:00', end: '12:07:00' }]}
+        ></gui-multi-range-time-picker>`,
+      );
+
+      // Editing a pill loads its range into the field.
+      pills().first().click({ force: true });
+      pills().first().type('e', { force: true });
+      part('start', 'minute').should('have.value', '07');
+      part('start', 'hour').trigger('keydown', { key: 'ArrowDown' });
+      part('start', 'hour').should('have.value', '10');
+      part('start', 'minute').should('have.value', '15');
+      part('end', 'hour').trigger('keydown', { key: 'ArrowUp' });
+      part('end', 'hour').should('have.value', '12');
+      part('end', 'minute').should('have.value', '00');
+    });
+
     it('steps each endpoint through its list with the arrow keys and commits with Enter', () => {
       const onChange = cy.spy().as('change');
       cy.mount(

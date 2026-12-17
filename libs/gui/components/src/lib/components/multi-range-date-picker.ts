@@ -11,6 +11,7 @@ import { fieldPanel, GUIPopupController } from '../controllers/popup.controller'
 import { addErrors, addIcon, addLabel, addPickerPanel } from '../utils/templates';
 import type { DateRange } from '../types';
 import { GuiFormControl, type GuiValidity } from '../gui-form-control';
+import { rangeKey } from '../utils/pill-ranges';
 import { dateRangesValidity } from '../utils/range-validity';
 import {
   dispatchBlur,
@@ -275,6 +276,11 @@ export class GuiMultiRangeDatePicker extends GuiFormControl {
     );
   }
 
+  /** The first field of the start, which the user types in: the pills come before it. */
+  protected override validationAnchor(): HTMLElement | undefined {
+    return this.querySelector<HTMLElement>('input[data-group="start"]') ?? undefined;
+  }
+
   override render() {
     const datePickerIcon = addIcon('datePicker', { icon: this.icon });
 
@@ -424,7 +430,11 @@ export class GuiMultiRangeDatePicker extends GuiFormControl {
   private onDateInput(event: CustomEvent) {
     event.stopPropagation();
     const value = event.detail.value as DateRange[] | undefined;
+    // Only a range the user added is checked here: a removal adds none, and a range set from code
+    // is reported by validate(), so it must not undo what the user does to the other ranges.
+    const known = new Set((this.value ?? []).map(rangeKey));
     for (const range of value ?? []) {
+      if (known.has(rangeKey(range))) continue;
       const error = this.rangeError(range);
       if (error) {
         this.rejectTypedRange(range, error);

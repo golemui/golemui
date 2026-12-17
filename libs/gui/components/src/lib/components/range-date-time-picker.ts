@@ -306,6 +306,15 @@ export class GuiRangeDateTimePicker extends GuiFormControl {
     );
   }
 
+  /** Also drops the working range: a reset leaves only the value. */
+  override formResetCallback(): void {
+    super.formResetCallback();
+    this._workingStart = undefined;
+    this._workingEnd = undefined;
+    this._workingStartTime = undefined;
+    this._workingEndTime = undefined;
+  }
+
   override render() {
     const datePickerIcon = addIcon('datePicker', { icon: this.icon });
 
