@@ -1,7 +1,9 @@
 import { html } from 'lit';
+import type { ChartRenderer } from '../chart/types';
 import '../components/alert';
 import '../components/badge';
 import '../components/breadcrumb';
+import '../components/chart';
 import '../components/checkbox';
 import '../components/checkbox-group';
 import '../components/dialog';
@@ -28,6 +30,24 @@ import '../components/tabs';
 import '../components/textinput';
 import '../components/toast';
 import '../components/tooltip';
+
+/**
+ * What the server render asks of the charts' renderer and loader: nothing, since a chart draws on
+ * the client only.
+ */
+export const chartCalls = { mount: 0, load: 0 };
+
+const chartRenderer: ChartRenderer = {
+  mount() {
+    chartCalls.mount++;
+    throw new Error('A chart is never drawn on the server.');
+  },
+};
+
+const loadChartRenderer = () => {
+  chartCalls.load++;
+  return Promise.resolve(chartRenderer);
+};
 
 /**
  * A page of elements shared by the server render and the resume specs: elements that render
@@ -178,6 +198,28 @@ export const serverTemplate = () =>
       locale-id="en-US"
     ></gui-progress>
     <gui-spinner label="Checking your coupon"></gui-spinner>
+    <!-- Properties, so the renderer and the loader reach the server render only: it must call
+    neither. The client has no renderer, so it shows that charts are not configured. -->
+    <gui-chart
+      uid="seats-chart"
+      chart-type="bar"
+      caption="Seats by month"
+      ratio="4/3"
+      locale-id="en-US"
+      x="month"
+      rows='[{"month":"Jan","seats":8},{"month":"Feb","seats":12}]'
+      series='[{"key":"seats","name":"Seats"}]'
+      .dependencies=${{ charts: chartRenderer }}
+    ></gui-chart>
+    <gui-chart
+      uid="usage-chart"
+      chart-type="line"
+      caption="Usage by month"
+      x="month"
+      rows='[{"month":"Jan","usage":30}]'
+      series='[{"key":"usage","name":"Usage"}]'
+      .dependencies=${{ charts: loadChartRenderer }}
+    ></gui-chart>
     <gui-table>
       <table>
         <caption>

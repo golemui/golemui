@@ -51,6 +51,7 @@ export const layoutWidgets = ['accordion', 'card', 'grid', 'sidebar', 'tabs'] as
 export const displayWidgets = [
   'alert',
   'badge',
+  'chart',
   'image',
   'markdownText',
   'progress',

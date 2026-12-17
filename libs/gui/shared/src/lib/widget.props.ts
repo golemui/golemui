@@ -952,6 +952,32 @@ export type TableProps = {
   emptyMessage?: Localizable;
 };
 
+/** The kind of chart a chart widget draws. */
+export type ChartWidgetType = 'bar' | 'line' | 'area';
+
+/** A chart's series: the key of each row whose value it draws, and its name in the legend. */
+export type ChartWidgetSeries = {
+  /** The key of each row whose value the series draws. */
+  key: string;
+  /** The series' name, in the legend and the tooltip. */
+  name: Localizable;
+};
+
+export type ChartProps = {
+  /** The kind of chart: `bar`, `line` or `area`. */
+  chartType: ChartWidgetType;
+  /** The chart's name, shown below it. Screen readers announce it with the chart. */
+  caption: Localizable;
+  /** The rows, in order: one category each. */
+  rows: TableRow[];
+  /** The key of each row that holds its category, shown along the axis. */
+  x: string;
+  /** The series, in order. The legend shows when there are two or more. */
+  series: ChartWidgetSeries[];
+  /** The proportions of the chart's box. Defaults to `16/9`. */
+  ratio?: ImageRatio;
+};
+
 export type MarkdownTextProps = {
   md: string;
 };

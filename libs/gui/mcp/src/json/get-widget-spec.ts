@@ -461,6 +461,26 @@ const EXAMPLES: Record<string, Record<string, unknown>> = {
       emptyMessage: 'No open orders',
     },
   },
+  chart: {
+    uid: 'revenueChart',
+    kind: 'display',
+    type: 'chart',
+    on: { click: 'pickQuarter' },
+    props: {
+      chartType: 'bar',
+      caption: 'Revenue by quarter',
+      ratio: '16/9',
+      rows: [
+        { quarter: 'Q1', y2025: 12, y2026: 14 },
+        { quarter: 'Q2', y2025: 18, y2026: 21 },
+      ],
+      x: 'quarter',
+      series: [
+        { key: 'y2025', name: '2025' },
+        { key: 'y2026', name: '2026' },
+      ],
+    },
+  },
   markdownText: {
     kind: 'display',
     type: 'markdownText',
@@ -822,6 +842,14 @@ const NOTES: Record<string, string[]> = {
     'Column `type`: `text` (default) shows the value as it is; `number` formats it in the form\'s language (and aligns it at the end unless `align` says otherwise); `date` formats an ISO date such as `"2026-11-20"`. Pass numbers and ISO dates, not formatted strings: the widget formats them. A value that doesn\'t parse is shown as it is.',
     '`rows` is a list written in the definition (or in a state override such as `"rows.<stateName>"`), or the whole list from the data with a value that is exactly one `{{ }}`: `"rows": "{{ $form.orders }}"`. Strings inside a written `rows` list do NOT interpolate `{{ }}`. Keep a table to a few dozen rows: there is no sorting, paging, row selection or row actions.',
     'A table wider than its cell scrolls sideways inside its own region, never the page, and the region is keyboard-focusable while it does. Labels and the caption are localizable; cell text is not translated.',
+  ],
+  chart: [
+    'REQUIRES a renderer in the form init config: `dependencies: { charts }`, a `ChartRenderer` that the host writes for its own charts library, or a function that returns a promise of one. GolemUI ships no charts library. Without it the chart shows "Charts are not configured" in its box. Call `get_concept({ concept: "host-services" })`.',
+    'A bar, line or area chart. `props.chartType` (`bar`, `line` or `area`), `props.caption`, `props.rows`, `props.x` and `props.series` are REQUIRED. `caption` (localizable) names the chart for screen readers and shows below it. `rows` is an array of objects, one category each, every value a string, a number, a boolean or null. `x` is the key of each row that holds its category. `series` is an array of `{ key, name }`: `key` is the key of each row whose number the series draws, `name` (localizable) its name in the legend, which shows with two series or more.',
+    "`x` and every `series[].key` must be keys of the rows: a key that no row has draws nothing, and `validate_form_definition` reports it as `chartKey` when `rows` is written in the definition. Pass numbers, not formatted strings: the renderer formats them in the form's language.",
+    '`rows` is a list written in the definition (or in a state override such as `"rows.<stateName>"`), or the whole list from the data with a value that is exactly one `{{ }}`: `"rows": "{{ $form.sales }}"`. Strings inside a written `rows` list do NOT interpolate `{{ }}`. With no rows the box shows "No data to show".',
+    '`props.ratio` is one of `"1/1"`, `"4/3"`, `"3/2"`, `"16/9"` (the default), `"21/9"`: the chart fills the width of its cell and takes its height from the ratio. There are no library options in the definition (no colours, no `options`, no axis settings): the theme gives the colours, and the host changes the rest in its renderer.',
+    'When the user picks a point, the chart sends its `click` event with the detail `{ row, seriesKey, value }`: the index of the row, the key of the series and its value. Map it in `on: { click: "<action>" }`. There is no `pie`, no stacked bar and no chart that mixes bars and lines.',
   ],
   spinner: [
     'An indeterminate spinner for a wait of unknown length. Show it only while a named state holds: `include: { in: ["loading"] }` with a state such as `"loading": "$form.status === \'loading\'"`. Call `get_concept({ concept: "states" })` for the pattern.',

@@ -303,3 +303,29 @@ code {
 .pg-icon-arrow:dir(rtl)::before {
   content: '←';
 }
+
+// Charts side by side, one per renderer, in a box the user can resize by its corner.
+.pg-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: var(--gui-space-4);
+  align-items: start;
+}
+
+.pg-resizable {
+  display: grid;
+  gap: var(--gui-space-2);
+  min-inline-size: 8rem;
+  max-inline-size: 100%;
+  overflow: hidden;
+  resize: horizontal;
+  padding: var(--gui-space-3);
+  border: 1px dashed var(--gui-border-default);
+  border-radius: var(--gui-radius-md);
+
+  > h3 {
+    margin: 0;
+    font-size: var(--gui-font-xs);
+    color: var(--gui-text-secondary);
+  }
+}

@@ -1,4 +1,5 @@
 import { html } from 'lit';
+import type { ChartRenderer } from '../../src/lib/chart/types';
 import { toast } from '../../src/lib/components/toast';
 import { GUIAnchorController } from '../../src/lib/controllers/anchor.controller';
 import { options } from '../support/elements';
@@ -109,6 +110,50 @@ describe('a strict style-src-attr policy', () => {
     cy.get('gui-progress .gui-progress__value').should('have.text', '80%');
     cy.get('gui-spinner').invoke('prop', 'label', 'Still loading');
     cy.get('gui-spinner [role="status"]').should('have.text', 'Still loading');
+    expectNoViolations();
+  });
+
+  it('allows a gui-chart to mount, resize, show its messages and destroy', () => {
+    // A renderer that sizes what it draws through the CSSOM, as Chart.js does with its canvas.
+    const renderer: ChartRenderer = {
+      mount(element) {
+        const drawn = element.appendChild(document.createElement('div'));
+        drawn.className = 'csp-chart';
+        return {
+          update: () => undefined,
+          resize: (width, height) => {
+            drawn.style.width = `${width}px`;
+            drawn.style.height = `${height}px`;
+          },
+          destroy: () => drawn.remove(),
+        };
+      },
+    };
+    const rows = [{ quarter: 'Q1', revenue: 12 }];
+    cy.mount(
+      html`<div id="csp-charts">
+        <gui-chart
+          caption="Revenue"
+          x="quarter"
+          ratio="4/3"
+          .rows=${rows}
+          .series=${[{ key: 'revenue', name: 'Revenue' }]}
+          .dependencies=${{ charts: renderer }}
+        ></gui-chart>
+        <gui-chart caption="Revenue"></gui-chart>
+      </div>`,
+    );
+    cy.get('#csp-charts').then(([container]) =>
+      container.style.setProperty('inline-size', '320px'),
+    );
+    cy.get('.csp-chart').should('have.css', 'width', '320px');
+    cy.get('#csp-charts').then(([container]) =>
+      container.style.setProperty('inline-size', '240px'),
+    );
+    cy.get('.csp-chart').should('have.css', 'height', '180px');
+    cy.get('gui-chart').first().invoke('prop', 'rows', []);
+    cy.get('gui-chart .gui-chart__message').should('have.length', 2);
+    cy.get('.csp-chart').should('not.exist');
     expectNoViolations();
   });
 

@@ -1,0 +1,10 @@
+// The proportions a box can take, width to height, by the name of its `--ratio-*` modifier:
+// `.gui-image` and `gui-chart` both use them. Classes, not inline styles, so a strict CSP allows
+// them.
+$gui-ratios: (
+  '1-1': '1 / 1',
+  '4-3': '4 / 3',
+  '3-2': '3 / 2',
+  '16-9': '16 / 9',
+  '21-9': '21 / 9',
+);

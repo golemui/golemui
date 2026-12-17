@@ -1077,6 +1077,56 @@ describe('json_validate_form_definition', () => {
     });
   });
 
+  describe('chart keys', () => {
+    const chart = (props: Record<string, unknown>) => ({
+      formDefinition: {
+        form: [
+          {
+            uid: 'revenue',
+            kind: 'display',
+            type: 'chart',
+            props: {
+              chartType: 'bar',
+              caption: 'Revenue',
+              rows: [{ quarter: 'Q1', y2025: 12 }],
+              x: 'quarter',
+              series: [{ key: 'y2025', name: '2025' }],
+              ...props,
+            },
+          },
+        ],
+      },
+    });
+    const chartErrors = (r: ReturnType<typeof validateFormDefinition>) =>
+      r.errors.filter((e) => e.keyword === 'chartKey');
+
+    it('accepts a chart whose x and series keys are keys of its rows', () => {
+      const r = validateFormDefinition(chart({}));
+
+      expect(r.errors).toEqual([]);
+      expect(r.valid).toBe(true);
+    });
+
+    it('rejects an x and a series key that no row has, which the schema alone accepts', () => {
+      const r = validateFormDefinition(
+        chart({ x: 'month', series: [{ key: 'y2024', name: '2024' }] }),
+      );
+
+      expect(r.valid).toBe(false);
+      expect(chartErrors(r).map((e) => e.path)).toEqual([
+        '/form/0/props/x',
+        '/form/0/props/series/0/key',
+      ]);
+    });
+
+    it('accepts any keys when the rows come from the data', () => {
+      const r = validateFormDefinition(chart({ rows: '{{ $form.sales }}', x: 'month' }));
+
+      expect(chartErrors(r)).toEqual([]);
+      expect(r.valid).toBe(true);
+    });
+  });
+
   describe('boolean validator semantics (the mandatory-checkbox trap)', () => {
     const booleanWarnings = (r: ReturnType<typeof validateFormDefinition>) =>
       r.warnings.filter((w) => w.keyword === 'booleanValidator');

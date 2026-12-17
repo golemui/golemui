@@ -8,6 +8,7 @@ export { GuiBreadcrumb, GuiBreadcrumbEvents } from './lib/components/breadcrumb'
 export { GuiButton } from './lib/components/button';
 export { GuiCalendar, GuiCalendarEvents } from './lib/components/calendar';
 export type { CalendarDay } from './lib/components/calendar';
+export { GuiChart, GuiChartEvents, type GuiChartRatio } from './lib/components/chart';
 export { GuiCheckbox, GuiCheckboxEvents } from './lib/components/checkbox';
 export { GuiCheckboxGroup, GuiCheckboxGroupEvents } from './lib/components/checkbox-group';
 export type { GuiCheckboxGroupProps } from './lib/components/checkbox-group';
@@ -203,6 +204,21 @@ export type {
   UploadService,
 } from './lib/types';
 export type { GuiItemRenderContext, GuiItemRenderer, GuiItemState } from './lib/utils/item-content';
+
+// ─── Charts: the contract of the renderer the host writes ───
+
+export type {
+  ChartCell,
+  ChartContext,
+  ChartHandle,
+  ChartRenderer,
+  ChartRendererSource,
+  ChartRow,
+  ChartSelectDetail,
+  ChartSeries,
+  ChartSpec,
+  ChartType,
+} from './lib/chart/types';
 
 // ─── Messages ───
 

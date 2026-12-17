@@ -72,6 +72,7 @@ export const guiWidgetManifest: readonly WidgetManifestEntry[] = [
   { type: 'tabs', schemaFile: 'tabs.schema.json', kind: 'layout' },
   { type: 'alert', schemaFile: 'alert.schema.json', kind: 'display' },
   { type: 'badge', schemaFile: 'badge.schema.json', kind: 'display' },
+  { type: 'chart', schemaFile: 'chart.schema.json', kind: 'display' },
   { type: 'image', schemaFile: 'image.schema.json', kind: 'display' },
   { type: 'markdownText', schemaFile: 'markdowntext.schema.json', kind: 'display' },
   { type: 'progress', schemaFile: 'progress.schema.json', kind: 'display' },

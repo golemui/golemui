@@ -17,6 +17,7 @@ import menuChunk from './tabs/menu.form-chunk.json';
 import markdownTextChunk from './tabs/markdown-text.form-chunk.json';
 import accordionChunk from './tabs/accordion.form-chunk.json';
 import cardChunk from './tabs/card.form-chunk.json';
+import chartChunk from './tabs/chart.form-chunk.json';
 import gridChunk from './tabs/grid.form-chunk.json';
 import sidebarChunk from './tabs/sidebar.form-chunk.json';
 import textinputChunk from './tabs/textinput.form-chunk.json';
@@ -86,6 +87,7 @@ const chunks: Record<string, unknown> = {
   './tabs/markdown-text.form-chunk.json': markdownTextChunk,
   './tabs/accordion.form-chunk.json': accordionChunk,
   './tabs/card.form-chunk.json': cardChunk,
+  './tabs/chart.form-chunk.json': chartChunk,
   './tabs/grid.form-chunk.json': gridChunk,
   './tabs/sidebar.form-chunk.json': sidebarChunk,
   './tabs/textinput.form-chunk.json': textinputChunk,
@@ -226,6 +228,18 @@ const data = {
         firstName: 'Diana',
         lastName: 'Rodriguez',
       },
+    ],
+  },
+  charts: {
+    march: 210,
+    visits: [
+      { day: 'Mon', web: 1200, ios: 640, android: 520 },
+      { day: 'Tue', web: 1350, ios: 700, android: 610 },
+      { day: 'Wed', web: 1280, ios: 720, android: 590 },
+      { day: 'Thu', web: 1500, ios: 810, android: 690 },
+      { day: 'Fri', web: 1620, ios: 900, android: 760 },
+      { day: 'Sat', web: 980, ios: 1100, android: 940 },
+      { day: 'Sun', web: 870, ios: 1050, android: 900 },
     ],
   },
   cards: {

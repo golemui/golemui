@@ -60,6 +60,7 @@ import sidebarSchemaJson from './lib/components/sidebar.schema.json';
 import tabsSchemaJson from './lib/components/tabs.schema.json';
 import alertSchemaJson from './lib/components/alert.schema.json';
 import badgeSchemaJson from './lib/components/badge.schema.json';
+import chartSchemaJson from './lib/components/chart.schema.json';
 import imageSchemaJson from './lib/components/image.schema.json';
 import markdowntextSchemaJson from './lib/components/markdowntext.schema.json';
 import progressSchemaJson from './lib/components/progress.schema.json';
@@ -136,6 +137,7 @@ export const sidebarSchema: Record<string, unknown> = sidebarSchemaJson;
 export const tabsSchema: Record<string, unknown> = tabsSchemaJson;
 export const alertSchema: Record<string, unknown> = alertSchemaJson;
 export const badgeSchema: Record<string, unknown> = badgeSchemaJson;
+export const chartSchema: Record<string, unknown> = chartSchemaJson;
 export const imageSchema: Record<string, unknown> = imageSchemaJson;
 export const markdowntextSchema: Record<string, unknown> = markdowntextSchemaJson;
 export const progressSchema: Record<string, unknown> = progressSchemaJson;
@@ -205,6 +207,7 @@ export const COMPONENT_SCHEMAS_BY_TYPE = {
   tabs: tabsSchema,
   alert: alertSchema,
   badge: badgeSchema,
+  chart: chartSchema,
   image: imageSchema,
   markdownText: markdowntextSchema,
   progress: progressSchema,
