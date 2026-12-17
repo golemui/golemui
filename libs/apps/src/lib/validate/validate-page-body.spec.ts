@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AppCatalog } from '../catalog/app-catalog';
+import type { AppCatalog, AppPropShape } from '../catalog/app-catalog';
 import type { AppIssue, AppIssueCode } from '../issues/app-issue';
 import { validatorIssueCodes } from '../issues/app-issue';
 import type { ValidatePageBodyOptions } from './validate-page-body';
@@ -302,6 +302,52 @@ const wrongProps: WrongPageBody[] = [
         'INVALID_TYPE',
         '/body/0/props/addLabel',
         'Invalid prop "addLabel" of widget "lines": expected a string, got the number 5.',
+      ),
+    ],
+  },
+  {
+    name: 'a prop near `template` with a state suffix: no hint, because `template` takes no suffix',
+    pageBody: {
+      states: { compact: 'true' },
+      body: [
+        {
+          kind: 'input',
+          type: 'repeater',
+          path: 'lines',
+          props: { template: grid([]), 'templte.compact': 5, 'addLabl.compact': 'Add' },
+        },
+      ],
+    },
+    issues: [
+      issue(
+        'UNKNOWN_KEY',
+        '/body/0/props/templte.compact',
+        'Unknown key "templte.compact" on the props of widget "lines". Allowed keys: template, addLabel.',
+      ),
+      issue(
+        'UNKNOWN_KEY',
+        '/body/0/props/addLabl.compact',
+        'Unknown key "addLabl.compact" on the props of widget "lines". Allowed keys: template, addLabel. Did you mean "addLabel.compact"?',
+      ),
+    ],
+  },
+  {
+    name: 'a wrong name near `template` with no state suffix: the hint names `template`',
+    pageBody: {
+      body: [
+        {
+          kind: 'input',
+          type: 'repeater',
+          path: 'lines',
+          props: { template: grid([]), templte: 5 },
+        },
+      ],
+    },
+    issues: [
+      issue(
+        'UNKNOWN_KEY',
+        '/body/0/props/templte',
+        'Unknown key "templte" on the props of widget "lines". Allowed keys: template, addLabel. Did you mean "template"?',
       ),
     ],
   },
@@ -773,6 +819,18 @@ const wrongEvents: WrongPageBody[] = [
     ],
   },
   {
+    name: 'a reference to a handler, which a page body does not have',
+    options: { hostEvents: { saveStarted: {} } },
+    pageBody: { body: [button({ on: { click: 'handlers.save' } })] },
+    issues: [
+      issue(
+        'UNKNOWN_HOST_EVENT',
+        '/body/0/on/click',
+        'Unknown host event "handlers.save" in the event "click" of widget "save". Host events: saveStarted.',
+      ),
+    ],
+  },
+  {
     name: 'a host event on a widget event that it does not list',
     options: { hostEvents: HOST_EVENTS },
     pageBody: { body: [button({ on: { click: 'countriesNeeded' } })] },
@@ -907,6 +965,24 @@ describe('validatePageBody, for a page body that the rules allow', () => {
     };
 
     expect(validatePageBody({ body: [repeater('lines', [])] }, { catalog }).issues).toEqual([]);
+  });
+
+  it('suggests the prop `template` with a state suffix only for a type that is no repeater', () => {
+    const catalog: AppCatalog = {
+      panel: { kind: 'display', events: [], props: { template: { type: 'object' } } },
+    };
+    const pageBody = {
+      states: { compact: 'true' },
+      body: [{ kind: 'display', type: 'panel', props: { 'templte.compact': {} } }],
+    };
+
+    expect(validatePageBody(pageBody, { catalog }).issues).toEqual([
+      issue(
+        'UNKNOWN_KEY',
+        '/body/0/props/templte.compact',
+        'Unknown key "templte.compact" on the props of a widget. Allowed keys: template. Did you mean "template.compact"?',
+      ),
+    ]);
   });
 
   it('reads the prop `template` as a widget only for the type `repeater`', () => {
@@ -1099,6 +1175,75 @@ describe('validatePageBody, for a page body that a rule does not allow', () => {
         'The validator found 150 issues, and this list has the first 100. A list ends at 100 issues or at 1000000 characters of paths and messages.',
       path: '',
     });
+  });
+});
+
+describe('validatePageBody, for a large page body', () => {
+  /** Runs the function on one widget, and checks that it needs less than one second. */
+  function validateInTime(shape: AppPropShape, value: unknown) {
+    const catalog: AppCatalog = {
+      list: { kind: 'display', events: [], props: { items: shape } },
+    };
+    const start = performance.now();
+    const result = validatePageBody(
+      { body: [{ kind: 'display', type: 'list', props: { items: value } }] },
+      { catalog },
+    );
+    expect(performance.now() - start).toBeLessThan(1000);
+    return result;
+  }
+
+  const longEnum: AppPropShape = {
+    enum: Array.from({ length: 500 }, (_unused, index) => `name${index}`),
+  };
+
+  it('builds no text of a message for a value that fits', () => {
+    const items = Array.from({ length: 100_000 }, () => 'name1');
+
+    expect(validateInTime({ type: 'array', items: longEnum }, items).ok).toBe(true);
+  });
+
+  it('builds no text of a message after the list of issues is full', () => {
+    const items = Array.from({ length: 100_000 }, () => 'nam1');
+
+    const { issues } = validateInTime({ type: 'array', items: longEnum }, items);
+
+    expect(issues).toHaveLength(101);
+    expect(issues[99].message).toContain('Did you mean "name1"?');
+    expect(issues[100].message).toContain('found 100000 issues');
+  });
+
+  it('does not copy a long key for each wrong value below it', () => {
+    const shape: AppPropShape = {
+      additionalProperties: { type: 'array', items: { type: 'string' } },
+    };
+    const value = { ['a'.repeat(1_000_000)]: Array.from({ length: 50_000 }, () => 5) };
+
+    const { issues } = validateInTime(shape, value);
+
+    // The path of the first issue fills the list.
+    expect(issues).toHaveLength(2);
+    expect(issues[1].message).toContain('found 50000 issues');
+  });
+
+  it('gives no hint for the name of a state that a message quotes only in part', () => {
+    const declared = 'a'.repeat(20_000);
+    const start = performance.now();
+
+    const { issues } = validate({
+      states: { [declared]: 'true' },
+      body: [custom({ [`size.${declared}b`]: 6 })],
+    });
+
+    expect(performance.now() - start).toBeLessThan(1000);
+    const quoted = `"${'a'.repeat(40)}..."`;
+    expect(issues).toEqual([
+      issue(
+        'UNKNOWN_STATE',
+        `/body/0/size.${declared}b`,
+        `Unknown state ${quoted} in the key "size.${'a'.repeat(35)}..." on a widget. Declared states: ${quoted}.`,
+      ),
+    ]);
   });
 });
 

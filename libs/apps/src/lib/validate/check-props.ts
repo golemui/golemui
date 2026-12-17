@@ -1,6 +1,7 @@
 import type { AppCatalogEntry } from '../catalog/app-catalog.js';
 import { REPEATER_TYPE, ROW_TEMPLATE_PROP, widgetOwner } from '../decode/decode-widget.js';
 import {
+  countInFullList,
   didYouMean,
   reportCostlyIssue,
   reportMissingKey,
@@ -72,14 +73,19 @@ function checkProp(
   }
   const { widget } = placed;
   // A key with a state suffix has the shape of the prop before the suffix.
-  const { name } = splitKeyInState(prop.key);
+  const { name, state } = splitKeyInState(prop.key);
   if (!Object.hasOwn(shapes, name)) {
     reportCostlyIssue(validation.context, 'UNKNOWN_KEY', prop.pointer, () => {
       const names = Object.keys(shapes);
       const noProps = ` The widget type ${quoteText(widget.type)} has no props.`;
       const owner = `the props of ${widgetOwner(widget, widget.kind)}`;
       const allowed = allowedKeysSentence(names, noProps);
-      const hint = didYouMeanKey(prop.key, names);
+      // The decoder refuses a row template with a state suffix, so no hint names that key.
+      const hasNoTemplateHint = widget.type === REPEATER_TYPE && state !== undefined;
+      const hintNames = hasNoTemplateHint
+        ? names.filter((otherName) => otherName !== ROW_TEMPLATE_PROP)
+        : names;
+      const hint = didYouMeanKey(prop.key, hintNames);
       return `Unknown key ${quoteText(prop.key)} on ${owner}.${allowed}${hint}`;
     });
     return;
@@ -89,8 +95,11 @@ function checkProp(
     return;
   }
   const namedShapes = entry.$defs ?? {};
-  reportShapeProblems(prop.value, shapes[name], namedShapes, validation.patterns, (problem) => {
-    reportProblem(problem, prop, validation);
+  reportShapeProblems(prop.value, shapes[name], namedShapes, validation.patterns, (problemOf) => {
+    // Each problem is one issue.
+    if (!countInFullList(validation.context)) {
+      reportProblem(problemOf(), prop, validation);
+    }
   });
 }
 

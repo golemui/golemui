@@ -13,10 +13,29 @@ const MENU_ITEM: AppPropShape = {
   required: ['label'],
 };
 
+/** A node of a tree. The two kinds of a node have the same key for the nodes below them. */
+function nodeOf(kind: string): AppPropShape {
+  return {
+    type: 'object',
+    properties: { child: { $ref: '#/$defs/node' }, kind: { const: kind } },
+    required: ['kind'],
+    additionalProperties: false,
+  };
+}
+
 const NAMED_SHAPES: NamedShapes = {
   menuItem: MENU_ITEM,
   text: { type: 'string' },
   textOrMenu: { anyOf: [{ $ref: '#/$defs/text' }, { $ref: '#/$defs/menuItem' }] },
+  node: { anyOf: [nodeOf('row'), nodeOf('column')] },
+  otherNameOfNode: { $ref: '#/$defs/node' },
+  textOrNode: { anyOf: [{ $ref: '#/$defs/text' }, { $ref: '#/$defs/otherNameOfNode' }] },
+  // A shape that adds a key to another shape. Both shapes name the key `child`.
+  item: { type: 'object', properties: { child: { $ref: '#/$defs/labeledItem' } } },
+  labeledItem: {
+    $ref: '#/$defs/item',
+    properties: { label: { type: 'string' }, child: { $ref: '#/$defs/labeledItem' } },
+  },
 };
 
 const OPTION: AppPropShape = {
@@ -30,12 +49,89 @@ const OBJECT_WITH_A: AppPropShape = { type: 'object', properties: { a: { type: '
 
 function problemsOf(value: unknown, shape: AppPropShape): ShapeProblem[] {
   const problems: ShapeProblem[] = [];
-  const fits = reportShapeProblems(value, shape, NAMED_SHAPES, new Map(), (problem) => {
-    problems.push(problem);
+  const fits = reportShapeProblems(value, shape, NAMED_SHAPES, new Map(), (problemOf) => {
+    problems.push(problemOf());
   });
   // The result says the same as the number of the problems.
   expect(fits).toBe(problems.length === 0);
   return problems;
+}
+
+/** A value with objects inside objects, and the number of times that a check read a `child`. */
+function nestedValue(levels: number, otherKeys: object) {
+  const reads = { count: 0 };
+  let value: object = otherKeys;
+  for (let level = 0; level < levels; level += 1) {
+    const child = value;
+    // `child` is the first key, so a check reads it before the key that tells two shapes apart.
+    value = Object.defineProperty({}, 'child', {
+      enumerable: true,
+      get: () => {
+        reads.count += 1;
+        return child;
+      },
+    });
+    Object.assign(value, otherKeys);
+  }
+  return { value, reads };
+}
+
+/**
+ * Two shapes for each level, `left` and `right`. Each one is a union of the two shapes of the next
+ * level, and the two shapes of the last level are one object. `reads` counts how often a check
+ * reads the branches of a union or the type of the last shape.
+ */
+function shapesWithManyWays(levels: number, otherKeywords: AppPropShape) {
+  const reads = { count: 0 };
+  const last: AppPropShape = {
+    get type(): 'string' {
+      reads.count += 1;
+      return 'string';
+    },
+  };
+  const shapes: { [name: string]: AppPropShape } = {
+    [`left${levels}`]: last,
+    [`right${levels}`]: last,
+  };
+  const unionOf = (branches: readonly AppPropShape[]): AppPropShape => ({
+    get anyOf() {
+      reads.count += 1;
+      return branches;
+    },
+  });
+  for (let level = levels - 1; level >= 0; level -= 1) {
+    const branches: AppPropShape[] = [
+      { ...otherKeywords, $ref: `#/$defs/left${level + 1}` },
+      { ...otherKeywords, $ref: `#/$defs/right${level + 1}` },
+    ];
+    shapes[`left${level}`] = unionOf(branches);
+    shapes[`right${level}`] = unionOf(branches);
+  }
+  return { shapes, reads };
+}
+
+/**
+ * The shapes of a formula with levels of precedence. Each level is an operation of that level or
+ * the next level, and the last level can hold a formula in a group.
+ */
+function formulaShapes(levels: number): NamedShapes {
+  const shapes: { [name: string]: AppPropShape } = {};
+  for (let level = 0; level < levels; level += 1) {
+    const nextLevel: AppPropShape = { $ref: `#/$defs/level${level + 1}` };
+    const operation: AppPropShape = {
+      type: 'object',
+      properties: { operator: { const: `operator${level}` }, left: nextLevel, right: nextLevel },
+      required: ['operator', 'left', 'right'],
+    };
+    shapes[`level${level}`] = { anyOf: [operation, nextLevel] };
+  }
+  const group: AppPropShape = {
+    type: 'object',
+    properties: { group: { $ref: '#/$defs/level0' } },
+    required: ['group'],
+  };
+  shapes[`level${levels}`] = { anyOf: [{ type: 'number' }, group] };
+  return shapes;
 }
 
 function wrongType(pointer: string, expected: string, got: string): ShapeProblem {
@@ -288,6 +384,15 @@ describe('reportShapeProblems', () => {
       ]);
     });
 
+    // The comparison with Ajv has no such shape. With its default options, Ajv accepts an object
+    // with no key "" when `required` has that key. With `allErrors`, Ajv refuses the object.
+    it('reports a missing key whose name is the empty text', () => {
+      expect(problemsOf({}, { required: [''] })).toStrictEqual([
+        { cause: 'missingKey', pointer: '', key: '' },
+      ]);
+      expect(problemsOf({ '': 1 }, { required: [''] })).toStrictEqual([]);
+    });
+
     it('reports a key that a closed object does not name', () => {
       expect(problemsOf({ label: 'a', lable: 'b' }, OPTION)).toStrictEqual([
         { cause: 'unknownKey', pointer: '', key: 'lable', allowedKeys: ['label', 'value'] },
@@ -471,6 +576,97 @@ describe('reportShapeProblems', () => {
       ]);
       expect(problemsOf(5, shape)).toStrictEqual([wrongType('', 'a string', 'the number 5')]);
     });
+
+    it('reports the problems of a branch inside a union inside a union', () => {
+      const shape: AppPropShape = { anyOf: [{ type: 'null' }, { $ref: '#/$defs/textOrMenu' }] };
+      expect(problemsOf({ label: 5 }, shape)).toStrictEqual([
+        wrongType('/label', 'a string', 'the number 5'),
+      ]);
+      expect(problemsOf(true, shape)).toStrictEqual([
+        wrongType('', 'null or a string or an object', 'the boolean true'),
+      ]);
+    });
+
+    it('names two branches with equal words one time, also in an inner union', () => {
+      const shape: AppPropShape = {
+        anyOf: [{ type: 'string' }, { $ref: '#/$defs/textOrMenu' }, { type: ['null', 'object'] }],
+      };
+      expect(problemsOf(5, shape)).toStrictEqual([
+        wrongType('', 'a string or an object or null', 'the number 5'),
+      ]);
+    });
+
+    it('names only the branches of the inner union that has the type of the value', () => {
+      const shape: AppPropShape = { $ref: '#/$defs/textOrNode' };
+      expect(problemsOf({ kind: 'grid' }, shape)).toStrictEqual([
+        wrongValue('', 'an object', 'an object'),
+      ]);
+    });
+
+    it.each([
+      ['fits', 'column', true],
+      ['does not fit', 'grid', false],
+    ])('reads the inside of a nested value that %s only a few times', (_name, kind, fits) => {
+      const { value, reads } = nestedValue(12, { kind });
+
+      expect(fitsShape(value, { $ref: '#/$defs/node' }, NAMED_SHAPES, new Map())).toBe(fits);
+      // Two branches that each read the value inside them would read it 2 ** 12 times.
+      expect(reads.count).toBeLessThan(100);
+    });
+
+    it.each<[string, AppPropShape]>([
+      ['shapes that are only a union', {}],
+      ['shapes with a keyword beside each reference', { minLength: 1 }],
+    ])('reads a shape only a few times when many ways lead to it: %s', (_name, otherKeywords) => {
+      const { shapes, reads } = shapesWithManyWays(12, otherKeywords);
+      const problems: ShapeProblem[] = [];
+
+      reportShapeProblems(5, shapes['left0'], shapes, new Map(), (problemOf) => {
+        problems.push(problemOf());
+      });
+
+      expect(problems).toStrictEqual([wrongType('', 'a string', 'the number 5')]);
+      // Two ways at each of the 12 levels are 2 ** 12 ways.
+      expect(reads.count).toBeLessThan(1000);
+    });
+
+    it.each([
+      ['a value that fits', 1, true],
+      ['a value that does not fit', 'x', false],
+    ])('checks %s against many levels of named unions', (_name, innermost, fits) => {
+      let value: unknown = innermost;
+      for (let level = 0; level < 94; level += 1) {
+        value = { group: value };
+      }
+      const shape: AppPropShape = { $ref: '#/$defs/level0' };
+
+      // With a call for each union of each level, this value fills the call stack.
+      expect(fitsShape(value, shape, formulaShapes(50), new Map())).toBe(fits);
+    });
+
+    it('finds the problem inside a deep value whose shape has many unions at each level', () => {
+      const unionCount = 200;
+      const shapes: { [name: string]: AppPropShape } = {
+        node: { type: 'object', properties: { child: { $ref: '#/$defs/union0' } } },
+      };
+      for (let index = 0; index < unionCount; index += 1) {
+        const next = index === unionCount - 1 ? 'node' : `union${index + 1}`;
+        shapes[`union${index}`] = { anyOf: [{ $ref: `#/$defs/${next}` }, { type: 'null' }] };
+      }
+      let value: unknown = 5;
+      for (let level = 0; level < 94; level += 1) {
+        value = { child: value };
+      }
+      const problems: ShapeProblem[] = [];
+      reportShapeProblems(value, { $ref: '#/$defs/union0' }, shapes, new Map(), (problemOf) => {
+        problems.push(problemOf());
+      });
+
+      // With a call for each union of each level, this value fills the call stack.
+      expect(problems).toStrictEqual([
+        wrongType('/child'.repeat(94), 'an object or null', 'the number 5'),
+      ]);
+    });
   });
 
   describe('$ref', () => {
@@ -500,6 +696,34 @@ describe('reportShapeProblems', () => {
       ]);
       expect(problemsOf({}, shape)).toStrictEqual([
         { cause: 'missingKey', pointer: '', key: 'label' },
+      ]);
+    });
+
+    it('follows a long chain of shapes that are only a reference', () => {
+      const shapes: { [name: string]: AppPropShape } = { last: { type: 'string' } };
+      let first: AppPropShape = { $ref: '#/$defs/last' };
+      for (let index = 0; index < 10_000; index += 1) {
+        shapes[`shape${index}`] = first;
+        first = { $ref: `#/$defs/shape${index}` };
+      }
+
+      expect(fitsShape('a', first, shapes, new Map())).toBe(true);
+      expect(fitsShape(5, first, shapes, new Map())).toBe(false);
+    });
+
+    it('reads a nested value a few times when a shape and its reference have the same key', () => {
+      const { value, reads } = nestedValue(12, { label: 'a' });
+
+      expect(problemsOf(value, { $ref: '#/$defs/labeledItem' })).toStrictEqual([]);
+      // Two reads at each level would read the innermost value 2 ** 12 times.
+      expect(reads.count).toBeLessThan(100);
+    });
+
+    it('reports a wrong value one time when a shape and its reference have the same key', () => {
+      const value = { label: 'a', child: { label: 'b', child: { label: 5 } } };
+
+      expect(problemsOf(value, { $ref: '#/$defs/labeledItem' })).toStrictEqual([
+        wrongType('/child/child/label', 'a string', 'the number 5'),
       ]);
     });
   });
@@ -567,6 +791,33 @@ const PARITY_SHAPES: readonly AppPropShape[] = [
   { $ref: '#/$defs/text', minLength: 3 },
   { $ref: '#/$defs/textOrMenu' },
   { type: 'array', items: { $ref: '#/$defs/textOrMenu' }, maxItems: 2 },
+  { exclusiveMinimum: 0, exclusiveMaximum: 3 },
+  { type: ['integer', 'string'], minimum: 1, maxLength: 1 },
+  { minimum: 1, maximum: 1 },
+  { enum: ['1', 1] },
+  { enum: [{}.toString(), '', 0] },
+  { pattern: '^$' },
+  { pattern: '^\\p{L}+$' },
+  { maxLength: 1, pattern: '^[^a]' },
+  { items: { items: { type: 'integer' } } },
+  { type: 'array', maxItems: 1, items: { maxLength: 1 } },
+  { minItems: 2, maxItems: 2 },
+  { minProperties: 2, maxProperties: 2 },
+  { type: 'object', maxProperties: 1, required: ['a'] },
+  { properties: { a: {} }, additionalProperties: { maxLength: 0 } },
+  { properties: { '': { type: 'number' }, 'a/b': { type: 'number' } } },
+  { additionalProperties: { additionalProperties: false } },
+  { anyOf: [{ required: ['a'] }, { required: ['label'] }] },
+  { anyOf: [{ anyOf: [{ anyOf: [{ const: 1 }] }, { const: 'a' }] }, { const: null }] },
+  { anyOf: [{ $ref: '#/$defs/textOrMenu', minLength: 2 }, { type: 'null' }] },
+  { anyOf: [{ anyOf: [{ minItems: 1 }, { const: 1 }], type: ['array', 'number'] }, { const: '' }] },
+  { anyOf: [{ maxItems: 0 }, { items: { $ref: '#/$defs/text' } }], type: ['array', 'null'] },
+  { $ref: '#/$defs/node' },
+  { $ref: '#/$defs/otherNameOfNode' },
+  { $ref: '#/$defs/textOrNode' },
+  { $ref: '#/$defs/labeledItem' },
+  { type: 'object', $ref: '#/$defs/textOrNode', minProperties: 2 },
+  { anyOf: [{ $ref: '#/$defs/node' }, { $ref: '#/$defs/otherNameOfNode' }, { type: 'null' }] },
 ];
 
 const PARITY_VALUES: readonly unknown[] = [
@@ -626,6 +877,28 @@ const PARITY_VALUES: readonly unknown[] = [
   { a: 'x' },
   { a: 'x', b: 'y' },
   { a: 1, b: 2, c: 3 },
+  '1',
+  '\u00e9',
+  'e\u0301',
+  '\ud83d',
+  'a\nb',
+  '[object Object]',
+  1e21,
+  5e-324,
+  [[1], [2, 3]],
+  [[1], ['a']],
+  ['a', 'b'],
+  { '': 1 },
+  { '': 'a', 'a/b': 1 },
+  { a: '', b: '' },
+  { a: {}, b: {} },
+  { kind: 'row' },
+  { child: { kind: 'row' }, kind: 'column' },
+  { child: { kind: 'grid' }, kind: 'column' },
+  { child: { child: {}, kind: 'row' }, kind: 'row' },
+  { label: 'a', child: { label: 'b', child: {} } },
+  { label: 'a', child: { label: 5 } },
+  { label: 'a', child: 'b' },
 ];
 
 describe('the shape checker and a JSON Schema validator', () => {

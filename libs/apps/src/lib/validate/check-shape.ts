@@ -6,7 +6,7 @@ import { childPointer } from '../decode/json-pointer.js';
 /** The named shapes of one catalog entry, which a shape names with `$ref`. */
 export type NamedShapes = { readonly [name: string]: AppPropShape };
 
-/** The compiled patterns of one call, by the text of the pattern. */
+/** The compiled patterns of one catalog, by the text of the pattern. */
 export type CompiledPatterns = Map<string, RegExp>;
 
 /**
@@ -32,11 +32,27 @@ type TypeName = Extract<NonNullable<AppPropShape['type']>, string>;
 type JsonTypeName = Exclude<TypeName, 'integer'>;
 type Constant = NonNullable<AppPropShape['enum']>[number];
 
+/** Takes a function that builds the problem, so that a caller can count a problem only. */
+export type ReportShapeProblem = (problemOf: () => ShapeProblem) => void;
+
+/** The answers for a named shape, each for one value or for one JSON type. */
+type KnownAnswers<Subject> = Map<AppPropShape, Map<Subject, boolean>>;
+
+/**
+ * The answers that one call keeps. Two branches of an `anyOf` can lead to the same named shape,
+ * for the same value. With no memory, the work doubles at each level at which that happens.
+ */
+type Memory = {
+  fits: KnownAnswers<unknown>;
+  allowsType: KnownAnswers<JsonTypeName>;
+};
+
 type Check = {
   namedShapes: NamedShapes;
   /** Takes each problem. With no function, the check stops at the first problem. */
-  report: ((problem: ShapeProblem) => void) | undefined;
+  report: ReportShapeProblem | undefined;
   patterns: CompiledPatterns;
+  memory: Memory;
 };
 
 type KeywordCheck = (value: unknown, shape: AppPropShape, pointer: string, check: Check) => boolean;
@@ -92,10 +108,71 @@ export function shapeNameOf(reference: string): string {
   return reference.slice(SHAPE_REFERENCE_START.length);
 }
 
+function hasOneKeyword(shape: AppPropShape): boolean {
+  return Object.keys(shape).length === 1;
+}
+
+/**
+ * Gives the shape that a `$ref` names. When that shape is only a `$ref` too, it gives the shape
+ * at the end of the chain. The check of a catalog refuses a chain with no end.
+ */
 function namedShape(reference: string, namedShapes: NamedShapes): AppPropShape {
-  const name = shapeNameOf(reference);
-  // The check of a catalog refuses a reference to a name that the entry does not have.
-  return Object.hasOwn(namedShapes, name) ? namedShapes[name] : EMPTY_SHAPE;
+  let shape: AppPropShape = EMPTY_SHAPE;
+  let nextReference: string | undefined = reference;
+  while (nextReference !== undefined) {
+    const name = shapeNameOf(nextReference);
+    // The check of a catalog refuses a reference to a name that the entry does not have.
+    shape = Object.hasOwn(namedShapes, name) ? namedShapes[name] : EMPTY_SHAPE;
+    nextReference = hasOneKeyword(shape) ? shape.$ref : undefined;
+  }
+  return shape;
+}
+
+/** The shape itself, or the named shape when the shape is only a `$ref`. */
+function shapeBehind(shape: AppPropShape, namedShapes: NamedShapes): AppPropShape {
+  return shape.$ref !== undefined && hasOneKeyword(shape)
+    ? namedShape(shape.$ref, namedShapes)
+    : shape;
+}
+
+/** The branches of a shape that is only an `anyOf`, directly or behind a `$ref`. */
+function branchesOfUnion(
+  shape: AppPropShape,
+  namedShapes: NamedShapes,
+): readonly AppPropShape[] | undefined {
+  const target = shapeBehind(shape, namedShapes);
+  return hasOneKeyword(target) ? target.anyOf : undefined;
+}
+
+/**
+ * Replaces each inner union of a list of branches with the branches of that union. Each shape is
+ * in the result one time. With this list, a value needs one call for all its unions. With one
+ * call for each union, a deep value of a grammar with many named unions fills the call stack.
+ */
+function flatBranchesOf(
+  branches: readonly AppPropShape[],
+  namedShapes: NamedShapes,
+): readonly AppPropShape[] {
+  const flatBranches: AppPropShape[] = [];
+  const seen = new Set<AppPropShape>();
+  const waiting = [...branches];
+  // The list grows inside the loop.
+  for (const branch of waiting) {
+    const target = shapeBehind(branch, namedShapes);
+    if (seen.has(target)) {
+      continue;
+    }
+    seen.add(target);
+    const innerBranches = branchesOfUnion(target, namedShapes);
+    if (innerBranches === undefined) {
+      flatBranches.push(branch);
+      continue;
+    }
+    for (const innerBranch of innerBranches) {
+      waiting.push(innerBranch);
+    }
+  }
+  return flatBranches;
 }
 
 function countOf(count: number, noun: string): string {
@@ -177,55 +254,60 @@ function describeConstants(constants: readonly Constant[]): string {
   return `one of ${constants.map(describeConstant).join(', ')}`;
 }
 
-function describeBranches(
-  branches: readonly AppPropShape[],
-  namedShapes: NamedShapes,
-  valueType: JsonTypeName,
-): string {
-  const words = branches.map((branch) => describeShape(branch, namedShapes, valueType));
-  return [...new Set(words)].join(' or ');
-}
-
 /**
- * Gives the words for what a shape allows. The check of a catalog refuses a shape that reaches
- * itself through `$ref` and `anyOf` alone, so the function ends.
+ * Gives the words for what one or more shapes allow. Each shape and each word counts one time.
  *
- * @param shape - The shape.
+ * @param shapes - The shapes. A value has to fit one of them.
  * @param namedShapes - The named shapes of the entry.
  * @param valueType - The JSON type of the checked value. A shape with no `type` is described
  * with its limits for this type.
  * @returns For example `one of "road", "satellite"` or `a string or an object`.
  */
-function describeShape(
-  shape: AppPropShape,
+function describeShapes(
+  shapes: readonly AppPropShape[],
   namedShapes: NamedShapes,
   valueType: JsonTypeName,
 ): string {
-  if (shape.const !== undefined) {
-    return describeConstant(shape.const);
+  const words = new Set<string>();
+  const seen = new Set<AppPropShape>();
+  const addWordsOf = (shape: AppPropShape): void => {
+    if (seen.has(shape)) {
+      return;
+    }
+    seen.add(shape);
+    if (shape.const !== undefined) {
+      words.add(describeConstant(shape.const));
+    } else if (shape.enum !== undefined) {
+      words.add(describeConstants(shape.enum));
+    } else if (shape.type !== undefined) {
+      typeNamesOf(shape.type).forEach((name) => words.add(describeType(shape, name)));
+    } else if (shape.anyOf !== undefined) {
+      shape.anyOf.forEach(addWordsOf);
+    } else if (shape.$ref !== undefined) {
+      addWordsOf(namedShape(shape.$ref, namedShapes));
+    } else {
+      words.add(describeType(shape, valueType));
+    }
+  };
+  shapes.forEach(addWordsOf);
+  return [...words].join(' or ');
+}
+
+/** Gives the answers for one named shape, to read one and to add one. */
+function answersFor<Subject>(
+  known: KnownAnswers<Subject>,
+  shape: AppPropShape,
+): Map<Subject, boolean> {
+  let answers = known.get(shape);
+  if (answers === undefined) {
+    answers = new Map();
+    known.set(shape, answers);
   }
-  if (shape.enum !== undefined) {
-    return describeConstants(shape.enum);
-  }
-  if (shape.type !== undefined) {
-    const words = typeNamesOf(shape.type).map((name) => describeType(shape, name));
-    return words.join(' or ');
-  }
-  if (shape.anyOf !== undefined) {
-    return describeBranches(shape.anyOf, namedShapes, valueType);
-  }
-  if (shape.$ref !== undefined) {
-    return describeShape(namedShape(shape.$ref, namedShapes), namedShapes, valueType);
-  }
-  return describeType(shape, valueType);
+  return answers;
 }
 
 /** Says if a shape can allow some value of one JSON type. It reads no limit and no content. */
-function allowsJsonType(
-  shape: AppPropShape,
-  jsonType: JsonTypeName,
-  namedShapes: NamedShapes,
-): boolean {
+function allowsJsonType(shape: AppPropShape, jsonType: JsonTypeName, check: Check): boolean {
   if (shape.type !== undefined) {
     const hasType = typeNamesOf(shape.type).some((name) => jsonTypeOfName(name) === jsonType);
     if (!hasType) {
@@ -239,26 +321,28 @@ function allowsJsonType(
     return false;
   }
   if (shape.anyOf !== undefined) {
-    const hasBranch = shape.anyOf.some((branch) => allowsJsonType(branch, jsonType, namedShapes));
+    const hasBranch = shape.anyOf.some((branch) => allowsJsonType(branch, jsonType, check));
     if (!hasBranch) {
       return false;
     }
   }
-  if (shape.$ref !== undefined) {
-    return allowsJsonType(namedShape(shape.$ref, namedShapes), jsonType, namedShapes);
+  if (shape.$ref === undefined) {
+    return true;
   }
-  return true;
+  const target = namedShape(shape.$ref, check.namedShapes);
+  const answers = answersFor(check.memory.allowsType, target);
+  const allows = answers.get(jsonType) ?? allowsJsonType(target, jsonType, check);
+  answers.set(jsonType, allows);
+  return allows;
 }
 
 function reportWrong(
   check: Check,
   cause: 'wrongType' | 'wrongValue',
   pointer: string,
-  expected: string,
-  got: string,
-  hint = '',
+  textsOf: () => { expected: string; got: string; hint?: string },
 ): false {
-  check.report?.({ cause, pointer, expected, got, hint });
+  check.report?.(() => ({ cause, pointer, hint: '', ...textsOf() }));
   return false;
 }
 
@@ -275,15 +359,17 @@ const fitsType: KeywordCheck = (value, shape, pointer, check) => {
   if (fits) {
     return true;
   }
-  const expected = describeShape(shape, check.namedShapes, jsonType);
   const cause = hasJsonType ? 'wrongValue' : 'wrongType';
-  return reportWrong(check, cause, pointer, expected, describeValue(value));
+  return reportWrong(check, cause, pointer, () => ({
+    expected: describeShapes([shape], check.namedShapes, jsonType),
+    got: describeValue(value),
+  }));
 };
 
 function fitsConstantList(
   value: unknown,
   constants: readonly Constant[],
-  expected: string,
+  describe: () => string,
   pointer: string,
   check: Check,
 ): boolean {
@@ -294,22 +380,25 @@ function fitsConstantList(
   const cause = constants.some((constant) => jsonTypeOf(constant) === jsonType)
     ? 'wrongValue'
     : 'wrongType';
-  const texts = constants.filter((constant): constant is string => typeof constant === 'string');
-  const hint = typeof value === 'string' ? didYouMean(value, texts) : '';
-  return reportWrong(check, cause, pointer, expected, describeValue(value), hint);
+  return reportWrong(check, cause, pointer, () => {
+    const texts = constants.filter((constant): constant is string => typeof constant === 'string');
+    const hint = typeof value === 'string' ? didYouMean(value, texts) : '';
+    return { expected: describe(), got: describeValue(value), hint };
+  });
 }
 
 const fitsConstants: KeywordCheck = (value, shape, pointer, check) => {
-  if (shape.const !== undefined) {
-    const expected = describeConstant(shape.const);
-    if (!fitsConstantList(value, [shape.const], expected, pointer, check)) {
+  const { const: constant, enum: constants } = shape;
+  if (constant !== undefined) {
+    const describe = () => describeConstant(constant);
+    if (!fitsConstantList(value, [constant], describe, pointer, check)) {
       return false;
     }
   }
-  if (shape.enum === undefined) {
+  if (constants === undefined) {
     return true;
   }
-  return fitsConstantList(value, shape.enum, describeConstants(shape.enum), pointer, check);
+  return fitsConstantList(value, constants, () => describeConstants(constants), pointer, check);
 };
 
 /** Counts the characters of a text as JSON Schema does: one for each Unicode code point. */
@@ -340,15 +429,19 @@ const fitsText: KeywordCheck = (value, shape, pointer, check) => {
     const isTooShort = shape.minLength !== undefined && count < shape.minLength;
     const isTooLong = shape.maxLength !== undefined && count > shape.maxLength;
     if (isTooShort || isTooLong) {
-      const expected = describeType(shape, 'string');
-      return reportWrong(check, 'wrongValue', pointer, expected, countOf(count, 'character'));
+      return reportWrong(check, 'wrongValue', pointer, () => ({
+        expected: describeType(shape, 'string'),
+        got: countOf(count, 'character'),
+      }));
     }
   }
   if (shape.pattern === undefined || compiledPattern(shape.pattern, check.patterns).test(value)) {
     return true;
   }
-  const expected = describeType(shape, 'string');
-  return reportWrong(check, 'wrongValue', pointer, expected, describeValue(value));
+  return reportWrong(check, 'wrongValue', pointer, () => ({
+    expected: describeType(shape, 'string'),
+    got: describeValue(value),
+  }));
 };
 
 /** `integer` when the shape allows an integer and no other number. */
@@ -370,8 +463,10 @@ const fitsNumber: KeywordCheck = (value, shape, pointer, check) => {
   if (!isBelow && !isAbove) {
     return true;
   }
-  const expected = describeType(shape, numberNameOf(shape));
-  return reportWrong(check, 'wrongValue', pointer, expected, describeValue(value));
+  return reportWrong(check, 'wrongValue', pointer, () => ({
+    expected: describeType(shape, numberNameOf(shape)),
+    got: describeValue(value),
+  }));
 };
 
 const fitsList: KeywordCheck = (value, shape, pointer, check) => {
@@ -382,8 +477,10 @@ const fitsList: KeywordCheck = (value, shape, pointer, check) => {
   const isTooShort = shape.minItems !== undefined && value.length < shape.minItems;
   const isTooLong = shape.maxItems !== undefined && value.length > shape.maxItems;
   if (isTooShort || isTooLong) {
-    const expected = describeType(shape, 'array');
-    fits = reportWrong(check, 'wrongValue', pointer, expected, describeValue(value));
+    fits = reportWrong(check, 'wrongValue', pointer, () => ({
+      expected: describeType(shape, 'array'),
+      got: describeValue(value),
+    }));
   }
   if (shape.items === undefined) {
     return fits;
@@ -413,12 +510,12 @@ function fitsKey(
   if (otherKeys !== false) {
     return fitsShapeAt(object[key], otherKeys, childPointer(pointer, key), check);
   }
-  check.report?.({
+  check.report?.(() => ({
     cause: 'unknownKey',
     pointer,
     key,
     allowedKeys: Object.keys(properties),
-  });
+  }));
   return false;
 }
 
@@ -431,9 +528,10 @@ const fitsObject: KeywordCheck = (value, shape, pointer, check) => {
   const hasTooFewKeys = shape.minProperties !== undefined && keys.length < shape.minProperties;
   const hasTooManyKeys = shape.maxProperties !== undefined && keys.length > shape.maxProperties;
   if (hasTooFewKeys || hasTooManyKeys) {
-    const expected = describeType(shape, 'object');
-    const got = `an object with ${countOf(keys.length, 'key')}`;
-    fits = reportWrong(check, 'wrongValue', pointer, expected, got);
+    fits = reportWrong(check, 'wrongValue', pointer, () => ({
+      expected: describeType(shape, 'object'),
+      got: `an object with ${countOf(keys.length, 'key')}`,
+    }));
   }
   for (const key of keys) {
     if (!fits && check.report === undefined) {
@@ -444,7 +542,7 @@ const fitsObject: KeywordCheck = (value, shape, pointer, check) => {
   }
   for (const key of shape.required ?? []) {
     if (!Object.hasOwn(value, key)) {
-      check.report?.({ cause: 'missingKey', pointer, key });
+      check.report?.(() => ({ cause: 'missingKey', pointer, key }));
       fits = false;
     }
   }
@@ -455,32 +553,51 @@ const fitsSomeBranch: KeywordCheck = (value, shape, pointer, check) => {
   if (shape.anyOf === undefined) {
     return true;
   }
-  const branches = shape.anyOf;
+  const { namedShapes } = check;
   const firstProblemOnly: Check = { ...check, report: undefined };
-  if (branches.some((branch) => fitsShapeAt(value, branch, pointer, firstProblemOnly))) {
-    return true;
+  for (const branch of flatBranchesOf(shape.anyOf, namedShapes)) {
+    if (fitsShapeAt(value, branch, pointer, firstProblemOnly)) {
+      return true;
+    }
   }
   if (check.report === undefined) {
     return false;
   }
   const jsonType = jsonTypeOf(value);
-  const branchesOfType = branches.filter((branch) => {
-    return allowsJsonType(branch, jsonType, check.namedShapes);
-  });
-  // The one branch that has the type of the value says what is wrong inside the value.
-  if (branchesOfType.length === 1) {
-    return fitsShapeAt(value, branchesOfType[0], pointer, check);
+  const ofType = (branch: AppPropShape) => allowsJsonType(branch, jsonType, check);
+  let branches = shape.anyOf;
+  let branchesOfType = branches.filter(ofType);
+  // The one branch that has the type of the value says what is wrong inside the value. When that
+  // branch is only a union, the same rule holds for the branches of that union.
+  while (branchesOfType.length === 1) {
+    const innerBranches = branchesOfUnion(branchesOfType[0], namedShapes);
+    if (innerBranches === undefined) {
+      return fitsShapeAt(value, branchesOfType[0], pointer, check);
+    }
+    branches = innerBranches;
+    branchesOfType = branches.filter(ofType);
   }
-  const expected = describeBranches(branches, check.namedShapes, jsonType);
   const cause = branchesOfType.length === 0 ? 'wrongType' : 'wrongValue';
-  return reportWrong(check, cause, pointer, expected, describeValue(value));
+  return reportWrong(check, cause, pointer, () => ({
+    expected: describeShapes(branches, namedShapes, jsonType),
+    got: describeValue(value),
+  }));
 };
 
 const fitsReference: KeywordCheck = (value, shape, pointer, check) => {
   if (shape.$ref === undefined) {
     return true;
   }
-  return fitsShapeAt(value, namedShape(shape.$ref, check.namedShapes), pointer, check);
+  const target = namedShape(shape.$ref, check.namedShapes);
+  const answers = answersFor(check.memory.fits, target);
+  const known = answers.get(value);
+  // A value that does not fit is read again for its problems.
+  if (known === true || (known === false && check.report === undefined)) {
+    return known;
+  }
+  const fits = fitsShapeAt(value, target, pointer, check);
+  answers.set(value, fits);
+  return fits;
 };
 
 /** In this order, so that a value of a wrong type gets the problem of its type and no other. */
@@ -497,7 +614,16 @@ const KEYWORD_CHECKS: readonly KeywordCheck[] = [
 
 /** A value gets the problems of the first group of keywords that it does not fit. */
 function fitsShapeAt(value: unknown, shape: AppPropShape, pointer: string, check: Check): boolean {
-  return KEYWORD_CHECKS.every((keywordCheck) => keywordCheck(value, shape, pointer, check));
+  for (const keywordCheck of KEYWORD_CHECKS) {
+    if (!keywordCheck(value, shape, pointer, check)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function newMemory(): Memory {
+  return { fits: new Map(), allowsType: new Map() };
 }
 
 /**
@@ -506,7 +632,7 @@ function fitsShapeAt(value: unknown, shape: AppPropShape, pointer: string, check
  * @param value - A JSON value.
  * @param shape - The shape. It must pass the check of a catalog.
  * @param namedShapes - The named shapes of the catalog entry of the shape.
- * @param patterns - The compiled patterns of the call.
+ * @param patterns - The compiled patterns of the catalog. The function adds the missing ones.
  * @returns `true` when the value fits.
  */
 export function fitsShape(
@@ -515,7 +641,8 @@ export function fitsShape(
   namedShapes: NamedShapes,
   patterns: CompiledPatterns,
 ): boolean {
-  return fitsShapeAt(value, shape, '', { namedShapes, report: undefined, patterns });
+  const check = { namedShapes, report: undefined, patterns, memory: newMemory() };
+  return fitsShapeAt(value, shape, '', check);
 }
 
 /**
@@ -527,16 +654,17 @@ export function fitsShape(
  * no such branch, or with several, it gets one problem that names all branches.
  *
  * The function keeps no list of the problems, so a large value with many problems needs no
- * memory for them.
+ * memory for them. It builds the texts of a problem only when `report` asks for the problem.
  *
  * @param value - A JSON value.
  * @param shape - The shape. It must pass the check of a catalog.
  * @param namedShapes - The named shapes of the catalog entry of the shape.
- * @param patterns - The compiled patterns of the call.
- * @param report - Takes each problem.
+ * @param patterns - The compiled patterns of the catalog. The function adds the missing ones.
+ * @param report - Called one time for each problem, with a function that builds the problem.
  * @returns `true` when the value fits, and then `report` was not called.
  * @example
- * reportShapeProblems(0, { type: 'integer', minimum: 1 }, {}, new Map(), (problem) => {
+ * reportShapeProblems(0, { type: 'integer', minimum: 1 }, {}, new Map(), (problemOf) => {
+ *   const problem = problemOf();
  *   // { cause: 'wrongValue', pointer: '', expected: 'an integer of 1 or more',
  *   //   got: 'the number 0', hint: '' }
  * });
@@ -546,7 +674,7 @@ export function reportShapeProblems(
   shape: AppPropShape,
   namedShapes: NamedShapes,
   patterns: CompiledPatterns,
-  report: (problem: ShapeProblem) => void,
+  report: ReportShapeProblem,
 ): boolean {
-  return fitsShapeAt(value, shape, '', { namedShapes, report, patterns });
+  return fitsShapeAt(value, shape, '', { namedShapes, report, patterns, memory: newMemory() });
 }
