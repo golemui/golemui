@@ -892,7 +892,7 @@
     },
     "widgetEvents": {
       "type": "object",
-      "description": "The events of the widget. The key is the name of the event. The value is a reference to a handler, such as `handlers.save`, or the name of an event of the host.",
+      "description": "The events of the widget. The key is the name of the event, with or without a state suffix, such as `click.busy`. The value is a reference to a handler, such as `handlers.save`, or the name of an event of the host.",
       "patternProperties": { "^__proto__$": false },
       "additionalProperties": { "type": "string" }
     },

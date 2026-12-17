@@ -20,6 +20,10 @@ export type ValidatePageBodyOptions = {
    *
    * The function checks a catalog object at its first use and keeps a copy of it. So a change
    * of the object after that use has no effect. Pass a new object for a changed catalog.
+   *
+   * Write no chain of more than 20 shapes that each have other keywords beside their `$ref` or
+   * `anyOf`. For a value with many levels, such a chain can fill the call stack, and then the
+   * function throws a `RangeError`.
    */
   catalog: AppCatalog;
   /**
@@ -28,7 +32,8 @@ export type ValidatePageBodyOptions = {
    */
   allowedWidgets?: readonly string[];
   /**
-   * The events of the host. A value of `on` of a widget is the name of one of them.
+   * The events of the host. A value of `on` of a widget is the name of one of them. A page body
+   * has no handlers, so a reference such as `handlers.save` is an unknown host event.
    *
    * A host event with a list `events` handles only those widget events. A host event with no
    * list handles every widget event except `load`. With no `hostEvents`, the function checks
@@ -62,15 +67,18 @@ function checkWidget(placed: PlacedWidget, validation: Validation, names: Widget
  *   kind of its catalog entry.
  * - A key of `props` is a prop of the entry, and its value fits the shape of the prop. A text
  *   that is exactly one `{{ }}` passes for every shape. A prop that the entry needs is there.
- * - A `uid` has letters, digits, `_` and `-`, with a letter first. The name of a widget is its
- *   uid, and the name of an input with no uid is its path. No two widgets have one name.
+ * - A `uid` has letters, digits, `_` and `-`, with a letter first. It is not the name of a member
+ *   of every JavaScript object, such as `toString`. The name of a widget is its uid, and the name
+ *   of an input with no uid is its path. No two widgets have one name.
  * - The name of a state is one or more names of the form of a uid, joined by `:`.
  * - A state in the suffix of a key (`label.business`), in `include.in` or in `exclude.from` is a
  *   state of `states`.
  * - A key of `on` is an event of the entry, with or without a state suffix. Its value is a host
  *   event that can handle the event.
  *
- * The function does not check an expression and does not check a `{{ }}` template.
+ * The function does not check an expression and does not check a `{{ }}` template. A catalog says
+ * nothing about the value of `defaultValue`, the rules in `validator` and the number of
+ * `children`, so the function does not check them.
  *
  * @param pageBody - JSON that nobody checked: an object with `body` and an optional `states`.
  * @param options - The catalog and what the host allows.

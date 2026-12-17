@@ -10,7 +10,7 @@ type AppPropConstant = string | number | boolean | null;
  * The shape of the value of a prop, written with keywords of JSON Schema. Each keyword has its
  * meaning of JSON Schema draft 2020-12. So a keyword for a text, a number, a list or an object
  * checks only a value of that type, and an empty shape allows every value. A shape has no other
- * keyword of JSON Schema.
+ * keyword of JSON Schema. A shape is always an object and never a boolean.
  *
  * The type accepts some values that are no valid shape. The validator refuses a catalog that has
  * one of them:
@@ -21,7 +21,6 @@ type AppPropConstant = string | number | boolean | null;
  * - A `$ref` to a shape that `$defs` of the entry does not have.
  * - A named shape that leads back to itself through `$ref` and `anyOf` alone. A shape that
  *   contains itself through `items` or `properties` is valid.
- * - A boolean in place of a shape. A shape is always an object, and `{}` allows every value.
  *
  * @example
  * const zoom: AppPropShape = { type: 'integer', minimum: 1, maximum: 20 };
@@ -51,7 +50,8 @@ export type AppPropShape = {
   readonly maxLength?: number;
   /**
    * A regular expression that a text must match somewhere. Anchor it with `^` and `$`. It runs
-   * with the flag `u`, as in JSON Schema, so `\-` outside a character class is not valid.
+   * with the flag `u`, as in JSON Schema, so `\-` outside a character class is not valid. Write
+   * no repetition inside a repetition, such as `^(a+)+$`. It can run for hours on a short text.
    */
   readonly pattern?: string;
 
@@ -116,7 +116,10 @@ export type AppCatalogEntry = {
    * checks that widget.
    */
   readonly props?: { readonly [name: string]: AppPropShape };
-  /** The props that a widget of this type must have. Each one is a key of `props`. */
+  /**
+   * The props that a widget of this type must have. In an entry with `props`, each one is a key
+   * of `props`.
+   */
   readonly required?: readonly string[];
   /**
    * The props that another prop needs. A widget that has the prop of a key must also have each

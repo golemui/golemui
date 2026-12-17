@@ -16,8 +16,8 @@ function isCodeGenerationBlocked(): boolean {
   }
 }
 
-// The catalog has each keyword that needs more than a comparison of values: a `pattern`, a
-// `$ref` to a named shape, an `anyOf` and an `enum`.
+// The shapes have a `pattern`, a `$ref` to a named shape, an `anyOf` and an `enum`, so the two
+// page bodies run the code for each of these keywords.
 const catalog: AppCatalog = {
   timeinput: {
     kind: 'input',

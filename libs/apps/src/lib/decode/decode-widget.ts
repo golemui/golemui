@@ -370,7 +370,7 @@ const layoutRules: ObjectRules<AppLayoutWidget> = {
   stateKeys: ['size'],
 };
 
-/** A row template has the right kind for its position, so the type `repeater` is the wrong key. */
+/** The kind of the row template is right, so the type `repeater` is the wrong value. */
 const decodeTypeOfRowTemplate: Decoder<string> = (input, place, context) => {
   if (input !== REPEATER_TYPE) {
     return decodeString(input, place, context);
@@ -432,7 +432,13 @@ const unknownKindRules: ObjectRules<PlainObject> = {
   stateKeys: ['label', 'size', 'disabled', 'readonly', 'validator'],
 };
 
-/** The words that name a widget in a message: its uid, or the path of an input. */
+/**
+ * Gives the words that name a widget in a message: its uid, or the path of an input.
+ *
+ * @param input - The widget.
+ * @param kind - The kind of the widget. `undefined` for a widget with no valid kind.
+ * @returns For example `widget "amount"`. `a widget` for a widget with no uid and no path.
+ */
 export function widgetOwner(input: PlainObject, kind: AppWidgetKind | undefined): string {
   const uid = valueOfKey(input, 'uid');
   if (typeof uid === 'string' && uid !== '') {
