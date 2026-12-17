@@ -574,8 +574,8 @@ function readAcceptedEvents(
 /**
  * Stops when `on` has no state key for an event of the entry. A catalog entry allows each of its
  * events also with a state suffix, such as `click.busy`, so the schema must accept that key too.
- * `checkOnObject` makes each event and each state key a text with no other rule, so a state key
- * that is there has the schema of its event.
+ * `checkOnObject` stops at an event or a state key that is not a text with no other rule, so a
+ * state key that is there has the schema of its event.
  */
 function checkStateKeysOfEvents(
   acceptedEvents: AcceptedEvents,
