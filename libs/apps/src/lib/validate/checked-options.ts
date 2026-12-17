@@ -34,7 +34,7 @@ export type CheckedCatalog = {
   patterns: CompiledPatterns;
 };
 
-/** The keys that the options can have. The check of the keys reads no value. */
+/** The keys that the options can have. The check of the keys accepts every value. */
 type OptionKeys = { catalog?: unknown; allowedWidgets?: unknown; hostEvents?: unknown };
 
 const FINDER = 'check of the options';
