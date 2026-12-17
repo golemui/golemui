@@ -152,6 +152,9 @@ function decodeName(rule: NameRule): Decoder<string> {
   };
 }
 
+/** Reads the name of an event of a widget: a text that is not empty and has no dot. */
+export const decodeEventName = decodeName(nameWithNoDot);
+
 const decodeTypeName = oneOf(TYPE_NAMES);
 const decodeTypeNames = withOneItemOrMore(listWithNoRepeatedItem('type name', decodeTypeName));
 
@@ -303,7 +306,7 @@ const decodePropNames = listWithNoRepeatedItem('prop name', decodeString);
 const entryRules: ObjectRules<AppCatalogEntry> = {
   shape: {
     kind: required(oneOf(WIDGET_KINDS)),
-    events: required(listWithNoRepeatedItem('event', decodeName(nameWithNoDot))),
+    events: required(listWithNoRepeatedItem('event', decodeEventName)),
     props: optional(shapesByName('prop', nameWithNoDot)),
     required: optional(decodePropNames),
     dependentRequired: optional(mapOf('needed props of', decodePropNames)),

@@ -7,12 +7,20 @@ import { checkNameOfWidget, checkStateNames } from './check-names.js';
 import { checkProps } from './check-props.js';
 import { checkStatesOfWidget, MOST_LISTED_STATES } from './check-states.js';
 import { entryOfWidget } from './check-type.js';
-import { checkedAllowedWidgets, checkedCatalogOf, checkedHostEvents } from './checked-options.js';
+import {
+  checkedAllowedWidgets,
+  checkedCatalogOf,
+  checkedHostEvents,
+  checkKeysOfOptions,
+} from './checked-options.js';
 import type { AppPageBody, PlacedWidget } from './page-body.js';
 import { decodePageBody, widgetsOf } from './page-body.js';
 import type { Validation } from './validation.js';
 
-/** The options of {@link validatePageBody}. */
+/**
+ * The options of {@link validatePageBody}. A key with another name is a fault, so the function
+ * throws for a typing mistake such as `allowedWidget`.
+ */
 export type ValidatePageBodyOptions = {
   /**
    * What each widget type accepts. A widget set exports the catalog of its widgets, and a host
@@ -38,6 +46,9 @@ export type ValidatePageBodyOptions = {
    * A host event with a list `events` handles only those widget events. A host event with no
    * list handles every widget event except `load`. With no `hostEvents`, the function checks
    * no name of a host event, and it reports each `load` key.
+   *
+   * An item of `events` is the name of an event of a catalog entry, with no state suffix. A
+   * host event that lists `click` also handles `click.busy`.
    *
    * @example
    * // `saveStarted` can stand on `click` or `change`. Only `countriesNeeded` can stand on `load`.
@@ -85,8 +96,8 @@ function checkWidget(placed: PlacedWidget, validation: Validation, names: Widget
  * @returns The checked copy of the page body with `ok: true`, or the issues with `ok: false`.
  * The path of an issue is a JSON Pointer that starts at the page body.
  * @throws A `TypeError` when an option has a fault, such as a shape of the catalog with an
- * unknown keyword. Its message lists the faults. The issues of the result are only about the
- * page body.
+ * unknown keyword, or when the options have an unknown key. Its message lists the faults. The
+ * issues of the result are only about the page body.
  * @example
  * const result = validatePageBody(
  *   { body: [{ kind: 'input', type: 'textinput', path: 'name', props: { rows: 3 } }] },
@@ -98,9 +109,10 @@ export function validatePageBody(
   pageBody: unknown,
   options: ValidatePageBodyOptions,
 ): AppResult<AppPageBody> {
+  checkKeysOfOptions(options);
   const checkedCatalog = checkedCatalogOf(options.catalog);
   const allowedWidgets = checkedAllowedWidgets(options.allowedWidgets, checkedCatalog);
-  const hostEvents = checkedHostEvents(options.hostEvents);
+  const hostEvents = checkedHostEvents(options.hostEvents, checkedCatalog);
   const context = newDecodeContext();
   const decodedPageBody = decodePageBody(pageBody, ROOT_PLACE, context);
   if (decodedPageBody === undefined) {

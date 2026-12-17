@@ -1066,6 +1066,39 @@ describe('validatePageBody, for a page body that the rules allow', () => {
 
     expect(validate({ body: [heading()] }, options).issues).toEqual([]);
   });
+
+  it('accepts a listed widget event with a state suffix', () => {
+    const pageBody = {
+      states: { busy: 'true' },
+      body: [button({ on: { 'load.busy': 'countriesNeeded' } })],
+    };
+
+    expect(validate(pageBody, { hostEvents: HOST_EVENTS }).issues).toEqual([]);
+  });
+
+  it('accepts an event of a widget of the host in the list of a host event', () => {
+    const catalog: AppCatalog = {
+      ...CATALOG,
+      'acme-mapPicker': { kind: 'input', events: ['placePicked'] },
+    };
+    const pageBody = {
+      body: [
+        { kind: 'input', type: 'acme-mapPicker', path: 'home', on: { placePicked: 'homeSet' } },
+      ],
+    };
+    const options = { catalog, hostEvents: { homeSet: { events: ['placePicked'] } } };
+
+    expect(validatePageBody(pageBody, options).issues).toEqual([]);
+  });
+
+  it('accepts options that are an object of a class', () => {
+    class PageRules {
+      catalog = CATALOG;
+      allowedWidgets = ['heading'];
+    }
+
+    expect(validatePageBody({ body: [heading()] }, new PageRules()).issues).toEqual([]);
+  });
 });
 
 describe('validatePageBody, for a page body that a rule does not allow', () => {
@@ -1447,5 +1480,156 @@ describe('validatePageBody, for an option with a fault', () => {
     const options = { allowedWidgets: ['buton'] };
 
     expect(() => validate('no page body', options)).toThrow(TypeError);
+  });
+
+  it.each([
+    [
+      'a key that is near the name of an option',
+      { allowedWidget: ['button'] },
+      '- at "/allowedWidget": Unknown key "allowedWidget" on the options. Allowed keys: catalog, allowedWidgets, hostEvents. Did you mean "allowedWidgets"?',
+    ],
+    [
+      'a key that is near no name of an option',
+      { strict: true },
+      '- at "/strict": Unknown key "strict" on the options. Allowed keys: catalog, allowedWidgets, hostEvents.',
+    ],
+    [
+      'an unknown key that has no value',
+      { hostEvent: undefined },
+      '- at "/hostEvent": Unknown key "hostEvent" on the options. Allowed keys: catalog, allowedWidgets, hostEvents. Did you mean "hostEvents"?',
+    ],
+  ])('throws for the options with %s', (_name, otherKeys, fault) => {
+    const options = otherKeys as unknown as Options;
+
+    let thrown: unknown;
+    try {
+      validate({ body: [] }, options);
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(TypeError);
+    expect((thrown as TypeError).message).toBe(`Invalid options of validatePageBody.\n${fault}`);
+  });
+
+  it('lists each unknown key of the options', () => {
+    const options = { allowedWidget: ['button'], hostEvent: {} } as unknown as Options;
+
+    let thrown: unknown;
+    try {
+      validate({ body: [] }, options);
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(TypeError);
+    expect((thrown as TypeError).message).toBe(
+      [
+        'Invalid options of validatePageBody.',
+        '- at "/allowedWidget": Unknown key "allowedWidget" on the options. Allowed keys: catalog, allowedWidgets, hostEvents. Did you mean "allowedWidgets"?',
+        '- at "/hostEvent": Unknown key "hostEvent" on the options. Allowed keys: catalog, allowedWidgets, hostEvents. Did you mean "hostEvents"?',
+      ].join('\n'),
+    );
+  });
+
+  it('checks the keys of the options before the catalog', () => {
+    const options = { catalogue: CATALOG } as unknown as ValidatePageBodyOptions;
+
+    let thrown: unknown;
+    try {
+      validatePageBody({ body: [] }, options);
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(TypeError);
+    expect((thrown as TypeError).message).toBe(
+      'Invalid options of validatePageBody.\n' +
+        '- at "/catalogue": Unknown key "catalogue" on the options. Allowed keys: catalog, allowedWidgets, hostEvents. Did you mean "catalog"?',
+    );
+  });
+
+  it.each([
+    ['nothing', undefined],
+    ['null', null],
+    ['the string "catalog"', 'catalog'],
+    ['an array of 1 item', [CATALOG]],
+  ])('throws for options that are %s', (got, options) => {
+    let thrown: unknown;
+    try {
+      validatePageBody({ body: [] }, options as unknown as ValidatePageBodyOptions);
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(TypeError);
+    expect((thrown as TypeError).message).toBe(
+      `Invalid options of validatePageBody.\n- at "": Expected an object, got ${got}.`,
+    );
+  });
+
+  it.each([
+    [
+      'has a state suffix',
+      { saveStarted: { events: ['click.busy'] } },
+      '- at "/saveStarted/events/0": Invalid widget event at index 0: expected a name that is not empty and has no dot, got the string "click.busy". A dot starts a state suffix.',
+    ],
+    [
+      'is the empty text',
+      { saveStarted: { events: ['click', ''] } },
+      '- at "/saveStarted/events/1": Invalid widget event at index 1: expected a name that is not empty and has no dot, got the string "".',
+    ],
+    [
+      'is near an event of the catalog',
+      { saveStarted: { events: ['clik'] } },
+      '- at "/saveStarted/events/0": Invalid widget event at index 0: expected an event of a catalog entry, got the string "clik". Did you mean "click"?',
+    ],
+    [
+      'is an event of no entry of the catalog',
+      { saveStarted: {}, rowsFiltered: { events: ['change', 'filter'] } },
+      '- at "/rowsFiltered/events/1": Invalid widget event at index 1: expected an event of a catalog entry, got the string "filter".',
+    ],
+    [
+      'is the name of a member of every object',
+      { saveStarted: { events: ['toString'] } },
+      '- at "/saveStarted/events/0": Invalid widget event at index 0: expected an event of a catalog entry, got the string "toString".',
+    ],
+  ])('throws for `hostEvents` with a widget event that %s', (_name, hostEvents, fault) => {
+    const options = { hostEvents } as unknown as Options;
+
+    let thrown: unknown;
+    try {
+      validate({ body: [] }, options);
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(TypeError);
+    expect((thrown as TypeError).message).toBe(
+      `Invalid option "hostEvents" of validatePageBody.\n${fault}`,
+    );
+  });
+
+  it('lists each widget event that no entry of the catalog has', () => {
+    const hostEvents = {
+      saveStarted: { events: ['clik', 'load'] },
+      rowsFiltered: { events: ['filter'] },
+    };
+
+    let thrown: unknown;
+    try {
+      validate({ body: [] }, { hostEvents });
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(TypeError);
+    expect((thrown as TypeError).message).toBe(
+      [
+        'Invalid option "hostEvents" of validatePageBody.',
+        '- at "/saveStarted/events/0": Invalid widget event at index 0: expected an event of a catalog entry, got the string "clik". Did you mean "click"?',
+        '- at "/rowsFiltered/events/0": Invalid widget event at index 0: expected an event of a catalog entry, got the string "filter".',
+      ].join('\n'),
+    );
   });
 });
