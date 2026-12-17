@@ -98,11 +98,11 @@ The result has the form of the result of the decoder, and its list of issues has
 
 The validator checks no expression and no `{{ }}` template. A catalog says nothing about the value of `defaultValue`, the rules in `validator` and the number of `children`, so the validator does not check them.
 
-A fault of an option makes the function throw a `TypeError` whose message lists the faults. Examples are a shape of the catalog with an unknown keyword, and a name in `allowedWidgets` that is no type of the catalog. The options:
+A fault of an option makes the function throw a `TypeError` whose message lists the faults. Examples are a shape of the catalog with an unknown keyword, and a name in `allowedWidgets` that is no type of the catalog. A key of the options with another name is also a fault, so a typing mistake such as `allowedWidget` gets a message. The options:
 
 - `catalog` is required. The function checks a catalog object at its first use, and it keeps a copy of a catalog that passed. So a change of the object after its first use has no effect.
 - `allowedWidgets` lists the widget types that the page can use. A type of the catalog outside the list gives `WIDGET_TYPE_NOT_ALLOWED`. With no list, the page can use every type of the catalog.
-- `hostEvents` lists the events of the host, such as `{ saveStarted: {}, countriesNeeded: { events: ['load'] } }`. A value of `on` is then one of these names (`UNKNOWN_HOST_EVENT`). A page body has no handlers, so a reference such as `handlers.save` is an unknown host event. A host event with a list `events` handles only those widget events, and a host event with no list handles every widget event except `load` (`HOST_EVENT_NOT_ALLOWED`). With no `hostEvents`, the function checks no name of a host event, and it reports each `load` key.
+- `hostEvents` lists the events of the host, such as `{ saveStarted: {}, countriesNeeded: { events: ['load'] } }`. A value of `on` is then one of these names (`UNKNOWN_HOST_EVENT`). A page body has no handlers, so a reference such as `handlers.save` is an unknown host event. A host event with a list `events` handles only those widget events, and a host event with no list handles every widget event except `load` (`HOST_EVENT_NOT_ALLOWED`). With no `hostEvents`, the function checks no name of a host event, and it reports each `load` key. An item of `events` is the name of an event of a catalog entry, with no state suffix: a host event that lists `click` also handles `click.busy`.
 
 ## Documentation
 
