@@ -353,6 +353,11 @@ export class GuiMultiRangeDateTimePicker extends GuiFormControl {
     );
   }
 
+  /** The first field of the start, which the user types in: the pills come before it. */
+  protected override validationAnchor(): HTMLElement | undefined {
+    return this.querySelector<HTMLElement>('input[data-group="start"]') ?? undefined;
+  }
+
   override render() {
     const datePickerIcon = addIcon('datePicker', { icon: this.icon });
 

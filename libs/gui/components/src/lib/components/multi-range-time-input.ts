@@ -22,6 +22,7 @@ import {
   buildPillItems,
   findRangeByKey,
   formatRangeLabel,
+  indexOfRangeContaining,
   removeRangeByKey,
   sameRanges,
   sortRangesByStart,
@@ -238,10 +239,10 @@ export class GuiMultiRangeTimeInput extends GuiFormControl {
     },
     onEnter: () => {
       const wasEditing = !!this._edit.editing;
-      this.tryCreatePill();
-      if (!wasEditing && this.value && this.value.length > 0) {
-        this.onPillClick(this.value[this.value.length - 1]);
-      }
+      // Only a range Enter added is reported, so a host picker shows that one.
+      if (!this.tryCreatePill() || wasEditing) return;
+      const range = this.composedRange();
+      if (range) this.onPillClick(range);
     },
     getHourFormat: () => this.timeLocaleData.effectiveHourFormat,
     getDayPeriodLabels: () => this.timeLocaleData.dayPeriodLabels,
@@ -562,7 +563,13 @@ export class GuiMultiRangeTimeInput extends GuiFormControl {
       'time',
       this.timeLocaleData.effectiveHourFormat,
     );
-    this._parts.setGroupFromISO('end', range.end, 'time', this.timeLocaleData.effectiveHourFormat);
+    // A range set from code may have no end: its pill shows the start as the end.
+    this._parts.setGroupFromISO(
+      'end',
+      range.end ?? range.start,
+      'time',
+      this.timeLocaleData.effectiveHourFormat,
+    );
     this._validationTriggered = true;
     this.syncParts();
     this._parts.focusFirst('start', true);
@@ -693,6 +700,17 @@ export class GuiMultiRangeTimeInput extends GuiFormControl {
 
   private getSortedPills(): TimeRange[] {
     return sortRangesByStart(this.value, compareISOTimes);
+  }
+
+  /** The range Enter added, found by its start: the commit may have merged it into a neighbor. */
+  private composedRange(): TimeRange | undefined {
+    const sorted = this.getSortedPills();
+    return sorted[indexOfRangeContaining(sorted, this._lastComposedStart ?? '', compareISOTimes)];
+  }
+
+  /** The first field of the start, which the user types in: the pills come before it. */
+  protected override validationAnchor(): HTMLElement | undefined {
+    return this.querySelector<HTMLElement>('input[data-group="start"]') ?? undefined;
   }
 
   /**

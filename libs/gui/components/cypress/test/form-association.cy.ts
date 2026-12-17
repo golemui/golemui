@@ -966,3 +966,44 @@ describe('native form validity with empty error messages', () => {
     );
   });
 });
+
+// When the form reports an invalid value, the browser focuses the anchor and shows the message
+// there. In a range field that is the field the user types in, not a pill of a range.
+describe('native form validation anchor of range fields', () => {
+  const dates = [{ start: '2026-06-01', end: '2026-06-05' }];
+  const times = [{ start: '14:00:00', end: '15:00:00' }];
+  const dateTimes = [{ start: '2026-06-01T09:00:00', end: '2026-06-05T17:00:00' }];
+  const cases = [
+    { tag: 'gui-multi-range-date', value: dates },
+    { tag: 'gui-multi-range-time', value: times },
+    { tag: 'gui-multi-range-date-time', value: dateTimes },
+    { tag: 'gui-multi-range-date-picker', value: dates },
+    { tag: 'gui-multi-range-time-picker', value: times },
+    { tag: 'gui-multi-range-date-time-picker', value: dateTimes },
+  ];
+
+  for (const { tag, value } of cases) {
+    it(`${tag} points at its first field, not at a pill`, () => {
+      cy.mount(
+        html`<form>
+            <${unsafeStatic(tag)}
+              ${ref((node) => node && Object.assign(node, { name: 'when', value }))}
+              label="When"
+              locale-id="en-US"
+              ?allow-custom-time=${tag === 'gui-multi-range-time-picker'}
+            ></${unsafeStatic(tag)}>
+          </form>
+          <button id="outside">Outside</button>`,
+      );
+
+      cy.get(`${tag} input[data-group="start"]`).first().type('12');
+      cy.get('#outside').focus();
+      form().then(([element]) => expect(element.reportValidity()).to.equal(false));
+
+      cy.focused()
+        .should('have.attr', 'data-group', 'start')
+        .and('match', 'input')
+        .and(($input) => expect($input[0].closest('gui-pills')).to.equal(null));
+    });
+  }
+});

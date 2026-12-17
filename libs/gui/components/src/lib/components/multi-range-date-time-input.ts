@@ -32,6 +32,7 @@ import {
   buildPillItems,
   findRangeByKey,
   formatRangeLabel,
+  indexOfRangeContaining,
   removeRangeByKey,
   sameRanges,
   sortRangesByStart,
@@ -265,10 +266,10 @@ export class GuiMultiRangeDateTimeInput extends GuiFormControl {
     },
     onEnter: () => {
       const wasEditing = !!this._edit.editing;
-      this.tryCreatePill();
-      if (!wasEditing && this.value && this.value.length > 0) {
-        this.onPillClick(this.value[this.value.length - 1]);
-      }
+      // Only a range Enter added is reported, so a host picker shows that one.
+      if (!this.tryCreatePill() || wasEditing) return;
+      const range = this.composedRange();
+      if (range) this.onPillClick(range);
     },
     getHourFormat: () => this.localeData.effectiveHourFormat,
     getDayPeriodLabels: () => this.localeData.dayPeriodLabels,
@@ -582,7 +583,8 @@ export class GuiMultiRangeDateTimeInput extends GuiFormControl {
   private loadRangeForEdit(range: DateTimeRange) {
     this._parts.clearSurfacedInputError(this.value ?? []);
     const [startDate, startTime] = range.start.split('T');
-    const [endDate, endTime] = range.end.split('T');
+    // A range set from code may have no end: its pill shows the start as the end.
+    const [endDate, endTime] = (range.end ?? range.start).split('T');
     this.fillDate('start', startDate);
     this.fillTime('start', startTime ?? null);
     this.fillDate('end', endDate);
@@ -732,6 +734,19 @@ export class GuiMultiRangeDateTimeInput extends GuiFormControl {
       this.value,
       (a, b) => parseISODateTimeString(a).getTime() - parseISODateTimeString(b).getTime(),
     );
+  }
+
+  /** The range Enter added, found by its start: the commit may have merged it into a neighbor. */
+  private composedRange(): DateTimeRange | undefined {
+    const sorted = this.getSortedPills();
+    return sorted[
+      indexOfRangeContaining(sorted, this._lastComposedStart ?? '', this.compareStarts)
+    ];
+  }
+
+  /** The first field of the start, which the user types in: the pills come before it. */
+  protected override validationAnchor(): HTMLElement | undefined {
+    return this.querySelector<HTMLElement>('input[data-group="start"]') ?? undefined;
   }
 
   /**

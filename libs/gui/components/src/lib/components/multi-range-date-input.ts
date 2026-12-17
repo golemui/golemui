@@ -27,6 +27,7 @@ import {
   findRangeByKey,
   formatISODateForDisplay,
   formatRangeLabel,
+  indexOfRangeContaining,
   removeRangeByKey,
   sameRanges,
   sortRangesByStart,
@@ -208,11 +209,10 @@ export class GuiMultiRangeDateInput extends GuiFormControl {
     },
     onEnter: () => {
       const wasEditing = !!this._edit.editing;
-      this.tryCreatePill();
-      if (!wasEditing && this.value && this.value.length > 0) {
-        const lastRange = this.value[this.value.length - 1];
-        this.onPillClick(lastRange);
-      }
+      // Only a range Enter added is reported, so a host picker shows that one.
+      if (!this.tryCreatePill() || wasEditing) return;
+      const range = this.composedRange();
+      if (range) this.onPillClick(range);
     },
     onInputErrorSurfaced: (message) => dispatchInputError(this, message),
     onSurfacedErrorCleared: (value) => dispatchValue(this, value, { commit: false }),
@@ -620,6 +620,19 @@ export class GuiMultiRangeDateInput extends GuiFormControl {
       this.value,
       (a, b) => parseISODateString(a).getTime() - parseISODateString(b).getTime(),
     );
+  }
+
+  /** The range Enter added, found by its start: the commit may have merged it into a neighbor. */
+  private composedRange(): DateRange | undefined {
+    const sorted = this.getSortedPills();
+    return sorted[
+      indexOfRangeContaining(sorted, this._lastComposedStart ?? '', this.compareStarts)
+    ];
+  }
+
+  /** The first field of the start, which the user types in: the pills come before it. */
+  protected override validationAnchor(): HTMLElement | undefined {
+    return this.querySelector<HTMLElement>('input[data-group="start"]') ?? undefined;
   }
 
   private onPillClick(range: DateRange) {
