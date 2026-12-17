@@ -509,6 +509,24 @@
       "type": "object",
       "description": "One widget of a body. The key `kind` decides which other keys the widget has.",
       "allOf": [
+        { "$ref": "#/$defs/widgetByKind" },
+        {
+          "if": { "properties": { "type": { "const": "repeater" } }, "required": ["type"] },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "input",
+                "description": "A widget of the type `repeater` is an input."
+              }
+            }
+          }
+        }
+      ]
+    },
+    "widgetByKind": {
+      "type": "object",
+      "description": "The rules of a widget that its key `kind` chooses. A widget of a body and the row template of a repeater follow them.",
+      "allOf": [
         {
           "if": { "properties": { "kind": { "const": "input" } }, "required": ["kind"] },
           "then": { "$ref": "#/$defs/inputWidget" }
@@ -531,17 +549,6 @@
             "required": ["kind"]
           },
           "else": { "$ref": "#/$defs/widgetOfNoKnownKind" }
-        },
-        {
-          "if": { "properties": { "type": { "const": "repeater" } }, "required": ["type"] },
-          "then": {
-            "properties": {
-              "kind": {
-                "const": "input",
-                "description": "A widget of the type `repeater` is an input."
-              }
-            }
-          }
         }
       ]
     },
@@ -863,13 +870,23 @@
       "required": ["template"]
     },
     "rowTemplate": {
-      "$ref": "#/$defs/widget",
+      "$comment": "The position decides the kind of a row template. So the rule of `widget` that a widget of the type `repeater` is an input does not hold here. A layout of the type `repeater` gets the error at `type`, and a row template of another kind gets the error at `kind`.",
+      "$ref": "#/$defs/widgetByKind",
       "type": "object",
       "description": "The layout widget of one row of a repeater.",
       "properties": {
         "kind": {
           "const": "layout",
           "description": "The row template of a repeater is a layout widget."
+        }
+      },
+      "if": { "properties": { "kind": { "const": "layout" } }, "required": ["kind"] },
+      "then": {
+        "properties": {
+          "type": {
+            "not": { "const": "repeater" },
+            "description": "The type of the layout widget of one row. A widget of the type `repeater` is an input, so it can be inside `children` of the row template, but it is not the row template."
+          }
         }
       }
     },

@@ -107,6 +107,18 @@
                   "size.business": 6
                 }
               }
+            },
+            {
+              "kind": "input",
+              "type": "repeater",
+              "path": "notes",
+              "props": {
+                "template": {
+                  "kind": "action",
+                  "type": "repeater",
+                  "uid": "add"
+                }
+              }
             }
           ]
         }
@@ -116,7 +128,279 @@
       {
         "code": "INVALID_VALUE",
         "severity": "error",
-        "message": "Invalid value of \"kind\" on widget \"row\": expected \"layout\", got the string \"display\". The row template of a repeater is a layout widget.",
+        "message": "Invalid value of \"kind\" on widget \"row\": expected \"layout\", got the string \"display\". The row template of a repeater is a layout widget. To show this widget in each row, put it into \"children\" of a layout widget.",
+        "path": "/pages/home/body/0/props/template/kind"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on widget \"add\": expected \"layout\", got the string \"action\". The row template of a repeater is a layout widget. To show this widget in each row, put it into \"children\" of a layout widget.",
+        "path": "/pages/home/body/1/props/template/kind"
+      }
+    ]
+  },
+  {
+    "name": "a row template that is a layout of the type `repeater`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "repeater",
+              "path": "lines",
+              "props": {
+                "template": {
+                  "kind": "layout",
+                  "type": "repeater",
+                  "uid": "row",
+                  "label": "Rows",
+                  "props": {
+                    "template.wide": 1
+                  },
+                  "children": []
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"type\" on widget \"row\": expected the type of a layout widget, got the string \"repeater\". A widget of the type \"repeater\" is an input. Put the inner repeater into \"children\" of the row template.",
+        "path": "/pages/home/body/0/props/template/type"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"label\" on widget \"row\". Allowed keys: kind, type, uid, size, include, exclude, props, on, children.",
+        "path": "/pages/home/body/0/props/template/label"
+      }
+    ]
+  },
+  {
+    "name": "a row template that is an input of the type `repeater`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "repeater",
+              "path": "lines",
+              "props": {
+                "template": {
+                  "kind": "input",
+                  "type": "repeater",
+                  "path": "lines.items.parts",
+                  "props": {
+                    "template": {
+                      "kind": "layout",
+                      "type": "grid",
+                      "uid": "cells",
+                      "lable": 1
+                    },
+                    "template.wide": 1
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on widget \"lines.items.parts\": expected \"layout\", got the string \"input\". The row template of a repeater is a layout widget. To show this widget in each row, put it into \"children\" of a layout widget.",
+        "path": "/pages/home/body/0/props/template/kind"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"lable\" on widget \"cells\". Allowed keys: kind, type, uid, size, include, exclude, props, on, children.",
+        "path": "/pages/home/body/0/props/template/props/template/lable"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"children\" on widget \"cells\".",
+        "path": "/pages/home/body/0/props/template/props/template/children"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"template.wide\" on the props of a repeater. The row template takes no state suffix.",
+        "path": "/pages/home/body/0/props/template/props/template.wide"
+      }
+    ]
+  },
+  {
+    "name": "a row template that is an input of another type than `repeater`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "repeater",
+              "path": "lines",
+              "props": {
+                "template": {
+                  "kind": "input",
+                  "type": "textinput",
+                  "path": "lines.items.amount"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on widget \"lines.items.amount\": expected \"layout\", got the string \"input\". The row template of a repeater is a layout widget. To show this widget in each row, put it into \"children\" of a layout widget.",
+        "path": "/pages/home/body/0/props/template/kind"
+      }
+    ]
+  },
+  {
+    "name": "a row template with no valid kind",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "repeater",
+              "path": "lines",
+              "props": {
+                "template": {
+                  "kind": "grid",
+                  "type": "grid",
+                  "uid": "row",
+                  "children": []
+                }
+              }
+            },
+            {
+              "kind": "input",
+              "type": "repeater",
+              "path": "notes",
+              "props": {
+                "template": {
+                  "kind": 5,
+                  "type": "repeater",
+                  "uid": "note",
+                  "children": []
+                }
+              }
+            },
+            {
+              "kind": "input",
+              "type": "repeater",
+              "path": "tags",
+              "props": {
+                "template": {
+                  "type": "grid",
+                  "uid": "tag",
+                  "children": []
+                }
+              }
+            },
+            {
+              "kind": "input",
+              "type": "repeater",
+              "path": "parts",
+              "props": {
+                "template": {
+                  "type": "repeater",
+                  "uid": "part",
+                  "children": []
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on widget \"row\": expected \"layout\", got the string \"grid\". The row template of a repeater is a layout widget.",
+        "path": "/pages/home/body/0/props/template/kind"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on widget \"note\": expected \"layout\", got the number 5. The row template of a repeater is a layout widget.",
+        "path": "/pages/home/body/1/props/template/kind"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"kind\" on widget \"tag\". The row template of a repeater is a layout widget.",
+        "path": "/pages/home/body/2/props/template/kind"
+      },
+      {
+        "code": "MISSING_KEY",
+        "severity": "error",
+        "message": "Missing required key \"kind\" on widget \"part\". The row template of a repeater is a layout widget.",
+        "path": "/pages/home/body/3/props/template/kind"
+      }
+    ]
+  },
+  {
+    "name": "a row template with no valid kind and a key with a state suffix",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "body": [
+            {
+              "kind": "input",
+              "type": "repeater",
+              "path": "lines",
+              "props": {
+                "template": {
+                  "kind": "grid",
+                  "type": "grid",
+                  "uid": "row",
+                  "label.business": "Rows",
+                  "children": []
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"kind\" on widget \"row\": expected \"layout\", got the string \"grid\". The row template of a repeater is a layout widget.",
         "path": "/pages/home/body/0/props/template/kind"
       }
     ]
