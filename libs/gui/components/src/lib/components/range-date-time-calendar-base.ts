@@ -364,7 +364,7 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
       return;
     }
 
-    this.emitInputError(message('incompleteDateTime', this.incompleteMessage));
+    this.emitInputError(requiredName('incompleteDateTime', this.incompleteMessage));
   }
 
   /**
@@ -798,7 +798,10 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
     if (this.spanCoversBlockedDay(commit.start, commit.end)) {
       this._invalidRange = { start: commit.start, end: commit.end };
       this.emitInputError(
-        message('disabledDateRange', this.disabledDateRangeMessage ?? this.disabledRangeMessage),
+        requiredName(
+          'disabledDateRange',
+          this.disabledDateRangeMessage || this.disabledRangeMessage,
+        ),
       );
       this.requestUpdate();
       return;
@@ -906,7 +909,7 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
     const ordered = orderDateTimeRange(`${startDate}T${timeIn}`, `${endDate}T${timeOut}`);
 
     if (dateTimeRangeOverlaps(ordered, this.disabledRanges)) {
-      this.emitInputError(message('disabledDateRange', this.disabledRangeMessage));
+      this.emitInputError(requiredName('disabledDateRange', this.disabledRangeMessage));
       return { kind: 'rejected' };
     }
 
@@ -1017,7 +1020,7 @@ export abstract class GuiRangeDateTimeCalendarBase extends GuiFormControl {
     });
     if (bound) return bound;
     if (isTimeDisabled(time, disabledSlots)) {
-      return message('disabledDateRange', this.disabledRangeMessage);
+      return requiredName('disabledDateRange', this.disabledRangeMessage);
     }
     return null;
   }

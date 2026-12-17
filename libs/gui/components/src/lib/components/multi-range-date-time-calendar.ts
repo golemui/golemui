@@ -459,7 +459,7 @@ export class GuiMultiRangeDateTimeCalendar extends GuiRangeDateTimeCalendarBase 
       return;
     }
     if (outcome.kind === 'incomplete') {
-      this.emitInputError(message('incompleteDateTime', this.incompleteMessage));
+      this.emitInputError(requiredName('incompleteDateTime', this.incompleteMessage));
     }
   };
 

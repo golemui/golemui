@@ -1,7 +1,7 @@
 import type { GuiValidity } from '../gui-form-control';
 import type { DateRange, DateTimeRange, TimeRange } from '../types';
 import { rangeSpansDisabledDay } from './date';
-import { message } from './messages';
+import { requiredName } from './messages';
 import {
   compareISOTimes,
   dateTimeRangeOverlaps,
@@ -91,14 +91,14 @@ export function dateRangesValidity(
         compare: compareDays,
         min: bounds.minDate,
         max: bounds.maxDate,
-        minMessage: () => message('minDate', bounds.minDateMessage),
-        maxMessage: () => message('maxDate', bounds.maxDateMessage),
+        minMessage: () => requiredName('minDate', bounds.minDateMessage),
+        maxMessage: () => requiredName('maxDate', bounds.maxDateMessage),
       },
     ],
     disabled: {
       test: (range) =>
         rangeSpansDisabledDay(range.start, range.end ?? range.start, bounds.disabledRanges),
-      message: () => message('disabledDateRange', bounds.disabledDateRangeMessage),
+      message: () => requiredName('disabledDateRange', bounds.disabledDateRangeMessage),
     },
   });
 }
@@ -131,13 +131,13 @@ export function timeRangesValidity(
         compare: compareISOTimes,
         min: bounds.minTime,
         max: bounds.maxTime,
-        minMessage: () => message('minTime', bounds.minTimeMessage),
-        maxMessage: () => message('maxTime', bounds.maxTimeMessage),
+        minMessage: () => requiredName('minTime', bounds.minTimeMessage),
+        maxMessage: () => requiredName('maxTime', bounds.maxTimeMessage),
       },
     ],
     disabled: {
       test: (range) => isTimeRangeDisabled(range.start, range.end, bounds.disabledRanges),
-      message: () => message('disabledTimeRange', bounds.disabledRangeMessage),
+      message: () => requiredName('disabledTimeRange', bounds.disabledRangeMessage),
     },
   });
 }
@@ -174,20 +174,20 @@ export function dateTimeRangesValidity(
         compare: compareDateTimes,
         min: bounds.minDateTime,
         max: bounds.maxDateTime,
-        minMessage: () => message('minDateTime', bounds.minDateTimeMessage),
-        maxMessage: () => message('maxDateTime', bounds.maxDateTimeMessage),
+        minMessage: () => requiredName('minDateTime', bounds.minDateTimeMessage),
+        maxMessage: () => requiredName('maxDateTime', bounds.maxDateTimeMessage),
       },
       {
         compare: compareDays,
         min: bounds.minDate,
         max: bounds.maxDate,
-        minMessage: () => message('minDate'),
-        maxMessage: () => message('maxDate'),
+        minMessage: () => requiredName('minDate'),
+        maxMessage: () => requiredName('maxDate'),
       },
     ],
     disabled: {
       test: (range) => dateTimeRangeOverlaps(range, bounds.disabledRanges),
-      message: () => message('disabledDateRange', bounds.disabledRangeMessage),
+      message: () => requiredName('disabledDateRange', bounds.disabledRangeMessage),
     },
   });
 }

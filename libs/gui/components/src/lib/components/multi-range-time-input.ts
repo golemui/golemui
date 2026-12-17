@@ -720,7 +720,7 @@ export class GuiMultiRangeTimeInput extends GuiFormControl {
       if (result.kind === 'invalid') return result.message;
     }
     if (results.every((result) => result.kind === 'valid')) return null;
-    return message('incompleteTime', this.incompleteMessage);
+    return requiredName('incompleteTime', this.incompleteMessage);
   }
 
   /**
@@ -847,7 +847,7 @@ export class GuiMultiRangeTimeInput extends GuiFormControl {
 
     this._validationTriggered = true;
     this._parts.surfaceInputError(
-      invalidMessage ?? message('incompleteTime', this.incompleteMessage),
+      invalidMessage ?? requiredName('incompleteTime', this.incompleteMessage),
     );
   }
 
@@ -861,9 +861,9 @@ export class GuiMultiRangeTimeInput extends GuiFormControl {
     const outcome = commitRange(start, end, this._edit.baseRanges(this.value), {
       validate: (ordered) =>
         compareISOTimes(ordered.end, ordered.start) <= 0
-          ? message('timeRangeOrder', this.rangeOrderMessage)
+          ? requiredName('timeRangeOrder', this.rangeOrderMessage)
           : isTimeRangeDisabled(ordered.start, ordered.end, this.disabledRanges)
-            ? message('disabledTimeRange', this.disabledRangeMessage)
+            ? requiredName('disabledTimeRange', this.disabledRangeMessage)
             : null,
       toRange: (ordered) => {
         this._lastComposedStart = ordered.start;

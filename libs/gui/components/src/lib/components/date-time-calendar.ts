@@ -47,7 +47,7 @@ import {
   type GuiInputErrorEventDetail,
 } from '../utils/events';
 import { dateTimeValueBoundsError } from '../utils/date-time-bounds';
-import { message, requiredName } from '../utils/messages';
+import { requiredName } from '../utils/messages';
 
 export interface DateTimeCalendarDay {
   date: Date;
@@ -474,7 +474,7 @@ export class GuiDateTimeCalendar extends GuiFormControl {
 
     const ranges = resolveDisabledTimeRangesForDate(this.disabledTimeRanges, isoDate);
     if (isTimeDisabled(isoTime, ranges)) {
-      return message('disabledTimeRange', this.disabledTimeRangeMessage);
+      return requiredName('disabledTimeRange', this.disabledTimeRangeMessage);
     }
     return null;
   }
@@ -503,7 +503,7 @@ export class GuiDateTimeCalendar extends GuiFormControl {
     }
 
     this.emitValue(null);
-    this.emitInputError(message('incompleteDateTime', this.incompleteMessage));
+    this.emitInputError(requiredName('incompleteDateTime', this.incompleteMessage));
   }
 
   private onListToggle(event: CustomEvent<{ open: boolean }>) {

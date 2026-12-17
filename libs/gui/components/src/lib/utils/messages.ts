@@ -250,7 +250,8 @@ export function interpolate(text: string, params?: GuiMessageParams): string {
 
 /**
  * Resolves a string: the element's own `override` when set, else the app's translation, else the
- * English default, with its `{token}`s filled in from `params`.
+ * English default, with its `{token}`s filled in from `params`. An empty override or translation is
+ * kept, so it can silence an announcement; an error message resolves with {@link requiredName}.
  */
 export function message(
   key: GuiMessageKey,

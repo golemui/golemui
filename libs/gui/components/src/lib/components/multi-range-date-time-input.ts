@@ -760,7 +760,7 @@ export class GuiMultiRangeDateTimeInput extends GuiFormControl {
       if (result.kind === 'invalid') return result.message;
     }
     if (results.every((result) => result.kind === 'valid')) return null;
-    return message('incompleteDateTime', this.incompleteMessage);
+    return requiredName('incompleteDateTime', this.incompleteMessage);
   }
 
   /**
@@ -890,7 +890,7 @@ export class GuiMultiRangeDateTimeInput extends GuiFormControl {
 
     this._validationTriggered = true;
     this._parts.surfaceInputError(
-      invalidMessage ?? message('incompleteDateTime', this.incompleteMessage),
+      invalidMessage ?? requiredName('incompleteDateTime', this.incompleteMessage),
     );
   }
 
@@ -910,7 +910,7 @@ export class GuiMultiRangeDateTimeInput extends GuiFormControl {
       },
       validate: (ordered) =>
         dateTimeRangeOverlaps({ start: ordered.start, end: ordered.end }, this.disabledRanges)
-          ? message('disabledDateRange', this.disabledRangeMessage)
+          ? requiredName('disabledDateRange', this.disabledRangeMessage)
           : null,
       toRange: (ordered) => {
         this._lastComposedStart = ordered.start;

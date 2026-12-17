@@ -1,6 +1,6 @@
 import { weekInfoData } from './week-info';
 import type { CompleteDateRange, DateRange } from '../types';
-import { message } from './messages';
+import { requiredName } from './messages';
 import { completeRange } from './range-commit';
 
 /**
@@ -104,13 +104,13 @@ export function dateBoundsError(
 ): string | null {
   const day = isoDate.split('T')[0];
   if (minDate && day < minDate.split('T')[0]) {
-    return messages?.minDateMessage ?? message('minDate');
+    return requiredName('minDate', messages?.minDateMessage);
   }
   if (maxDate && day > maxDate.split('T')[0]) {
-    return messages?.maxDateMessage ?? message('maxDate');
+    return requiredName('maxDate', messages?.maxDateMessage);
   }
   if (isDateDisabled(day, undefined, undefined, disabledRanges)) {
-    return messages?.disabledDateRangeMessage ?? message('disabledDateRange');
+    return requiredName('disabledDateRange', messages?.disabledDateRangeMessage);
   }
   return null;
 }

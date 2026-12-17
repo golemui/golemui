@@ -2,6 +2,7 @@ import { nothing } from 'lit';
 import { ref } from 'lit/directives/ref.js';
 import { html, unsafeStatic } from 'lit/static-html.js';
 import type { GuiFormControl } from '../../src/lib/gui-form-control';
+import { configureMessages, DEFAULT_MESSAGES } from '../../src/lib/utils/messages';
 
 const form = () => cy.get<HTMLFormElement>('form');
 const control = (tag: string) => cy.get<GuiFormControl & HTMLElement>(tag);
@@ -810,4 +811,158 @@ describe('native form validity of file uploads', () => {
       });
     });
   }
+});
+
+// An error message must not be empty: an empty one would read as no error, so the form would submit
+// the bad entry and `gui-input-error` would clear the error. An empty message attribute or
+// translation falls back to the English default.
+describe('native form validity with empty error messages', () => {
+  afterEach(() => configureMessages(null));
+
+  const mount = (tag: string, props: Record<string, unknown>) => {
+    const onInputError = cy.spy().as('inputError');
+    cy.mount(
+      html`<form>
+          <${unsafeStatic(tag)}
+            ${ref((node) => node && Object.assign(node, { name: 'when', ...props }))}
+            label="When"
+            locale-id="en-US"
+            ?allow-custom-time=${tag.endsWith('time-picker') && !tag.includes('date')}
+            @gui-input-error=${onInputError}
+          ></${unsafeStatic(tag)}>
+        </form>
+        <button id="outside">Outside</button>`,
+    );
+  };
+  const part = (tag: string, type: string) => cy.get(`${tag} [data-type="${type}"]`).first();
+  const expectBadInput = (tag: string, text: string) => {
+    form().should(([element]) => expect(element.checkValidity()).to.equal(false));
+    control(tag).should(([el]) => {
+      expect(el.validity?.badInput).to.equal(true);
+      expect(el.validationMessage).to.equal(text);
+    });
+    cy.get('@inputError').its('lastCall.args.0.detail.message').should('equal', text);
+  };
+  const incompleteText = (tag: string) =>
+    tag.includes('date-time')
+      ? DEFAULT_MESSAGES.incompleteDateTime
+      : tag.includes('date')
+        ? DEFAULT_MESSAGES.incompleteDate
+        : DEFAULT_MESSAGES.incompleteTime;
+
+  const partlyTyped = [
+    { tag: 'gui-date', first: 'month' },
+    { tag: 'gui-time', first: 'hour' },
+    { tag: 'gui-date-time', first: 'month' },
+    { tag: 'gui-date-picker', first: 'month' },
+    { tag: 'gui-time-picker', first: 'hour' },
+    { tag: 'gui-date-time-picker', first: 'month' },
+    { tag: 'gui-range-date', first: 'month' },
+    { tag: 'gui-range-time', first: 'hour' },
+    { tag: 'gui-range-date-time', first: 'month' },
+    { tag: 'gui-range-date-picker', first: 'month' },
+    { tag: 'gui-range-time-picker', first: 'hour' },
+    { tag: 'gui-range-date-time-picker', first: 'month' },
+    { tag: 'gui-multi-range-date', first: 'month' },
+    { tag: 'gui-multi-range-time', first: 'hour' },
+    { tag: 'gui-multi-range-date-time', first: 'month' },
+    { tag: 'gui-multi-range-date-picker', first: 'month' },
+    { tag: 'gui-multi-range-time-picker', first: 'hour' },
+    { tag: 'gui-multi-range-date-time-picker', first: 'month' },
+  ];
+
+  for (const { tag, first } of partlyTyped) {
+    it(`${tag} reports a partly typed entry with an empty incomplete-message`, () => {
+      mount(tag, { incompleteMessage: '' });
+
+      part(tag, first).type('12');
+      cy.get('#outside').focus();
+
+      expectBadInput(tag, incompleteText(tag));
+    });
+  }
+
+  const impossible = [
+    'gui-date',
+    'gui-date-picker',
+    'gui-range-date',
+    'gui-range-date-picker',
+    'gui-multi-range-date',
+    'gui-multi-range-date-picker',
+  ];
+
+  for (const tag of impossible) {
+    it(`${tag} reports an impossible date with an empty invalid-date-message`, () => {
+      mount(tag, { invalidDateMessage: '' });
+
+      part(tag, 'month').type('02');
+      cy.focused().type('31');
+      cy.focused().type('2024');
+      cy.get('#outside').focus();
+
+      expectBadInput(tag, DEFAULT_MESSAGES.invalidDate);
+    });
+  }
+
+  const bounds = [
+    {
+      tag: 'gui-date-picker',
+      props: { maxDate: '2024-12-31', maxDateMessage: '', value: '2025-01-01' },
+      text: DEFAULT_MESSAGES.maxDate,
+    },
+    {
+      tag: 'gui-range-date-picker',
+      props: {
+        minDate: '2024-01-01',
+        minDateMessage: '',
+        value: { start: '2023-12-30', end: '2024-01-02' },
+      },
+      text: DEFAULT_MESSAGES.minDate,
+    },
+    {
+      tag: 'gui-time-picker',
+      props: { minTime: '09:00:00', minTimeMessage: '', value: '08:00:00' },
+      text: DEFAULT_MESSAGES.minTime,
+    },
+    {
+      tag: 'gui-date-time-picker',
+      props: { maxTime: '17:00:00', maxTimeMessage: '', value: '2024-03-15T18:00:00' },
+      text: DEFAULT_MESSAGES.maxTime,
+    },
+  ];
+
+  for (const { tag, props, text } of bounds) {
+    it(`${tag} blocks a value outside its bounds with an empty bounds message`, () => {
+      mount(tag, props);
+
+      form().should(([element]) => expect(element.checkValidity()).to.equal(false));
+      control(tag).should(([el]) => expect(el.validationMessage).to.equal(text));
+    });
+  }
+
+  it('falls back to the default text when the translation is empty', () => {
+    configureMessages(() => '');
+    cy.mount(
+      html`<form>
+          <gui-textinput name="email" label="Email" required></gui-textinput>
+          <gui-number name="age" label="Age" minimum="18" value="12"></gui-number>
+          <gui-date name="day" label="Day" locale-id="en-US"></gui-date>
+        </form>
+        <button id="outside">Outside</button>`,
+    );
+
+    cy.get('gui-date [data-type="month"]').type('12');
+    cy.get('#outside').focus();
+
+    form().should(([element]) => expect(element.checkValidity()).to.equal(false));
+    control('gui-textinput').should(([el]) =>
+      expect(el.validationMessage).to.equal(DEFAULT_MESSAGES.valueMissing),
+    );
+    control('gui-number').should(([el]) =>
+      expect(el.validationMessage).to.equal('Value must be greater than or equal to 18.'),
+    );
+    control('gui-date').should(([el]) =>
+      expect(el.validationMessage).to.equal(DEFAULT_MESSAGES.incompleteDate),
+    );
+  });
 });

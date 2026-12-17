@@ -35,7 +35,7 @@ import type { DateRange } from '../types';
 import { GuiFormControl, type GuiValidity } from '../gui-form-control';
 import { dateRangesValidity } from '../utils/range-validity';
 import { dispatch, dispatchBlur } from '../utils/events';
-import { message } from '../utils/messages';
+import { requiredName } from '../utils/messages';
 
 /** One day of a range calendar's grid, with how the ranges and the pick paint it. */
 export interface RangeCalendarDay {
@@ -605,7 +605,7 @@ export abstract class GuiRangeCalendarBase extends GuiFormControl {
       this._invalidRange = { start: commit.start, end: commit.end };
       // The rejected span rides along so a host picker can show it in its input.
       dispatch(this, 'gui-input-error', {
-        message: message('disabledDateRange', this.disabledDateRangeMessage),
+        message: requiredName('disabledDateRange', this.disabledDateRangeMessage),
         range: { start: toISODateString(commit.start), end: toISODateString(commit.end) },
       });
       this.requestUpdate();

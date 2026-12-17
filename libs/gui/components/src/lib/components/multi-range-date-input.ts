@@ -671,7 +671,7 @@ export class GuiMultiRangeDateInput extends GuiFormControl {
       if (result.kind === 'invalid') return result.message;
     }
     if (results.every((result) => result.kind === 'valid')) return null;
-    return message('incompleteDate', this.incompleteMessage);
+    return requiredName('incompleteDate', this.incompleteMessage);
   }
 
   private validateDateParts(group: string): RangeEndpoint<Date> {
@@ -764,7 +764,7 @@ export class GuiMultiRangeDateInput extends GuiFormControl {
 
     this._validationTriggered = true;
     this._parts.surfaceInputError(
-      invalidMessage ?? message('incompleteDate', this.incompleteMessage),
+      invalidMessage ?? requiredName('incompleteDate', this.incompleteMessage),
     );
   }
 

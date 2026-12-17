@@ -1,6 +1,6 @@
 import { parseISODateString } from './date';
 import type { DateTimeRange, DisabledTimeRange, TimeRange } from '../types';
-import { message } from './messages';
+import { requiredName } from './messages';
 
 export type HourFormat = '12' | '24';
 
@@ -554,13 +554,13 @@ export function dateTimeBoundsError(
   if (minDateTime) {
     const min = parseISODateTimeString(minDateTime);
     if (!isNaN(min.getTime()) && time < min.getTime()) {
-      return messages?.minDateTimeMessage ?? message('minDateTime');
+      return requiredName('minDateTime', messages?.minDateTimeMessage);
     }
   }
   if (maxDateTime) {
     const max = parseISODateTimeString(maxDateTime);
     if (!isNaN(max.getTime()) && time > max.getTime()) {
-      return messages?.maxDateTimeMessage ?? message('maxDateTime');
+      return requiredName('maxDateTime', messages?.maxDateTimeMessage);
     }
   }
   return null;

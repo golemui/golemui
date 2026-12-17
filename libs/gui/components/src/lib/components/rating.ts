@@ -6,7 +6,7 @@ import { GUIAriaController } from '../controllers/aria.controller';
 import { type GuiValidity, GuiFormControl } from '../gui-form-control';
 import { dispatchBlur, dispatchValue, valueEvents } from '../utils/events';
 import { starIcon } from '../utils/icons';
-import { message, requiredName } from '../utils/messages';
+import { requiredName } from '../utils/messages';
 import { isRealNumber } from '../utils/numeric';
 import { addErrors, addLabel, type ControlTemplateData, showsErrors } from '../utils/templates';
 
@@ -166,19 +166,19 @@ export class GuiRating extends GuiFormControl {
       if (value < 1) {
         return {
           flags: { rangeUnderflow: true },
-          message: message('rangeUnderflow', undefined, { min: 1 }),
+          message: requiredName('rangeUnderflow', undefined, { min: 1 }),
         };
       }
       if (value > max) {
         return {
           flags: { rangeOverflow: true },
-          message: message('rangeOverflow', undefined, { max }),
+          message: requiredName('rangeOverflow', undefined, { max }),
         };
       }
       if (!Number.isInteger(value)) {
         return {
           flags: { stepMismatch: true },
-          message: message('stepMismatch', undefined, { nearest: Math.round(value) }),
+          message: requiredName('stepMismatch', undefined, { nearest: Math.round(value) }),
         };
       }
     }

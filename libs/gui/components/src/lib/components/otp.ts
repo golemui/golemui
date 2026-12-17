@@ -7,7 +7,7 @@ import { GUIAriaController } from '../controllers/aria.controller';
 import { GuiFormControl, type GuiValidity } from '../gui-form-control';
 import { warnInDevelopment } from '../utils/dev';
 import { dispatchBlur, dispatchChange, dispatchValue, valueEvents } from '../utils/events';
-import { message } from '../utils/messages';
+import { requiredName } from '../utils/messages';
 import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates';
 
 const DEFAULT_LENGTH = 6;
@@ -234,7 +234,7 @@ export class GuiOtp extends GuiFormControl {
       if (value.length < length) {
         return {
           flags: { tooShort: true },
-          message: message('incompleteCode', this.incompleteMessage, { length }),
+          message: requiredName('incompleteCode', this.incompleteMessage, { length }),
         };
       }
     }
@@ -242,7 +242,7 @@ export class GuiOtp extends GuiFormControl {
     const flags: ValidityStateFlags = /^\d+$/.test(value)
       ? { tooLong: true }
       : { patternMismatch: true };
-    return { flags, message: message('invalidCode', undefined, { length }) };
+    return { flags, message: requiredName('invalidCode', undefined, { length }) };
   }
 
   /** Keeps the digits of a typed or pasted text, up to the code's length. */

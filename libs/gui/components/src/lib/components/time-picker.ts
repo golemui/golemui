@@ -23,7 +23,7 @@ import {
   valueEvents,
   type GuiInputErrorEventDetail,
 } from '../utils/events';
-import { message, requiredName } from '../utils/messages';
+import { requiredName } from '../utils/messages';
 
 /**
  * A time field with a list of times in a popup.
@@ -367,7 +367,7 @@ export class GuiTimePicker extends GuiFormControl {
     });
     if (boundsError) return boundsError;
     if (isTimeDisabled(value, this.disabledRanges)) {
-      return message('disabledTimeRange', this.disabledRangeMessage);
+      return requiredName('disabledTimeRange', this.disabledRangeMessage);
     }
     return null;
   }

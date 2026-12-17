@@ -1,6 +1,6 @@
 import type { DateRange, DisabledTimeRange } from '../types';
 import { dateBoundsError, toISODateString } from './date';
-import { message } from './messages';
+import { requiredName } from './messages';
 import { timeBoundsError } from './parts';
 import {
   isTimeDisabled,
@@ -68,7 +68,7 @@ export function dateTimeValueBoundsError(
   // Disabled time ranges are date-scoped, so resolve them for the value's day.
   const ranges = resolveDisabledTimeRangesForDate(bounds.disabledTimeRanges, isoDate);
   if (isTimeDisabled(isoTime, ranges)) {
-    return message('disabledTimeRange', bounds.disabledTimeRangeMessage);
+    return requiredName('disabledTimeRange', bounds.disabledTimeRangeMessage);
   }
   return null;
 }
