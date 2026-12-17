@@ -840,4 +840,28 @@ describe('decodeCatalog', () => {
       ),
     ]);
   });
+
+  it('builds no hint after the list of issues is full', () => {
+    const names = Array.from({ length: 3000 }, (_unused, index) => `name${index}`);
+    const wrongNames = names.map((name) => `${name}x`);
+    const shapesOf = (shapeOf: (name: string) => AppPropShape) => {
+      return Object.fromEntries(names.map((name) => [name, shapeOf(name)]));
+    };
+    const entry = { kind: 'input', events: [], $defs: shapesOf(() => ({})) };
+    const withWrongReferences = {
+      ...entry,
+      props: shapesOf((name) => ({ $ref: `#/$defs/${name}x` })),
+    };
+    const withWrongPropNames = { ...entry, props: shapesOf(() => ({})), required: wrongNames };
+
+    for (const wrongEntry of [withWrongReferences, withWrongPropNames]) {
+      const start = performance.now();
+      const issues = issuesOfEntry(wrongEntry);
+
+      // A hint compares the wrong name with each of the 3000 names.
+      expect(performance.now() - start).toBeLessThan(1000);
+      expect(issues[99].message).toContain('Did you mean "name99"?');
+      expect(issues[100].message).toContain('found 3000 issues');
+    }
+  });
 });

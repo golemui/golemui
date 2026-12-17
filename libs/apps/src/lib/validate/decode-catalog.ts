@@ -2,6 +2,7 @@ import type { AppCatalog, AppCatalogEntry, AppPropShape } from '../catalog/app-c
 import type { DecodeContext, Decoder, ObjectRules, Place } from '../decode/decoders.js';
 import {
   arrayOf,
+  countInFullList,
   decodeEntries,
   decodeKeys,
   decodeString,
@@ -67,7 +68,7 @@ const nameWithNoDot: NameRule = {
   hintOf: (name) => (name.includes('.') ? ' A dot starts a state suffix.' : ''),
 };
 
-/** A name with another character needs an escape in a `$ref`. */
+/** No character of such a name needs an escape in a `$ref`. */
 const nameOfNamedShape: NameRule = {
   fits: (name) => SHAPE_NAME_PATTERN.test(name),
   expected: `a name that is not empty and has only the characters ${SHAPE_NAME_CHARACTERS}`,
@@ -343,7 +344,9 @@ function reportMissingShapes(
   context: DecodeContext,
 ): void {
   const reference = shape.$ref;
-  if (reference !== undefined && !Object.hasOwn(namedShapes, shapeNameOf(reference))) {
+  const isMissing = reference !== undefined && !Object.hasOwn(namedShapes, shapeNameOf(reference));
+  // The hint compares the name with every shape. So a full list only counts the issue.
+  if (isMissing && !countInFullList(context)) {
     const place = { pointer: childPointer(pointer, '$ref'), name: 'value of "$ref" on a shape' };
     const expected = 'the name of a shape in "$defs" of the entry';
     const hint = didYouMean(shapeNameOf(reference), Object.keys(namedShapes));
@@ -443,7 +446,8 @@ function reportUnknownProp(
   props: NamedShapes,
   context: DecodeContext,
 ): void {
-  if (Object.hasOwn(props, name)) {
+  // The hint compares the name with every prop. So a full list only counts the issue.
+  if (Object.hasOwn(props, name) || countInFullList(context)) {
     return;
   }
   const expected = 'the name of a prop of the entry';

@@ -179,6 +179,22 @@ function isIssueListFull(context: DecodeContext): boolean {
 }
 
 /**
+ * Counts an issue when the list of the call is full. Use it before the work for a message that
+ * a full list does not take.
+ *
+ * @param context - The state of the call.
+ * @returns `true` when the list is full and the issue is counted. With `false` nothing changed,
+ * and the caller reports the issue.
+ */
+export function countInFullList(context: DecodeContext): boolean {
+  if (!isIssueListFull(context)) {
+    return false;
+  }
+  context.issueCount += 1;
+  return true;
+}
+
+/**
  * Counts an issue with the severity `error`, and builds its message only when the list has room
  * for it. Use it for a message with a list of names or with a "Did you mean" hint, so that a
  * document with a million faults does not build a million such messages.
@@ -194,11 +210,9 @@ export function reportCostlyIssue(
   path: string,
   messageOf: () => string,
 ): void {
-  if (isIssueListFull(context)) {
-    context.issueCount += 1;
-    return;
+  if (!countInFullList(context)) {
+    reportIssue(context, code, path, messageOf());
   }
-  reportIssue(context, code, path, messageOf());
 }
 
 /**
