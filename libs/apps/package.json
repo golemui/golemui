@@ -21,6 +21,11 @@
       "import": "./index.js",
       "default": "./index.js"
     },
+    "./validator": {
+      "types": "./validator.d.ts",
+      "import": "./validator.js",
+      "default": "./validator.js"
+    },
     "./schemas/*.schema.json": "./schemas/*.schema.json",
     "./package.json": "./package.json"
   },
@@ -29,6 +34,8 @@
     "schemas",
     "index.d.ts",
     "index.js",
+    "validator.d.ts",
+    "validator.js",
     "*.js",
     "*.md"
   ],

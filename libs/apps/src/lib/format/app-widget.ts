@@ -77,7 +77,8 @@ export type AppPropValue = JsonValue | AppWidget;
 
 /**
  * The events of a widget. The key is the name of the event. The value is a reference to a
- * handler, or the name of an event of the host.
+ * handler, or the name of an event of the host. A key with a state suffix, such as `click.busy`,
+ * gives the value for that state.
  *
  * @example
  * const on: AppWidgetEvents = { click: 'handlers.saveCustomer' };

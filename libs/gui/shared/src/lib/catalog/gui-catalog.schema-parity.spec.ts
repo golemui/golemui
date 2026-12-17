@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AppCatalogEntry, AppPropShape } from '@golemui/apps';
+import type { AppCatalogEntry, AppIssue, AppPropShape } from '@golemui/apps';
+import { validatePageBody } from '@golemui/apps/validator';
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { actionWidgets, displayWidgets, inputWidgets, layoutWidgets } from '../widgets';
@@ -34,6 +35,34 @@ type PropsObjectComparison = {
   readonly acceptedByBoth: number;
   readonly rejectedByBoth: number;
   readonly differences: readonly string[];
+};
+
+/** The samples of one prop, and Ajv on the shape of the prop in the catalog. */
+type PropSamples = {
+  readonly widgetType: string;
+  readonly propName: string;
+  readonly shapeIsEmpty: boolean;
+  readonly samples: readonly unknown[];
+  readonly catalog: ValidateFunction;
+};
+
+/** The result of the comparison of `validatePageBody` with Ajv for one key of a prop. */
+type ValidatorComparison = {
+  /** The widget type and the key, such as `image.src` or `image.src.compact`. */
+  readonly name: string;
+  readonly inAState: boolean;
+  readonly shapeIsEmpty: boolean;
+  readonly sampleCount: number;
+  readonly acceptedByBoth: number;
+  readonly rejectedByBoth: number;
+  readonly differences: readonly string[];
+  /**
+   * The issues of the same calls that are not at the key or below it, each one time. A missing
+   * prop that the entry needs is not in the list.
+   */
+  readonly otherIssues: readonly string[];
+  /** The issues at the key or below it for a text that is exactly one `{{ }}`. */
+  readonly oneTemplateIssues: readonly string[];
 };
 
 // The schema files of the widgets are in another package, so this spec reads them by path.
@@ -71,6 +100,10 @@ const sampleWidget = {
 
 /** The props that hold a widget. The catalog only says that the value is an object. */
 const propsThatHoldAWidget = ['repeater.template'];
+
+/** The state of the page body for a key with a state suffix, such as `src.compact`. */
+const suffixState = 'compact';
+const pageStates = { [suffixState]: 'true' };
 
 /** Values that each prop gets, beside the samples of its shape. */
 const generalValues: unknown[] = [
@@ -577,10 +610,108 @@ function countResults(
   return { acceptedByBoth, rejectedByBoth, differences };
 }
 
+/** A key as one token of a JSON Pointer, with `~` and `/` escaped as RFC 6901 does. */
+function pointerToken(key: string): string {
+  return key.replaceAll('~', '~0').replaceAll('/', '~1');
+}
+
+/**
+ * Checks a page body with one widget of the type, whose props have the key with the value. It
+ * splits the issues into the issues at the key or below it, and the other issues.
+ */
+function validatorIssuesOf(
+  widgetType: string,
+  entry: AppCatalogEntry,
+  key: string,
+  value: unknown,
+  inAState: boolean,
+): { ofKey: AppIssue[]; others: AppIssue[] } {
+  const widget = {
+    kind: entry.kind,
+    type: widgetType,
+    // An input needs a path, and a layout needs children. A repeater needs a row template.
+    ...(entry.kind === 'input' ? { path: 'value' } : {}),
+    ...(entry.kind === 'layout' ? { children: [] } : {}),
+    props: { ...(widgetType === 'repeater' ? { template: sampleWidget } : {}), [key]: value },
+  };
+  const pageBody = inAState ? { states: pageStates, body: [widget] } : { body: [widget] };
+  const { issues } = validatePageBody(pageBody, { catalog: guiCatalog });
+  const keyPointer = `/body/0/props/${pointerToken(key)}`;
+  const isOfKey = (issue: AppIssue) =>
+    issue.path === keyPointer || issue.path.startsWith(`${keyPointer}/`);
+  return {
+    ofKey: issues.filter(isOfKey),
+    others: issues.filter((issue) => !isOfKey(issue)),
+  };
+}
+
+function describeIssues(issues: readonly AppIssue[]): string {
+  return issues.map((issue) => `${issue.code} at ${issue.path}: ${issue.message}`).join(' | ');
+}
+
+/**
+ * Compares the result of `validatePageBody` for the key of a prop with the result of Ajv on the
+ * shape of the prop, for each sample. A sample passes the validator when it gets no issue at the
+ * key or below it.
+ */
+function compareWithValidator(propSamples: PropSamples, inAState: boolean): ValidatorComparison {
+  const { widgetType, propName, shapeIsEmpty, samples, catalog } = propSamples;
+  const entry = entryOf(widgetType);
+  const key = inAState ? `${propName}.${suffixState}` : propName;
+  const name = `${widgetType}.${key}`;
+  let acceptedByBoth = 0;
+  let rejectedByBoth = 0;
+  const differences: string[] = [];
+  // The call has only the one prop, so it can miss a prop that the entry needs.
+  const neededProps = [
+    ...(entry.required ?? []),
+    ...Object.values(entry.dependentRequired ?? {}).flat(),
+  ];
+  const isMissingNeededProp = (issue: AppIssue) =>
+    issue.code === 'MISSING_KEY' &&
+    neededProps.some((neededProp) => issue.path === `/body/0/props/${pointerToken(neededProp)}`);
+  const otherIssues = new Set<string>();
+  for (const sample of samples) {
+    const byCatalog = catalog(sample);
+    const { ofKey, others } = validatorIssuesOf(widgetType, entry, key, sample, inAState);
+    for (const issue of others.filter((other) => !isMissingNeededProp(other))) {
+      otherIssues.add(`${name}: ${describeIssues([issue])}`);
+    }
+    const byValidator = ofKey.length === 0;
+    if (byValidator !== byCatalog) {
+      const issueWords = byValidator ? '' : ` with the issues ${describeIssues(ofKey)}`;
+      differences.push(
+        `${name}: Ajv on the catalog gives ${byCatalog} and the validator gives ${byValidator}` +
+          `${issueWords} for ${JSON.stringify(sample)}`,
+      );
+    } else if (byCatalog) {
+      acceptedByBoth += 1;
+    } else {
+      rejectedByBoth += 1;
+    }
+  }
+  const oneTemplateIssues = oneTemplateTexts.flatMap((text) => {
+    const { ofKey } = validatorIssuesOf(widgetType, entry, key, text, inAState);
+    return ofKey.length === 0 ? [] : [`${name}: ${describeIssues(ofKey)}`];
+  });
+  return {
+    name,
+    inAState,
+    shapeIsEmpty,
+    sampleCount: samples.length,
+    acceptedByBoth,
+    rejectedByBoth,
+    differences,
+    otherIssues: [...otherIssues],
+    oneTemplateIssues,
+  };
+}
+
 describe('the catalog of the gui widgets against the schema files', () => {
   const propComparisons: PropComparison[] = [];
   const propsObjectComparisons: PropsObjectComparison[] = [];
   const patterns = new Set<string>();
+  const samplesOfEachProp: PropSamples[] = [];
 
   beforeAll(() => {
     // Ajv compiles the whole file that a reference names. The rule of the children of sidebar
@@ -628,6 +759,13 @@ describe('the catalog of the gui widgets against the schema files', () => {
         const samples = holdsAWidget
           ? allSamples.filter((sample) => !isJsonObject(sample) || sample === sampleWidget)
           : allSamples;
+        samplesOfEachProp.push({
+          widgetType,
+          propName,
+          shapeIsEmpty: Object.keys(shape).length === 0,
+          samples,
+          catalog,
+        });
         propComparisons.push({
           name,
           shapeIsEmpty: Object.keys(shape).length === 0,
@@ -749,6 +887,84 @@ describe('the catalog of the gui widgets against the schema files', () => {
       );
 
       expect(keysThatReject).toEqual(['repeater.template', 'repeater.template.<state>']);
+    });
+  });
+
+  describe('validatePageBody of @golemui/apps/validator', () => {
+    const validatorComparisons: ValidatorComparison[] = [];
+
+    beforeAll(() => {
+      const comparedProps = samplesOfEachProp.filter(
+        ({ widgetType, propName }) => !propsThatHoldAWidget.includes(`${widgetType}.${propName}`),
+      );
+      for (const propSamples of comparedProps) {
+        validatorComparisons.push(
+          compareWithValidator(propSamples, false),
+          compareWithValidator(propSamples, true),
+        );
+      }
+    }, 120_000);
+
+    it('compares every prop of every entry of the catalog, except a prop that holds a widget', () => {
+      const catalogProps = Object.entries(guiCatalog).flatMap(([widgetType, entry]) =>
+        Object.keys(entry.props ?? {}).map((propName) => `${widgetType}.${propName}`),
+      );
+      const comparedProps = validatorComparisons
+        .filter((comparison) => !comparison.inAState)
+        .map((comparison) => comparison.name);
+
+      expect(catalogProps.length).toBeGreaterThan(0);
+      expect(comparedProps.sort()).toEqual(
+        catalogProps.filter((name) => !propsThatHoldAWidget.includes(name)).sort(),
+      );
+    });
+
+    // An issue of the form of the page body stops every rule of the catalog, so the comparison
+    // needs calls with no such issue.
+    it('gives no other issue in a call than a missing prop that the entry needs', () => {
+      const otherIssues = validatorComparisons.flatMap((comparison) => comparison.otherIssues);
+
+      expect(otherIssues).toEqual([]);
+    });
+
+    it('reports an issue at a prop exactly for each sample that Ajv rejects on the shape of the catalog', () => {
+      const differences = validatorComparisons
+        .filter((comparison) => !comparison.inAState)
+        .flatMap((comparison) => comparison.differences);
+
+      expect(differences).toEqual([]);
+    });
+
+    it('gives the key of a prop with a state suffix the same result for every sample', () => {
+      const differences = validatorComparisons
+        .filter((comparison) => comparison.inAState)
+        .flatMap((comparison) => comparison.differences);
+
+      expect(differences).toEqual([]);
+    });
+
+    it('has for each key a sample that both accept', () => {
+      const keysWithoutAcceptedSample = validatorComparisons
+        .filter((comparison) => comparison.acceptedByBoth === 0)
+        .map((comparison) => comparison.name);
+
+      expect(keysWithoutAcceptedSample).toEqual([]);
+    });
+
+    it('has for each key of a shape that is not empty a sample that both reject', () => {
+      const keysWithoutRejectedSample = validatorComparisons
+        .filter((comparison) => !comparison.shapeIsEmpty && comparison.rejectedByBoth === 0)
+        .map((comparison) => comparison.name);
+
+      expect(keysWithoutRejectedSample).toEqual([]);
+    });
+
+    it('reports no issue at a key for a text that is exactly one {{ }}', () => {
+      const oneTemplateIssues = validatorComparisons.flatMap(
+        (comparison) => comparison.oneTemplateIssues,
+      );
+
+      expect(oneTemplateIssues).toEqual([]);
     });
   });
 });

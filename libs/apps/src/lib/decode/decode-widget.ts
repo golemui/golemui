@@ -38,8 +38,10 @@ import type { PlainObject } from './describe-value.js';
 import { hasKey, isPlainObject, quoteText, valueOfKey } from './describe-value.js';
 
 const WIDGET_KINDS: readonly AppWidgetKind[] = ['input', 'action', 'display', 'layout'];
-const REPEATER_TYPE = 'repeater';
-const ROW_TEMPLATE_PROP = 'template';
+/** The widget type of a repeater. It is the one widget type that the format knows by name. */
+export const REPEATER_TYPE = 'repeater';
+/** The prop of a repeater that holds its row template. */
+export const ROW_TEMPLATE_PROP = 'template';
 const SMALLEST_SIZE = 1;
 const LARGEST_SIZE = 12;
 
@@ -52,11 +54,14 @@ const VALIDATOR_EXPECTED = 'a validator object or a string that is exactly one {
 const WHEN_RULE_HINT = `${TEMPLATE_HINT} Write { "when": "..." } with the expression and no braces.`;
 const REPEATER_PROPS_OWNER = 'the props of a repeater';
 
+const ROW_TEMPLATE_HINT = ' The row template of a repeater is a layout widget.';
+
 /**
- * What decides the rules of a widget besides its kind: nothing, the type `repeater`, or the
- * position as the row template of a repeater.
+ * What decides the rules of a widget besides its kind: the position as the row template of a
+ * repeater, and the type `repeater`. The position decides the kind, so the rules read it before
+ * the type.
  */
-type WidgetRole = 'widget' | 'repeater' | 'rowTemplate';
+type WidgetRole = 'widget' | 'repeater' | 'rowTemplate' | 'repeaterAsRowTemplate';
 
 type RulesByRole<Widget> = { [Role in WidgetRole]: ObjectRules<Widget> };
 
@@ -247,30 +252,45 @@ function wrongKind(expected: string, hint: string): Decoder<never> {
   return (input, place, context) => rejectValue(context, place, expected, input, hint);
 }
 
-function rulesByRole<Widget extends AppWidget>(
-  widgetRules: ObjectRules<Widget>,
-  repeaterRules: ObjectRules<Widget>,
-): RulesByRole<Widget> {
-  const kindOfRowTemplate = wrongKind(
-    '"layout"',
-    ' The row template of a repeater is a layout widget.',
-  );
-  return {
-    widget: widgetRules,
-    repeater: repeaterRules,
-    rowTemplate: {
-      ...widgetRules,
-      shape: { ...widgetRules.shape, kind: required(kindOfRowTemplate) },
-    },
-  };
-}
-
 /** The rules of a widget that has the type `repeater` and is no input. */
 function withKindOfRepeater<Widget extends AppWidget>(
   widgetRules: ObjectRules<Widget>,
 ): ObjectRules<Widget> {
   const kindOfRepeater = wrongKind('"input"', ' A widget of the type "repeater" is an input.');
   return { ...widgetRules, shape: { ...widgetRules.shape, kind: required(kindOfRepeater) } };
+}
+
+/** The rules of a row template that has a kind other than `layout`. */
+function withKindOfRowTemplate<Widget extends AppWidget>(
+  widgetRules: ObjectRules<Widget>,
+): ObjectRules<Widget> {
+  const kindOfRowTemplate = wrongKind(
+    '"layout"',
+    `${ROW_TEMPLATE_HINT} To show this widget in each row, put it into "children" of a layout widget.`,
+  );
+  return { ...widgetRules, shape: { ...widgetRules.shape, kind: required(kindOfRowTemplate) } };
+}
+
+/**
+ * Makes the rules of a widget of a kind other than `layout` for each role.
+ *
+ * @param widgetRules - The rules of the kind.
+ * @param repeaterRules - The rules of a widget of the kind that has the type `repeater`.
+ * @param repeaterAsRowTemplateRules - The rules that the keys other than `kind` follow when a
+ * widget of the type `repeater` stands in place of a row template.
+ * @returns The rules by role.
+ */
+function rulesByRole<Widget extends AppWidget>(
+  widgetRules: ObjectRules<Widget>,
+  repeaterRules: ObjectRules<Widget>,
+  repeaterAsRowTemplateRules: ObjectRules<Widget>,
+): RulesByRole<Widget> {
+  return {
+    widget: widgetRules,
+    repeater: repeaterRules,
+    rowTemplate: withKindOfRowTemplate(widgetRules),
+    repeaterAsRowTemplate: withKindOfRowTemplate(repeaterAsRowTemplateRules),
+  };
 }
 
 const inputRules: ObjectRules<AppInputWidget> = {
@@ -350,10 +370,41 @@ const layoutRules: ObjectRules<AppLayoutWidget> = {
   stateKeys: ['size'],
 };
 
-const inputRulesByRole = rulesByRole(inputRules, repeaterRules);
-const actionRulesByRole = rulesByRole(actionRules, withKindOfRepeater(actionRules));
-const displayRulesByRole = rulesByRole(displayRules, withKindOfRepeater(displayRules));
-const layoutRulesByRole = rulesByRole(layoutRules, withKindOfRepeater(layoutRules));
+/** The kind of the row template is right, so the type `repeater` is the wrong value. */
+const decodeTypeOfRowTemplate: Decoder<string> = (input, place, context) => {
+  if (input !== REPEATER_TYPE) {
+    return decodeString(input, place, context);
+  }
+  const hint =
+    ' A widget of the type "repeater" is an input. Put the inner repeater into "children" of the row template.';
+  return rejectValue(context, place, 'the type of a layout widget', input, hint);
+};
+
+const layoutRowTemplateRules: ObjectRules<AppLayoutWidget> = {
+  ...layoutRules,
+  shape: { ...layoutRules.shape, type: required(decodeTypeOfRowTemplate) },
+};
+
+const inputRulesByRole = rulesByRole(inputRules, repeaterRules, repeaterRules);
+const actionRulesByRole = rulesByRole(actionRules, withKindOfRepeater(actionRules), actionRules);
+const displayRulesByRole = rulesByRole(
+  displayRules,
+  withKindOfRepeater(displayRules),
+  displayRules,
+);
+const layoutRulesByRole: RulesByRole<AppLayoutWidget> = {
+  widget: layoutRules,
+  repeater: withKindOfRepeater(layoutRules),
+  rowTemplate: layoutRowTemplateRules,
+  repeaterAsRowTemplate: layoutRowTemplateRules,
+};
+
+/** The kind of a row template that names no kind of a widget. */
+const decodeKindOfUnknownRowTemplate: Decoder<never> = (input, place, context) => {
+  return typeof input === 'string'
+    ? rejectValue(context, place, '"layout"', input, ROW_TEMPLATE_HINT)
+    : rejectType(context, place, '"layout"', input, ROW_TEMPLATE_HINT);
+};
 
 /**
  * The rules of a widget with no valid kind: every key of every kind is allowed, so the widget
@@ -381,8 +432,14 @@ const unknownKindRules: ObjectRules<PlainObject> = {
   stateKeys: ['label', 'size', 'disabled', 'readonly', 'validator'],
 };
 
-/** The words that name a widget in a message: its uid, or the path of an input. */
-function widgetOwner(input: PlainObject, kind: AppWidgetKind | undefined): string {
+/**
+ * Gives the words that name a widget in a message: its uid, or the path of an input.
+ *
+ * @param input - The widget.
+ * @param kind - The kind of the widget. `undefined` for a widget with no valid kind.
+ * @returns For example `widget "amount"`. `a widget` for a widget with no uid and no path.
+ */
+export function widgetOwner(input: PlainObject, kind: AppWidgetKind | undefined): string {
   const uid = valueOfKey(input, 'uid');
   if (typeof uid === 'string' && uid !== '') {
     return `widget ${quoteText(uid)}`;
@@ -394,11 +451,20 @@ function widgetOwner(input: PlainObject, kind: AppWidgetKind | undefined): strin
   return 'a widget';
 }
 
-function widgetRole(input: PlainObject, kind: AppWidgetKind, isRowTemplate: boolean): WidgetRole {
-  if (isRowTemplate && kind !== 'layout') {
-    return 'rowTemplate';
+const unknownKindRowTemplateRules: ObjectRules<PlainObject> = {
+  ...unknownKindRules,
+  shape: {
+    ...unknownKindRules.shape,
+    kind: required(decodeKindOfUnknownRowTemplate, ROW_TEMPLATE_HINT),
+  },
+};
+
+function widgetRole(input: PlainObject, isRowTemplate: boolean): WidgetRole {
+  const isRepeater = valueOfKey(input, 'type') === REPEATER_TYPE;
+  if (isRowTemplate) {
+    return isRepeater ? 'repeaterAsRowTemplate' : 'rowTemplate';
   }
-  return valueOfKey(input, 'type') === REPEATER_TYPE ? 'repeater' : 'widget';
+  return isRepeater ? 'repeater' : 'widget';
 }
 
 function decodeWidgetAt(
@@ -414,10 +480,11 @@ function decodeWidgetAt(
   const kind = WIDGET_KINDS.find((widgetKind) => widgetKind === writtenKind);
   const owner = widgetOwner(input, kind);
   if (kind === undefined) {
-    decodeKeys(input, place, context, owner, unknownKindRules);
+    const rules = isRowTemplate ? unknownKindRowTemplateRules : unknownKindRules;
+    decodeKeys(input, place, context, owner, rules);
     return undefined;
   }
-  const role = widgetRole(input, kind, isRowTemplate);
+  const role = widgetRole(input, isRowTemplate);
   switch (kind) {
     case 'input':
       return decodeKeys(input, place, context, owner, inputRulesByRole[role]);

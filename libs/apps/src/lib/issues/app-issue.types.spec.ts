@@ -33,6 +33,13 @@ describe('the type of an issue', () => {
       | 'UNSUPPORTED_FORMAT_VERSION'
       | 'FORBIDDEN_KEY'
       | 'TOO_MANY_ISSUES'
+      | 'UNKNOWN_WIDGET_TYPE'
+      | 'WIDGET_TYPE_NOT_ALLOWED'
+      | 'UNKNOWN_EVENT'
+      | 'UNKNOWN_HOST_EVENT'
+      | 'HOST_EVENT_NOT_ALLOWED'
+      | 'UNKNOWN_STATE'
+      | 'DUPLICATE_NAME'
     >();
   });
 

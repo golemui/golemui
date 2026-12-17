@@ -1141,7 +1141,49 @@ describe('the generator of the widget catalog', () => {
 
       it('accepts events with a text value, their state keys and annotations', () => {
         expect(buildWith({})).not.toThrow();
-        expect(buildWith({ patternProperties: undefined })).not.toThrow();
+      });
+
+      it('accepts an event with no state key when the widget does not send it', () => {
+        // A text input sends no click, so its entry has no click.
+        const properties = { ...onObject.properties, click: textSchema };
+
+        expect(buildWith({ properties })).not.toThrow();
+      });
+
+      it.each([
+        ['no patternProperties', { patternProperties: undefined }, '"load"'],
+        [
+          'no state key for one event of the entry',
+          { patternProperties: { '^load\\.[^.]+$': textSchema } },
+          '"blur"',
+        ],
+      ])('stops at an event of the entry with no state key: %s', (_case, changes, cause) => {
+        expectStop(buildWith(changes), `${textInputFile}#/properties/on`, cause);
+      });
+
+      it('stops at an event with no state key in an on of another file, and names the widget type', () => {
+        const onWithoutAStateKey = {
+          type: 'object',
+          properties: { load: textSchema, change: textSchema },
+          patternProperties: { '^load\\.[^.]+$': textSchema },
+          additionalProperties: false,
+        };
+        const common = {
+          ...commonSchema,
+          $defs: { ...(commonSchema['$defs'] as object), on: onWithoutAStateKey },
+        };
+        const build = () =>
+          catalogOf(
+            [{ kind: 'input', types: ['textinput'] }],
+            [widgetSchema('textinput', 'input', {}), common],
+          );
+
+        expect(build).toThrow(
+          'core/common.schema.json#/$defs/on: "patternProperties" of `on` has no state key for the ' +
+            'event "change" of the widget type "textinput". The catalog cannot express an event ' +
+            'with no state key, because each event of an entry is also valid with a state ' +
+            'suffix ("change.<state>").',
+        );
       });
 
       it.each([

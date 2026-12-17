@@ -28,8 +28,10 @@ import {
 import { formatVersion } from './format-version.js';
 
 const decodeUses = arrayOf('item', reference('sources'));
-const decodeStates = mapOf('state', decodeString);
-const decodeBody = arrayOf('widget', decodeWidget);
+/** Decodes the states of a page or dialog. It checks no name and no expression. */
+export const decodeStates = mapOf('state', decodeString);
+/** Decodes the widgets of a page or dialog. */
+export const decodeBody = arrayOf('widget', decodeWidget);
 
 const decodeDraft = strictObject<AppPageDraft>({
   expected: 'a draft object',

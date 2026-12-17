@@ -28,6 +28,7 @@ export default defineConfig(() => ({
       // has the path of its source below `src`.
       entry: {
         index: 'src/index.ts',
+        validator: 'src/validator.ts',
       },
       // ES modules only. The condition `default` of the entry lets `require()` load it on a Node
       // version that can require an ES module.
