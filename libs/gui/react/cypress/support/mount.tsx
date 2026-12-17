@@ -1,14 +1,17 @@
 import {
   type FormEvent,
   type FormHealth,
+  type FormInitConfig,
   type FormSubmitEvent,
   preloadFormWidgets,
   type WidgetErrors,
   type WidgetLoaders,
   type WithWidget,
 } from '@golemui/core';
+import { buildWidgetSetForm } from '@golemui/core/internals';
 import { type Dependencies, type GuiFormInitConfig } from '@golemui/gui-shared';
-import type { FormComponentHandle, WidgetErrorFallback } from '@golemui/react';
+import { initValidators } from '@golemui/gui-validators';
+import { FormComponent, type FormComponentHandle, type WidgetErrorFallback } from '@golemui/react';
 import {
   afterTwoFrames,
   CUSTOM_WIDGET_ERROR_CLASS,
@@ -23,9 +26,10 @@ import {
   forwardRef,
   type Ref,
   useImperativeHandle,
+  useMemo,
   useState,
 } from 'react';
-import { GuiForm } from '../../src/lib/components/Form';
+import { GuiForm, type ReactFormComponentProps } from '../../src/lib/components/Form';
 import { widgetLoaders } from '../../src/lib/widget.loaders';
 import { CustomItemRenderer } from '../components/custom-item-renderer/CustomItemRenderer';
 
@@ -43,6 +47,7 @@ interface ConfigHarnessProps {
   widgetErrors: (report: WidgetErrors) => void;
   widgetErrorFallback?: WidgetErrorFallback;
   autocomplete?: string;
+  formOnlyWithSubmit?: boolean;
 }
 
 /** The fallback of `MountOptions.withCustomWidgetErrorFallback`. */
@@ -54,6 +59,28 @@ const customWidgetErrorFallback: WidgetErrorFallback = (error, widget) => {
     </div>
   );
 };
+
+/**
+ * The core form component with the widgets and the validators of the gui widget set, and with its
+ * internal switch `formOnlyWithSubmit` on. The mount uses it for `MountOptions.formOnlyWithSubmit`.
+ */
+const FormOnlyWithSubmit = forwardRef<FormComponentHandle, ReactFormComponentProps>(
+  function FormOnlyWithSubmit({ config, ...props }, ref) {
+    const { initConfig, validators } = useMemo(
+      () => buildWidgetSetForm({ widgetLoaders, validators: initValidators }, config),
+      [config],
+    );
+    return (
+      <FormComponent
+        {...props}
+        ref={ref}
+        config={initConfig as FormInitConfig<ComponentType<WithWidget>>}
+        validators={validators}
+        formOnlyWithSubmit
+      />
+    );
+  },
+);
 
 // Holds the config in state so a test can replace it, which is how a host app
 // triggers a form reinitialization.
@@ -67,6 +94,7 @@ const ConfigHarness = forwardRef<ConfigHarnessHandle, ConfigHarnessProps>(functi
     widgetErrors,
     widgetErrorFallback,
     autocomplete,
+    formOnlyWithSubmit,
   },
   ref,
 ) {
@@ -84,8 +112,9 @@ const ConfigHarness = forwardRef<ConfigHarnessHandle, ConfigHarnessProps>(functi
       })),
     rerender: () => setRenderCount((count) => count + 1),
   }));
+  const Form = formOnlyWithSubmit ? FormOnlyWithSubmit : GuiForm;
   return (
-    <GuiForm
+    <Form
       ref={formRef}
       config={config}
       formEvent={formEvent}
@@ -164,6 +193,7 @@ export const mountFramework = (options: MountOptions) => {
         widgetErrors={handleWidgetErrors}
         widgetErrorFallback={widgetErrorFallback}
         autocomplete={options.autocomplete}
+        formOnlyWithSubmit={options.formOnlyWithSubmit}
       />
       {(options.extraForms ?? []).map((extra, index) => (
         <GuiForm

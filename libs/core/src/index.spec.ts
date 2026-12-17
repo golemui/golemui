@@ -46,6 +46,7 @@ describe('@golemui/core entry points', () => {
       'createWidgetErrorSource',
       'errorOfWidgetError',
       'filterTap',
+      'hasSubmitAction',
       'isDevMode',
       'isI18nParamExpression',
       'isOneTemplate',
@@ -53,6 +54,7 @@ describe('@golemui/core entry points', () => {
       'resolveItemRenderer',
       'shortUUID',
       'toDomId',
+      'warnOfInnerFormSubmit',
       'writtenUidIssue',
     ]);
   });

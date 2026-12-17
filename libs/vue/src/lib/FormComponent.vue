@@ -12,11 +12,13 @@ import {
 import {
   createWidgetErrorLogger,
   createWidgetErrorSource,
+  hasSubmitAction,
   noWidgetErrorSource,
   shortUUID,
+  warnOfInnerFormSubmit,
   type WidgetErrorSource,
 } from '@golemui/core/internals';
-import { onMounted, onUnmounted, ref, toRef, useId, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, toRef, useId, watch } from 'vue';
 import DefaultFormHealthBoundary from './DefaultFormHealthBoundary.vue';
 import WidgetErrorBoundary from './WidgetErrorBoundary.vue';
 import WidgetRenderer from './WidgetRenderer.vue';
@@ -58,6 +60,12 @@ const formNameOfCurrentConfig = (): string => {
 // the DOM ids of the widgets of the current store.
 const formName = ref<string>('');
 const formLayoutField = ref<LayoutWidget<string> | null>(null);
+// The definition decides, so the element stays while the user changes the data.
+const rendersForm = computed(
+  () =>
+    !props.formOnlyWithSubmit ||
+    (formLayoutField.value !== null && hasSubmitAction(formLayoutField.value)),
+);
 const health = ref<FormHealth>({ status: 'ok' });
 const direction = ref<'ltr' | 'rtl'>('ltr');
 const storeVersion = ref(0);
@@ -254,13 +262,38 @@ const onFormSubmit = (event: SubmitEvent) => {
   event.preventDefault();
   formContext.emitSubmitEvent();
 };
+
+// The browser stops the submit of a `<form>` inside the form at the form, so `onFormSubmit` never
+// gets it. Only a capture listener sees it. HTML does not allow a form inside a form. The listener
+// is on the parent of the form, and it is no Vue listener: Vue skips a second Vue listener of an
+// event that comes in the millisecond of its mount, which would drop the submit of the form.
+const formParent = ref<HTMLElement | null>(null);
+const onInnerFormSubmit = (event: Event) => {
+  const ownForm = (event.currentTarget as HTMLElement).querySelector(':scope > form');
+  const target = event.target as Node | null;
+  if (ownForm && target !== ownForm && ownForm.contains(target)) {
+    warnOfInnerFormSubmit(formName.value, target);
+  }
+};
+watch(
+  formParent,
+  (element, _previousElement, onCleanup) => {
+    if (!element) {
+      return;
+    }
+    element.addEventListener('submit', onInnerFormSubmit, { capture: true });
+    onCleanup(() => element.removeEventListener('submit', onInnerFormSubmit, { capture: true }));
+  },
+  { flush: 'post' },
+);
 </script>
 
 <template>
   <!-- Always render the form inside the boundary so a recovered health clears the error in place. -->
   <component :is="formHealthBoundary ?? DefaultFormHealthBoundary" :health="health">
-    <div class="gui-form">
+    <div ref="formParent" class="gui-form">
       <form
+        v-if="rendersForm"
         :id="formName"
         novalidate
         :dir="direction"
@@ -271,6 +304,11 @@ const onFormSubmit = (event: SubmitEvent) => {
           <WidgetRenderer :widget="formLayoutField" />
         </WidgetErrorBoundary>
       </form>
+      <div v-else :id="formName" :dir="direction">
+        <WidgetErrorBoundary v-if="formLayoutField" :key="treeGeneration" :widget="formLayoutField">
+          <WidgetRenderer :widget="formLayoutField" />
+        </WidgetErrorBoundary>
+      </div>
     </div>
   </component>
 </template>

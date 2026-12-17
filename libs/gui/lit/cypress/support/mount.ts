@@ -7,7 +7,9 @@ import {
   type WidgetLoaders,
   type WithWidget,
 } from '@golemui/core';
+import { buildWidgetSetForm } from '@golemui/core/internals';
 import { type Dependencies, type GuiFormInitConfig } from '@golemui/gui-shared';
+import { initValidators } from '@golemui/gui-validators';
 import { type Type, type WidgetErrorFallback } from '@golemui/lit';
 import {
   afterTwoFrames,
@@ -77,6 +79,17 @@ export const mountFramework = (options: MountOptions) => {
     );
   }
 
+  if (options.formOnlyWithSubmit) {
+    mountFormOnlyWithSubmit(options, config, {
+      handleFormEvent,
+      handleFormHealth,
+      handleFormSubmit,
+      handleWidgetErrors,
+      widgetErrorFallback,
+    });
+    return;
+  }
+
   cy.mount(
     html`<gui-form
         .config=${config}
@@ -127,6 +140,60 @@ export const mountFramework = (options: MountOptions) => {
       },
       rerender: () => {
         // Lit ignores a set with the same config object, so only the form renders again.
+        el.requestUpdate();
+        return afterTwoFrames();
+      },
+    });
+  });
+};
+
+/**
+ * Mounts the core form element with the widgets and the validators of the gui widget set, and with
+ * its internal switch `formOnlyWithSubmit` on. `setConfig` and `extraForms` are not supported here.
+ */
+const mountFormOnlyWithSubmit = (
+  options: MountOptions,
+  config: GuiFormInitConfig,
+  listeners: {
+    handleFormEvent: (e: CustomEvent<FormEvent>) => void;
+    handleFormHealth: (e: CustomEvent<FormHealth>) => void;
+    handleFormSubmit: (e: CustomEvent<FormSubmitEvent>) => void;
+    handleWidgetErrors: (e: CustomEvent<WidgetErrors>) => void;
+    widgetErrorFallback: WidgetErrorFallback | undefined;
+  },
+) => {
+  const { initConfig, validators } = buildWidgetSetForm(
+    { widgetLoaders, validators: initValidators },
+    config,
+  );
+  cy.mount(
+    html`<gui-core-form
+      .config=${initConfig}
+      .validators=${validators}
+      .autocomplete=${options.autocomplete}
+      .widgetErrorFallback=${listeners.widgetErrorFallback}
+      .formOnlyWithSubmit=${true}
+      @formEvent=${listeners.handleFormEvent}
+      @formHealth=${listeners.handleFormHealth}
+      @formSubmit=${listeners.handleFormSubmit}
+      @widgetErrors=${listeners.handleWidgetErrors}
+    ></gui-core-form>`,
+  ).then(() => {
+    const el = document.querySelector('gui-core-form') as HTMLElement &
+      Pick<FormHandle, 'getData' | 'setData' | 'setMeta' | 'setHealth'> & {
+        replaceDefinition: NonNullable<FormHandle['replaceDefinition']>;
+        requestUpdate: () => void;
+      };
+    options.onFormReady?.({
+      getData: () => el.getData(),
+      setData: (data) => el.setData(data),
+      setMeta: (meta) => el.setMeta(meta),
+      setHealth: (health) => el.setHealth(health),
+      replaceDefinition: (formDef) => el.replaceDefinition(formDef),
+      setConfig: () => {
+        throw new Error('setConfig is not supported with formOnlyWithSubmit');
+      },
+      rerender: () => {
         el.requestUpdate();
         return afterTwoFrames();
       },

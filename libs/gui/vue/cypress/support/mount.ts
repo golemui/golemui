@@ -5,14 +5,17 @@ import {
   type WidgetLoaders,
   type WithWidget,
 } from '@golemui/core';
+import { buildWidgetSetForm } from '@golemui/core/internals';
 import type { Dependencies, GuiFormInitConfig } from '@golemui/gui-shared';
+import { initValidators } from '@golemui/gui-validators';
+import { FormComponent } from '@golemui/vue';
 import {
   afterTwoFrames,
   CUSTOM_WIDGET_ERROR_CLASS,
   customWidgetErrorContent,
   type MountOptions,
 } from '@golemui/ui-testing';
-import { defineComponent, h, type PropType, ref, shallowRef, type Component } from 'vue';
+import { computed, defineComponent, h, type PropType, ref, shallowRef, type Component } from 'vue';
 import GuiForm from '../../src/lib/components/Form';
 import type { GuiFormHandle } from '../../src/lib/components/Form.types';
 import { widgetLoaders } from '../../src/lib/widget.loaders';
@@ -87,6 +90,11 @@ export const mountFramework = (options: MountOptions) => {
   // deep reactive proxy. Replacing `.value` is what triggers the re-render.
   const configRef = shallowRef<GuiFormInitConfig>(config);
   const hostRenders = ref(0);
+  // With `formOnlyWithSubmit`, the mount renders the core form component with the widgets and the
+  // validators of the gui widget set, and with its internal switch on.
+  const bundle = computed(() =>
+    buildWidgetSetForm({ widgetLoaders, validators: initValidators }, configRef.value),
+  );
 
   // Use the render-function variant of cy.mount so we can attach a template ref
   // (defineExpose) to the GuiForm instance for setData / setMeta / setHealth / replaceDefinition
@@ -94,9 +102,15 @@ export const mountFramework = (options: MountOptions) => {
   cy.mount(() => {
     // Read so that `rerender` renders this host again.
     void hostRenders.value;
-    const form = h(GuiForm as Component, {
+    const form = h((options.formOnlyWithSubmit ? FormComponent : GuiForm) as Component, {
       ref: formRef,
-      config: configRef.value,
+      ...(options.formOnlyWithSubmit
+        ? {
+            config: bundle.value.initConfig,
+            validators: bundle.value.validators,
+            formOnlyWithSubmit: true,
+          }
+        : { config: configRef.value }),
       autocomplete: options.autocomplete,
       widgetErrorFallback,
       'onForm-event': handleFormEvent,
