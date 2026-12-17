@@ -40,6 +40,7 @@
       "options": {
         "cypressConfig": "libs/gui/angular/cypress.config.ts",
         "testingType": "component",
+        "browser": "chrome",
         "skipServe": true,
         "devServerTarget": "angular-playground:build:ct"
       }
