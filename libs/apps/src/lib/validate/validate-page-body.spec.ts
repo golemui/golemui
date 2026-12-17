@@ -1091,6 +1091,13 @@ describe('validatePageBody, for a page body that the rules allow', () => {
     expect(validatePageBody(pageBody, options).issues).toEqual([]);
   });
 
+  it('accepts a host event that lists an event of a type outside `allowedWidgets`', () => {
+    // A heading sends no event, and `load` is an event of other types of the catalog.
+    const options = { allowedWidgets: ['heading'], hostEvents: HOST_EVENTS };
+
+    expect(validate({ body: [heading()] }, options).issues).toEqual([]);
+  });
+
   it('accepts options that are an object of a class', () => {
     class PageRules {
       catalog = CATALOG;
