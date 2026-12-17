@@ -152,6 +152,7 @@ describe('the catalog of the gui widgets', () => {
   describe('the events of an entry', () => {
     const typesThatFilter = ['dropdown', 'multiDropdown'];
     const layoutsThatChange = ['accordion', 'sidebar', 'tabs'];
+    const displaysThatClick = ['chart'];
 
     it('are load, change and blur for an input', () => {
       for (const widgetType of inputWidgets) {
@@ -181,11 +182,18 @@ describe('the catalog of the gui widgets', () => {
       }
     });
 
-    it('are empty for every other layout widget and for each display widget, which send no event', () => {
+    it('are click for chart', () => {
+      for (const widgetType of displaysThatClick) {
+        expect(entryOf(widgetType).events, widgetType).toEqual(['click']);
+      }
+    });
+
+    it('are empty for every other layout widget and display widget, which send no event', () => {
       const otherLayouts = layoutWidgets.filter((type) => !layoutsThatChange.includes(type));
+      const otherDisplays = displayWidgets.filter((type) => !displaysThatClick.includes(type));
 
       expect(otherLayouts).toEqual(expect.arrayContaining(['grid', 'card']));
-      for (const widgetType of [...otherLayouts, ...displayWidgets]) {
+      for (const widgetType of [...otherLayouts, ...otherDisplays]) {
         expect(entryOf(widgetType).events, widgetType).toEqual([]);
       }
     });

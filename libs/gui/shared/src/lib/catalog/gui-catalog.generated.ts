@@ -84,6 +84,13 @@ const sectionsPropItem: AppPropShape = {
 
 const sectionsProp: AppPropShape = { type: 'array', items: sectionsPropItem, minItems: 1 };
 
+const rowsPropItem: AppPropShape = {
+  type: 'object',
+  additionalProperties: { type: ['string', 'number', 'boolean', 'null'] },
+};
+
+const rowsProp: AppPropShape = { type: 'array', items: rowsPropItem };
+
 /**
  * The catalog of the gui widgets: one entry for each widget type, with its kind, the events that
  * it sends and the shape of each prop. It is generated from the schema files of the widgets. Its
@@ -1212,6 +1219,28 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
     },
     required: ['text'],
   },
+  chart: {
+    kind: 'display',
+    events: ['click'],
+    props: {
+      chartType: { enum: ['bar', 'line', 'area'] },
+      caption: localizable,
+      rows: rowsProp,
+      x: { type: 'string', minLength: 1 },
+      series: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { key: { type: 'string', minLength: 1 }, name: localizable },
+          required: ['key', 'name'],
+          additionalProperties: false,
+        },
+        minItems: 1,
+      },
+      ratio: { enum: ['1/1', '4/3', '3/2', '16/9', '21/9'] },
+    },
+    required: ['chartType', 'caption', 'rows', 'x', 'series'],
+  },
   image: {
     kind: 'display',
     events: [],
@@ -1258,13 +1287,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
         },
         minItems: 1,
       },
-      rows: {
-        type: 'array',
-        items: {
-          type: 'object',
-          additionalProperties: { type: ['string', 'number', 'boolean', 'null'] },
-        },
-      },
+      rows: rowsProp,
       emptyMessage: localizable,
     },
     required: ['caption', 'columns', 'rows'],
