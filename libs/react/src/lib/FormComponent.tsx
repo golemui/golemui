@@ -17,6 +17,8 @@ import {
   cloneObject,
   createWidgetErrorLogger,
   createWidgetErrorSource,
+  hasSubmitAction,
+  warnOfInnerFormSubmit,
   type WidgetErrorSource,
 } from '@golemui/core/internals';
 import {
@@ -26,6 +28,7 @@ import {
   useId,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -79,6 +82,14 @@ export interface FormComponentProps {
    * the default renders nothing.
    */
   widgetErrorFallback?: WidgetErrorFallback;
+  /**
+   * Renders a `div` with the `id` and the `dir` of the form in the place of the `<form>` when the
+   * definition has no action with `actionType: 'submit'`. Without it, every definition gets a
+   * `<form>`.
+   *
+   * @internal
+   */
+  formOnlyWithSubmit?: boolean;
 }
 
 type WidgetComponent = React.ComponentType<WithWidget>;
@@ -316,6 +327,7 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
       autocomplete,
       headless,
       widgetErrorFallback,
+      formOnlyWithSubmit,
     },
     ref,
   ) {
@@ -351,6 +363,12 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
       instance.getHealthError,
     );
     const direction = getDirectionFromLanguage(lang);
+    // The definition decides, so the element stays while the user changes the data.
+    const definitionHasSubmit = useMemo(
+      () => !!formLayoutField && hasSubmitAction(formLayoutField),
+      [formLayoutField],
+    );
+    const rendersForm = !formOnlyWithSubmit || definitionHasSubmit;
 
     // Reinit only when the config or validators object identity changes. The run after the
     // first mount compares the identities the lazy initializer recorded and does nothing.
@@ -418,8 +436,21 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
     }, [instance, handleState]);
 
     const onFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+      // React sends this handler the submit of a `<form>` in a portal of a widget, which is not
+      // this form.
+      if (e.target !== e.currentTarget) {
+        return;
+      }
       e.preventDefault();
       instance.context.emitSubmitEvent();
+    };
+
+    // The browser stops the submit of a `<form>` inside this one at this form, so the handler above
+    // never gets it. Only a capture handler sees it. HTML does not allow a form inside a form.
+    const onInnerFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+      if (e.target !== e.currentTarget) {
+        warnOfInnerFormSubmit(instance.formName, e.target);
+      }
     };
 
     // Always render the form inside the boundary so a recovered health clears the error in place.
@@ -459,15 +490,22 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
             <>{widgetTree}</>
           ) : (
             <div className="gui-form">
-              <form
-                id={instance.formName}
-                noValidate
-                dir={direction}
-                autoComplete={autocomplete}
-                onSubmit={onFormSubmit}
-              >
-                {widgetTree}
-              </form>
+              {rendersForm ? (
+                <form
+                  id={instance.formName}
+                  noValidate
+                  dir={direction}
+                  autoComplete={autocomplete}
+                  onSubmit={onFormSubmit}
+                  onSubmitCapture={onInnerFormSubmit}
+                >
+                  {widgetTree}
+                </form>
+              ) : (
+                <div id={instance.formName} dir={direction}>
+                  {widgetTree}
+                </div>
+              )}
             </div>
           )}
         </Boundary>

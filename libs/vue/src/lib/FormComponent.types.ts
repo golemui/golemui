@@ -36,6 +36,14 @@ export interface FormComponentProps {
    * type, the uid and the message.
    */
   widgetErrorFallback?: Component<WidgetErrorFallbackProps>;
+  /**
+   * Renders a `div` with the `id` and the `dir` of the form in the place of the `<form>` when the
+   * definition has no action with `actionType: 'submit'`. Without it, every definition gets a
+   * `<form>`.
+   *
+   * @internal
+   */
+  formOnlyWithSubmit?: boolean;
 }
 
 /** Props a {@link FormComponentProps.formHealthBoundary} component receives. */

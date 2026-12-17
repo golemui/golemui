@@ -3,20 +3,32 @@
 <!-- Always render the form inside the boundary so a recovered health clears the error in place. -->
 <ng-container *ngComponentOutlet="effectiveHealthBoundary(); inputs: { health: health() }" />
 
-<form
-  [id]="config().formName ?? _defaultFormName"
-  novalidate
-  [attr.dir]="direction()"
-  [attr.autocomplete]="autocomplete()"
-  (submit)="onFormSubmit($event)"
->
-  @if (formState && formState.formDef && context.widgetRegistry.ready) {
-    <!-- Tracking the generation destroys and recreates the widget tree on every
-         initialization, so every widget subscribes to the store INITIALIZE ran on. -->
-    @for (generation of [storeGeneration()]; track generation) {
-      <ng-container guiWidget [widget]="formState.formDef.form" />
+@if (rendersForm(formState?.formDef?.form)) {
+  <form
+    [id]="config().formName ?? _defaultFormName"
+    novalidate
+    [attr.dir]="direction()"
+    [attr.autocomplete]="autocomplete()"
+    (submit)="onFormSubmit($event)"
+  >
+    @if (formState && formState.formDef && context.widgetRegistry.ready) {
+      <!-- Tracking the generation destroys and recreates the widget tree on every
+           initialization, so every widget subscribes to the store INITIALIZE ran on. -->
+      @for (generation of [storeGeneration()]; track generation) {
+        <ng-container guiWidget [widget]="formState.formDef.form" />
+      }
+    } @else if (health().status !== 'errored') {
+      <div>Loading form...</div>
     }
-  } @else if (health().status !== 'errored') {
-    <div>Loading form...</div>
-  }
-</form>
+  </form>
+} @else {
+  <div [id]="config().formName ?? _defaultFormName" [attr.dir]="direction()">
+    @if (formState && formState.formDef && context.widgetRegistry.ready) {
+      @for (generation of [storeGeneration()]; track generation) {
+        <ng-container guiWidget [widget]="formState.formDef.form" />
+      }
+    } @else if (health().status !== 'errored') {
+      <div>Loading form...</div>
+    }
+  </div>
+}

@@ -17,6 +17,7 @@ import { FormComponent } from '../../src/lib/components/form/form.component';
 import { widgetLoaders } from '../../src/lib/widget.loaders';
 import { CustomItemRendererComponent } from '../components/custom-item-renderer/custom-item-renderer.component';
 import { CustomWidgetErrorFallbackComponent } from '../components/custom-widget-error-fallback/custom-widget-error-fallback.component';
+import { FormOnlyWithSubmitComponent } from '../components/form-only-with-submit/form-only-with-submit.component';
 
 export const mountFramework = (options: MountOptions) => {
   const customWidgetLoaders: WidgetLoaders<Type<WithWidget>> = options.withCustomComponent
@@ -134,7 +135,11 @@ export const mountFramework = (options: MountOptions) => {
     return;
   }
 
-  mount(FormComponent, {
+  // Both components have the same inputs, outputs and handle methods.
+  const component: Type<FormComponent | FormOnlyWithSubmitComponent> = options.formOnlyWithSubmit
+    ? FormOnlyWithSubmitComponent
+    : FormComponent;
+  mount(component, {
     imports: [CommonModule, FormCoreComponent],
     providers: [provideZoneChangeDetection()],
     componentProperties: {

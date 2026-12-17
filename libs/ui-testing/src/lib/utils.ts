@@ -93,6 +93,12 @@ export interface MountOptions<StateKeys extends UiState = string> {
   /** The `autocomplete` attribute of the form element. */
   autocomplete?: string;
   /**
+   * Mounts the form component of the framework with its internal switch `formOnlyWithSubmit` on:
+   * a definition without an action with `actionType: 'submit'` gets a `div` in the place of the
+   * `<form>`.
+   */
+  formOnlyWithSubmit?: boolean;
+  /**
    * Mounts one more form per entry after the first, with the same options: the same definition,
    * data, handlers and widgets. An entry's `formName` replaces the shared one, and without it the
    * form generates its own. `onFormReady` gets the handle of the first form only.
