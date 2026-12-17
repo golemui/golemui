@@ -1,3 +1,5 @@
+import { LONGEST_QUOTED_TEXT } from './describe-value.js';
+
 const MOST_CHANGES_FOR_A_HINT = 2;
 
 /**
@@ -33,7 +35,8 @@ export function editDistance(from: string, to: string): number {
  * Finds the allowed name that an author most likely meant, for a "Did you mean" hint.
  *
  * A name counts only when it needs at most two changes, and fewer changes than the written text
- * has characters. A name that differs only in upper and lower case needs no change.
+ * has characters. A name that differs only in upper and lower case needs no change. A written
+ * text that a message quotes only in part gets no name.
  *
  * @param written The text that is not an allowed name.
  * @param names The allowed names. When two names need the same number of changes, the function
@@ -47,6 +50,11 @@ export function editDistance(from: string, to: string): number {
  * ```
  */
 export function closestName(written: string, names: readonly string[]): string | undefined {
+  // The time of a comparison is the product of the two lengths, and both texts can come from
+  // the document.
+  if (written.length > LONGEST_QUOTED_TEXT) {
+    return undefined;
+  }
   let closest: string | undefined;
   let fewestChanges = Math.min(MOST_CHANGES_FOR_A_HINT + 1, written.length);
   const writtenInLowerCase = written.toLowerCase();
