@@ -66,6 +66,13 @@ export const commonSchema: SchemaFile = {
         filter: { type: 'string' },
         blur: { type: 'string' },
       },
+      patternProperties: {
+        '^load\\.[^.]+$': { type: 'string' },
+        '^click\\.[^.]+$': { type: 'string' },
+        '^change\\.[^.]+$': { type: 'string' },
+        '^filter\\.[^.]+$': { type: 'string' },
+        '^blur\\.[^.]+$': { type: 'string' },
+      },
       additionalProperties: false,
     },
     onOfAnInput: { $ref: '#/$defs/on' },

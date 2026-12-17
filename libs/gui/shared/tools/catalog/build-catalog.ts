@@ -519,16 +519,26 @@ function checkOnObject(
   }
 }
 
-/** The event names that the schema of a widget type accepts in `on`, in the order of the file. */
-function acceptedEventNames(
+/** The events that the schema of a widget type accepts in `on`. */
+type AcceptedEvents = {
+  /** The event names of `properties` of `on`, in the order of the file. */
+  readonly names: readonly string[];
+  /** The keys of `patternProperties` of `on`. */
+  readonly stateKeys: readonly string[];
+  /** The place of the object `on`, after each `$ref`. */
+  readonly location: SchemaLocation;
+};
+
+/** Reads the events that the schema of a widget type accepts in `on`. */
+function readAcceptedEvents(
   properties: JsonObject,
   location: SchemaLocation,
   documents: SchemaDocuments,
-): string[] {
+): AcceptedEvents {
   let on: unknown = properties['on'];
   let onLocation = childLocation(location, 'on');
   if (on === undefined) {
-    return [];
+    return { names: [], stateKeys: [], location: onLocation };
   }
   const followedTargets = new Set<string>();
   while (isJsonObject(on) && typeof on['$ref'] === 'string') {
@@ -550,7 +560,38 @@ function acceptedEventNames(
     'the "properties" of `on`',
   );
   checkOnObject(onObject, onLocation, eventSchemas);
-  return Object.keys(eventSchemas);
+  // `checkOnObject` stopped at a `patternProperties` that is no object.
+  const stateSchemas = isJsonObject(onObject['patternProperties'])
+    ? onObject['patternProperties']
+    : {};
+  return {
+    names: Object.keys(eventSchemas),
+    stateKeys: Object.keys(stateSchemas),
+    location: onLocation,
+  };
+}
+
+/**
+ * Stops when `on` has no state key for an event of the entry. A catalog entry allows each of its
+ * events also with a state suffix, such as `click.busy`, so the schema must accept that key too.
+ * `checkOnObject` makes each event and each state key a text with no other rule, so a state key
+ * that is there has the schema of its event.
+ */
+function checkStateKeysOfEvents(
+  acceptedEvents: AcceptedEvents,
+  events: readonly string[],
+  widgetType: string,
+): void {
+  for (const eventName of events) {
+    if (!acceptedEvents.stateKeys.includes(stateKeyPattern(eventName))) {
+      throw new Error(
+        `${describeLocation(acceptedEvents.location)}: "patternProperties" of \`on\` has no ` +
+          `state key for the event "${eventName}" of the widget type "${widgetType}". The ` +
+          'catalog cannot express an event with no state key, because each event of an entry ' +
+          `is also valid with a state suffix ("${eventName}.<state>").`,
+      );
+    }
+  }
 }
 
 /** What the generator reads for one widget type. */
@@ -620,10 +661,11 @@ export function buildCatalogEntry(input: CatalogEntryInput): AppCatalogEntry {
   }
 
   const { required, dependentRequired } = propsObject;
-  const acceptedNames = acceptedEventNames(properties, propertiesLocation, documents);
+  const acceptedEvents = readAcceptedEvents(properties, propertiesLocation, documents);
   const onPlace = describeLocation(childLocation(propertiesLocation, 'on'));
-  checkEventsAreInATable(acceptedNames, input.eventTables, onPlace);
-  const events = eventsOfWidgetType(widgetType, kind, acceptedNames, input.eventTables);
+  checkEventsAreInATable(acceptedEvents.names, input.eventTables, onPlace);
+  const events = eventsOfWidgetType(widgetType, kind, acceptedEvents.names, input.eventTables);
+  checkStateKeysOfEvents(acceptedEvents, events, widgetType);
   return {
     kind,
     events,
