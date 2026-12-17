@@ -23,6 +23,7 @@ import {
   computeDayStatus,
   orderedDaySpan,
   type DaySpan,
+  focusTargetISO,
 } from '../utils/day-status';
 import {
   idleRangeSelection,
@@ -530,6 +531,15 @@ export abstract class GuiRangeCalendarBase extends GuiFormControl {
         )
       : null;
 
+    // The first range start, else today: one tab stop.
+    const focusDates = [
+      ...this.valueRanges()
+        .map((range) => this.endpointDay(range.start))
+        .sort((a, b) => a.getTime() - b.getTime()),
+      new Date(),
+    ];
+    const focusTarget = focusTargetISO(focusDates, this._currentDate, this.numberOfMonths ?? 1);
+
     return buildMonthDays({
       currentDate: this._currentDate,
       offset,
@@ -559,16 +569,13 @@ export abstract class GuiRangeCalendarBase extends GuiFormControl {
           isDisabled: base.isDisabled,
           isOneDayRange: status.isOneDayRange,
           isAnchor: status.isAnchor,
-          isFocusable: base.isToday || status.isRangeStart,
+          isFocusable: base.isCurrentMonth && toISODateString(base.date) === focusTarget,
           isSelecting: status.isSelecting && base.isCurrentMonth,
           isEditSelected: status.isEditSelected && base.isCurrentMonth,
           isEditMuted: status.isEditMuted && base.isCurrentMonth,
         };
       },
-      focusFallbackDates: [
-        new Date(),
-        ...this.valueRanges().map((range) => this.endpointDay(range.start)),
-      ],
+      focusFallbackDates: focusDates,
     });
   }
 

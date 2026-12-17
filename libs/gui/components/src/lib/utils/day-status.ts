@@ -8,6 +8,7 @@ import {
   isSameDay,
   isToday,
   parseISODateString,
+  toISODateString,
   weekDaysOrder,
 } from './date';
 
@@ -204,11 +205,28 @@ export interface BuildMonthDaysOptions<D extends MonthDayFlags> {
   toDay: (base: MonthDayBase) => D;
   /**
    * The reference days whose visibility suppresses the focusable fallback
-   * (see {@link buildMonthDays}). GuiCalendar passes `[selected ?? today]`;
-   * GuiMultiRangeCalendar passes `[today, ...range starts]`. When none is visible
-   * in the months window (or the list is empty/omitted), the fallback applies.
+   * (see {@link buildMonthDays}): the candidates of {@link focusTargetISO}, such as
+   * `[selected, today]` or `[...range starts, today]`. When none is visible in the
+   * months window (or the list is empty/omitted), the fallback applies.
    */
   focusFallbackDates?: Date[];
+}
+
+/**
+ * The one day of a calendar grid in the tab order: the first of `candidates` inside the visible
+ * months, as an ISO date. A grid has one tab stop, and the arrow keys move inside it. With no
+ * visible candidate, {@link buildMonthDays} falls back to the first day that can be picked, when
+ * the same candidates are its `focusFallbackDates`.
+ */
+export function focusTargetISO(
+  candidates: readonly Date[],
+  currentDate: Date,
+  numberOfMonths: number,
+): string | undefined {
+  const target = candidates.find(
+    (date) => !isNaN(date.getTime()) && isDateInVisibleMonths(date, currentDate, numberOfMonths),
+  );
+  return target ? toISODateString(target) : undefined;
 }
 
 /**

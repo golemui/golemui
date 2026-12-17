@@ -145,9 +145,20 @@ export class GUIMonthNavigationController implements ReactiveController {
     this.options.onYearSelectorToggled?.();
   }
 
-  /** Applies a picked year: jump to the same month of `year` and close the year grid. */
+  /**
+   * Applies a picked year: jump to the same month of `year` and close the year grid. In the year of
+   * `minDate` or `maxDate` that month can be outside the bounds, with no day to pick: the month
+   * moves to the nearest one inside them.
+   */
   selectYear(year: number): void {
-    this.currentDate = new Date(year, this._currentDate.getMonth(), 1);
+    let month = new Date(year, this._currentDate.getMonth(), 1);
+    const minDate = this.options.getMinDate();
+    const maxDate = this.options.getMaxDate();
+    const min = minDate ? firstOfMonth(parseISODateString(minDate)) : undefined;
+    const max = maxDate ? firstOfMonth(parseISODateString(maxDate)) : undefined;
+    if (min && !isNaN(min.getTime()) && month < min) month = min;
+    if (max && !isNaN(max.getTime()) && month > max) month = max;
+    this.currentDate = month;
     this.yearSelectorOpen = false;
   }
 
@@ -178,4 +189,8 @@ export class GUIMonthNavigationController implements ReactiveController {
       this.options.getDisabledRanges(),
     );
   }
+}
+
+function firstOfMonth(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), 1);
 }
