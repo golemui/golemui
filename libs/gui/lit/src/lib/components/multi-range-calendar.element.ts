@@ -26,7 +26,7 @@ export class MultiRangeCalendarElement extends LitElement implements WithWidget 
 
   override connectedCallback() {
     super.connectedCallback();
-    this.classList.add('gui-calendar', 'gui-field');
+    this.classList.add('gui-multi-range-calendar', 'gui-field');
     this.adapter.context = this.formContext;
     this.adapter.init(this.widget);
 

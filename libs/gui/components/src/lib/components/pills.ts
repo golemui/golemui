@@ -172,7 +172,11 @@ export class GuiPills extends GuiElement {
 
   private startObserver: IntersectionObserver | undefined;
   private endObserver: IntersectionObserver | undefined;
-  private _pendingFocusIndex: number | null = null;
+  /**
+   * The pill the user asked to remove, and its index: once the host removes it, focus moves to
+   * the pill now at that index.
+   */
+  private _pendingRemoval: { key: string; index: number } | null = null;
 
   override createRenderRoot() {
     return this;
@@ -182,9 +186,16 @@ export class GuiPills extends GuiElement {
     super.updated(changedProperties);
     this.setupObservers();
 
-    if (this._pendingFocusIndex !== null && changedProperties.has('items')) {
-      const target = this._pendingFocusIndex;
-      this._pendingFocusIndex = null;
+    if (this._pendingRemoval && changedProperties.has('items')) {
+      const { key, index: target } = this._pendingRemoval;
+      const kept = this.items.find((item) => item.key === key);
+      // A busy pill is still being removed. Any other pill still there is one the host kept, e.g.
+      // after a confirmation the user cancelled: the next change is not its removal.
+      if (kept) {
+        if (!kept.busy) this._pendingRemoval = null;
+        return;
+      }
+      this._pendingRemoval = null;
       const total = this.items.length;
       if (total === 0) {
         // Host is responsible for moving focus elsewhere (via gui-pill-remove).
@@ -213,8 +224,10 @@ export class GuiPills extends GuiElement {
    * they get a chance to drop it. Moves between pills stay silent.
    */
   private onPillsFocusOut = (e: FocusEvent) => {
-    if (!this.editable) return;
     const related = e.relatedTarget as Node | null;
+    // Focus went elsewhere: a removal done later must not take it back.
+    if (related && !this.contains(related)) this._pendingRemoval = null;
+    if (!this.editable) return;
     if (related && this.contains(related)) return;
     dispatch(this, 'gui-pills-blur');
   };
@@ -582,7 +595,7 @@ export class GuiPills extends GuiElement {
   }
 
   private emitRemove(key: string, index: number) {
-    this._pendingFocusIndex = index;
+    this._pendingRemoval = { key, index };
     dispatch<GuiPillEventDetail>(this, 'gui-pill-remove', { key });
   }
 

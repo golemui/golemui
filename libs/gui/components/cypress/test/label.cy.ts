@@ -98,6 +98,40 @@ describe('gui-label', () => {
       target().should('not.have.attr', 'aria-errormessage');
     });
 
+    it('keeps the ARIA attributes the app set on its target', () => {
+      cy.mount(
+        html`<gui-label uid="card" label="Card"></gui-label>
+          <input
+            id="target"
+            aria-describedby="card-help"
+            aria-required="true"
+            aria-invalid="true"
+          />
+          <span id="card-help">16 digits</span>`,
+      );
+      labelTarget();
+
+      target()
+        .should('have.attr', 'aria-describedby', 'card-help')
+        .and('have.attr', 'aria-required', 'true')
+        .and('have.attr', 'aria-invalid', 'true');
+
+      // The hint adds its id to the ids the app set, and takes only its own away.
+      label().invoke('attr', 'hint', 'Your card');
+      target().should('have.attr', 'aria-describedby', 'card-help card_hint');
+      label().invoke('removeAttr', 'hint');
+      target().should('have.attr', 'aria-describedby', 'card-help');
+
+      // A state the label set, then cleared, gives back the app's value.
+      label().invoke('prop', 'errors', ['Invalid']);
+      target().should('have.attr', 'aria-errormessage', 'card_errors');
+      label().invoke('prop', 'errors', []);
+      target()
+        .should('have.attr', 'aria-invalid', 'true')
+        .and('have.attr', 'aria-required', 'true')
+        .and('not.have.attr', 'aria-errormessage');
+    });
+
     it('sets the ARIA attributes of every target in a list', () => {
       cy.mount(
         html`<gui-label uid="range" label="Range" required></gui-label> <input class="part" /><input
