@@ -277,6 +277,13 @@ export class GuiMultiRangeDateTimeCalendar extends GuiRangeDateTimeCalendarBase 
     this._edit.handleEscape(e);
   };
 
+  /** Also ends an open edit session. */
+  override formResetCallback(): void {
+    this._edit.cancel({ silent: true, keepCompose: true });
+    this._edit.clearSelection();
+    super.formResetCallback();
+  }
+
   override willUpdate(changedProperties: PropertyValues): void {
     this._edit.reconcileValue(this.value);
     super.willUpdate(changedProperties);
@@ -452,7 +459,7 @@ export class GuiMultiRangeDateTimeCalendar extends GuiRangeDateTimeCalendarBase 
       return;
     }
     if (outcome.kind === 'incomplete') {
-      this.emitInputError(message('incompleteDateTime', this.incompleteMessage));
+      this.emitInputError(requiredName('incompleteDateTime', this.incompleteMessage));
     }
   };
 

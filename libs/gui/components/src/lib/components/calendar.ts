@@ -20,7 +20,7 @@ import {
   parseISODateString,
   toISODateString,
 } from '../utils/date';
-import { buildMonthDays, computeDayStatus } from '../utils/day-status';
+import { buildMonthDays, computeDayStatus, focusTargetISO } from '../utils/day-status';
 import type { DateRange } from '../types';
 import { boundsValidity, GuiFormControl, type GuiValidity } from '../gui-form-control';
 import { dispatchBlur, dispatchValue, valueEvents } from '../utils/events';
@@ -295,6 +295,10 @@ export class GuiCalendar extends GuiFormControl {
   getDaysInMonth(offset: number): CalendarDay[] {
     const selectedDate = this.value;
 
+    // The selected day, else today: one tab stop.
+    const focusDates = [...(selectedDate ? [parseISODateString(selectedDate)] : []), new Date()];
+    const focusTarget = focusTargetISO(focusDates, this._currentDate, this.numberOfMonths ?? 1);
+
     return buildMonthDays<CalendarDay>({
       currentDate: this._currentDate,
       offset,
@@ -311,10 +315,10 @@ export class GuiCalendar extends GuiFormControl {
           isToday: base.isToday,
           isDisabled: base.isDisabled,
           isSelected,
-          isFocusable: (isSelected || base.isToday) && base.isCurrentMonth,
+          isFocusable: base.isCurrentMonth && toISODateString(base.date) === focusTarget,
         };
       },
-      focusFallbackDates: [selectedDate ? parseISODateString(selectedDate) : new Date()],
+      focusFallbackDates: focusDates,
     });
   }
 

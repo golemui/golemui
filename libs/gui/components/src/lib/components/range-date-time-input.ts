@@ -41,7 +41,7 @@ import {
   valueEvents,
   type GuiInputErrorEventDetail,
 } from '../utils/events';
-import { message, optionalName } from '../utils/messages';
+import { message, optionalName, requiredName } from '../utils/messages';
 
 const DATE_TIME_PART_TYPES: readonly DateTimePartType[] = [
   'day',
@@ -411,7 +411,7 @@ export class GuiRangeDateTimeInput extends GuiFormControl {
       order: (a, b) => orderDateTimeRange(a, b),
       validate: (ordered) =>
         dateTimeRangeOverlaps({ start: ordered.start, end: ordered.end }, this.disabledRanges)
-          ? message('disabledDateRange', this.disabledRangeMessage)
+          ? requiredName('disabledDateRange', this.disabledRangeMessage)
           : null,
     });
   }
@@ -519,7 +519,7 @@ export class GuiRangeDateTimeInput extends GuiFormControl {
     const resolved = this.resolve(this.parseGroup('start', false), this.parseGroup('end', false));
     if (resolved.kind === 'invalid') return resolved.message;
     if (resolved.kind === 'complete') return null;
-    return message('incompleteDateTime', this.incompleteMessage);
+    return requiredName('incompleteDateTime', this.incompleteMessage);
   }
 
   /** Also refills the parts, which the reset emptied, and drops the error they showed. */
@@ -555,7 +555,7 @@ export class GuiRangeDateTimeInput extends GuiFormControl {
       this.value = undefined;
     }
     dispatchValue(this, null);
-    this._parts.surfaceInputError(message('incompleteDateTime', this.incompleteMessage));
+    this._parts.surfaceInputError(requiredName('incompleteDateTime', this.incompleteMessage));
   }
 
   /**

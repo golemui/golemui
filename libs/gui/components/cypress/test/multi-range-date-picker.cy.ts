@@ -263,6 +263,38 @@ describe('gui-multi-range-date-picker', () => {
     });
   });
 
+  describe('bounds', () => {
+    it('takes a removal and a new range while an older range is outside the bounds', () => {
+      const february = { start: '2026-02-10', end: '2026-02-12' };
+      const march = { start: '2026-03-10', end: '2026-03-12' };
+      cy.mount(
+        html`<form>
+          <gui-multi-range-date-picker
+            name="stay"
+            label="Stay"
+            locale-id="en-US"
+            min-date="2026-03-01"
+            .value=${[february, march]}
+          ></gui-multi-range-date-picker>
+        </form>`,
+      );
+
+      cy.get('gui-multi-range-date-picker .gui-pills__pill-remove').last().click({ force: true });
+
+      element().should('have.prop', 'value').and('deep.equal', [february]);
+      element().should(([el]) => expect(el.validity?.rangeUnderflow).to.equal(true));
+
+      typeDate('start', '03', '20', '2026');
+      typeDate('end', '03', '22', '2026');
+      cy.focused().type('{enter}');
+
+      element()
+        .should('have.prop', 'value')
+        .and('deep.equal', [february, { start: '2026-03-20', end: '2026-03-22' }]);
+      part('start', 'month').should('have.value', '');
+    });
+  });
+
   describe('keyboard', () => {
     it('closes the calendar with Escape and returns focus to the fields', () => {
       cy.mount(

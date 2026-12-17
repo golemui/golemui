@@ -1,7 +1,7 @@
 import { property } from 'lit/decorators.js';
 import { booleanAttribute } from './utils/converters';
 import { GuiElement } from './gui-element';
-import { message } from './utils/messages';
+import { requiredName } from './utils/messages';
 
 /** Why a control's value is invalid, see {@link GuiFormControl.validate}. */
 export type GuiValidity = { flags: ValidityStateFlags; message: string };
@@ -179,7 +179,7 @@ export abstract class GuiFormControl extends GuiElement {
    */
   protected validate(): GuiValidity | null {
     return this.required && isEmptyValue(this.controlValue)
-      ? { flags: { valueMissing: true }, message: message('valueMissing') }
+      ? { flags: { valueMissing: true }, message: requiredName('valueMissing') }
       : null;
   }
 

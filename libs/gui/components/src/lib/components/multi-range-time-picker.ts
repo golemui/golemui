@@ -8,7 +8,12 @@ import type { GuiMultiRangeTimeInput } from './multi-range-time-input';
 import './time-list';
 import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
 import { fieldPanel, GUIPopupController } from '../controllers/popup.controller';
-import { buildTimeOptions, oneStepAfterISOTime, type HourFormat } from '../utils/time';
+import {
+  adjacentTimeOptionIndex,
+  buildTimeOptions,
+  oneStepAfterISOTime,
+  type HourFormat,
+} from '../utils/time';
 import { timeRangesValidity } from '../utils/range-validity';
 import { addErrors, addIcon, addLabel } from '../utils/templates';
 import type { TimeRange } from '../types';
@@ -243,6 +248,11 @@ export class GuiMultiRangeTimePicker extends GuiFormControl {
     const floor = oneStepAfterISOTime(this._workingIn, this.minuteStep);
     if (!floor) return { minTime: '23:59:59', maxTime: '00:00:00' };
     return { minTime: floor, maxTime: this.maxTime };
+  }
+
+  /** The first field of the start, which the user types in: the pills come before it. */
+  protected override validationAnchor(): HTMLElement | undefined {
+    return this.querySelector<HTMLElement>('input[data-group="start"]') ?? undefined;
   }
 
   override render() {
@@ -594,13 +604,8 @@ export class GuiMultiRangeTimePicker extends GuiFormControl {
     if (!options.length) return;
 
     const current = group === 'start' ? this._workingIn : this._workingOut;
-    const currentIndex = options.findIndex((option) => option.value === current);
-    let index =
-      currentIndex === -1 ? (direction === 1 ? 0 : options.length - 1) : currentIndex + direction;
-    while (index >= 0 && index < options.length && options[index].disabled) {
-      index += direction;
-    }
-    if (index < 0 || index >= options.length) return;
+    const index = adjacentTimeOptionIndex(options, current, direction);
+    if (index === -1) return;
 
     const value = options[index].value;
     if (group === 'start') {

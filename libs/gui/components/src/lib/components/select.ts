@@ -203,7 +203,7 @@ export class GuiSelect extends GuiFormControl {
   protected override validate(): GuiValidity | null {
     if (!this.matchesNoOption()) return super.validate();
     if (this.required) {
-      return { flags: { valueMissing: true }, message: message('valueMissing') };
+      return { flags: { valueMissing: true }, message: requiredName('valueMissing') };
     }
     return { flags: { customError: true }, message: this.invalidOptionError() };
   }

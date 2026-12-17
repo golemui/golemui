@@ -38,6 +38,7 @@
       "options": {
         "cypressConfig": "libs/gui/react/cypress.config.ts",
         "testingType": "component",
+        "browser": "chrome",
         "devServerTarget": "gui-react:build",
         "skipServe": true
       }

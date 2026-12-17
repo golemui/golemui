@@ -38,6 +38,11 @@ export { resolveItemRenderer } from './lib/utils/resolve-item-renderer';
 // Widget sets warn about a definition they can only partly render, in dev mode only.
 export { isDevMode } from './lib/utils/dev-mode';
 
+// The form component of each binding can render a `div` in the place of its `<form>` for a
+// definition without a submit button, and ignores the submit of a `<form>` inside its own.
+export { warnOfInnerFormSubmit } from './lib/utils/inner-form-submit';
+export { hasSubmitAction } from './lib/utils/submit-action';
+
 // The bindings prefix every DOM id a widget renders with its form's name.
 export { toDomId } from './lib/utils/dom-id';
 

@@ -23,6 +23,7 @@ import {
   computeDayStatus,
   orderedDaySpan,
   type DaySpan,
+  focusTargetISO,
 } from '../utils/day-status';
 import {
   idleRangeSelection,
@@ -35,7 +36,7 @@ import type { DateRange } from '../types';
 import { GuiFormControl, type GuiValidity } from '../gui-form-control';
 import { dateRangesValidity } from '../utils/range-validity';
 import { dispatch, dispatchBlur } from '../utils/events';
-import { message } from '../utils/messages';
+import { requiredName } from '../utils/messages';
 
 /** One day of a range calendar's grid, with how the ranges and the pick paint it. */
 export interface RangeCalendarDay {
@@ -308,6 +309,15 @@ export abstract class GuiRangeCalendarBase extends GuiFormControl {
     this.classList.add('gui-field');
   }
 
+  /** Also drops a pick in progress and a rejected range: a reset leaves only the value. */
+  override formResetCallback(): void {
+    super.formResetCallback();
+    this._selection = idleRangeSelection();
+    this._workingStart = undefined;
+    this._workingEnd = undefined;
+    this._invalidRange = null;
+  }
+
   override willUpdate(changedProperties: PropertyValues): void {
     if (changedProperties.has('workingStart') || changedProperties.has('workingEnd')) {
       this.adoptWorkingEndpoints();
@@ -521,6 +531,15 @@ export abstract class GuiRangeCalendarBase extends GuiFormControl {
         )
       : null;
 
+    // The first range start, else today: one tab stop.
+    const focusDates = [
+      ...this.valueRanges()
+        .map((range) => this.endpointDay(range.start))
+        .sort((a, b) => a.getTime() - b.getTime()),
+      new Date(),
+    ];
+    const focusTarget = focusTargetISO(focusDates, this._currentDate, this.numberOfMonths ?? 1);
+
     return buildMonthDays({
       currentDate: this._currentDate,
       offset,
@@ -550,16 +569,13 @@ export abstract class GuiRangeCalendarBase extends GuiFormControl {
           isDisabled: base.isDisabled,
           isOneDayRange: status.isOneDayRange,
           isAnchor: status.isAnchor,
-          isFocusable: base.isToday || status.isRangeStart,
+          isFocusable: base.isCurrentMonth && toISODateString(base.date) === focusTarget,
           isSelecting: status.isSelecting && base.isCurrentMonth,
           isEditSelected: status.isEditSelected && base.isCurrentMonth,
           isEditMuted: status.isEditMuted && base.isCurrentMonth,
         };
       },
-      focusFallbackDates: [
-        new Date(),
-        ...this.valueRanges().map((range) => this.endpointDay(range.start)),
-      ],
+      focusFallbackDates: focusDates,
     });
   }
 
@@ -596,7 +612,7 @@ export abstract class GuiRangeCalendarBase extends GuiFormControl {
       this._invalidRange = { start: commit.start, end: commit.end };
       // The rejected span rides along so a host picker can show it in its input.
       dispatch(this, 'gui-input-error', {
-        message: message('disabledDateRange', this.disabledDateRangeMessage),
+        message: requiredName('disabledDateRange', this.disabledDateRangeMessage),
         range: { start: toISODateString(commit.start), end: toISODateString(commit.end) },
       });
       this.requestUpdate();

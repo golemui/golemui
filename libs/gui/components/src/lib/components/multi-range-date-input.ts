@@ -27,6 +27,7 @@ import {
   findRangeByKey,
   formatISODateForDisplay,
   formatRangeLabel,
+  indexOfRangeContaining,
   removeRangeByKey,
   sameRanges,
   sortRangesByStart,
@@ -208,11 +209,10 @@ export class GuiMultiRangeDateInput extends GuiFormControl {
     },
     onEnter: () => {
       const wasEditing = !!this._edit.editing;
-      this.tryCreatePill();
-      if (!wasEditing && this.value && this.value.length > 0) {
-        const lastRange = this.value[this.value.length - 1];
-        this.onPillClick(lastRange);
-      }
+      // Only a range Enter added is reported, so a host picker shows that one.
+      if (!this.tryCreatePill() || wasEditing) return;
+      const range = this.composedRange();
+      if (range) this.onPillClick(range);
     },
     onInputErrorSurfaced: (message) => dispatchInputError(this, message),
     onSurfacedErrorCleared: (value) => dispatchValue(this, value, { commit: false }),
@@ -622,8 +622,36 @@ export class GuiMultiRangeDateInput extends GuiFormControl {
     );
   }
 
+  /** The range Enter added, found by its start: the commit may have merged it into a neighbor. */
+  private composedRange(): DateRange | undefined {
+    const sorted = this.getSortedPills();
+    return sorted[
+      indexOfRangeContaining(sorted, this._lastComposedStart ?? '', this.compareStarts)
+    ];
+  }
+
+  /** The first field of the start, which the user types in: the pills come before it. */
+  protected override validationAnchor(): HTMLElement | undefined {
+    return this.querySelector<HTMLElement>('input[data-group="start"]') ?? undefined;
+  }
+
   private onPillClick(range: DateRange) {
     dispatch(this, 'gui-range-click', { range });
+  }
+
+  /**
+   * Also drops the draft, its error and an open edit session: the reset emptied the parts, and a
+   * draft is not part of the value it restores.
+   */
+  override formResetCallback(): void {
+    super.formResetCallback();
+    this._edit.cancel({ silent: true, keepCompose: true });
+    this._edit.clearSelection();
+    this._parts.clearGroup('start');
+    this._parts.clearGroup('end');
+    this._parts.resetSurfacedInputError();
+    this._validationTriggered = false;
+    this._workingISO = { start: null, end: null };
   }
 
   /** A draft the element cannot add as a range (see partsBadInput), then `required`. */
@@ -656,7 +684,7 @@ export class GuiMultiRangeDateInput extends GuiFormControl {
       if (result.kind === 'invalid') return result.message;
     }
     if (results.every((result) => result.kind === 'valid')) return null;
-    return message('incompleteDate', this.incompleteMessage);
+    return requiredName('incompleteDate', this.incompleteMessage);
   }
 
   private validateDateParts(group: string): RangeEndpoint<Date> {
@@ -749,7 +777,7 @@ export class GuiMultiRangeDateInput extends GuiFormControl {
 
     this._validationTriggered = true;
     this._parts.surfaceInputError(
-      invalidMessage ?? message('incompleteDate', this.incompleteMessage),
+      invalidMessage ?? requiredName('incompleteDate', this.incompleteMessage),
     );
   }
 

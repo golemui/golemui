@@ -33,7 +33,7 @@ import {
   valueEvents,
   type GuiInputErrorEventDetail,
 } from '../utils/events';
-import { message, optionalName } from '../utils/messages';
+import { message, optionalName, requiredName } from '../utils/messages';
 
 const DATE_PART_TYPES: readonly DateTimePartType[] = ['day', 'month', 'year'];
 
@@ -420,7 +420,7 @@ export class GuiRangeDateInput extends GuiFormControl {
     const resolved = this.resolve(false);
     if (resolved.kind === 'invalid') return resolved.message;
     if (resolved.kind === 'complete') return null;
-    return message('incompleteDate', this.incompleteMessage);
+    return requiredName('incompleteDate', this.incompleteMessage);
   }
 
   /** Also refills the parts, which the reset emptied, and drops the error they showed. */
@@ -456,7 +456,7 @@ export class GuiRangeDateInput extends GuiFormControl {
       this.value = undefined;
     }
     dispatchValue(this, null);
-    this._parts.surfaceInputError(message('incompleteDate', this.incompleteMessage));
+    this._parts.surfaceInputError(requiredName('incompleteDate', this.incompleteMessage));
   }
 
   /**

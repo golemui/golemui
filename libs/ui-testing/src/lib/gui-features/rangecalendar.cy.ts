@@ -59,6 +59,18 @@ export const runRangeCalendarComponentTests = (baseMountFn: MountComponentFn) =>
       return cy.get('@formSubmit').then((stub: any) => stub.lastCall.args[0].data);
     };
 
+    describe('rendering', () => {
+      it('should mark its host with the gui-range-calendar class', () => {
+        mountRangeCalendar();
+
+        cy.get('gui-range-calendar')
+          .parent()
+          .should('have.class', 'gui-range-calendar')
+          .and('have.class', 'gui-field')
+          .and('not.have.class', 'gui-calendar');
+      });
+    });
+
     describe('value', () => {
       it('should set the range with two clicks and submit it', () => {
         const formSubmit = cy.stub().as('formSubmit');

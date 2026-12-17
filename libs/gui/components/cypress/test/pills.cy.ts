@@ -152,6 +152,71 @@ describe('gui-pills', () => {
       cy.get('@keydown').its('lastCall.args.0.detail.key').should('equal', 'a');
       cy.get('@keydown').its('lastCall.args.0.detail.event.key').should('equal', 'x');
     });
+
+    it('moves focus to the next pill once the host removes the pill', () => {
+      cy.mount(
+        html`<gui-pills
+          .items=${items}
+          @gui-pill-remove=${(e: CustomEvent<{ key: string }>) => {
+            const el = e.currentTarget as HTMLElement & { items: GuiPillItem[] };
+            el.items = el.items.filter((item) => item.key !== e.detail.key);
+          }}
+        ></gui-pills>`,
+      );
+
+      pill(1).focus().type('{del}');
+      pills().should('have.length', 2);
+      cy.focused().should('have.attr', 'data-key', 'c');
+    });
+
+    it('keeps focus where it is when the host does not remove the pill', () => {
+      cy.mount(
+        html`<gui-pills .items=${items}></gui-pills>
+          <button
+            id="add"
+            @click=${() => {
+              const el = document.querySelector('gui-pills') as HTMLElement & {
+                items: GuiPillItem[];
+              };
+              el.items = [...el.items, { key: 'd', label: 'Delta' }];
+            }}
+          >
+            Add
+          </button>`,
+      );
+
+      // No listener removes the pill, e.g. the user cancels a confirmation.
+      pill(1).focus().type('{del}');
+      cy.get('#add').click();
+
+      pills().should('have.length', 4);
+      cy.focused().should('have.attr', 'id', 'add');
+    });
+
+    it('waits for a busy pill to go before it moves focus to the next pill', () => {
+      cy.mount(
+        html`<gui-pills
+          .items=${items}
+          @gui-pill-remove=${(e: CustomEvent<{ key: string }>) => {
+            const el = e.currentTarget as HTMLElement & { items: GuiPillItem[] };
+            // The host marks the pill busy while the server removes it.
+            el.items = el.items.map((item) =>
+              item.key === e.detail.key ? { ...item, busy: true } : item,
+            );
+          }}
+        ></gui-pills>`,
+      );
+
+      pill(1).focus().type('{del}');
+      pill(1).should('have.attr', 'aria-busy', 'true');
+      cy.get('gui-pills').then(([el]) => {
+        const host = el as HTMLElement & { items: GuiPillItem[] };
+        host.items = host.items.filter((item) => item.key !== 'b');
+      });
+
+      pills().should('have.length', 2);
+      cy.focused().should('have.attr', 'data-key', 'c');
+    });
   });
 
   describe('dropdown', () => {

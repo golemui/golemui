@@ -15,7 +15,7 @@ import {
 } from '../utils/numeric';
 import { GuiFormControl, type GuiValidity } from '../gui-form-control';
 import { dispatchBlur, dispatchChange, dispatchValue, valueEvents } from '../utils/events';
-import { message } from '../utils/messages';
+import { requiredName } from '../utils/messages';
 
 /** What <gui-number> renders besides the control state: its presentation props. */
 export type GuiNumberProps = {
@@ -254,13 +254,13 @@ export class GuiNumber extends GuiFormControl {
     if (value !== undefined && isRealNumber(this.minimum) && value < this.minimum) {
       return {
         flags: { rangeUnderflow: true },
-        message: message('rangeUnderflow', undefined, { min: this.minimum }),
+        message: requiredName('rangeUnderflow', undefined, { min: this.minimum }),
       };
     }
     if (value !== undefined && isRealNumber(this.maximum) && value > this.maximum) {
       return {
         flags: { rangeOverflow: true },
-        message: message('rangeOverflow', undefined, { max: this.maximum }),
+        message: requiredName('rangeOverflow', undefined, { max: this.maximum }),
       };
     }
     return super.validate();

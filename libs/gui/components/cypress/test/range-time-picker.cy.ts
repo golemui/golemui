@@ -223,6 +223,24 @@ describe('gui-range-time-picker', () => {
   });
 
   describe('keyboard', () => {
+    it('steps a time off the minute step to the next and previous times', () => {
+      cy.mount(
+        html`<gui-range-time-picker
+          label="Opening hours"
+          locale-id="en-US"
+          minute-step="15"
+          .value=${{ start: '10:07:00', end: '12:07:00' }}
+        ></gui-range-time-picker>`,
+      );
+
+      part('start', 'hour').trigger('keydown', { key: 'ArrowDown' });
+      part('start', 'hour').should('have.value', '10');
+      part('start', 'minute').should('have.value', '15');
+      part('end', 'hour').trigger('keydown', { key: 'ArrowUp' });
+      part('end', 'hour').should('have.value', '12');
+      part('end', 'minute').should('have.value', '00');
+    });
+
     it('steps each time through its list with the arrow keys and commits with Enter', () => {
       const onChange = cy.spy().as('change');
       cy.mount(

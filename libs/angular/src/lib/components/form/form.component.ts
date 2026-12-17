@@ -4,6 +4,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  ElementRef,
   inject,
   input,
   type OnDestroy,
@@ -21,13 +22,20 @@ import {
   formHealth,
   type FormInitConfig,
   type FormSubmitEvent,
+  type FormWidget,
   getDirectionFromLanguage,
   type ValidatorFn,
   type WidgetErrors,
   widgetErrors as widgetErrorsOfStore,
   type WithWidget,
 } from '@golemui/core';
-import { cloneObject, createWidgetErrorLogger, shortUUID } from '@golemui/core/internals';
+import {
+  cloneObject,
+  createWidgetErrorLogger,
+  hasSubmitAction,
+  shortUUID,
+  warnOfInnerFormSubmit,
+} from '@golemui/core/internals';
 import { Observable, share, type Subscription, switchMap, tap } from 'rxjs';
 import { AngularFormContext } from '../../context/form.context';
 import { WidgetDirective } from '../../directives/widget.directive';
@@ -70,6 +78,14 @@ export class FormCoreComponent implements OnInit, OnDestroy {
    * the uid and the message.
    */
   widgetErrorFallback = input<WidgetErrorFallback | undefined>(undefined);
+  /**
+   * Renders a `div` with the `id` and the `dir` of the form in the place of the `<form>` when the
+   * definition has no action with `actionType: 'submit'`. Without it, every definition gets a
+   * `<form>`.
+   *
+   * @internal
+   */
+  formOnlyWithSubmit = input(false);
   protected direction = signal<'ltr' | 'rtl'>('ltr');
   protected health = signal<FormHealth>({ status: 'ok' });
 
@@ -103,6 +119,10 @@ export class FormCoreComponent implements OnInit, OnDestroy {
   private storeStarted = false;
   // The calls before the first start, in call order.
   private callsBeforeStart: KeptFormCall[] = [];
+  // The root layout that `definitionHasSubmit` was computed for. The template asks at each change
+  // detection, and the root layout changes only with a new definition.
+  private checkedRoot: FormWidget<string> | undefined;
+  private definitionHasSubmit = false;
 
   // One signal reads both inputs, so a change of both in the same change detection pass starts
   // the form one time. With one observable for each input, it starts once for each changed input.
@@ -166,7 +186,24 @@ export class FormCoreComponent implements OnInit, OnDestroy {
   constructor() {
     // The fallback of each widget reads the input through the context.
     this.context.widgetErrorFallback = this.widgetErrorFallback;
+    // A template event binding has no capture phase, so the host listens.
+    const host: HTMLElement = inject(ElementRef).nativeElement;
+    host.addEventListener('submit', this.onInnerFormSubmit, { capture: true });
+    this.destroyRef.onDestroy(() =>
+      host.removeEventListener('submit', this.onInnerFormSubmit, { capture: true }),
+    );
   }
+
+  // The browser stops the submit of a `<form>` inside the form at the form, so `onFormSubmit` never
+  // gets it. Only a capture listener sees it. HTML does not allow a form inside a form. The form is
+  // a child of the host.
+  private readonly onInnerFormSubmit = (event: Event) => {
+    const ownForm = (event.currentTarget as HTMLElement).querySelector(':scope > form');
+    const target = event.target as Node | null;
+    if (ownForm && target !== ownForm && ownForm.contains(target)) {
+      warnOfInnerFormSubmit(this.config().formName ?? this._defaultFormName, target);
+    }
+  };
 
   ngOnInit(): void {
     // Resubscribe to the new store `formHealth` whenever config changes
@@ -291,6 +328,18 @@ export class FormCoreComponent implements OnInit, OnDestroy {
   /** Gives the form a new definition and keeps its data and what the user did. A widget with the same uid, type and path keeps its component. */
   replaceDefinition(formDef: FormInitConfig<Type<WithWidget>>['formDef']): void {
     this.dispatchOrKeep({ type: 'REPLACE_DEFINITION', payload: { formDef } });
+  }
+
+  // The definition decides, so the element stays while the user changes the data.
+  protected rendersForm(root: FormWidget<string> | undefined): boolean {
+    if (!this.formOnlyWithSubmit()) {
+      return true;
+    }
+    if (root !== this.checkedRoot) {
+      this.checkedRoot = root;
+      this.definitionHasSubmit = root !== undefined && hasSubmitAction(root);
+    }
+    return this.definitionHasSubmit;
   }
 
   protected onFormSubmit(event: SubmitEvent) {

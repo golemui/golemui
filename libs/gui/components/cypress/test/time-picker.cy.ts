@@ -237,6 +237,45 @@ describe('gui-time-picker', () => {
       part('minute').should('have.value', '00');
     });
 
+    it('steps from a value off the minute step to the next and previous times', () => {
+      const onInput = cy.spy().as('input');
+      cy.mount(
+        html`<gui-time-picker
+          label="At"
+          locale-id="en-US"
+          minute-step="15"
+          value="10:07:00"
+          @gui-input=${onInput}
+        ></gui-time-picker>`,
+      );
+
+      part('hour').click().trigger('keydown', { key: 'ArrowDown' });
+      cy.get('@input').its('lastCall.args.0.detail').should('deep.equal', { value: '10:15:00' });
+
+      element().then(([el]) => {
+        el.value = '10:07:00';
+      });
+      part('minute').should('have.value', '07');
+      part('hour').trigger('keydown', { key: 'ArrowUp' });
+      cy.get('@input').its('lastCall.args.0.detail').should('deep.equal', { value: '10:00:00' });
+    });
+
+    it('steps from a value written without seconds', () => {
+      const onInput = cy.spy().as('input');
+      cy.mount(
+        html`<gui-time-picker
+          label="At"
+          locale-id="en-US"
+          minute-step="15"
+          value="10:00"
+          @gui-input=${onInput}
+        ></gui-time-picker>`,
+      );
+
+      part('hour').click().trigger('keydown', { key: 'ArrowDown' });
+      cy.get('@input').its('lastCall.args.0.detail').should('deep.equal', { value: '10:15:00' });
+    });
+
     it('commits a typed time with Enter and closes the list', () => {
       const onChange = cy.spy().as('change');
       cy.mount(
