@@ -199,7 +199,8 @@
       "@golemui/gui-schemas": ["libs/gui/schemas/src/index.ts"],
       "@golemui/gui-schemas/json-schema": ["libs/gui/schemas/src/json-schema.ts"],
       "@golemui/gui-shared": ["libs/gui/shared/src/index.ts"],
-      "@golemui/gui-shared/internals": ["libs/gui/shared/src/internals.ts"]
+      "@golemui/gui-shared/internals": ["libs/gui/shared/src/internals.ts"],
+      "@golemui/gui-shared/catalog": ["libs/gui/shared/src/catalog.ts"]
     }
   },
   "exclude": ["node_modules", "tmp"]

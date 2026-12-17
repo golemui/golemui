@@ -1,3 +1,4 @@
+export type { AppCatalog, AppCatalogEntry, AppPropShape } from './lib/catalog/app-catalog.js';
 export { decodeAppDocument } from './lib/decode/decode-app-document.js';
 export { appFormatVersion } from './lib/format/app-document.js';
 export type {

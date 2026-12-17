@@ -26,6 +26,17 @@
     },
     "lint": {
       "executor": "@nx/eslint:lint"
+    },
+    "vite:test": {
+      "inputs": [
+        "default",
+        "^production",
+        { "externalDependencies": ["vitest"] },
+        { "env": "CI" },
+        { "dependentTasksOutputFiles": "**/*.{js,d.ts}", "transitive": true },
+        "{workspaceRoot}/libs/gui/schemas/src/lib/**/*.schema.json",
+        "{workspaceRoot}/.prettierrc"
+      ]
     }
   }
 }

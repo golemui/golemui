@@ -150,6 +150,9 @@ so every vendored copy is regenerated. A vendored copy is identical to its sourc
 an `$id` rebased onto the implementation's own tree, which is what lets that tree be loaded by
 `$id` alone. A drift test enforces this, and CI fails when generated files are stale.
 
+The widget catalog of `@golemui/gui-shared` is generated from the vendored copy. After
+`npm run generate:schemas`, run `npm run generate:catalog` too.
+
 ## Converting a JSON Schema into a form
 
 `@golemui/schemas/json-schema` exports `fromJsonSchema`, a pure function that turns a JSON
