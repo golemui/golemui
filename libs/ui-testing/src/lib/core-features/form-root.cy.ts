@@ -249,10 +249,12 @@ export const runFormRootComponentTests = (mountFn: MountComponentFn) => {
         cy.get('@formSubmit').should('not.have.been.called');
         innerFormWarnings().should('have.length', 1);
 
-        // The form does not prevent the default action of the submit of an inner form. A dispatched
-        // event does not navigate, so this inner form has no listener of its own.
+        // The form does not prevent the default action of the submit of an inner form, so this inner
+        // form has no listener of its own. Firefox submits a form for a dispatched submit event that
+        // nobody prevents, and a form with `method="dialog"` outside a dialog submits nowhere.
         rootElement().then((root) => {
           const bareForm = root[0].ownerDocument.createElement('form');
+          bareForm.method = 'dialog';
           root[0].appendChild(bareForm);
           const event = new SubmitEvent('submit', { bubbles: true, cancelable: true });
           expect(bareForm.dispatchEvent(event), 'dispatchEvent result').to.equal(true);
