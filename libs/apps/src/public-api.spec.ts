@@ -60,6 +60,7 @@ describe('the entry @golemui/apps/validator', () => {
 
     expect(Object.keys(validatorApi).sort()).toMatchInlineSnapshot(`
       [
+        "validateAppDocument",
         "validatePageBody",
       ]
     `);
