@@ -1,8 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
-import ts from 'typescript';
 import { expect, it } from 'vitest';
 import { and, code, key, or, unit } from 'skillunit/vitest';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
@@ -30,115 +29,16 @@ import {
   getConcept,
   validateFormDefinition,
 } from '@golemui/gui-mcp';
-import { gridSchema, validatorsSchema } from '@golemui/gui-schemas';
+import { gridSchema } from '@golemui/gui-schemas';
+import { displayWidgets, layoutWidgets, resolveGrid } from '@golemui/gui-shared/internals';
 import {
-  actionWidgets,
-  displayWidgets,
-  inputWidgets,
-  layoutWidgets,
-  resolveGrid,
-} from '@golemui/gui-shared/internals';
-
-const REPO_ROOT = resolve(__dirname, '../..');
-
-function readJson<T = Record<string, unknown>>(relativePath: string): T {
-  return JSON.parse(readFileSync(join(REPO_ROOT, relativePath), 'utf8')) as T;
-}
-
-/**
- * Extracts declared method/property names from a TypeScript interface or class declaration
- * in `relativePath`, so all four framework form handles are checked against their real source.
- */
-function readTypeMemberNames(relativePath: string, typeName: string): string[] {
-  const fullPath = join(REPO_ROOT, relativePath);
-  const source = ts.createSourceFile(
-    fullPath,
-    readFileSync(fullPath, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  );
-  const members: string[] = [];
-  const visit = (node: ts.Node) => {
-    if (
-      (ts.isInterfaceDeclaration(node) || ts.isClassDeclaration(node)) &&
-      node.name?.text === typeName
-    ) {
-      for (const member of node.members) {
-        if (ts.isPropertySignature(member) || ts.isMethodSignature(member)) {
-          if (ts.isIdentifier(member.name)) members.push(member.name.text);
-        } else if (ts.isMethodDeclaration(member)) {
-          const isPublic = !member.modifiers?.some(
-            (m) =>
-              m.kind === ts.SyntaxKind.PrivateKeyword || m.kind === ts.SyntaxKind.ProtectedKeyword,
-          );
-          if (isPublic && ts.isIdentifier(member.name)) {
-            members.push(member.name.text);
-          }
-        }
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  return members;
-}
-
-/**
- * Reads the scalar and array-element string literals from a union type alias in `relativePath`.
- */
-function readValidateOnLiterals(relativePath: string): {
-  scalars: string[];
-  arrayElements: string[];
-} {
-  const fullPath = join(REPO_ROOT, relativePath);
-  const source = ts.createSourceFile(
-    fullPath,
-    readFileSync(fullPath, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  );
-  const scalars: string[] = [];
-  const arrayElements: string[] = [];
-
-  const extractStringLiterals = (typeNode: ts.TypeNode, into: string[]) => {
-    if (ts.isParenthesizedTypeNode(typeNode)) {
-      extractStringLiterals(typeNode.type, into);
-    } else if (ts.isUnionTypeNode(typeNode)) {
-      for (const item of typeNode.types) extractStringLiterals(item, into);
-    } else if (ts.isLiteralTypeNode(typeNode) && ts.isStringLiteral(typeNode.literal)) {
-      into.push(typeNode.literal.text);
-    }
-  };
-
-  const visit = (node: ts.Node) => {
-    if (ts.isTypeAliasDeclaration(node) && node.name.text === 'ValidateOn') {
-      if (ts.isUnionTypeNode(node.type)) {
-        for (const member of node.type.types) {
-          if (ts.isArrayTypeNode(member)) {
-            extractStringLiterals(member.elementType, arrayElements);
-          } else {
-            extractStringLiterals(member, scalars);
-          }
-        }
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  return { scalars, arrayElements };
-}
-
-/** The parts of `validators.schema.json` the validator units read. */
-interface ValidatorDef {
-  properties?: {
-    type?: { const?: string; enum?: string[] };
-    messages?: { anyOf?: Array<{ properties?: Record<string, unknown> }> };
-  };
-}
-interface ValidatorsSchema {
-  $defs: Record<string, ValidatorDef> & { validator: { oneOf: Array<{ $ref?: string }> } };
-}
-const validatorsJson = validatorsSchema as unknown as ValidatorsSchema;
+  REPO_ROOT,
+  readJson,
+  readTypeMemberNames,
+  readValidateOnLiterals,
+  readValidatorTypesFromSchema,
+  validatorSchemaHasRequiredMessage,
+} from './helpers';
 
 /** The parts of `grid.schema.json` the layout unit reads. */
 interface GridSchema {
@@ -149,33 +49,6 @@ interface GridSchema {
   properties: { props: { properties: Record<string, unknown> } };
 }
 const gridJson = gridSchema as unknown as GridSchema;
-
-/** Extracts validator `type` discriminants in declaration order from `validators.schema.json`. */
-function readValidatorTypesFromSchema(): string[] {
-  const types: string[] = [];
-  for (const branch of validatorsJson.$defs.validator.oneOf) {
-    if (!branch.$ref?.startsWith('#/$defs/')) continue;
-    const def = validatorsJson.$defs[branch.$ref.slice('#/$defs/'.length)];
-    const typeProp = def.properties?.type;
-    if (typeProp?.const) types.push(typeProp.const);
-    if (typeProp?.enum) types.push(...typeProp.enum);
-  }
-  return types;
-}
-
-/** Reads whether a validator def in `validators.schema.json` allows `messages.required`. */
-function validatorSchemaHasRequiredMessage(type: string): boolean {
-  for (const branch of validatorsJson.$defs.validator.oneOf) {
-    if (!branch.$ref?.startsWith('#/$defs/')) continue;
-    const def = validatorsJson.$defs[branch.$ref.slice('#/$defs/'.length)];
-    const typeProp = def.properties?.type;
-    const matches = typeProp?.const === type || typeProp?.enum?.includes(type);
-    if (!matches) continue;
-    const msgProps = def.properties?.messages?.anyOf?.[0]?.properties;
-    return Boolean(msgProps && 'required' in msgProps);
-  }
-  return false;
-}
 
 // ---------------------------------------------------------------------------
 // 1. skills/golemui/references/mcp.md — validate-json output & get_concept enum
@@ -629,27 +502,10 @@ unit(
 );
 
 // ---------------------------------------------------------------------------
-// 13. Completeness guards — widgets-index.md & mcp.md form tools
+// 13. Completeness guard — mcp.md form tools (the widget lists are units of
+//     widgets-index.skill.spec.ts)
 // ---------------------------------------------------------------------------
-it('lists every built-in widget in references/widgets-index.md and every form tool in references/mcp.md', () => {
-  const widgetsIndex = readFileSync(
-    join(REPO_ROOT, 'skills/golemui/references/widgets-index.md'),
-    'utf8',
-  );
-  const extractSectionWidgets = (heading: string): string[] => {
-    const start = widgetsIndex.indexOf(`## ${heading}`);
-    expect(start).toBeGreaterThanOrEqual(0);
-    const after = widgetsIndex.slice(start + heading.length + 3);
-    const nextHeading = after.indexOf('\n## ');
-    const section = nextHeading === -1 ? after : after.slice(0, nextHeading);
-    return [...section.matchAll(/^- `([^`]+)` - /gm)].map((m) => m[1]).sort();
-  };
-
-  expect(extractSectionWidgets('Input widgets')).toEqual([...inputWidgets].sort());
-  expect(extractSectionWidgets('Action widgets')).toEqual([...actionWidgets].sort());
-  expect(extractSectionWidgets('Display widgets')).toEqual([...displayWidgets].sort());
-  expect(extractSectionWidgets('Layout widgets')).toEqual([...layoutWidgets].sort());
-
+it('lists every form tool in references/mcp.md', () => {
   const mcpDoc = readFileSync(join(REPO_ROOT, 'skills/golemui/references/mcp.md'), 'utf8');
   for (const tool of [
     JSON_GENERATE_FROM_SCHEMA_TOOL,

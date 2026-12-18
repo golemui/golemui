@@ -12,12 +12,12 @@ definition with a custom `type`.
 - **A custom `type` has a hyphen**, as a custom element has: `acme-mapPicker`, never `mapPicker`.
   The types without a hyphen are reserved for GolemUI, and a later version can add a widget with
   that name. Use the same key in `customWidgetLoaders` and in the definition.
-- The validator gives a `warnings` entry for a custom type without a hyphen, and the form warns in
-  dev mode about such a key in `customWidgetLoaders`. A type without a hyphen that is close to a
-  built-in (`datepicker`, `mapPicker` of kind `input`) is validated as that built-in and is an
-  error. A type with a hyphen is never taken for a built-in.
-- A custom widget keeps the fields its `kind` requires (`input` needs `path`, `layout` needs
-  `children`). Its `props` are open.
+<!-- skillunit:start extending-custom-type-checks -->
+- The validator gives a `warnings` entry for a custom type without a hyphen, and the form warns in dev mode about such a key in `customWidgetLoaders`. A type without a hyphen that is close to a built-in (`datepicker`, `mapPicker` of kind `input`) is validated as that built-in and is an error. A type with a hyphen is never taken for a built-in; one that reads as a built-in in kebab case (`date-picker`) gets a warning.
+<!-- skillunit:end extending-custom-type-checks -->
+<!-- skillunit:start extending-custom-kind-fields -->
+- A custom widget keeps the fields its `kind` requires (`input` needs `path`, `layout` needs `children`). Its `props` are open.
+<!-- skillunit:end extending-custom-kind-fields -->
 
 - Start here: https://golemui.com/json/extending/widgets/overview.md
 - Per kind: input https://golemui.com/json/extending/widgets/input-widget.md · display
