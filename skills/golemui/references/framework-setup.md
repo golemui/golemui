@@ -2,28 +2,31 @@
 
 The form definition is identical in every framework; only the host wiring changes.
 
-## Install (5 packages, versions in lockstep)
+<!-- skillunit:start framework-setup-install -->
+## Install (6 packages, versions in lockstep)
 
 ```bash
 # React
-npm i @golemui/core @golemui/react @golemui/gui-react @golemui/gui-components @golemui/gui-shared
+npm i @golemui/core @golemui/react @golemui/gui-react @golemui/gui-components @golemui/gui-shared @golemui/gui-validators
 # Angular
-npm i @golemui/core @golemui/angular @golemui/gui-angular @golemui/gui-components @golemui/gui-shared
+npm i @golemui/core @golemui/angular @golemui/gui-angular @golemui/gui-components @golemui/gui-shared @golemui/gui-validators
 # Vue
-npm i @golemui/core @golemui/vue @golemui/gui-vue @golemui/gui-components @golemui/gui-shared
+npm i @golemui/core @golemui/vue @golemui/gui-vue @golemui/gui-components @golemui/gui-shared @golemui/gui-validators
 # Lit AND vanilla JS (web component)
-npm i @golemui/core @golemui/lit @golemui/gui-lit @golemui/gui-components @golemui/gui-shared
+npm i @golemui/core @golemui/lit @golemui/gui-lit @golemui/gui-components @golemui/gui-shared @golemui/gui-validators
 # Lit server rendering (Astro, plain Node) additionally needs the optional peer, 4.1.0 or later:
 npm i @lit-labs/ssr@^4.1.0
 ```
+<!-- skillunit:end framework-setup-install -->
 
-Then import the two stylesheets ONCE in the app entry, in this order (mandatory — without them the
-form renders unstyled):
+<!-- skillunit:start framework-setup-stylesheets -->
+Then import the two stylesheets ONCE in the app entry, in this order (mandatory — without them the form renders unstyled):
 
 ```ts
 import '@golemui/gui-components/index.css';
 import '@golemui/gui-shared/forms.css';
 ```
+<!-- skillunit:end framework-setup-stylesheets -->
 
 ## Submit event — per-framework matrix
 
@@ -33,6 +36,7 @@ listen on the host
 component. The handler receives a `FormSubmitEvent` (type from `@golemui/core`); `.data` is the
 collected form data. **Vue is the ONLY kebab-case event.**
 
+<!-- skillunit:start framework-setup-submit-wiring -->
 | Framework | Component                                                  | Submit wiring                                             |
 | --------- | ---------------------------------------------------------- | --------------------------------------------------------- |
 | React     | `<GuiForm>` from `@golemui/gui-react`                      | `formSubmit={(e: FormSubmitEvent) => e.data}`             |
@@ -40,6 +44,7 @@ collected form data. **Vue is the ONLY kebab-case event.**
 | Vue       | `<GuiForm>` from `@golemui/gui-vue`                        | `@form-submit="onSubmit"`                                 |
 | Lit       | `<gui-form>` (import `@golemui/gui-lit`)                   | `@formSubmit=${(e: CustomEvent) => e.detail.data}`        |
 | Vanilla   | `<gui-form>` (import `@golemui/gui-lit`)                   | `el.addEventListener('formSubmit', (e) => e.detail.data)` |
+<!-- skillunit:end framework-setup-submit-wiring -->
 
 ## Render snippets
 
@@ -48,6 +53,7 @@ In the snippets that pass `{ formDef: form }`, `form` is the whole JSON form doc
 
 **React**
 
+<!-- skillunit:start framework-setup-react-render -->
 ```tsx
 import '@golemui/gui-components/index.css';
 import '@golemui/gui-shared/forms.css';
@@ -56,12 +62,14 @@ import type { FormSubmitEvent } from '@golemui/core';
 
 <GuiForm config={{ formDef: form }} formSubmit={(e: FormSubmitEvent) => console.log(e.data)} />;
 ```
+<!-- skillunit:end framework-setup-react-render -->
 
 **React SSR (Next.js App Router)** — same packages and component. Widgets load through dynamic
 imports, which a server render cannot wait for, so preload them before the first render on BOTH
 the server and the client. In Next.js that is a client component that suspends on a module-scope
 promise (`src/app/golemui-provider.tsx`), wrapped around `{children}` in the root layout:
 
+<!-- skillunit:start framework-setup-next-provider -->
 ```tsx
 'use client';
 import { preloadFormWidgets } from '@golemui/core';
@@ -75,6 +83,7 @@ export function GolemuiProvider({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 ```
+<!-- skillunit:end framework-setup-next-provider -->
 
 Rules that follow from it:
 
@@ -86,8 +95,9 @@ Rules that follow from it:
 - `formSubmit`, `formEvent` and every other handler run in the browser only.
 - Custom widgets: ONE module-scope loaders object, spread into the preload call and passed as
   `customWidgetLoaders` in every form config (the registry caches by loader function identity).
-- Import `@golemui/gui-components/index.css` and then `@golemui/gui-shared/forms.css` once in the
-  root layout; nothing is injected.
+<!-- skillunit:start framework-setup-react-ssr-stylesheets -->
+- Import `@golemui/gui-components/index.css` and then `@golemui/gui-shared/forms.css` once in the root layout; nothing is injected.
+<!-- skillunit:end framework-setup-react-ssr-stylesheets -->
 - To use a `gui-*` element directly in JSX, import its component from
   `@golemui/gui-components/react` (`<GuiSelect options={list} onGuiChange={…} />`). The elements
   fire `gui-*` events (`gui-input`, `gui-change`, `gui-blur`), not `change`.
@@ -108,6 +118,7 @@ Preload before bootstrap on BOTH the server and the client, and pass
 `provideClientHydration()` on both sides (the server needs it to emit the hydration
 annotations):
 
+<!-- skillunit:start framework-setup-angular-ssr -->
 ```ts
 import { preloadFormWidgets } from '@golemui/core';
 import { widgetLoaders } from '@golemui/gui-angular';
@@ -117,6 +128,7 @@ await preloadFormWidgets({ widgetLoaders });
 // provideClientHydration() in the providers.
 // Client: bootstrapApplication(AppComponent, { providers: [provideClientHydration()] }).
 ```
+<!-- skillunit:end framework-setup-angular-ssr -->
 
 - Set an explicit `formName` - required for SSR. Without one the server and the client mint
   different random ids (hydration still succeeds, but the markup id is not predictable).
@@ -142,6 +154,7 @@ Starter: `templates/analog` in the GolemUI repo (AnalogJS: Vite + Nitro, file-ba
 server render cannot wait for, so preload them before the first render on BOTH the server and
 the client. In Nuxt that is a plugin (`app/plugins/golemui.ts`):
 
+<!-- skillunit:start framework-setup-nuxt-plugin -->
 ```ts
 import { preloadFormWidgets } from '@golemui/core';
 import { widgetLoaders } from '@golemui/gui-vue';
@@ -150,16 +163,20 @@ export default defineNuxtPlugin(async () => {
   await preloadFormWidgets({ widgetLoaders });
 });
 ```
+<!-- skillunit:end framework-setup-nuxt-plugin -->
 
+<!-- skillunit:start framework-setup-nuxt-stylesheets -->
 Load the stylesheets through
 `css: ['@golemui/gui-components/index.css', '@golemui/gui-shared/forms.css']` in `nuxt.config.ts`
 (nothing is injected). Rules that follow from the preload:
+<!-- skillunit:end framework-setup-nuxt-stylesheets -->
 
 - Custom widgets: keep their loaders in ONE module-scope object, spread it into the preload call
   and pass the same object as `customWidgetLoaders` — the registry caches by loader function
   identity, so an object literal recreated per component misses the cache.
-- `formName` is optional on Vue ≥ 3.5 (the adapter derives a stable id on both sides); set it
-  when the id in the markup must be predictable.
+<!-- skillunit:start framework-setup-vue-ssr-formname -->
+- `formName` is optional on Vue ≥ 3.5 (the adapter derives a stable id on both sides); set it when the id in the markup must be predictable.
+<!-- skillunit:end framework-setup-vue-ssr-formname -->
 - `<GuiForm>` needs no compiler config. Only a component of your own that places a `gui-*` tag
   in its template needs `vue: { compilerOptions: { isCustomElement: (tag) => tag.startsWith('gui-') } }`,
   and object props on such a tag must be bound with `.prop` (an attribute would stringify them).
@@ -174,12 +191,14 @@ Starter: `templates/nuxt` in the GolemUI repo.
 
 **Lit** — `import '@golemui/gui-lit'` registers the `<gui-form>` custom element:
 
+<!-- skillunit:start framework-setup-lit-render -->
 ```ts
 html`<gui-form
   .config=${{ formDef: form }}
   @formSubmit=${(e: CustomEvent) => e.detail.data}
 ></gui-form>`;
 ```
+<!-- skillunit:end framework-setup-lit-render -->
 
 **Lit SSR (Astro, or any Node server)** — unlike the Vue and React hosts, this renders the WHOLE
 form on the server, widget internals included (inputs, labels, values are in the HTML), through
@@ -189,6 +208,7 @@ module both sides import; nothing in it may touch the DOM.
 
 Server (Astro frontmatter, or a request handler):
 
+<!-- skillunit:start framework-setup-lit-ssr-server -->
 ```ts
 import { preloadFormWidgets } from '@golemui/core';
 import { widgetLoaders } from '@golemui/gui-lit'; // also registers <gui-form>
@@ -200,9 +220,11 @@ await preloadFormWidgets({ widgetLoaders }); // the render is synchronous: no aw
 const formHtml = await renderTemplate(html`<gui-form .config=${config}></gui-form>`);
 // Astro: <Fragment set:html={formHtml} />. Every element carries `defer-hydration` and stays inert.
 ```
+<!-- skillunit:end framework-setup-lit-ssr-server -->
 
 Client (Astro `<script>`, or the page's module):
 
+<!-- skillunit:start framework-setup-lit-ssr-client -->
 ```ts
 import { preloadFormWidgets } from '@golemui/core';
 import { widgetLoaders, type FormElement } from '@golemui/gui-lit';
@@ -218,12 +240,13 @@ resumeServerRenderedForm(form as unknown as CoreFormElement, {
   validators: initValidators(), // <gui-form> builds its own; the value is ignored
 });
 ```
+<!-- skillunit:end framework-setup-lit-ssr-client -->
 
 Rules that follow from it:
 
-- `formName` is mandatory. Without it the form element generates a random name, so the server
-  markup and the client render use different ids. `renderForm` throws when it is missing.
-  `renderTemplate` does not check it.
+<!-- skillunit:start framework-setup-lit-ssr-formname -->
+- `formName` is mandatory. Without it the form element generates a random name, so the server markup and the client render use different ids. `renderForm` throws when it is missing. `renderTemplate` does not check it.
+<!-- skillunit:end framework-setup-lit-ssr-formname -->
 - `renderForm({ config, validators })` from the same entry renders one form without a
   surrounding template. `renderTemplate` is the general entry point.
 - Listeners and properties (`formHealthBoundary`, `autocomplete`) go on the element BEFORE
@@ -242,6 +265,7 @@ code prerenders at build time under Astro's default static output).
 
 **Vanilla JS**
 
+<!-- skillunit:start framework-setup-vanilla -->
 ```ts
 import '@golemui/gui-lit';
 import type { FormElement } from '@golemui/gui-lit';
@@ -252,6 +276,7 @@ if (el) {
   el.addEventListener('formSubmit', (e) => console.log((e as CustomEvent).detail.data));
 }
 ```
+<!-- skillunit:end framework-setup-vanilla -->
 
 (In TypeScript the `FormElement` type parameter is required: the published types do not
 register `gui-form` in `HTMLElementTagNameMap`, so an untyped `querySelector` yields
@@ -276,29 +301,34 @@ validity of the data. Its first value is `{ status: 'ok' }`, or the error
 The form component has 5 methods. A call made before the form has started is kept.
 <!-- skillunit:end framework-setup-runtime-methods -->
 
-- `getData()` returns a copy of the form data, the `data` a form event would carry now: the
-  values of hidden inputs are left out. Before the form has started, it returns the data the form
-  will start with (the last `setData` call, else `config.data`, else `{}`). To keep what the user
-  typed across a new config, pass `getData()` as the `data` of the new config.
+<!-- skillunit:start framework-setup-get-data -->
+- `getData()` returns a copy of the form data, the `data` a form event would carry now: the values of hidden inputs are left out. Before the form has started, it returns the data the form will start with (the last `setData` call, else `config.data`, else `{}`). To keep what the user typed across a new config, pass `getData()` as the `data` of the new config.
+<!-- skillunit:end framework-setup-get-data -->
+<!-- skillunit:start framework-setup-set-data -->
 - `setData(data)` / `setMeta(meta)` replace the form data / meta.
-- `setHealth(health: FormHealth)` sets the form health from outside, for an error the form cannot
-  see (e.g. the server is unreachable). `{ status: 'errored', code, message }` freezes the form,
-  shows the `formHealthBoundary` and sends `formHealth`; `{ status: 'ok' }` clears it. Codes
-  below 1000 belong to the core, so use a code of 1000 or more.
-- `replaceDefinition(formDef)` gives the form a new definition while keeping its data and user
-  interaction state; widgets with the same `uid`, `type`, and `path` keep their component.
+<!-- skillunit:end framework-setup-set-data -->
+<!-- skillunit:start framework-setup-set-health -->
+- `setHealth(health: FormHealth)` sets the form health from outside, for an error the form cannot see (e.g. the server is unreachable). `{ status: 'errored', code, message }` freezes the form, shows the `formHealthBoundary` and sends `formHealth`; `{ status: 'ok' }` clears it. Codes below 1000 belong to the core, so use a code of 1000 or more.
+<!-- skillunit:end framework-setup-set-health -->
+<!-- skillunit:start framework-setup-replace-definition -->
+- `replaceDefinition(formDef)` gives the form a new definition while keeping its data and user interaction state; widgets with the same `uid`, `type`, and `path` keep their component.
+<!-- skillunit:end framework-setup-replace-definition -->
 
+<!-- skillunit:start framework-setup-handles -->
 | Framework       | Handle                                                                       |
 | --------------- | ---------------------------------------------------------------------------- |
 | React           | `ref` on `<GuiForm>`, typed `FormComponentHandle` from `@golemui/react`      |
 | Angular         | `viewChild(FormComponent)` (`FormComponent` from `@golemui/gui-angular`)     |
 | Vue             | template `ref` on `<GuiForm>`, typed `GuiFormHandle` from `@golemui/gui-vue` |
 | Lit and vanilla | the `<gui-form>` element itself                                              |
+<!-- skillunit:end framework-setup-handles -->
 
+<!-- skillunit:start framework-setup-set-health-example -->
 ```ts
 form.setHealth({ status: 'errored', code: 10_001, message: 'The server cannot be reached' });
 form.setHealth({ status: 'ok' }); // later, when the server is back
 ```
+<!-- skillunit:end framework-setup-set-health-example -->
 
 ## SSR rules shared by every framework
 

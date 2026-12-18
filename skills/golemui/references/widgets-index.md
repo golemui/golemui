@@ -4,12 +4,13 @@ The reference pages for JSON form definitions, one per widget (props, per-prop e
 
 ## Input widgets
 
+<!-- skillunit:start widgets-index-input -->
 - `calendar` - https://golemui.com/json/widgets-reference/input-fields/calendar.md
 - `checkbox` - https://golemui.com/json/widgets-reference/input-fields/checkbox.md
 - `checkboxGroup` - https://golemui.com/json/widgets-reference/input-fields/checkbox-group.md
 - `currency` - https://golemui.com/json/widgets-reference/input-fields/currency.md
-- `datePicker` - https://golemui.com/json/widgets-reference/input-fields/date-picker.md
 - `dateInput` - https://golemui.com/json/widgets-reference/input-fields/dateinput.md
+- `datePicker` - https://golemui.com/json/widgets-reference/input-fields/date-picker.md
 - `dateTimeCalendar` - https://golemui.com/json/widgets-reference/input-fields/datetimecalendar.md
 - `dateTimeInput` - https://golemui.com/json/widgets-reference/input-fields/datetimeinput.md
 - `dateTimePicker` - https://golemui.com/json/widgets-reference/input-fields/datetimepicker.md
@@ -52,18 +53,22 @@ The reference pages for JSON form definitions, one per widget (props, per-prop e
 - `timePicker` - https://golemui.com/json/widgets-reference/input-fields/timepicker.md
 - `toggle` - https://golemui.com/json/widgets-reference/input-fields/toggle.md
 - Category overview - https://golemui.com/json/widgets-reference/input-fields/overview.md
+<!-- skillunit:end widgets-index-input -->
 
 ## Action widgets
 
+<!-- skillunit:start widgets-index-action -->
+- `breadcrumb` - https://golemui.com/json/widgets-reference/interactive-fields/breadcrumb.md
 - `button` - https://golemui.com/json/widgets-reference/interactive-fields/button.md
 - `link` - https://golemui.com/json/widgets-reference/interactive-fields/link.md
-- `menuButton` - https://golemui.com/json/widgets-reference/interactive-fields/menu-button.md
-- `breadcrumb` - https://golemui.com/json/widgets-reference/interactive-fields/breadcrumb.md
 - `menu` - https://golemui.com/json/widgets-reference/interactive-fields/menu.md
+- `menuButton` - https://golemui.com/json/widgets-reference/interactive-fields/menu-button.md
 - Category overview - https://golemui.com/json/widgets-reference/interactive-fields/overview.md
+<!-- skillunit:end widgets-index-action -->
 
 ## Display widgets
 
+<!-- skillunit:start widgets-index-display -->
 - `alert` - https://golemui.com/json/widgets-reference/display-fields/alert.md
 - `badge` - https://golemui.com/json/widgets-reference/display-fields/badge.md
 - `chart` - https://golemui.com/json/widgets-reference/display-fields/chart.md
@@ -74,12 +79,15 @@ The reference pages for JSON form definitions, one per widget (props, per-prop e
 - `table` - https://golemui.com/json/widgets-reference/display-fields/table.md
 - `typography` - https://golemui.com/json/widgets-reference/display-fields/typography.md
 - Category overview - https://golemui.com/json/widgets-reference/display-fields/overview.md
+<!-- skillunit:end widgets-index-display -->
 
 ## Layout widgets
 
+<!-- skillunit:start widgets-index-layout -->
 - `accordion` - https://golemui.com/json/widgets-reference/layout-fields/accordion.md
 - `card` - https://golemui.com/json/widgets-reference/layout-fields/card.md
 - `grid` - https://golemui.com/json/widgets-reference/layout-fields/grid.md
 - `sidebar` - https://golemui.com/json/widgets-reference/layout-fields/sidebar.md
 - `tabs` - https://golemui.com/json/widgets-reference/layout-fields/tabs.md
 - Category overview - https://golemui.com/json/widgets-reference/layout-fields/overview.md
+<!-- skillunit:end widgets-index-layout -->
