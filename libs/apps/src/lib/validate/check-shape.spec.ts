@@ -528,7 +528,7 @@ describe('reportShapeProblems', () => {
         anyOf: [{ type: ['string', 'null'], minLength: 3 }, { type: 'boolean' }],
       };
       expect(problemsOf('ab', shape)).toStrictEqual([
-        wrongValue('', 'a string of at least 3 characters', '2 characters'),
+        wrongValue('', 'a string of at least 3 characters or a boolean', '2 characters'),
       ]);
     });
 
@@ -545,7 +545,7 @@ describe('reportShapeProblems', () => {
       };
       const textOrObject: AppPropShape = { anyOf: [{ enum: ['auto', 'none'] }, OBJECT_WITH_A] };
       expect(problemsOf('x', textOrNumber)).toStrictEqual([
-        wrongValue('', 'one of "auto", 0', 'the string "x"'),
+        wrongValue('', 'one of "auto", 0 or an integer of 1 or more', 'the string "x"'),
       ]);
       expect(problemsOf({ a: 'x' }, textOrObject)).toStrictEqual([
         wrongType('/a', 'an integer', 'the string "x"'),
@@ -596,11 +596,184 @@ describe('reportShapeProblems', () => {
       ]);
     });
 
-    it('names only the branches of the inner union that has the type of the value', () => {
-      const shape: AppPropShape = { $ref: '#/$defs/textOrNode' };
-      expect(problemsOf({ kind: 'grid' }, shape)).toStrictEqual([
-        wrongValue('', 'an object', 'an object'),
+    it('names the other branches in a problem of the value itself', () => {
+      const autoOrCount: AppPropShape = {
+        anyOf: [{ const: 'auto' }, { type: 'integer', minimum: 1 }],
+      };
+      expect(problemsOf('3', autoOrCount)).toStrictEqual([
+        wrongValue('', '"auto" or an integer of 1 or more', 'the string "3"'),
       ]);
+      expect(problemsOf(0, autoOrCount)).toStrictEqual([
+        wrongValue('', 'an integer of 1 or more or "auto"', 'the number 0'),
+      ]);
+    });
+
+    it('names the other branches of each union around the one branch of the type', () => {
+      const shape: AppPropShape = {
+        anyOf: [{ type: 'null' }, { anyOf: [{ const: 'auto' }, { type: 'boolean' }] }],
+      };
+      expect(problemsOf('3', shape)).toStrictEqual([
+        wrongValue('', '"auto" or null or a boolean', 'the string "3"'),
+      ]);
+    });
+
+    it('names no other branch in a problem inside the value, or for a missing key', () => {
+      expect(problemsOf({ label: 5 }, textOrOption)).toStrictEqual([
+        wrongType('/label', 'a string', 'the number 5'),
+      ]);
+      expect(problemsOf({}, textOrOption)).toStrictEqual([
+        { cause: 'missingKey', pointer: '', key: 'label' },
+      ]);
+    });
+
+    describe('for an object or a list, with several branches of its type', () => {
+      const separator: AppPropShape = {
+        type: 'object',
+        properties: { separator: { const: true } },
+        required: ['separator'],
+        additionalProperties: false,
+      };
+      const optionOrSeparator: AppPropShape = { anyOf: [OPTION, separator] };
+      const noShape = 'an object that fits none of the 2 object shapes';
+
+      it.each<[string, unknown, string]>([
+        [
+          'a key with a typing mistake',
+          { lable: 'Edit', value: 'edit' },
+          ' Shape 1: unknown key "lable", missing key "label".' +
+            ' Shape 2: unknown key "lable", unknown key "value", missing key "separator".',
+        ],
+        [
+          'a wrong constant',
+          { separator: false },
+          ' Shape 1: unknown key "separator", missing key "label".' +
+            ' Shape 2: wrong value at "/separator" (expected true, got the boolean false).',
+        ],
+        [
+          'a wrong value inside',
+          { label: 5 },
+          ' Shape 1: wrong value at "/label" (expected a string, got the number 5).' +
+            ' Shape 2: unknown key "label", missing key "separator".',
+        ],
+      ])('lists the problems of the value against each branch: %s', (_name, value, hint) => {
+        expect(problemsOf(value, optionOrSeparator)).toStrictEqual([
+          wrongValue('', 'an object', noShape, hint),
+        ]);
+      });
+
+      it('gives the pointer of the union, and pointers from the value in the list', () => {
+        expect(
+          problemsOf([{ label: 'a' }, { label: 5 }], { items: optionOrSeparator }),
+        ).toStrictEqual([
+          wrongValue(
+            '/1',
+            'an object',
+            noShape,
+            ' Shape 1: wrong value at "/label" (expected a string, got the number 5).' +
+              ' Shape 2: unknown key "label", missing key "separator".',
+          ),
+        ]);
+      });
+
+      it('lists the problems of each list branch', () => {
+        const textsOrNumbers: AppPropShape = {
+          anyOf: [
+            { type: 'array', items: { type: 'string' } },
+            { type: 'array', items: { type: 'number' } },
+            { type: 'null' },
+          ],
+        };
+        expect(problemsOf(['a', 1], textsOrNumbers)).toStrictEqual([
+          wrongValue(
+            '',
+            'an array or null',
+            'an array of 2 items that fits none of the 2 array shapes',
+            ' Shape 1: wrong value at "/1" (expected a string, got the number 1).' +
+              ' Shape 2: wrong value at "/0" (expected a number, got the string "a").',
+          ),
+        ]);
+      });
+
+      it('lists the first 3 problems of a branch and counts the other ones', () => {
+        const value = { a: 1, b: 2, c: 3, d: 4 };
+        expect(problemsOf(value, optionOrSeparator)).toStrictEqual([
+          wrongValue(
+            '',
+            'an object',
+            noShape,
+            ' Shape 1: unknown key "a", unknown key "b", unknown key "c", and 2 more.' +
+              ' Shape 2: unknown key "a", unknown key "b", unknown key "c", and 2 more.',
+          ),
+        ]);
+        expect(problemsOf({ a: 1, b: 2 }, optionOrSeparator)).toStrictEqual([
+          wrongValue(
+            '',
+            'an object',
+            noShape,
+            ' Shape 1: unknown key "a", unknown key "b", missing key "label".' +
+              ' Shape 2: unknown key "a", unknown key "b", missing key "separator".',
+          ),
+        ]);
+      });
+
+      it('counts the branches of an inner union, and names the branches of other types', () => {
+        const shape: AppPropShape = { $ref: '#/$defs/textOrNode' };
+        expect(problemsOf({ kind: 'grid' }, shape)).toStrictEqual([
+          wrongValue(
+            '',
+            'a string or an object',
+            noShape,
+            ' Shape 1: wrong value at "/kind" (expected "row", got the string "grid").' +
+              ' Shape 2: wrong value at "/kind" (expected "column", got the string "grid").',
+          ),
+        ]);
+      });
+
+      it('reports the problems of the shape when two branches lead to one named shape', () => {
+        const shape: AppPropShape = {
+          anyOf: [{ $ref: '#/$defs/menuItem' }, { $ref: '#/$defs/textOrMenu' }],
+        };
+        expect(problemsOf({ label: 5 }, shape)).toStrictEqual([
+          wrongType('/label', 'a string', 'the number 5'),
+        ]);
+      });
+
+      it('gives a union inside a listed branch a problem with no list of its own', () => {
+        const group: AppPropShape = {
+          type: 'object',
+          properties: { first: optionOrSeparator },
+          required: ['first'],
+        };
+        const shape: AppPropShape = { anyOf: [group, separator] };
+        expect(problemsOf({ first: {} }, shape)).toStrictEqual([
+          wrongValue(
+            '',
+            'an object',
+            noShape,
+            ` Shape 1: wrong value at "/first" (expected an object, got ${noShape}).` +
+              ' Shape 2: unknown key "first", missing key "separator".',
+          ),
+        ]);
+      });
+
+      it('reads a deep value only a few times for the message', () => {
+        const { value, reads } = nestedValue(12, { kind: 'grid' });
+        const problems: ShapeProblem[] = [];
+
+        reportShapeProblems(
+          value,
+          { $ref: '#/$defs/node' },
+          NAMED_SHAPES,
+          new Map(),
+          (problemOf) => {
+            problems.push(problemOf());
+          },
+        );
+
+        expect(problems).toHaveLength(1);
+        // Two branches that each list the problems inside the value would read it 2 ** 12 times.
+        expect(reads.count).toBeLessThan(100);
+      });
     });
 
     it.each([

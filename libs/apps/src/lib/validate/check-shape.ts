@@ -53,6 +53,11 @@ type Check = {
   report: ReportShapeProblem | undefined;
   patterns: CompiledPatterns;
   memory: Memory;
+  /**
+   * `false` while the check collects the problems of one shape for the message of a union. A
+   * union inside that shape then gets a short problem, so the text of a message has a limit.
+   */
+  listsShapes: boolean;
 };
 
 type KeywordCheck = (value: unknown, shape: AppPropShape, pointer: string, check: Check) => boolean;
@@ -60,6 +65,8 @@ type KeywordCheck = (value: unknown, shape: AppPropShape, pointer: string, check
 /** The start of every `$ref` of a shape. The name of the named shape follows it. */
 export const SHAPE_REFERENCE_START = '#/$defs/';
 const EMPTY_SHAPE: AppPropShape = {};
+/** The most problems that the message of a union names for one of its shapes. */
+const MOST_LISTED_PROBLEMS = 3;
 
 const TYPE_WORDS: { readonly [Name in TypeName]: string } = {
   string: 'a string',
@@ -549,13 +556,78 @@ const fitsObject: KeywordCheck = (value, shape, pointer, check) => {
   return fits;
 };
 
+/** The words for one problem of a value, inside the message of a union. */
+function describeProblem(problem: ShapeProblem): string {
+  const place = problem.pointer === '' ? '' : ` at ${quoteText(problem.pointer)}`;
+  if (problem.cause === 'missingKey') {
+    return `missing key ${quoteText(problem.key)}${place}`;
+  }
+  if (problem.cause === 'unknownKey') {
+    return `unknown key ${quoteText(problem.key)}${place}`;
+  }
+  return `wrong value${place} (expected ${problem.expected}, got ${problem.got})`;
+}
+
+/**
+ * Gives one sentence for each shape, with the first problems of the value against that shape.
+ * It reads the value one time for each shape, so a caller builds it only for a message.
+ */
+function problemsByShape(value: unknown, shapes: readonly AppPropShape[], check: Check): string {
+  const sentences = shapes.map((shape, index) => {
+    const listedProblems: string[] = [];
+    let problemCount = 0;
+    const report: ReportShapeProblem = (problemOf) => {
+      problemCount += 1;
+      if (problemCount <= MOST_LISTED_PROBLEMS) {
+        listedProblems.push(describeProblem(problemOf()));
+      }
+    };
+    // The pointers of these problems start at the value.
+    fitsShapeAt(value, shape, '', { ...check, report, listsShapes: false });
+    const otherCount = problemCount - listedProblems.length;
+    const others = otherCount === 0 ? '' : `, and ${otherCount} more`;
+    return ` Shape ${index + 1}: ${listedProblems.join(', ')}${others}.`;
+  });
+  return sentences.join('');
+}
+
+/**
+ * Gives a check whose problems of the value itself also name the other shapes of a union. With
+ * it, `"3"` for `"auto"` or an integer gets `expected "auto" or an integer of 1 or more`.
+ */
+function namingOtherShapes(
+  check: Check,
+  pointer: string,
+  otherShapes: readonly AppPropShape[],
+  valueType: JsonTypeName,
+): Check {
+  const { report, namedShapes } = check;
+  if (report === undefined || otherShapes.length === 0) {
+    return check;
+  }
+  const reportWithOtherShapes: ReportShapeProblem = (problemOf) => {
+    report(() => {
+      const problem = problemOf();
+      if (problem.cause !== 'wrongValue' || problem.pointer !== pointer) {
+        return problem;
+      }
+      const otherWords = describeShapes(otherShapes, namedShapes, valueType);
+      return { ...problem, expected: `${problem.expected} or ${otherWords}` };
+    });
+  };
+  return { ...check, report: reportWithOtherShapes };
+}
+
 const fitsSomeBranch: KeywordCheck = (value, shape, pointer, check) => {
   if (shape.anyOf === undefined) {
     return true;
   }
   const { namedShapes } = check;
+  const branches = shape.anyOf;
+  // An inner union counts as its branches, so the rules below read one list.
+  const flatBranches = flatBranchesOf(branches, namedShapes);
   const firstProblemOnly: Check = { ...check, report: undefined };
-  for (const branch of flatBranchesOf(shape.anyOf, namedShapes)) {
+  for (const branch of flatBranches) {
     if (fitsShapeAt(value, branch, pointer, firstProblemOnly)) {
       return true;
     }
@@ -564,24 +636,32 @@ const fitsSomeBranch: KeywordCheck = (value, shape, pointer, check) => {
     return false;
   }
   const jsonType = jsonTypeOf(value);
-  const ofType = (branch: AppPropShape) => allowsJsonType(branch, jsonType, check);
-  let branches = shape.anyOf;
-  let branchesOfType = branches.filter(ofType);
-  // The one branch that has the type of the value says what is wrong inside the value. When that
-  // branch is only a union, the same rule holds for the branches of that union.
-  while (branchesOfType.length === 1) {
-    const innerBranches = branchesOfUnion(branchesOfType[0], namedShapes);
-    if (innerBranches === undefined) {
-      return fitsShapeAt(value, branchesOfType[0], pointer, check);
-    }
-    branches = innerBranches;
-    branchesOfType = branches.filter(ofType);
+  const branchesOfType = flatBranches.filter((branch) => allowsJsonType(branch, jsonType, check));
+  if (branchesOfType.length === 1) {
+    // The one branch that has the type of the value says what is wrong inside the value.
+    const [branchOfType] = branchesOfType;
+    const otherBranches = flatBranches.filter((branch) => branch !== branchOfType);
+    const checkOfBranch = namingOtherShapes(check, pointer, otherBranches, jsonType);
+    return fitsShapeAt(value, branchOfType, pointer, checkOfBranch);
   }
-  const cause = branchesOfType.length === 0 ? 'wrongType' : 'wrongValue';
-  return reportWrong(check, cause, pointer, () => ({
-    expected: describeShapes(branches, namedShapes, jsonType),
-    got: describeValue(value),
-  }));
+  if (branchesOfType.length === 0) {
+    return reportWrong(check, 'wrongType', pointer, () => ({
+      expected: describeShapes(branches, namedShapes, jsonType),
+      got: describeValue(value),
+    }));
+  }
+  return reportWrong(check, 'wrongValue', pointer, () => {
+    const expected = describeShapes(branches, namedShapes, jsonType);
+    // The words for a text or a number say what each branch allows. For an object and a list
+    // they are the same for each branch, so the message says why the value fits no branch.
+    if (jsonType !== 'object' && jsonType !== 'array') {
+      return { expected, got: describeValue(value) };
+    }
+    const shapeCount = branchesOfType.length;
+    const got = `${describeValue(value)} that fits none of the ${shapeCount} ${jsonType} shapes`;
+    const hint = check.listsShapes ? problemsByShape(value, branchesOfType, check) : '';
+    return { expected, got, hint };
+  });
 };
 
 const fitsReference: KeywordCheck = (value, shape, pointer, check) => {
@@ -641,7 +721,13 @@ export function fitsShape(
   namedShapes: NamedShapes,
   patterns: CompiledPatterns,
 ): boolean {
-  const check = { namedShapes, report: undefined, patterns, memory: newMemory() };
+  const check = {
+    namedShapes,
+    report: undefined,
+    patterns,
+    memory: newMemory(),
+    listsShapes: true,
+  };
   return fitsShapeAt(value, shape, '', check);
 }
 
@@ -649,9 +735,13 @@ export function fitsShape(
  * Reports each reason why a value does not fit a shape, in the order of the value.
  *
  * A value gets the problems of the first group of keywords that it does not fit: its type, then
- * its allowed values, then its limits and its content, then `anyOf`, then `$ref`. A value that
- * fits no branch of an `anyOf` gets the problems of the one branch that has its JSON type. With
- * no such branch, or with several, it gets one problem that names all branches.
+ * its allowed values, then its limits and its content, then `anyOf`, then `$ref`.
+ *
+ * A value that fits no branch of an `anyOf` gets the problems of the one branch that has its
+ * JSON type. A problem of the value itself then also names the other branches. With no such
+ * branch, or with several, the value gets one problem that names all branches. For an object or
+ * a list with several such branches, the hint of that problem has the first problems of the
+ * value against each of them. An inner `anyOf` counts as its branches.
  *
  * The function keeps no list of the problems, so a large value with many problems needs no
  * memory for them. It builds the texts of a problem only when `report` asks for the problem.
@@ -676,5 +766,6 @@ export function reportShapeProblems(
   patterns: CompiledPatterns,
   report: ReportShapeProblem,
 ): boolean {
-  return fitsShapeAt(value, shape, '', { namedShapes, report, patterns, memory: newMemory() });
+  const check = { namedShapes, report, patterns, memory: newMemory(), listsShapes: true };
+  return fitsShapeAt(value, shape, '', check);
 }
