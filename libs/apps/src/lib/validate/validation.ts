@@ -2,11 +2,40 @@ import type { AppCatalog } from '../catalog/app-catalog.js';
 import { closestName } from '../decode/closest-name.js';
 import type { DecodeContext } from '../decode/decoders.js';
 import { quoteText } from '../decode/describe-value.js';
+import type { Collection } from './check-references.js';
 import type { CompiledPatterns } from './check-shape.js';
 
 /** The events of the host. Each one can name the widget events that it handles. */
 export type HostEvents = {
   readonly [name: string]: { readonly events?: readonly string[] };
+};
+
+/** The validator types of the host. Each one can name the rules that it has. */
+export type ValidatorTypes = {
+  readonly [type: string]: { readonly rules?: readonly string[] };
+};
+
+/** At most this number of names of a document stands in one message. */
+export const MOST_LISTED_NAMES = 100;
+
+/** The page body, the page or the dialog whose states and widgets the rules check. */
+export type Surface = {
+  /** The JSON Pointer of the page body, page or dialog. */
+  pointer: string;
+  kind: 'pageBody' | 'page' | 'dialog';
+  /** The id of the page or dialog. The empty text for one page body. */
+  id: string;
+};
+
+/** What the rules of a widget read and write when the widget stands in a document. */
+export type DocumentScope = {
+  /** The handlers of the document, which a value of `on` can name. */
+  handlers: Collection;
+  /**
+   * The pages and dialogs that run each handler, in the order of the document. The rule of the
+   * events of a widget adds to it.
+   */
+  surfacesOfHandler: Map<string, Surface[]>;
 };
 
 /** What the rules of one call read, and the list for their issues. */
@@ -19,8 +48,15 @@ export type Validation = {
   allowedTypes: readonly string[];
   /** `undefined` when the host limits no type. Then a widget can have every type of the catalog. */
   allowedTypeSet: ReadonlySet<string> | undefined;
+  /** The layout types among `allowedTypes`. A row template can have only one of them. */
+  allowedLayoutTypes: readonly string[];
   /** `undefined` when the host gave no list of its events. */
   hostEvents: HostEvents | undefined;
+  /** `undefined` when the host gave no list of its validator types. */
+  validators: ValidatorTypes | undefined;
+  /** `undefined` for one page body, which has no handlers. */
+  document: DocumentScope | undefined;
+  surface: Surface;
   declaredStates: ReadonlySet<string>;
   /** The first declared states, for a message. A document can declare a million of them. */
   listedStates: readonly string[];
@@ -64,4 +100,61 @@ export function didYouMeanKey(key: string, names: readonly string[]): string {
   const suffix = key.slice(name.length);
   const suggestion = closestName(name, names);
   return suggestion === undefined ? '' : ` Did you mean ${quoteText(`${suggestion}${suffix}`)}?`;
+}
+
+/**
+ * Gives the words for a page or dialog in a message.
+ *
+ * @param surface - A page, a dialog or one page body.
+ * @returns For example `page "home"`. `the page body` for one page body.
+ */
+export function surfaceWords(surface: Surface): string {
+  return surface.kind === 'pageBody' ? 'the page body' : `${surface.kind} ${quoteText(surface.id)}`;
+}
+
+/**
+ * Notes that a page or dialog runs a handler.
+ *
+ * @param document - The scope of the document.
+ * @param handlerId - The id of a handler of the document.
+ * @param surface - The page or dialog. The same object for each call about it.
+ */
+export function addSurfaceOfHandler(
+  document: DocumentScope,
+  handlerId: string,
+  surface: Surface,
+): void {
+  const surfaces = document.surfacesOfHandler.get(handlerId);
+  if (surfaces === undefined) {
+    document.surfacesOfHandler.set(handlerId, [surface]);
+    return;
+  }
+  // The rules read one page or dialog after the other, so a repeated one is the last one.
+  if (surfaces[surfaces.length - 1] !== surface) {
+    surfaces.push(surface);
+  }
+}
+
+/**
+ * Gives the sentence that lists names of a document in a message. A name is quoted, and a long
+ * name is cut.
+ *
+ * @param start - The words before the names, such as `Pages`.
+ * @param listedNames - The first names.
+ * @param nameCount - The number of all names.
+ * @param noNameSentence - The sentence for no name. It starts with a space.
+ * @returns For example ` Pages: "home", "about", and 3 more.`
+ */
+export function listedNamesSentence(
+  start: string,
+  listedNames: readonly string[],
+  nameCount: number,
+  noNameSentence: string,
+): string {
+  if (nameCount === 0) {
+    return noNameSentence;
+  }
+  const moreCount = nameCount - listedNames.length;
+  const more = moreCount === 0 ? '' : `, and ${moreCount} more`;
+  return ` ${start}: ${listedNames.map(quoteText).join(', ')}${more}.`;
 }

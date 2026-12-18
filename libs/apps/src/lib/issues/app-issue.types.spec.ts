@@ -40,6 +40,17 @@ describe('the type of an issue', () => {
       | 'HOST_EVENT_NOT_ALLOWED'
       | 'UNKNOWN_STATE'
       | 'DUPLICATE_NAME'
+      | 'UNKNOWN_VALIDATOR'
+      | 'UNKNOWN_PAGE'
+      | 'UNKNOWN_DIALOG'
+      | 'UNKNOWN_SOURCE'
+      | 'UNKNOWN_HANDLER'
+      | 'UNKNOWN_REQUEST'
+      | 'UNKNOWN_APP_KEY'
+      | 'UNKNOWN_WIDGET'
+      | 'DUPLICATE_ROUTE'
+      | 'HANDLER_NOT_ALLOWED'
+      | 'SUBMIT_NOT_HANDLED'
     >();
   });
 

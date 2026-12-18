@@ -1,21 +1,14 @@
 import type { AppCatalog } from '../catalog/app-catalog.js';
 import { newDecodeContext, reportedIssues, ROOT_PLACE } from '../decode/decoders.js';
 import type { AppResult } from '../issues/app-issue.js';
-import { checkEvents } from './check-events.js';
-import type { WidgetNames } from './check-names.js';
-import { checkNameOfWidget, checkStateNames } from './check-names.js';
-import { checkProps } from './check-props.js';
-import { checkStatesOfWidget, MOST_LISTED_STATES } from './check-states.js';
-import { entryOfWidget } from './check-type.js';
-import {
-  checkedAllowedWidgets,
-  checkedCatalogOf,
-  checkedHostEvents,
-  checkKeysOfOptions,
-} from './checked-options.js';
-import type { AppPageBody, PlacedWidget } from './page-body.js';
-import { decodePageBody, widgetsOf } from './page-body.js';
-import type { Validation } from './validation.js';
+import { checkSurface, sharedRulesOf } from './check-surface.js';
+import { checkedOptionsOf } from './checked-options.js';
+import type { AppPageBody } from './page-body.js';
+import { decodePageBody } from './page-body.js';
+import type { Surface } from './validation.js';
+
+const FUNCTION_NAME = 'validatePageBody';
+const PAGE_BODY: Surface = { pointer: ROOT_PLACE.pointer, kind: 'pageBody', id: '' };
 
 /**
  * The options of {@link validatePageBody}. A key with another name is a fault, so the function
@@ -55,17 +48,17 @@ export type ValidatePageBodyOptions = {
    * const hostEvents = { saveStarted: {}, countriesNeeded: { events: ['load'] } };
    */
   hostEvents?: { readonly [name: string]: { readonly events?: readonly string[] } };
+  /**
+   * The validator types of the host. The `type` of a validator of an input is one of them. A
+   * type with a list `rules` takes only those keys beside `type`. A type with no list takes
+   * every key. With no `validators`, the function checks no validator.
+   *
+   * @example
+   * // `{ type: 'custom', vat: true }` passes, and `{ type: 'custom', iban: true }` does not.
+   * const validators = { string: {}, number: {}, custom: { rules: ['vat'] } };
+   */
+  validators?: { readonly [type: string]: { readonly rules?: readonly string[] } };
 };
-
-function checkWidget(placed: PlacedWidget, validation: Validation, names: WidgetNames): void {
-  const entry = entryOfWidget(placed, validation);
-  checkNameOfWidget(placed, validation, names);
-  checkStatesOfWidget(placed, validation);
-  if (entry !== undefined) {
-    checkProps(placed, entry, validation);
-  }
-  checkEvents(placed, entry, validation);
-}
 
 /**
  * Checks the states and the widgets of one page against a catalog.
@@ -86,10 +79,17 @@ function checkWidget(placed: PlacedWidget, validation: Validation, names: Widget
  *   state of `states`.
  * - A key of `on` is an event of the entry, with or without a state suffix. Its value is a host
  *   event that can handle the event.
+ * - The `path` of an input is keys joined by single dots, such as `address.city`. It has no
+ *   `{{ }}` and no key `__proto__`, `constructor` or `prototype`. In the row of a repeater with
+ *   the path `lines`, it starts with `lines.items.`. The path of an input with no uid is its
+ *   name, so it is not a name such as `toString`, and it does not end with an index such as
+ *   `[0]`.
+ * - The `type` of a validator is a validator type of the host, and each other key of the
+ *   validator is a rule of that type.
  *
  * The function does not check an expression and does not check a `{{ }}` template. A catalog says
- * nothing about the value of `defaultValue`, the rules in `validator` and the number of
- * `children`, so the function does not check them.
+ * nothing about the value of `defaultValue` and the number of `children`, so the function does
+ * not check them.
  *
  * @param pageBody - JSON that nobody checked: an object with `body` and an optional `states`.
  * @param options - The catalog and what the host allows.
@@ -109,31 +109,13 @@ export function validatePageBody(
   pageBody: unknown,
   options: ValidatePageBodyOptions,
 ): AppResult<AppPageBody> {
-  checkKeysOfOptions(options);
-  const checkedCatalog = checkedCatalogOf(options.catalog);
-  const allowedWidgets = checkedAllowedWidgets(options.allowedWidgets, checkedCatalog);
-  const hostEvents = checkedHostEvents(options.hostEvents, checkedCatalog);
+  const checkedOptions = checkedOptionsOf(options, [], FUNCTION_NAME);
   const context = newDecodeContext();
   const decodedPageBody = decodePageBody(pageBody, ROOT_PLACE, context);
   if (decodedPageBody === undefined) {
     return { ok: false, issues: reportedIssues(context) };
   }
-  const stateNames = Object.keys(decodedPageBody.states ?? {});
-  const validation: Validation = {
-    context,
-    catalog: checkedCatalog.catalog,
-    patterns: checkedCatalog.patterns,
-    allowedTypes: allowedWidgets ?? checkedCatalog.types,
-    allowedTypeSet: allowedWidgets === undefined ? undefined : new Set(allowedWidgets),
-    hostEvents,
-    declaredStates: new Set(stateNames),
-    listedStates: stateNames.slice(0, MOST_LISTED_STATES),
-  };
-  checkStateNames(decodedPageBody.states, validation);
-  const names: WidgetNames = new Map();
-  for (const placed of widgetsOf(decodedPageBody)) {
-    checkWidget(placed, validation, names);
-  }
+  checkSurface(decodedPageBody, PAGE_BODY, sharedRulesOf(checkedOptions, context, undefined));
   if (context.issueCount > 0) {
     return { ok: false, issues: reportedIssues(context, 'validator') };
   }

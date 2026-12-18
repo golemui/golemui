@@ -123,6 +123,16 @@ describe('widgetsOf', () => {
     expect(widgets[8].widget === pageBody?.body[2]).toBe(true);
   });
 
+  it('marks the row template of each repeater, and no other widget', () => {
+    const { pageBody } = decode(PAGE_BODY);
+    const widgets = pageBody === undefined ? [] : widgetsOf(pageBody);
+    const rowTemplates = widgets.filter((placed) => placed.isRowTemplate);
+    expect(rowTemplates.map((placed) => placed.pointer)).toStrictEqual([
+      '/body/1/children/1/props/template',
+      '/body/1/children/1/props/template/children/1/props/template',
+    ]);
+  });
+
   it('reads `props.template` as a widget only for the type `repeater`', () => {
     const template = { kind: 'display', type: 'divider' };
     const { pageBody } = decode({
@@ -131,6 +141,60 @@ describe('widgetsOf', () => {
     const widgets = pageBody === undefined ? [] : widgetsOf(pageBody);
     expect(widgets.map((placed) => `${placed.pointer} ${placed.widget.type}`)).toStrictEqual([
       '/body/0 card',
+    ]);
+  });
+
+  it('gives each widget in the row of a repeater the start of the paths of that row', () => {
+    const { pageBody } = decode(PAGE_BODY);
+    const widgets = pageBody === undefined ? [] : widgetsOf(pageBody);
+    expect(widgets.map((placed) => placed.rowPathStart)).toStrictEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'lines.items.',
+      'lines.items.',
+      'lines.items.',
+      'lines.items.taxes.items.',
+      undefined,
+    ]);
+  });
+
+  it.each(['lines..all', '', '{{ $form.key }}', 'lines.__proto__'])(
+    'gives no start of the paths for the row of a repeater with the path "%s"',
+    (path) => {
+      const template = { kind: 'layout', type: 'grid', children: [] };
+      const { pageBody } = decode({
+        body: [{ kind: 'input', type: 'repeater', path, props: { template } }],
+      });
+      const widgets = pageBody === undefined ? [] : widgetsOf(pageBody);
+      expect(widgets.map((placed) => placed.rowPathStart)).toStrictEqual([undefined, undefined]);
+    },
+  );
+
+  it('gives no start of the paths for the row of a repeater that is outside its own row', () => {
+    const template = { kind: 'layout', type: 'grid', children: [] };
+    const innerRepeater = { kind: 'input', type: 'repeater', path: 'taxes', props: { template } };
+    const rowTemplate = { kind: 'layout', type: 'grid', children: [innerRepeater] };
+    const { pageBody } = decode({
+      body: [{ kind: 'input', type: 'repeater', path: 'lines', props: { template: rowTemplate } }],
+    });
+    const widgets = pageBody === undefined ? [] : widgetsOf(pageBody);
+    expect(widgets.map((placed) => placed.rowPathStart)).toStrictEqual([
+      undefined,
+      'lines.items.',
+      'lines.items.',
+      undefined,
+    ]);
+  });
+
+  it('starts each pointer at the base pointer', () => {
+    const { pageBody } = decode(PAGE_BODY);
+    const widgets = pageBody === undefined ? [] : widgetsOf(pageBody, '/pages/home');
+    expect(widgets.slice(0, 3).map((placed) => placed.pointer)).toStrictEqual([
+      '/pages/home/body/0',
+      '/pages/home/body/1',
+      '/pages/home/body/1/children/0',
     ]);
   });
 

@@ -10,9 +10,10 @@ import { splitKeyInState } from './validation.js';
 export const MOST_LISTED_STATES = 100;
 
 function declaredStatesSentence(validation: Validation): string {
-  const { declaredStates, listedStates } = validation;
+  const { declaredStates, listedStates, surface } = validation;
   if (declaredStates.size === 0) {
-    return ' The page body declares no state.';
+    const owner = surface.kind === 'pageBody' ? 'page body' : surface.kind;
+    return ` The ${owner} declares no state.`;
   }
   const names = listedStates.map(quoteText).join(', ');
   const moreCount = declaredStates.size - listedStates.length;
