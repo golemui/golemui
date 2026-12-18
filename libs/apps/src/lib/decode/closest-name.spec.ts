@@ -77,6 +77,22 @@ describe('closestName', () => {
     expect(performance.now() - start).toBeLessThan(500);
   });
 
+  it('gives nothing for a text that a message quotes only in part', () => {
+    const name = 'a'.repeat(40);
+
+    expect(closestName(`${'a'.repeat(39)}b`, [name])).toBe(name);
+    expect(closestName(`${'a'.repeat(40)}b`, [name])).toBeUndefined();
+    expect(closestName('A'.repeat(41), ['a'.repeat(41)])).toBeUndefined();
+  });
+
+  it('does not compare two long texts with about the same length', () => {
+    // A full comparison of these two texts takes 400,000,000 steps.
+    const start = performance.now();
+
+    expect(closestName('a'.repeat(20_000), ['b'.repeat(20_000)])).toBeUndefined();
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   it('gives a name with a length that differs by one or two characters', () => {
     expect(closestName('pat', ['paths'])).toBe('paths');
     expect(closestName('paths', ['pat'])).toBe('pat');

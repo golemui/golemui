@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readValidDocuments, readWrongDocuments } from '../fixtures/fixtures.spec.utils';
 import type { AppDocument } from '../format/app-document';
 import type { AppIssue, AppIssueCode } from '../issues/app-issue';
-import { appIssueCodes } from '../issues/app-issue';
+import { decoderIssueCodes } from '../issues/app-issue';
 import { decodeAppDocument } from './decode-app-document';
 
 const validDocuments = readValidDocuments();
@@ -187,12 +187,12 @@ describe('decodeAppDocument, for a document that the format does not allow', () 
     expect(decodeAppDocument(document)).toStrictEqual({ ok: false, issues });
   });
 
-  it('has a fixture for each issue code, except the code of a list that is not complete', () => {
+  it('has a fixture for each code of the decoder, except the code of a list that is not complete', () => {
     const codesOfFixtures = new Set(
       wrongDocuments.flatMap((fixture) => fixture.issues.map((issue) => issue.code)),
     );
     // A fixture lists every issue, and this code needs a document with more than 100 issues.
-    const codesOfOneValue = appIssueCodes.filter((code) => code !== 'TOO_MANY_ISSUES');
+    const codesOfOneValue = decoderIssueCodes.filter((code) => code !== 'TOO_MANY_ISSUES');
 
     expect([...codesOfFixtures].sort()).toEqual([...codesOfOneValue].sort());
   });
