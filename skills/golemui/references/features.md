@@ -15,7 +15,9 @@ the form component accepts: https://golemui.com/json/features/overview.md
   https://golemui.com/json/features/states/properties.md · inline `when`:
   https://golemui.com/json/features/states/inline-when.md · composing:
   https://golemui.com/json/features/states/composing.md
-- **Form events** - `formSubmit`, `formHealth` (validity), `formEvent` (widget -> host events).
+<!-- skillunit:start features-form-events -->
+- **Form events** - `formSubmit`, `formHealth` (operational health, not data validity), `formEvent` (widget -> host events), `widgetErrors` (per-widget runtime errors).
+<!-- skillunit:end features-form-events -->
   A widget names its events under `on` (`load`, `change`, `filter`, `blur`, `click`), for
   example `"on": { "click": "save" }`. The host handles each name in its `formEvent` handler.
   Every event carries `widget` (`{ uid, type, path? }`), the widget that sent it, so one handler
@@ -23,9 +25,9 @@ the form component accepts: https://golemui.com/json/features/overview.md
   row also carries `row` (`{ index, indexes, path }`), so the host can tell the rows apart, and
   its `widget.uid` and `widget.path` are the ones of the row (`name[1]`, `users.1.name`).
   https://golemui.com/json/features/events.md
-- **Runtime methods** — imperative API on the form component instance (read/patch values,
-  trigger validation, react to runtime changes). `getData`, `setData`, `setMeta` and
-  `setHealth`;
+<!-- skillunit:start features-runtime-methods -->
+- **Runtime methods** — imperative API on the form component instance (`getData`, `setData`, `setMeta`, `setHealth` and `replaceDefinition`, to read data, replace data/meta, set form health, or swap the form definition while keeping data);
+<!-- skillunit:end features-runtime-methods -->
   `setHealth({ status: 'errored', code, message })` freezes the form and shows the
   `formHealthBoundary` until `setHealth({ status: 'ok' })` (codes below 1000 belong to the core).
   Per-framework handles: `framework-setup.md`.

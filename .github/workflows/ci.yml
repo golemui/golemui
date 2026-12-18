@@ -61,7 +61,7 @@ jobs:
         run: npx nx affected --target=build
 
       - name: Test affected
-        run: npx nx affected --target=vite:test
+        run: npx nx affected --target=vite:test --exclude=skillunit-tests
 
       # @golemui/react accepts React 18, and the workspace installs React 19. REACT18=1 runs the
       # tests on React 18 (libs/react/vite.config.ts).
@@ -71,6 +71,12 @@ jobs:
           REACT18: '1'
 
       - name: Typecheck affected
-        run: npx nx affected --target=typecheck
+        run: npx nx affected --target=typecheck --exclude=skillunit-tests
+
+      # The passages of the skill between `skillunit:start` and `skillunit:end` are built from the
+      # code by the tests in test/skillunit. This fails when one no longer says what the code does;
+      # `npx skillunit proof --write` updates them.
+      - name: Check the skill against the code
+        run: npx skillunit proof --reporter github
 
       - run: npm run lint:affected

@@ -40,11 +40,12 @@ from a backend. All docs for JSON forms live under `https://golemui.com/json/<pa
 - `label`, `validator`, `include`/`exclude`, and `on` (event handler names) are top-level widget
   keys; widget-specific options (`items`, `options`, `placeholder`, `minDate`, …) go under
   `props`.
-- Layouts (`"kind": "layout"`, types `grid`/`tabs`/`accordion`) hold a `children` array
-  of widgets. A `grid` stacks them by default; `"direction": "row"` puts them on one line,
-  `"columns"` wraps them, and `"gap"` is a step (`"sm"`, `"md"`, `"lg"`…), never a number.
-- Validators in JSON always carry an explicit `"type"` (`string`, `number`, `boolean`, `array`)
-  plus rules and optional per-rule `messages`.
+<!-- skillunit:start forms-json-layout-types -->
+- Layouts (`"kind": "layout"`, types `accordion`/`card`/`grid`/`sidebar`/`tabs`) hold a `children` array of widgets. A `grid` stacks them by default; `"direction": "row"` puts them on one line, `"columns"` wraps them, and `"gap"` is a step (`"sm"`, `"md"`, `"lg"`…), never a number.
+<!-- skillunit:end forms-json-layout-types -->
+<!-- skillunit:start forms-json-validator-types -->
+- Validators in JSON always carry an explicit `"type"` (`string`, `number`, `integer`, `boolean`, `array`, `file`, `files`, `range` or `custom`) plus rules and optional per-rule `messages`.
+<!-- skillunit:end forms-json-validator-types -->
 - Event handlers are **names** (`"on": { "click": "save" }`). The form sends each event to the
   `formEvent` handler of the form component, with the name in `event.name`. See
   https://golemui.com/json/features/events.md
@@ -55,12 +56,9 @@ from a backend. All docs for JSON forms live under `https://golemui.com/json/<pa
   a valid boolean; only `"const": true` rejects `false`. And `const` alone lets the pristine
   `undefined` pass (non-required validators are optional). Use BOTH:
   `"validator": { "type": "boolean", "required": true, "const": true }`.
-- **Custom messages**: add a `"messages"` map (rule name → text) on production forms — defaults
-  are developer-facing. When `"required": true`, ALWAYS also set `"messages": { "invalid": … }`:
-  an `undefined`/`null` value (pristine or cleared field) fails the base type check and shows the
-  `invalid` message, not the `required` one. Only string/array validators even have a `required`
-  message key (pair it with `invalid`, same text); for number/boolean, `invalid` is the only
-  missing-value message. For a mandatory checkbox, pair `invalid` with `const` the same way.
+<!-- skillunit:start forms-json-required-messages -->
+- **Custom messages**: add a `"messages"` map (rule name → text) on production forms — defaults are developer-facing. For `string`, `number`, `integer`, `boolean` and `array`, when `"required": true`, ALWAYS also set `"messages": { "invalid": … }`: an `undefined`/`null` value (pristine or cleared field) fails the base type check and shows the `invalid` message, not the `required` one. `string` and `array` also have a `required` message key (pair it with `invalid`, same text); for `number`, `integer` and `boolean`, `invalid` is the only missing-value message (for a mandatory checkbox, pair `invalid` with `const`). By contrast, `file`, `files` and `range` also have a `required` message key and report it directly for `undefined`/`null`.
+<!-- skillunit:end forms-json-required-messages -->
 - **Pristine-form gap**: validation never runs at mount, so `$formIsInvalid` starts `false` —
   `"disabled": { "when": "$formIsInvalid" }` on a submit button leaves it ENABLED while required
   fields are still empty. Use a compound expression that also checks the data, e.g.

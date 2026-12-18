@@ -37,8 +37,9 @@ const config = {
     'libs/apps/src/validator.ts',
     // MCP server CLI (not exported through index.ts)
     'libs/**/src/cli.ts',
-    // Test setup and Cypress support files
+    // Test setup, skill checks and Cypress support files
     '**/src/test-setup.ts',
+    'test/**/*.spec.ts',
     'libs/**/cypress/support/**/*.ts',
     'libs/**/cypress/test/**/*.cy.ts',
     // Tooling and scripts
@@ -50,7 +51,12 @@ const config = {
     '**/eslint.config.{js,mjs,cjs}',
     'vitest.workspace.ts',
   ],
-  project: ['apps/**/*.{ts,tsx,js,vue,html}', 'libs/**/*.{ts,tsx,js,vue,html}', 'tools/**/*.ts'],
+  project: [
+    'apps/**/*.{ts,tsx,js,vue,html}',
+    'libs/**/*.{ts,tsx,js,vue,html}',
+    'test/**/*.ts',
+    'tools/**/*.ts',
+  ],
   // Knip only learns tsconfig `paths` from the vite configs it finds, scoped to each config's
   // directory. Files without a vite config next to them (the Nuxt app, Cypress support files)
   // need the workspace aliases handed over directly, plus Nuxt's `~` (srcDir) alias.

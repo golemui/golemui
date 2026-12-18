@@ -26,7 +26,9 @@ function withoutWidgets(formDefinition: unknown): unknown {
   return Array.isArray(form) ? { ...formDefinition, form: [] } : formDefinition;
 }
 
-describe('validateFormDefinition against the whole-form validator', () => {
+// The corpus is thousands of forms validated twice from a cold 10 MB validator: seconds on a busy
+// CI runner, so the default 5 s is not a budget for it.
+describe('validateFormDefinition against the whole-form validator', { timeout: 30_000 }, () => {
   it('builds a corpus that reaches every family of errors', () => {
     expect(corpus.length).toBeGreaterThan(3000);
   });

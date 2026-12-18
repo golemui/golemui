@@ -13,10 +13,12 @@ configuration (Node 18+):
 npx -y @golemui/gui-mcp validate-json <file.json> # validates a JSON definition
 ```
 
-Output is a single JSON result on stdout
-(`{ valid, errors, warnings, expressionWarnings, interpolationWarnings }`). Exit codes:
-0 = pass, 1 = problems found (fix and re-run), 2 = usage or file error. The package bundles
-the schemas, so the command works even before GolemUI is installed in the project.
+<!-- skillunit:start mcp-validate-result -->
+Output is a single JSON result on stdout (`{ valid, errors, warnings, expressionWarnings, interpolationWarnings }`).
+<!-- skillunit:end mcp-validate-result -->
+
+Exit codes: 0 = pass, 1 = problems found (fix and re-run), 2 = usage or file error. The package
+bundles the schemas, so the command works even before GolemUI is installed in the project.
 
 **Corporate / restricted environments**: where MCP connectors need IT approval or the
 agent's shell cannot reach the public registry, add the package as a devDependency —
@@ -59,8 +61,9 @@ Form tools:
 
 Concepts:
 
-- `get_concept({ concept })` — deep guides for `states`, `string-interpolation`,
-  `reactive-scope`, `icons`.
+<!-- skillunit:start mcp-get-concept -->
+- `get_concept({ concept })` — deep guides for `states`, `string-interpolation`, `reactive-scope`, `validation`, `icons`, `host-services`, `custom-widgets`.
+<!-- skillunit:end mcp-get-concept -->
 
 Docs: https://golemui.com/json/mcp/overview.md, setup https://golemui.com/json/mcp/setup.md,
 tools https://golemui.com/json/mcp/tools-reference.md, schema generation walkthrough

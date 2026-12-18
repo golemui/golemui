@@ -42,6 +42,8 @@ Thumbs.db
 .nx/cache
 .nx/workspace-data
 .claude
+/.codex/
+/.agents/
 .cursor/rules/nx-rules.mdc
 .github/instructions/nx.instructions.md
 
