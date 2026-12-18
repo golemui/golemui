@@ -62,6 +62,8 @@ export type DecodeContext = {
   issues: AppIssue[];
   /** The number of the issues that the call found. `issues` holds the first of them. */
   issueCount: number;
+  /** The number of the found issues with the severity `error`, also outside `issues`. */
+  errorCount: number;
   /** The length of the paths and the messages of `issues`, in UTF-16 code units. */
   issueTextLength: number;
   /**
@@ -142,6 +144,7 @@ export function newDecodeContext(): DecodeContext {
   return {
     issues: [],
     issueCount: 0,
+    errorCount: 0,
     issueTextLength: 0,
     itemAndKeyCount: 0,
     openContainers: new Set(),
@@ -163,12 +166,39 @@ export function reportIssue(
   path: string,
   message: string,
 ): void {
+  context.errorCount += 1;
+  addIssue(context, { code, severity: 'error', message, path });
+}
+
+/**
+ * Counts an issue with the severity `warning`, and adds it to the list of the call unless the
+ * list is full. A call with warnings only gives a usable value.
+ *
+ * @param context - The state of the call.
+ * @param code - The cause of the issue.
+ * @param path - The JSON Pointer of the value.
+ * @param messageOf - Builds the full message. It runs only when the list has room.
+ */
+export function reportWarning(
+  context: DecodeContext,
+  code: AppIssueCode,
+  path: string,
+  messageOf: () => string,
+): void {
+  if (isIssueListFull(context)) {
+    context.issueCount += 1;
+    return;
+  }
+  addIssue(context, { code, severity: 'warning', message: messageOf(), path });
+}
+
+function addIssue(context: DecodeContext, issue: AppIssue): void {
   context.issueCount += 1;
   if (isIssueListFull(context)) {
     return;
   }
-  context.issues.push({ code, severity: 'error', message, path });
-  context.issueTextLength += path.length + message.length;
+  context.issues.push(issue);
+  context.issueTextLength += issue.path.length + issue.message.length;
 }
 
 function isIssueListFull(context: DecodeContext): boolean {
@@ -179,8 +209,8 @@ function isIssueListFull(context: DecodeContext): boolean {
 }
 
 /**
- * Counts an issue when the list of the call is full. Use it before the work for a message that
- * a full list does not take.
+ * Counts an issue with the severity `error` when the list of the call is full. Use it before the
+ * work for a message that a full list does not take.
  *
  * @param context - The state of the call.
  * @returns `true` when the list is full and the issue is counted. With `false` nothing changed,
@@ -191,6 +221,7 @@ export function countInFullList(context: DecodeContext): boolean {
     return false;
   }
   context.issueCount += 1;
+  context.errorCount += 1;
   return true;
 }
 
@@ -222,6 +253,8 @@ export function reportCostlyIssue(
  * @param finder - The words for the code that found the issues, for the message of the last
  * issue.
  * @returns The issues of the list. When the call found more, one last issue has both numbers.
+ * That issue is a warning when the call found no error, so that warnings alone never make a
+ * value unusable.
  */
 export function reportedIssues(context: DecodeContext, finder = 'decoder'): AppIssue[] {
   if (context.issueCount === context.issues.length) {
@@ -233,7 +266,7 @@ export function reportedIssues(context: DecodeContext, finder = 'decoder'): AppI
     `${MOST_REPORTED_TEXT_LENGTH} characters of paths and messages.`;
   const lastIssue: AppIssue = {
     code: 'TOO_MANY_ISSUES',
-    severity: 'error',
+    severity: context.errorCount > 0 ? 'error' : 'warning',
     message,
     path: ROOT_PLACE.pointer,
   };
