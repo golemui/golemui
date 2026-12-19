@@ -30,6 +30,8 @@ const NAMED_SHAPES: NamedShapes = {
   node: { anyOf: [nodeOf('row'), nodeOf('column')] },
   otherNameOfNode: { $ref: '#/$defs/node' },
   textOrNode: { anyOf: [{ $ref: '#/$defs/text' }, { $ref: '#/$defs/otherNameOfNode' }] },
+  size: { anyOf: [{ const: 'auto' }, { type: 'number', minimum: 1 }] },
+  objectWithSize: { type: 'object', properties: { a: { $ref: '#/$defs/size' } } },
   // A shape that adds a key to another shape. Both shapes name the key `child`.
   item: { type: 'object', properties: { child: { $ref: '#/$defs/labeledItem' } } },
   labeledItem: {
@@ -47,9 +49,13 @@ const OPTION: AppPropShape = {
 
 const OBJECT_WITH_A: AppPropShape = { type: 'object', properties: { a: { type: 'integer' } } };
 
-function problemsOf(value: unknown, shape: AppPropShape): ShapeProblem[] {
+function problemsOf(
+  value: unknown,
+  shape: AppPropShape,
+  namedShapes: NamedShapes = NAMED_SHAPES,
+): ShapeProblem[] {
   const problems: ShapeProblem[] = [];
-  const fits = reportShapeProblems(value, shape, NAMED_SHAPES, new Map(), (problemOf) => {
+  const fits = reportShapeProblems(value, shape, namedShapes, new Map(), (problemOf) => {
     problems.push(problemOf());
   });
   // The result says the same as the number of the problems.
@@ -233,6 +239,17 @@ describe('reportShapeProblems', () => {
     it('names the allowed values for a value of another type than `type`', () => {
       expect(problemsOf(5, { type: 'string', enum: ['a', 'b'] })).toStrictEqual([
         wrongType('', 'one of "a", "b"', 'the number 5'),
+      ]);
+    });
+
+    it.each([
+      [100, ''],
+      [101, ', and 1 more'],
+    ])('names the first 100 allowed values of %i', (valueCount, end) => {
+      const values = Array.from({ length: valueCount }, (_item, index) => index);
+      const listed = values.slice(0, 100).join(', ');
+      expect(problemsOf(-1, { enum: values })).toStrictEqual([
+        wrongValue('', `one of ${listed}${end}`, 'the number -1'),
       ]);
     });
 
@@ -617,6 +634,33 @@ describe('reportShapeProblems', () => {
       ]);
     });
 
+    it('names a type one time when the branch of the type and another branch have it', () => {
+      const shape: AppPropShape = { anyOf: [{ type: ['integer', 'null'] }, { type: 'null' }] };
+      expect(problemsOf(1.5, shape)).toStrictEqual([
+        wrongValue('', 'an integer or null', 'the number 1.5'),
+      ]);
+    });
+
+    it('names no other branch when another keyword also limits the value', () => {
+      const size: AppPropShape = { anyOf: [{ const: 'auto' }, { type: 'number', minimum: 1 }] };
+      const problems = [wrongValue('', 'a number of 1 or more', 'the number 0')];
+      expect(problemsOf(0, { ...size, type: 'integer' })).toStrictEqual(problems);
+      expect(problemsOf(0, { type: 'integer', $ref: '#/$defs/size' })).toStrictEqual(problems);
+      // A key inside the value has no such keyword.
+      expect(
+        problemsOf({ a: 0 }, { minProperties: 1, $ref: '#/$defs/objectWithSize' }),
+      ).toStrictEqual([wrongValue('/a', 'a number of 1 or more or "auto"', 'the number 0')]);
+    });
+
+    it('names the other branches of the union around a union with another keyword', () => {
+      const shape: AppPropShape = {
+        anyOf: [{ type: 'integer', $ref: '#/$defs/size' }, { type: 'null' }],
+      };
+      expect(problemsOf(0, shape)).toStrictEqual([
+        wrongValue('', 'a number of 1 or more or null', 'the number 0'),
+      ]);
+    });
+
     it('names no other branch in a problem inside the value, or for a missing key', () => {
       expect(problemsOf({ label: 5 }, textOrOption)).toStrictEqual([
         wrongType('/label', 'a string', 'the number 5'),
@@ -725,6 +769,130 @@ describe('reportShapeProblems', () => {
             noShape,
             ' Shape 1: wrong value at "/kind" (expected "row", got the string "grid").' +
               ' Shape 2: wrong value at "/kind" (expected "column", got the string "grid").',
+          ),
+        ]);
+      });
+
+      it('numbers the branches of an inner union at the place of that union', () => {
+        const withCount = (count: number): AppPropShape => ({
+          type: 'object',
+          minProperties: count,
+        });
+        const shape: AppPropShape = {
+          anyOf: [{ anyOf: [withCount(2), { anyOf: [withCount(3), withCount(4)] }] }, withCount(5)],
+        };
+        const got = 'an object with 1 key';
+        expect(problemsOf({ a: 1 }, shape)).toStrictEqual([
+          wrongValue(
+            '',
+            'an object with at least 2 keys or an object with at least 3 keys or ' +
+              'an object with at least 4 keys or an object with at least 5 keys',
+            'an object that fits none of the 4 object shapes',
+            ` Shape 1: wrong value (expected an object with at least 2 keys, got ${got}).` +
+              ` Shape 2: wrong value (expected an object with at least 3 keys, got ${got}).` +
+              ` Shape 3: wrong value (expected an object with at least 4 keys, got ${got}).` +
+              ` Shape 4: wrong value (expected an object with at least 5 keys, got ${got}).`,
+          ),
+        ]);
+      });
+
+      it.each([
+        [10, ''],
+        [11, ' The union has 1 more shape.'],
+        [12, ' The union has 2 more shapes.'],
+      ])('lists the problems of the first 10 branches of %i', (shapeCount, end) => {
+        const anyOf = Array.from(
+          { length: shapeCount },
+          (_item, index): AppPropShape => ({
+            type: 'object',
+            required: [`key${index}`],
+          }),
+        );
+        const sentences = Array.from({ length: 10 }, (_item, index) => {
+          return ` Shape ${index + 1}: missing key "key${index}".`;
+        });
+        expect(problemsOf({}, { anyOf })).toStrictEqual([
+          wrongValue(
+            '',
+            'an object',
+            `an object that fits none of the ${shapeCount} object shapes`,
+            `${sentences.join('')}${end}`,
+          ),
+        ]);
+      });
+
+      it.each([
+        [20, '', ''],
+        [21, ', and 1 more', ' or 1 more'],
+        [1_500, ', and 1480 more', ' or 1480 more'],
+      ])('lists 20 allowed values and words of %i in a branch', (count, moreValues, moreWords) => {
+        const icons = Array.from({ length: count }, (_item, index) => `icon${index}`);
+        const block = (name: string): AppPropShape => ({
+          type: 'object',
+          properties: {
+            icon: { enum: icons },
+            size: { anyOf: icons.map((icon) => ({ const: icon })) },
+          },
+          required: [name],
+        });
+        const texts = icons.slice(0, 20).map((icon) => JSON.stringify(icon));
+        const problems =
+          ` wrong value at "/icon" (expected one of ${texts.join(', ')}${moreValues}, ` +
+          'got the string "ico"), wrong value at "/size" (expected ' +
+          `${texts.join(' or ')}${moreWords}, got the string "ico")`;
+        expect(
+          problemsOf({ icon: 'ico', size: 'ico' }, { anyOf: [block('a'), block('b')] }),
+        ).toStrictEqual([
+          wrongValue(
+            '',
+            'an object',
+            noShape,
+            ` Shape 1:${problems}, missing key "a". Shape 2:${problems}, missing key "b".`,
+          ),
+        ]);
+      });
+
+      it('names no shape of an outer union in the problem of a branch', () => {
+        const withKeys = (minProperties: number): AppPropShape => ({
+          type: 'object',
+          minProperties,
+        });
+        const twoShapes: AppPropShape = { type: 'object', anyOf: [withKeys(2), withKeys(3)] };
+        const got = 'an object with 0 keys';
+        expect(problemsOf({}, { anyOf: [{ const: 'auto' }, twoShapes] })).toStrictEqual([
+          wrongValue(
+            '',
+            'an object with at least 2 keys or an object with at least 3 keys or "auto"',
+            noShape,
+            ` Shape 1: wrong value (expected an object with at least 2 keys, got ${got}).` +
+              ` Shape 2: wrong value (expected an object with at least 3 keys, got ${got}).`,
+          ),
+        ]);
+      });
+
+      it('names the other shapes of an inner union when a keyword stands beside the outer one', () => {
+        const size: AppPropShape = { anyOf: [{ type: 'number', minimum: 1 }, { const: 'auto' }] };
+        const block = (name: string): AppPropShape => ({
+          type: 'object',
+          properties: { box: size },
+          required: [name],
+        });
+        const shape: AppPropShape = {
+          type: 'object',
+          properties: { box: { $ref: '#/$defs/blocks', minProperties: 1 } },
+        };
+        const problem =
+          ' wrong value at "/box" (expected a number of 1 or more or "auto", got the number 0)';
+        expect(
+          problemsOf({ box: { box: 0 } }, shape, {
+            blocks: { anyOf: [block('a'), block('b')] },
+          }),
+        ).toStrictEqual([
+          wrongValue(
+            '/box',
+            'an object',
+            noShape,
+            ` Shape 1:${problem}, missing key "a". Shape 2:${problem}, missing key "b".`,
           ),
         ]);
       });
@@ -840,6 +1008,30 @@ describe('reportShapeProblems', () => {
         wrongType('/child'.repeat(94), 'an object or null', 'the number 5'),
       ]);
     });
+  });
+
+  it('finds the problem inside a deep value whose shape has 8 shapes with other keywords', () => {
+    const shapes: { [name: string]: AppPropShape } = {
+      shape4: { type: 'object', properties: { child: { $ref: '#/$defs/shape0' } } },
+    };
+    for (let index = 0; index < 4; index += 1) {
+      const next: AppPropShape = { $ref: `#/$defs/shape${index + 1}` };
+      shapes[`shape${index}`] = { maxProperties: 5, $ref: `#/$defs/union${index}` };
+      shapes[`union${index}`] = { maxProperties: 5, anyOf: [next, { type: 'null' }] };
+    }
+    let value: unknown = 5;
+    for (let level = 0; level < 94; level += 1) {
+      value = { child: value };
+    }
+    const problems: ShapeProblem[] = [];
+    reportShapeProblems(value, { $ref: '#/$defs/shape0' }, shapes, new Map(), (problemOf) => {
+      problems.push(problemOf());
+    });
+
+    // The option `catalog` documents this chain as the longest one. A longer one can fill the stack.
+    expect(problems).toStrictEqual([
+      wrongType('/child'.repeat(94), 'an object or null', 'the number 5'),
+    ]);
   });
 
   describe('$ref', () => {
