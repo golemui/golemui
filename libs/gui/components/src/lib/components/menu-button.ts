@@ -1,15 +1,15 @@
 import { type PropertyValues } from 'lit';
 import { safeDefine } from '@golemui/lit-utils';
-import { GUIRovingFocusController } from '../controllers/roving-focus.controller';
-import { setIfMissing } from '../utils/attributes';
-import { warnInDevelopment } from '../utils/dev';
+import { GUIRovingFocusController } from '../controllers/roving-focus.controller.js';
+import { setIfMissing } from '../utils/attributes.js';
+import { warnInDevelopment } from '../utils/dev.js';
 import {
   dispatch,
   fires,
   type GuiActionEventDetail,
   type GuiToggleEventDetail,
-} from '../utils/events';
-import { GuiPopover } from './popover';
+} from '../utils/events.js';
+import { GuiPopover } from './popover.js';
 
 /** The items of a menu: its buttons and links, and anything the app gave the `menuitem` role. */
 const ITEMS = ':scope > :is(button, a[href], [role="menuitem"])';

@@ -4,7 +4,7 @@ import {
   computePosition,
   placementStyles,
   type GuiPlacement,
-} from '../utils/placement';
+} from '../utils/placement.js';
 
 export interface GUIAnchorControllerOptions {
   /** The floating element. It must be in the top layer: an open `[popover]` or a modal dialog. */

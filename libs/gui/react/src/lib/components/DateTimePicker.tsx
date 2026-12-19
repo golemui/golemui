@@ -3,7 +3,7 @@ import { useInputWidget } from '@golemui/react';
 import type { DateTimePickerProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
 import '../styles.scss';
-import { GuiDateTimePickerReact } from '../web-components';
+import { GuiDateTimePickerReact } from '../web-components.js';
 
 export function DateTimePicker(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string>;

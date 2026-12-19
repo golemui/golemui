@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 
 import type { FormContext, WithWidget } from '@golemui/core';
 import type { WidgetErrorSource } from '@golemui/core/internals';
-import type { WidgetErrorFallback } from './WidgetErrorBoundary';
+import type { WidgetErrorFallback } from './WidgetErrorBoundary.js';
 
 /** The value every widget and renderer below a form reads. */
 export interface ReactFormContextValue {

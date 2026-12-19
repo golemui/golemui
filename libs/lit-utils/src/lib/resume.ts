@@ -1,4 +1,4 @@
-import { tagNameOf } from './define';
+import { tagNameOf } from './define.js';
 
 /**
  * Client entry point for a server-rendered lit template (the output of `renderTemplate`).

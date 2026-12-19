@@ -1,11 +1,16 @@
 import { BehaviorSubject, distinctUntilChanged, type Observable } from 'rxjs';
-import { type ValidatorFn } from './form-validator';
-import { type I18nTranslator } from './i18n';
-import { type ExpressionFunctions, type ValidateOn } from './shared';
-import { type Action } from './store/actions';
-import { createInitialState, type Middleware, type MiddlewareAPI, type State } from './store/model';
-import { reducer } from './store/reducer';
-import { type ExpressionPolicy } from './utils/check-expression';
+import { type ValidatorFn } from './form-validator.js';
+import { type I18nTranslator } from './i18n.js';
+import { type ExpressionFunctions, type ValidateOn } from './shared.js';
+import { type Action } from './store/actions.js';
+import {
+  createInitialState,
+  type Middleware,
+  type MiddlewareAPI,
+  type State,
+} from './store/model.js';
+import { reducer } from './store/reducer.js';
+import { type ExpressionPolicy } from './utils/check-expression.js';
 
 export function createFormStore(
   middlewares: Middleware<State, Action>[] = [],

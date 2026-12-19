@@ -1,16 +1,16 @@
 import { ReactiveElement } from 'lit';
 import { property } from 'lit/decorators.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { warnInDevelopment } from '../utils/dev';
+import { warnInDevelopment } from '../utils/dev.js';
 import {
   dispatch,
   fires,
   stopPropagation,
   type GuiActionEventDetail,
   type GuiToggleEventDetail,
-} from '../utils/events';
+} from '../utils/events.js';
 // A horizontal menu's dropdowns are `gui-popover`s in the app's markup.
-import './popover';
+import './popover.js';
 
 /** The directions a menu can lay out its first level in. */
 export type GuiMenuOrientation = 'vertical' | 'horizontal';

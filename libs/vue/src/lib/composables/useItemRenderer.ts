@@ -1,6 +1,6 @@
 import { resolveItemRenderer } from '@golemui/core/internals';
 import { computed, toValue, type ComputedRef, type Component, type MaybeRefOrGetter } from 'vue';
-import { useVueFormContext } from '../provideFormContext';
+import { useVueFormContext } from '../provideFormContext.js';
 
 /**
  * The item renderer the form registers under `itemRenderer`. With a `fallback`, returns the

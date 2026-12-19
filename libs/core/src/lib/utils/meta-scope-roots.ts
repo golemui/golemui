@@ -1,5 +1,5 @@
-import { errorMessage } from '../errors';
-import { SCOPE_ROOTS } from './check-expression';
+import { errorMessage } from '../errors.js';
+import { SCOPE_ROOTS } from './check-expression.js';
 
 // The names that an expression can write without quotes, in ASCII only.
 const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;

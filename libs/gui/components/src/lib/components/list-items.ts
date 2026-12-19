@@ -1,4 +1,4 @@
-import type { ListItem, ListItemInput } from '../types';
+import type { ListItem, ListItemInput } from '../types.js';
 
 export type ListItemValue = string | number;
 

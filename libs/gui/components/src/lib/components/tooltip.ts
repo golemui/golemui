@@ -1,12 +1,12 @@
 import { ReactiveElement, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { GUIFloatingPanel } from '../controllers/floating-panel';
-import { ensureId, setIfMissing, syncAttribute } from '../utils/attributes';
-import { booleanAttribute } from '../utils/converters';
-import { warnInDevelopment } from '../utils/dev';
-import { dispatchToggle, fires, type GuiToggleEventDetail } from '../utils/events';
-import { toPlacement, type GuiPlacement } from '../utils/placement';
+import { GUIFloatingPanel } from '../controllers/floating-panel.js';
+import { ensureId, setIfMissing, syncAttribute } from '../utils/attributes.js';
+import { booleanAttribute } from '../utils/converters.js';
+import { warnInDevelopment } from '../utils/dev.js';
+import { dispatchToggle, fires, type GuiToggleEventDetail } from '../utils/events.js';
+import { toPlacement, type GuiPlacement } from '../utils/placement.js';
 
 /** What a tooltip's text is to its target: its description, or its name. */
 export type GuiTooltipType = 'description' | 'label';

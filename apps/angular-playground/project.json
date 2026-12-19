@@ -7,10 +7,11 @@
   "tags": ["scope:app", "type:app"],
   "targets": {
     "build": {
-      "executor": "@angular-devkit/build-angular:browser",
+      "executor": "@nx/angular:webpack-browser",
       "outputs": ["{options.outputPath}"],
       "options": {
         "outputPath": "dist/apps/angular-playground",
+        "customWebpackConfig": { "path": "apps/angular-playground/webpack.config.cjs" },
         "index": "apps/angular-playground/src/index.html",
         "main": "apps/angular-playground/src/main.ts",
         "polyfills": ["zone.js"],
@@ -75,7 +76,7 @@
     },
     "serve": {
       "continuous": true,
-      "executor": "@angular-devkit/build-angular:dev-server",
+      "executor": "@nx/angular:dev-server",
       "configurations": {
         "production": {
           "buildTarget": "angular-playground:build:production"

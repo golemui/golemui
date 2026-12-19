@@ -1,10 +1,12 @@
 import baseConfig from '../../../eslint.config.mjs';
+import relativeImportExtensions from '../../../tools/eslint/relative-import-extensions.mjs';
 import vuePlugin from 'eslint-plugin-vue';
 import vueParser from 'vue-eslint-parser';
 import tsParser from '@typescript-eslint/parser';
 
 export default [
   ...baseConfig,
+  ...relativeImportExtensions,
   ...vuePlugin.configs['flat/recommended'],
   {
     files: ['**/*.vue'],

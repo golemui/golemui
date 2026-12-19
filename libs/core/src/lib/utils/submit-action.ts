@@ -1,6 +1,6 @@
 // Only type imports: the internals entry re-exports this module, and a value import of the widget
 // decoders would add them to every bundle of that entry, also when nothing calls this function.
-import type { FormWidget, LayoutWidget } from '../form-widget';
+import type { FormWidget, LayoutWidget } from '../form-widget.js';
 
 /**
  * Tells whether a widget of a decoded form definition is a submit button, or holds one at any

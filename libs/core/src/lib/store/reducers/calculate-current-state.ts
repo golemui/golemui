@@ -1,10 +1,10 @@
-import { type CompiledExpression, type ExpressionScope } from '../../compile/compiled-form';
-import { errorCodes } from '../../errors';
-import { type ExpressionFunctions } from '../../shared';
-import { type ValidationVariables } from '../../utils/form';
-import { ExpressionRejectedError } from '../../utils/justin';
-import { type State } from '../model';
-import { formExpressionScope } from './form-scope';
+import { type CompiledExpression, type ExpressionScope } from '../../compile/compiled-form.js';
+import { errorCodes } from '../../errors.js';
+import { type ExpressionFunctions } from '../../shared.js';
+import { type ValidationVariables } from '../../utils/form.js';
+import { ExpressionRejectedError } from '../../utils/justin.js';
+import { type State } from '../model.js';
+import { formExpressionScope } from './form-scope.js';
 
 /**
  * Evaluates the expressions of the declared states and writes the names of the active states to

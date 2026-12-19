@@ -6,12 +6,12 @@ import {
   type WidgetSetFormInitConfig,
 } from '@golemui/core/internals';
 import { html, LitElement, notEqual, type PropertyDeclaration, type PropertyValues } from 'lit';
-import type { Type } from '../../utils/type';
-import type { FormElement as CoreFormElement } from './form.element';
-import './form.element';
-import type { FormHealthBoundary } from './form-health-boundary';
-import type { WidgetErrorFallback } from '../widget/widget-error-fallback';
-import { type KeptFormCall, lastKeptData } from './kept-calls';
+import type { Type } from '../../utils/type.js';
+import type { FormElement as CoreFormElement } from './form.element.js';
+import './form.element.js';
+import type { FormHealthBoundary } from './form-health-boundary.js';
+import type { WidgetErrorFallback } from '../widget/widget-error-fallback.js';
+import { type KeptFormCall, lastKeptData } from './kept-calls.js';
 
 /**
  * Instance shape of an element built by {@link createFormComponent}, generic

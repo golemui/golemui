@@ -1,23 +1,23 @@
 import { html, nothing } from 'lit';
 import { property, query, state } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import './multi-range-time-input';
-import type { GuiMultiRangeTimeInput } from './multi-range-time-input';
-import './time-list';
-import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
-import { fieldPanel, GUIPopupController } from '../controllers/popup.controller';
+import './multi-range-time-input.js';
+import type { GuiMultiRangeTimeInput } from './multi-range-time-input.js';
+import './time-list.js';
+import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
+import { fieldPanel, GUIPopupController } from '../controllers/popup.controller.js';
 import {
   adjacentTimeOptionIndex,
   buildTimeOptions,
   oneStepAfterISOTime,
   type HourFormat,
-} from '../utils/time';
-import { timeRangesValidity } from '../utils/range-validity';
-import { addErrors, addIcon, addLabel } from '../utils/templates';
-import type { TimeRange } from '../types';
-import { GuiFormControl, type GuiValidity } from '../gui-form-control';
+} from '../utils/time.js';
+import { timeRangesValidity } from '../utils/range-validity.js';
+import { addErrors, addIcon, addLabel } from '../utils/templates.js';
+import type { TimeRange } from '../types.js';
+import { GuiFormControl, type GuiValidity } from '../gui-form-control.js';
 import {
   dispatchBlur,
   dispatchChange,
@@ -27,8 +27,8 @@ import {
   fires,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { requiredName } from '../utils/messages.js';
 
 /**
  * A time range field with start and end time lists in a popup.

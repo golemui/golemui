@@ -1,23 +1,23 @@
 import { html, nothing, type PropertyValues } from 'lit';
 import { property, state } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { cspStyleMap, safeDefine } from '@golemui/lit-utils';
-import './list';
-import type { GuiList } from './list';
-import { updateListItems } from './list-items';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
-import { fieldPanel, GUIPopupController } from '../controllers/popup.controller';
-import { GuiFormControl } from '../gui-form-control';
-import type { GuiVisibleItem, ListItem, ListItemInput, OptionValue } from '../types';
-import { dispatch, dispatchBlur, dispatchValue, fires, valueEvents } from '../utils/events';
-import { itemContent, type GuiItemRenderer, type GuiItemState } from '../utils/item-content';
-import { itemLabel, searchItems } from '../utils/items';
-import { requiredName } from '../utils/messages';
-import { addErrors, addIcon, addLabel, addPickerPanel } from '../utils/templates';
+import './list.js';
+import type { GuiList } from './list.js';
+import { updateListItems } from './list-items.js';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
+import { fieldPanel, GUIPopupController } from '../controllers/popup.controller.js';
+import { GuiFormControl } from '../gui-form-control.js';
+import type { GuiVisibleItem, ListItem, ListItemInput, OptionValue } from '../types.js';
+import { dispatch, dispatchBlur, dispatchValue, fires, valueEvents } from '../utils/events.js';
+import { itemContent, type GuiItemRenderer, type GuiItemState } from '../utils/item-content.js';
+import { itemLabel, searchItems } from '../utils/items.js';
+import { requiredName } from '../utils/messages.js';
+import { addErrors, addIcon, addLabel, addPickerPanel } from '../utils/templates.js';
 
 /** The detail of `gui-filter`: what the user typed to search the items. */
 export type GuiFilterEventDetail = { query: string };

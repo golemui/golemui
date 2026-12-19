@@ -1,10 +1,10 @@
 import { html, nothing, type TemplateResult } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { cspStyleMap } from '@golemui/lit-utils';
-import { GuiFormControl, type GuiValidity } from '../gui-form-control';
-import { dispatchBlur } from '../utils/events';
-import { message, requiredName } from '../utils/messages';
-import { isRealNumber } from '../utils/numeric';
+import { GuiFormControl, type GuiValidity } from '../gui-form-control.js';
+import { dispatchBlur } from '../utils/events.js';
+import { message, requiredName } from '../utils/messages.js';
+import { isRealNumber } from '../utils/numeric.js';
 import {
   formatSliderValue,
   type GuiSliderMark,
@@ -12,7 +12,7 @@ import {
   sliderBounds,
   sliderTicks,
   snapToStep,
-} from '../utils/slider';
+} from '../utils/slider.js';
 
 /** `marks` from an attribute: present for a tick at every step, or a JSON list of marks. */
 const marksConverter = {

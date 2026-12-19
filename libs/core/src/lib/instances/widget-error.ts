@@ -1,8 +1,8 @@
-import { errorCodes, messageOfThrownValue } from '../errors';
-import { type DotPath, type Uid } from '../shared';
+import { errorCodes, messageOfThrownValue } from '../errors.js';
+import { type DotPath, type Uid } from '../shared.js';
 // From the module that defines the class. `justin` also exports it, and it brings the evaluator
 // of the expressions into every bundle that reads an error of a widget.
-import { ExpressionRejectedError } from '../utils/check-expression';
+import { ExpressionRejectedError } from '../utils/check-expression.js';
 
 /**
  * The error of one widget. A condition, a value or the validator of the widget threw. The form

@@ -1,18 +1,18 @@
-import { isLayoutWidget } from '../../form-widget';
-import { sourceInRow } from '../../instances/build-instances';
-import { copyKeptResults } from '../../instances/kept-results';
+import { isLayoutWidget } from '../../form-widget.js';
+import { sourceInRow } from '../../instances/build-instances.js';
+import { copyKeptResults } from '../../instances/kept-results.js';
 import {
   forEachInstance,
   innermostRowIndex,
   previousIfSameInstances,
   type WidgetInstance,
   type WidgetInstanceTree,
-} from '../../instances/widget-instance';
-import { type DotPath, type Uid } from '../../shared';
-import { copyOnWriteSet, isPlainObject, setOwnKey } from '../../utils/object';
-import { toRepeaterItemUid } from '../../utils/repeater';
-import { type RepeaterRowChange } from '../actions';
-import { type PendingDefinition, type State } from '../model';
+} from '../../instances/widget-instance.js';
+import { type DotPath, type Uid } from '../../shared.js';
+import { copyOnWriteSet, isPlainObject, setOwnKey } from '../../utils/object.js';
+import { toRepeaterItemUid } from '../../utils/repeater.js';
+import { type RepeaterRowChange } from '../actions.js';
+import { type PendingDefinition, type State } from '../model.js';
 
 /**
  * Moves the state of the rows of one repeater after a row was removed, so the state stays with its

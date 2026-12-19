@@ -2,7 +2,7 @@ import type { InputWidget, Validator, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/react';
 import type { TimeInputProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
-import { GuiTimeReact } from '../web-components';
+import { GuiTimeReact } from '../web-components.js';
 import '../styles.scss';
 
 export function TimeInput(widgetInstance: WithWidget) {

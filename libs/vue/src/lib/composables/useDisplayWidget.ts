@@ -1,9 +1,9 @@
 import { type DisplayWidget, widgetViewModel$ } from '@golemui/core';
 import { toDomId } from '@golemui/core/internals';
 import { onScopeDispose, ref, type Ref } from 'vue';
-import { useVueFormContext } from '../provideFormContext';
-import { useLatestWidget } from './latest-widget';
-import { applyViewModelToTemplateData, type WithFlattenedProps } from './template-data';
+import { useVueFormContext } from '../provideFormContext.js';
+import { useLatestWidget } from './latest-widget.js';
+import { applyViewModelToTemplateData, type WithFlattenedProps } from './template-data.js';
 
 // The computed widget of a display has no `on`. A component sends the click with `onClick` or
 // `emitClick`.

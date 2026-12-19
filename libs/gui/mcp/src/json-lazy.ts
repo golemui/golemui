@@ -5,19 +5,19 @@
 // types loads the validators of those five. Nothing here imports Node built-ins, the TypeScript
 // compiler or the MCP SDK.
 
-import { collectUidIssues } from './json/repeated-uids';
-import type { FormattedError } from './json/errors';
+import { collectUidIssues } from './json/repeated-uids.js';
+import type { FormattedError } from './json/errors.js';
 import {
   collectValidatorNeeds,
   loadValidators,
   preloadValidators,
-} from './json/schemas/lazy-validators';
-import { runValidation, type ValidateInput, type ValidateResult } from './json/validate-core';
+} from './json/schemas/lazy-validators.js';
+import { runValidation, type ValidateInput, type ValidateResult } from './json/validate-core.js';
 
-export type { ValidateInput, ValidateResult } from './json/validate-core';
-export type { FormattedError } from './json/errors';
-export type { ExpressionFinding } from './shared/lint/reactive-expressions';
-export type { InterpolationFinding } from './json/string-interpolation';
+export type { ValidateInput, ValidateResult } from './json/validate-core.js';
+export type { FormattedError } from './json/errors.js';
+export type { ExpressionFinding } from './shared/lint/reactive-expressions.js';
+export type { InterpolationFinding } from './json/string-interpolation.js';
 
 /**
  * Validates a GolemUI form definition, loading first the validators of the widget types,
@@ -38,7 +38,7 @@ async function lazyUidErrors(formDefinition: unknown): Promise<FormattedError[]>
   if (issues.length === 0) {
     return [];
   }
-  const { formatUidErrors } = await import('./json/format-uid-errors');
+  const { formatUidErrors } = await import('./json/format-uid-errors.js');
   return formatUidErrors(issues);
 }
 

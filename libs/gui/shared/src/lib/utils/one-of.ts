@@ -1,4 +1,4 @@
-import { type Option } from '../widget.props';
+import { type Option } from '../widget.props.js';
 
 /**
  * Checks whether a value is a fully compliant Option (with label and value fields)

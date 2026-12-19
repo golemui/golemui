@@ -11,15 +11,15 @@ import {
   type DateTimePartType,
   type GroupWriteBacks,
   type PartValues,
-} from '../utils/parts';
-import { parseISODateString } from '../utils/date';
-import { dispatch } from '../utils/events';
+} from '../utils/parts.js';
+import { parseISODateString } from '../utils/date.js';
+import { dispatch } from '../utils/events.js';
 import {
   from24Hour,
   parseISODateTimeString,
   parseISOTimeString,
   type HourFormat,
-} from '../utils/time';
+} from '../utils/time.js';
 
 export type GUIPartsHost = ReactiveControllerHost & HTMLElement;
 

@@ -2,13 +2,13 @@ import { html } from 'lit';
 import { property } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { cspStyleMap, safeDefine } from '@golemui/lit-utils';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { type GuiValidity } from '../gui-form-control';
-import { dispatchChange, dispatchValue, valueEvents } from '../utils/events';
-import { toRealNumber } from '../utils/numeric';
-import { percentOf, snapToStep } from '../utils/slider';
-import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates';
-import { GuiSliderBase } from './slider-base';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { type GuiValidity } from '../gui-form-control.js';
+import { dispatchChange, dispatchValue, valueEvents } from '../utils/events.js';
+import { toRealNumber } from '../utils/numeric.js';
+import { percentOf, snapToStep } from '../utils/slider.js';
+import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
+import { GuiSliderBase } from './slider-base.js';
 
 /**
  * A slider to pick a number in a range by dragging a thumb, or with the arrow keys, Page Up and

@@ -1,5 +1,5 @@
-import type { SET_LANGUAGE } from '../actions';
-import { type State } from '../model';
+import type { SET_LANGUAGE } from '../actions.js';
+import { type State } from '../model.js';
 
 /**
  * Sets the language of the form, and counts the action. After this action the form uses no

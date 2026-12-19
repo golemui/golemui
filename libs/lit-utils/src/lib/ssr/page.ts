@@ -8,7 +8,7 @@ import {
   SERVER_RENDERED_ATTRIBUTE,
   serverRenderedClass,
   tagNameOf,
-} from '../define';
+} from '../define.js';
 import {
   applyEdits,
   attributeOf,
@@ -17,8 +17,8 @@ import {
   type MarkupEdit,
   nodesOf,
   parseMarkup,
-} from './markup';
-import { renderElement } from './render';
+} from './markup.js';
+import { renderElement } from './render.js';
 
 // The tags of the elements these functions render, kept as elements register. A page without any
 // of them has nothing to render, which a text search tells far faster than parsing it.

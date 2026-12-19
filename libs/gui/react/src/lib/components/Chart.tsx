@@ -2,7 +2,7 @@ import type { DisplayWidget, WithWidget } from '@golemui/core';
 import { useDisplayWidget } from '@golemui/react';
 import type { ChartSelectDetail } from '@golemui/gui-components';
 import type { ChartProps } from '@golemui/gui-shared/internals';
-import { GuiChartReact } from '../web-components';
+import { GuiChartReact } from '../web-components.js';
 
 export function Chart(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as DisplayWidget;

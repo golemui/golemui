@@ -1,10 +1,10 @@
 import { ReactiveElement, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { booleanAttribute } from '../utils/converters';
-import { warnInDevelopment } from '../utils/dev';
-import { dispatchToggle, fires, type GuiToggleEventDetail } from '../utils/events';
-import { trackModal } from '../utils/modal-stack';
+import { booleanAttribute } from '../utils/converters.js';
+import { warnInDevelopment } from '../utils/dev.js';
+import { dispatchToggle, fires, type GuiToggleEventDetail } from '../utils/events.js';
+import { trackModal } from '../utils/modal-stack.js';
 
 /** Where a dialog shows: centered, or as a drawer along one edge of the viewport. */
 export type GuiDialogPlacement = 'center' | 'start' | 'end' | 'top' | 'bottom';

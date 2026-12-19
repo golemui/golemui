@@ -1,4 +1,4 @@
-import { maxValidDayInMonth, toISODateString } from './date';
+import { maxValidDayInMonth, toISODateString } from './date.js';
 import {
   compareISOTimes,
   getDayPeriodLabels,
@@ -7,8 +7,8 @@ import {
   toISODateTimeString,
   toISOTimeString,
   type HourFormat,
-} from './time';
-import { requiredName } from './messages';
+} from './time.js';
+import { requiredName } from './messages.js';
 
 export type DateTimePartType =
   | 'day'

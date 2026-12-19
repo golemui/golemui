@@ -4,7 +4,7 @@
  * How the four adapters show a table's cells: the text of each cell, formatted in the form's
  * language, and the class that aligns it in `gui-table`.
  */
-import type { TableCell, TableColumn } from '../widget.props';
+import type { TableCell, TableColumn } from '../widget.props.js';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 

@@ -3,12 +3,12 @@ import { property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { cspStyleMap } from '@golemui/lit-utils';
 import { safeDefine } from '@golemui/lit-utils';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates';
-import { ARROW_CLOCKWISE_PATH, UPLOAD_PATH, X_CIRCLE_PATH, spinnerIcon } from '../utils/icons';
-import { clampPct, errorMessage, matchesAccept, newId, parseAccept } from '../utils/file-upload';
-import type { FileItem, UploadService } from '../types';
-import { GuiFormControl, type GuiValidity } from '../gui-form-control';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
+import { ARROW_CLOCKWISE_PATH, UPLOAD_PATH, X_CIRCLE_PATH, spinnerIcon } from '../utils/icons.js';
+import { clampPct, errorMessage, matchesAccept, newId, parseAccept } from '../utils/file-upload.js';
+import type { FileItem, UploadService } from '../types.js';
+import { GuiFormControl, type GuiValidity } from '../gui-form-control.js';
 import {
   dispatchBlur,
   dispatchInputError,
@@ -16,8 +16,8 @@ import {
   fires,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { message, requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { message, requiredName } from '../utils/messages.js';
 
 /** What <gui-file-upload> renders besides the control state: its presentation props. */
 export type GuiFileUploadProps = {

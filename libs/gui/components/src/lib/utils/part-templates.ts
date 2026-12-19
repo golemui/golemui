@@ -1,9 +1,9 @@
 import { html, nothing, type TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
-import type { GUIPartsController } from '../controllers/parts.controller';
-import { type DateTimePartDescriptor, type DateTimePartType } from './parts';
-import { requiredName } from './messages';
+import type { GUIPartsController } from '../controllers/parts.controller.js';
+import { type DateTimePartDescriptor, type DateTimePartType } from './parts.js';
+import { requiredName } from './messages.js';
 
 export interface GUIPartsTemplateData {
   /** BEM block class, e.g. 'gui-date-input'. */

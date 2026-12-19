@@ -18,180 +18,183 @@ import React from 'react';
 import {
   GuiAccordion as GuiAccordionElement,
   GuiAccordionEvents,
-} from './lib/components/accordion';
+} from './lib/components/accordion.js';
 import {
   GuiAccordionItem as GuiAccordionItemElement,
   GuiAccordionItemEvents,
-} from './lib/components/accordion-item';
-import { GuiAlert as GuiAlertElement } from './lib/components/alert';
-import { GuiBadge as GuiBadgeElement } from './lib/components/badge';
+} from './lib/components/accordion-item.js';
+import { GuiAlert as GuiAlertElement } from './lib/components/alert.js';
+import { GuiBadge as GuiBadgeElement } from './lib/components/badge.js';
 import {
   GuiBreadcrumb as GuiBreadcrumbElement,
   GuiBreadcrumbEvents,
-} from './lib/components/breadcrumb';
-import { GuiButton as GuiButtonElement } from './lib/components/button';
-import { GuiCalendar as GuiCalendarElement, GuiCalendarEvents } from './lib/components/calendar';
-import { GuiChart as GuiChartElement, GuiChartEvents } from './lib/components/chart';
-import { GuiCheckbox as GuiCheckboxElement, GuiCheckboxEvents } from './lib/components/checkbox';
+} from './lib/components/breadcrumb.js';
+import { GuiButton as GuiButtonElement } from './lib/components/button.js';
+import { GuiCalendar as GuiCalendarElement, GuiCalendarEvents } from './lib/components/calendar.js';
+import { GuiChart as GuiChartElement, GuiChartEvents } from './lib/components/chart.js';
+import { GuiCheckbox as GuiCheckboxElement, GuiCheckboxEvents } from './lib/components/checkbox.js';
 import {
   GuiCheckboxGroup as GuiCheckboxGroupElement,
   GuiCheckboxGroupEvents,
-} from './lib/components/checkbox-group';
-import { GuiCurrency as GuiCurrencyElement, GuiCurrencyEvents } from './lib/components/currency';
-import { GuiDate as GuiDateElement, GuiDateEvents } from './lib/components/date-input';
+} from './lib/components/checkbox-group.js';
+import { GuiCurrency as GuiCurrencyElement, GuiCurrencyEvents } from './lib/components/currency.js';
+import { GuiDate as GuiDateElement, GuiDateEvents } from './lib/components/date-input.js';
 import {
   GuiDatePicker as GuiDatePickerElement,
   GuiDatePickerEvents,
-} from './lib/components/date-picker';
+} from './lib/components/date-picker.js';
 import {
   GuiDateTime as GuiDateTimeElement,
   GuiDateTimeEvents,
-} from './lib/components/date-time-input';
+} from './lib/components/date-time-input.js';
 import {
   GuiDateTimeCalendar as GuiDateTimeCalendarElement,
   GuiDateTimeCalendarEvents,
-} from './lib/components/date-time-calendar';
+} from './lib/components/date-time-calendar.js';
 import {
   GuiDateTimePicker as GuiDateTimePickerElement,
   GuiDateTimePickerEvents,
-} from './lib/components/date-time-picker';
-import { GuiDialog as GuiDialogElement, GuiDialogEvents } from './lib/components/dialog';
-import { GuiDropdown as GuiDropdownElement, GuiDropdownEvents } from './lib/components/dropdown';
-import { GuiErrors as GuiErrorsElement } from './lib/components/errors';
+} from './lib/components/date-time-picker.js';
+import { GuiDialog as GuiDialogElement, GuiDialogEvents } from './lib/components/dialog.js';
+import { GuiDropdown as GuiDropdownElement, GuiDropdownEvents } from './lib/components/dropdown.js';
+import { GuiErrors as GuiErrorsElement } from './lib/components/errors.js';
 import {
   GuiFileUpload as GuiFileUploadElement,
   GuiFileUploadEvents,
-} from './lib/components/file-upload';
-import { GuiLabel as GuiLabelElement } from './lib/components/label';
-import { GuiLink as GuiLinkElement } from './lib/components/link';
-import { GuiList as GuiListElement, GuiListEvents } from './lib/components/list';
-import { GuiMarkdown as GuiMarkdownElement, GuiMarkdownEvents } from './lib/components/markdown';
-import { GuiMarkdownText as GuiMarkdownTextElement } from './lib/components/markdown-text';
-import { GuiMenu as GuiMenuElement, GuiMenuEvents } from './lib/components/menu';
-import { GuiSidebar as GuiSidebarElement, GuiSidebarEvents } from './lib/components/sidebar';
+} from './lib/components/file-upload.js';
+import { GuiLabel as GuiLabelElement } from './lib/components/label.js';
+import { GuiLink as GuiLinkElement } from './lib/components/link.js';
+import { GuiList as GuiListElement, GuiListEvents } from './lib/components/list.js';
+import { GuiMarkdown as GuiMarkdownElement, GuiMarkdownEvents } from './lib/components/markdown.js';
+import { GuiMarkdownText as GuiMarkdownTextElement } from './lib/components/markdown-text.js';
+import { GuiMenu as GuiMenuElement, GuiMenuEvents } from './lib/components/menu.js';
+import { GuiSidebar as GuiSidebarElement, GuiSidebarEvents } from './lib/components/sidebar.js';
 import {
   GuiMenuButton as GuiMenuButtonElement,
   GuiMenuButtonEvents,
-} from './lib/components/menu-button';
+} from './lib/components/menu-button.js';
 import {
   GuiMultiDropdown as GuiMultiDropdownElement,
   GuiMultiDropdownEvents,
-} from './lib/components/multi-dropdown';
+} from './lib/components/multi-dropdown.js';
 import {
   GuiMultiFileUpload as GuiMultiFileUploadElement,
   GuiMultiFileUploadEvents,
-} from './lib/components/multi-file-upload';
+} from './lib/components/multi-file-upload.js';
 import {
   GuiMultiList as GuiMultiListElement,
   GuiMultiListEvents,
-} from './lib/components/multi-list';
+} from './lib/components/multi-list.js';
 import {
   GuiMultiSelectTrigger as GuiMultiSelectTriggerElement,
   GuiMultiSelectTriggerEvents,
-} from './lib/components/multi-select-trigger';
-import { GuiNumber as GuiNumberElement, GuiNumberEvents } from './lib/components/number';
-import { GuiOtp as GuiOtpElement, GuiOtpEvents } from './lib/components/otp';
-import { GuiPassword as GuiPasswordElement, GuiPasswordEvents } from './lib/components/password';
-import { GuiPills as GuiPillsElement, GuiPillsEvents } from './lib/components/pills';
-import { GuiPopover as GuiPopoverElement, GuiPopoverEvents } from './lib/components/popover';
-import { GuiProgress as GuiProgressElement } from './lib/components/progress';
+} from './lib/components/multi-select-trigger.js';
+import { GuiNumber as GuiNumberElement, GuiNumberEvents } from './lib/components/number.js';
+import { GuiOtp as GuiOtpElement, GuiOtpEvents } from './lib/components/otp.js';
+import { GuiPassword as GuiPasswordElement, GuiPasswordEvents } from './lib/components/password.js';
+import { GuiPills as GuiPillsElement, GuiPillsEvents } from './lib/components/pills.js';
+import { GuiPopover as GuiPopoverElement, GuiPopoverEvents } from './lib/components/popover.js';
+import { GuiProgress as GuiProgressElement } from './lib/components/progress.js';
 import {
   GuiRadiogroup as GuiRadiogroupElement,
   GuiRadiogroupEvents,
-} from './lib/components/radiogroup';
+} from './lib/components/radiogroup.js';
 import {
   GuiRangeSlider as GuiRangeSliderElement,
   GuiRangeSliderEvents,
-} from './lib/components/range-slider';
-import { GuiSlider as GuiSliderElement, GuiSliderEvents } from './lib/components/slider';
-import { GuiSpinner as GuiSpinnerElement } from './lib/components/spinner';
-import { GuiTable as GuiTableElement } from './lib/components/table';
-import { GuiRating as GuiRatingElement, GuiRatingEvents } from './lib/components/rating';
+} from './lib/components/range-slider.js';
+import { GuiSlider as GuiSliderElement, GuiSliderEvents } from './lib/components/slider.js';
+import { GuiSpinner as GuiSpinnerElement } from './lib/components/spinner.js';
+import { GuiTable as GuiTableElement } from './lib/components/table.js';
+import { GuiRating as GuiRatingElement, GuiRatingEvents } from './lib/components/rating.js';
 import {
   GuiRangeCalendar as GuiRangeCalendarElement,
   GuiRangeCalendarEvents,
-} from './lib/components/range-calendar';
+} from './lib/components/range-calendar.js';
 import {
   GuiRangeDateInput as GuiRangeDateInputElement,
   GuiRangeDateInputEvents,
-} from './lib/components/range-date-input';
+} from './lib/components/range-date-input.js';
 import {
   GuiRangeDatePicker as GuiRangeDatePickerElement,
   GuiRangeDatePickerEvents,
-} from './lib/components/range-date-picker';
+} from './lib/components/range-date-picker.js';
 import {
   GuiRangeTimeInput as GuiRangeTimeInputElement,
   GuiRangeTimeInputEvents,
-} from './lib/components/range-time-input';
+} from './lib/components/range-time-input.js';
 import {
   GuiRangeTimePicker as GuiRangeTimePickerElement,
   GuiRangeTimePickerEvents,
-} from './lib/components/range-time-picker';
+} from './lib/components/range-time-picker.js';
 import {
   GuiRangeDateTimeCalendar as GuiRangeDateTimeCalendarElement,
   GuiRangeDateTimeCalendarEvents,
-} from './lib/components/range-date-time-calendar';
+} from './lib/components/range-date-time-calendar.js';
 import {
   GuiRangeDateTimeInput as GuiRangeDateTimeInputElement,
   GuiRangeDateTimeInputEvents,
-} from './lib/components/range-date-time-input';
+} from './lib/components/range-date-time-input.js';
 import {
   GuiRangeDateTimePicker as GuiRangeDateTimePickerElement,
   GuiRangeDateTimePickerEvents,
-} from './lib/components/range-date-time-picker';
+} from './lib/components/range-date-time-picker.js';
 import {
   GuiMultiRangeCalendar as GuiMultiRangeCalendarElement,
   GuiMultiRangeCalendarEvents,
-} from './lib/components/multi-range-calendar';
+} from './lib/components/multi-range-calendar.js';
 import {
   GuiMultiRangeDateInput as GuiMultiRangeDateInputElement,
   GuiMultiRangeDateInputEvents,
-} from './lib/components/multi-range-date-input';
+} from './lib/components/multi-range-date-input.js';
 import {
   GuiMultiRangeDatePicker as GuiMultiRangeDatePickerElement,
   GuiMultiRangeDatePickerEvents,
-} from './lib/components/multi-range-date-picker';
+} from './lib/components/multi-range-date-picker.js';
 import {
   GuiMultiRangeDateTimeCalendar as GuiMultiRangeDateTimeCalendarElement,
   GuiMultiRangeDateTimeCalendarEvents,
-} from './lib/components/multi-range-date-time-calendar';
+} from './lib/components/multi-range-date-time-calendar.js';
 import {
   GuiMultiRangeDateTimeInput as GuiMultiRangeDateTimeInputElement,
   GuiMultiRangeDateTimeInputEvents,
-} from './lib/components/multi-range-date-time-input';
+} from './lib/components/multi-range-date-time-input.js';
 import {
   GuiMultiRangeDateTimePicker as GuiMultiRangeDateTimePickerElement,
   GuiMultiRangeDateTimePickerEvents,
-} from './lib/components/multi-range-date-time-picker';
+} from './lib/components/multi-range-date-time-picker.js';
 import {
   GuiMultiRangeTimeInput as GuiMultiRangeTimeInputElement,
   GuiMultiRangeTimeInputEvents,
-} from './lib/components/multi-range-time-input';
+} from './lib/components/multi-range-time-input.js';
 import {
   GuiMultiRangeTimePicker as GuiMultiRangeTimePickerElement,
   GuiMultiRangeTimePickerEvents,
-} from './lib/components/multi-range-time-picker';
-import { GuiSelect as GuiSelectElement, GuiSelectEvents } from './lib/components/select';
-import { GuiTab as GuiTabElement } from './lib/components/tab';
-import { GuiTabList as GuiTabListElement } from './lib/components/tab-list';
-import { GuiTabPanel as GuiTabPanelElement } from './lib/components/tab-panel';
-import { GuiTabs as GuiTabsElement, GuiTabsEvents } from './lib/components/tabs';
-import { GuiTags as GuiTagsElement, GuiTagsEvents } from './lib/components/tags';
-import { GuiTextarea as GuiTextareaElement, GuiTextareaEvents } from './lib/components/textarea';
+} from './lib/components/multi-range-time-picker.js';
+import { GuiSelect as GuiSelectElement, GuiSelectEvents } from './lib/components/select.js';
+import { GuiTab as GuiTabElement } from './lib/components/tab.js';
+import { GuiTabList as GuiTabListElement } from './lib/components/tab-list.js';
+import { GuiTabPanel as GuiTabPanelElement } from './lib/components/tab-panel.js';
+import { GuiTabs as GuiTabsElement, GuiTabsEvents } from './lib/components/tabs.js';
+import { GuiTags as GuiTagsElement, GuiTagsEvents } from './lib/components/tags.js';
+import { GuiTextarea as GuiTextareaElement, GuiTextareaEvents } from './lib/components/textarea.js';
 import {
   GuiTextinput as GuiTextinputElement,
   GuiTextinputEvents,
-} from './lib/components/textinput';
-import { GuiTime as GuiTimeElement, GuiTimeEvents } from './lib/components/time-input';
-import { GuiTimeList as GuiTimeListElement, GuiTimeListEvents } from './lib/components/time-list';
+} from './lib/components/textinput.js';
+import { GuiTime as GuiTimeElement, GuiTimeEvents } from './lib/components/time-input.js';
+import {
+  GuiTimeList as GuiTimeListElement,
+  GuiTimeListEvents,
+} from './lib/components/time-list.js';
 import {
   GuiTimePicker as GuiTimePickerElement,
   GuiTimePickerEvents,
-} from './lib/components/time-picker';
-import { GuiToggle as GuiToggleElement, GuiToggleEvents } from './lib/components/toggle';
-import { GuiToaster as GuiToasterElement, GuiToasterEvents } from './lib/components/toast';
-import { GuiTooltip as GuiTooltipElement, GuiTooltipEvents } from './lib/components/tooltip';
-import { fires, type GuiEventMap } from './lib/utils/events';
+} from './lib/components/time-picker.js';
+import { GuiToggle as GuiToggleElement, GuiToggleEvents } from './lib/components/toggle.js';
+import { GuiToaster as GuiToasterElement, GuiToasterEvents } from './lib/components/toast.js';
+import { GuiTooltip as GuiTooltipElement, GuiTooltipEvents } from './lib/components/tooltip.js';
+import { fires, type GuiEventMap } from './lib/utils/events.js';
 
 /** `gui-pill-remove` → `GuiPillRemove`. */
 type PascalCase<Name extends string> = Name extends `${infer Head}-${infer Tail}`

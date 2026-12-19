@@ -10,7 +10,7 @@ import {
   type TabsProps,
 } from '@golemui/gui-shared/internals';
 import { useEffect, useState } from 'react';
-import { GuiTabsReact } from '../web-components';
+import { GuiTabsReact } from '../web-components.js';
 
 export function Tabs(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as LayoutWidget;

@@ -5,9 +5,9 @@ import {
   type ExpressionPolicy,
   ExpressionRejectedError,
   expressionWarning,
-} from './check-expression';
-import { isDevMode } from './dev-mode';
-import { isLiteral, listItems, withoutGroups } from './expression-ast';
+} from './check-expression.js';
+import { isDevMode } from './dev-mode.js';
+import { isLiteral, listItems, withoutGroups } from './expression-ast.js';
 
 /**
  * The limits of one evaluation of an expression. The `strict` policy stops an evaluation that

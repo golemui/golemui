@@ -15,7 +15,7 @@ import {
   type ItemFields,
 } from '@golemui/gui-components/internals';
 import { computed, onMounted, onUnmounted, ref, watch, type Component } from 'vue';
-import { useFloatingPanel } from './shared/use-floating-panel';
+import { useFloatingPanel } from './shared/use-floating-panel.js';
 import DefaultMultiListItemRenderer from './item-renderers/DefaultMultiListItemRenderer.vue';
 import type { GuiLabel } from '@golemui/gui-components/label';
 import type { GuiMultiList } from '@golemui/gui-components/multi-list';

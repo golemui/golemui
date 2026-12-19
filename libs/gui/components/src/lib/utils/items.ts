@@ -1,5 +1,5 @@
-import type { GuiPillItem } from '../components/pills';
-import type { ListItem, OptionValue } from '../types';
+import type { GuiPillItem } from '../components/pills.js';
+import type { ListItem, OptionValue } from '../types.js';
 
 /** How to read the items given as objects: which keys hold the text and the value. */
 export type ItemFields = {

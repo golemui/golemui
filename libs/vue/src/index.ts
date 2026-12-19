@@ -5,21 +5,21 @@ export type {
   FormComponentProps,
   FormHealthBoundaryProps,
   WidgetErrorFallbackProps,
-} from './lib/FormComponent.types';
-export { createFormComponent } from './lib/createFormComponent';
+} from './lib/FormComponent.types.js';
+export { createFormComponent } from './lib/createFormComponent.js';
 export type {
   WidgetSetFormComponent,
   WidgetSetFormHandle,
   WidgetSetFormProps,
-} from './lib/createFormComponent';
+} from './lib/createFormComponent.js';
 export { default as DefaultFormHealthBoundary } from './lib/DefaultFormHealthBoundary.vue';
 export { default as WidgetRenderer } from './lib/WidgetRenderer.vue';
 export { default as WidgetErrorBoundary } from './lib/WidgetErrorBoundary.vue';
-export * from './lib/composables';
-export * from './lib/item-renderers/item-renderers';
-export { VueFormContext } from './lib/VueFormContext';
+export * from './lib/composables/index.js';
+export * from './lib/item-renderers/item-renderers.js';
+export { VueFormContext } from './lib/VueFormContext.js';
 export {
   formContextInjectionKey,
   provideFormContext,
   useVueFormContext,
-} from './lib/provideFormContext';
+} from './lib/provideFormContext.js';

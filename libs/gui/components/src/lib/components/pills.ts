@@ -1,22 +1,22 @@
 import { html, nothing } from 'lit';
 import { property, state } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { GUIPopupController } from '../controllers/popup.controller';
-import { createIntersectionObserver } from '../utils/intersection-observer';
-import { addErrors } from '../utils/templates';
+import { GUIPopupController } from '../controllers/popup.controller.js';
+import { createIntersectionObserver } from '../utils/intersection-observer.js';
+import { addErrors } from '../utils/templates.js';
 import {
   CHECK_SQUARE_PATH,
   NOTE_PENCIL_PATH,
   X_CIRCLE_PATH,
   X_SQUARE_PATH,
   spinnerIcon,
-} from '../utils/icons';
-import { GuiElement } from '../gui-element';
-import { message, optionalName, requiredName } from '../utils/messages';
-import { dispatch, fires } from '../utils/events';
+} from '../utils/icons.js';
+import { GuiElement } from '../gui-element.js';
+import { message, optionalName, requiredName } from '../utils/messages.js';
+import { dispatch, fires } from '../utils/events.js';
 
 export interface GuiPillItem {
   /** Stable identity used for `repeat()` keys and event payloads. */

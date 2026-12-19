@@ -3,7 +3,7 @@ import {
   GuiLabelReact,
   GuiMultiListReact,
   GuiMultiSelectTriggerReact,
-} from '../web-components';
+} from '../web-components.js';
 import type { InputWidget, Validator, WithWidget } from '@golemui/core';
 import { useDebounceCallback, useInputWidget, useItemRenderer } from '@golemui/react';
 import type {
@@ -14,10 +14,10 @@ import type {
 } from '@golemui/gui-shared/internals';
 import { searchItems, selectedPills, updateListItems } from '@golemui/gui-components/internals';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DefaultMultiListItemRenderer } from './item-renderers/DefaultMultiListItemRenderer';
-import { type ListItemRendererProps } from './item-renderers/props';
-import { useBrowserLayoutEffect } from './shared/use-browser-layout-effect';
-import { useFloatingPanel } from './shared/use-floating-panel';
+import { DefaultMultiListItemRenderer } from './item-renderers/DefaultMultiListItemRenderer.js';
+import { type ListItemRendererProps } from './item-renderers/props.js';
+import { useBrowserLayoutEffect } from './shared/use-browser-layout-effect.js';
+import { useFloatingPanel } from './shared/use-floating-panel.js';
 import type { GuiMultiList } from '@golemui/gui-components/multi-list';
 import type { GuiVisibleItem } from '@golemui/gui-components';
 import type { GuiMultiSelectTrigger } from '@golemui/gui-components/multi-select-trigger';

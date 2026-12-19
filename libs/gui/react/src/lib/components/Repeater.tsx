@@ -1,4 +1,4 @@
-import { GuiErrorsReact, GuiLabelReact } from '../web-components';
+import { GuiErrorsReact, GuiLabelReact } from '../web-components.js';
 import type { FormWidget, InputWidget, Validator, WithWidget } from '@golemui/core';
 import {
   findRepeaterRowFocus,

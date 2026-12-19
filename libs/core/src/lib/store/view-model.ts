@@ -1,15 +1,15 @@
 import { distinctUntilChanged, map, type Observable } from 'rxjs';
-import { type FormWidget, isLayoutWidget } from '../form-widget';
-import { instancesByUid } from '../instances/instances-by-uid';
-import { NO_WIDGET_ERRORS, type WidgetError } from '../instances/widget-error';
+import { type FormWidget, isLayoutWidget } from '../form-widget.js';
+import { instancesByUid } from '../instances/instances-by-uid.js';
+import { NO_WIDGET_ERRORS, type WidgetError } from '../instances/widget-error.js';
 import {
   innermostRowIndex,
   type WidgetInstance,
   type WidgetInstanceTree,
-} from '../instances/widget-instance';
-import { type DotPath, type Uid, type ValidationStatus } from '../shared';
-import { get } from '../utils/object';
-import { type DerivedWidget, type State } from './model';
+} from '../instances/widget-instance.js';
+import { type DotPath, type Uid, type ValidationStatus } from '../shared.js';
+import { get } from '../utils/object.js';
+import { type DerivedWidget, type State } from './model.js';
 
 /**
  * One render-ready snapshot of everything a widget component needs from the store, so a binding

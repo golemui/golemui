@@ -7,7 +7,7 @@ import {
   rendersIntoLightDom,
   SERVER_RENDERED_ATTRIBUTE,
   tagNameOf,
-} from '../define';
+} from '../define.js';
 
 type RenderInfo = Parameters<LitElementRenderer['renderShadow']>[0];
 

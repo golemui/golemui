@@ -1,7 +1,9 @@
 import baseConfig from '../../../eslint.config.mjs';
+import relativeImportExtensions from '../../../tools/eslint/relative-import-extensions.mjs';
 
 export default [
   ...baseConfig,
+  ...relativeImportExtensions,
   {
     // GolemUI Components is usable without the form engine: Forms depends on it, never the
     // other way round, and `lit` is its only peer dependency.

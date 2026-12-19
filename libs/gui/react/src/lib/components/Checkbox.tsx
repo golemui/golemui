@@ -2,7 +2,7 @@ import type { InputWidget, Validator, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/react';
 import type { CheckboxProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
-import { GuiCheckboxReact } from '../web-components';
+import { GuiCheckboxReact } from '../web-components.js';
 import '../styles.scss';
 
 export function Checkbox(widgetInstance: WithWidget) {

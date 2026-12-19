@@ -1,11 +1,11 @@
-import type { WidgetLoaders } from './context/widget-registry';
-import type { FormInitConfig } from './form';
-import type { ValidatorFn } from './form-validator';
-import type { I18nTranslator } from './i18n';
-import type { ExpressionFunctions, ValidateOn } from './shared';
-import type { Action } from './store/actions';
-import type { Middleware, State } from './store/model';
-import { isDevMode } from './utils/dev-mode';
+import type { WidgetLoaders } from './context/widget-registry.js';
+import type { FormInitConfig } from './form.js';
+import type { ValidatorFn } from './form-validator.js';
+import type { I18nTranslator } from './i18n.js';
+import type { ExpressionFunctions, ValidateOn } from './shared.js';
+import type { Action } from './store/actions.js';
+import type { Middleware, State } from './store/model.js';
+import { isDevMode } from './utils/dev-mode.js';
 
 /**
  * The services that the components of a widget set read at render time. Core does not read

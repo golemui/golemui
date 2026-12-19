@@ -2,7 +2,7 @@ import type { InputWidget, Validator, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/react';
 import type { ToggleProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
-import { GuiToggleReact } from '../web-components';
+import { GuiToggleReact } from '../web-components.js';
 import '../styles.scss';
 
 export function Toggle(widgetInstance: WithWidget) {

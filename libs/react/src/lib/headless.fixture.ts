@@ -7,11 +7,11 @@ import type {
   WithWidget,
 } from '@golemui/core';
 import { type ComponentType, createElement } from 'react';
-import WidgetRenderer from './WidgetRenderer';
-import type { WidgetErrorFallback } from './WidgetErrorBoundary';
-import { useActionWidget } from './hooks/useActionWidget';
-import { useInputWidget } from './hooks/useInputWidget';
-import { useLayoutWidget } from './hooks/useLayoutWidget';
+import WidgetRenderer from './WidgetRenderer.js';
+import type { WidgetErrorFallback } from './WidgetErrorBoundary.js';
+import { useActionWidget } from './hooks/useActionWidget.js';
+import { useInputWidget } from './hooks/useInputWidget.js';
+import { useLayoutWidget } from './hooks/useLayoutWidget.js';
 
 /**
  * Stub widgets and form definitions for the headless specs.

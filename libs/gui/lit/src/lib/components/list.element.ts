@@ -7,7 +7,7 @@ import { html, LitElement, nothing } from 'lit';
 import { property, query, state } from 'lit/decorators.js';
 import { cspStyleMap, safeDefine, unsubscribeAll } from '@golemui/lit/internals';
 import { type Subscription } from 'rxjs';
-import { defaultListItemRenderer } from './default-list-item-renderer';
+import { defaultListItemRenderer } from './default-list-item-renderer.js';
 import '@golemui/gui-components/label';
 import '@golemui/gui-components/list';
 import '@golemui/gui-components/errors';

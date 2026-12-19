@@ -3,7 +3,7 @@ import { useInputWidget } from '@golemui/react';
 import type { GuiRangeSlider } from '@golemui/gui-components/range-slider';
 import type { RangeSliderProps, SliderRange } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
-import { GuiRangeSliderReact } from '../web-components';
+import { GuiRangeSliderReact } from '../web-components.js';
 import '../styles.scss';
 
 export function RangeSlider(widgetInstance: WithWidget) {

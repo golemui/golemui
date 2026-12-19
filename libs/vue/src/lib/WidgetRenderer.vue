@@ -16,11 +16,11 @@ import {
   type Component,
 } from 'vue';
 import WidgetErrorBoundary from './WidgetErrorBoundary.vue';
-import { provideLatestWidget } from './composables/latest-widget';
-import { useVueFormContext } from './provideFormContext';
-import type { VueFormContext } from './VueFormContext';
+import { provideLatestWidget } from './composables/latest-widget.js';
+import { useVueFormContext } from './provideFormContext.js';
+import type { VueFormContext } from './VueFormContext.js';
 import { errorOfWidgetError } from '@golemui/core/internals';
-import { useWidgetErrorFallback, useWidgetErrorSource } from './widget-errors';
+import { useWidgetErrorFallback, useWidgetErrorSource } from './widget-errors.js';
 
 // Repeater rows arrive from the store with their indexes already applied to `uid` and `path`,
 // so there is no index handling here.

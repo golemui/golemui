@@ -1,8 +1,8 @@
 import { ReactiveElement } from 'lit';
 import { property } from 'lit/decorators.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { warnInDevelopment } from '../utils/dev';
-import { dispatch, dispatchToggle, fires, type GuiToggleEventDetail } from '../utils/events';
+import { warnInDevelopment } from '../utils/dev.js';
+import { dispatch, dispatchToggle, fires, type GuiToggleEventDetail } from '../utils/events.js';
 
 /** The side of the layout the side region sits on. Start and end follow the reading direction. */
 export type GuiSidebarSide = 'start' | 'end';

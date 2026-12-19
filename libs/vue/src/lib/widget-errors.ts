@@ -1,7 +1,7 @@
 import { noWidgetErrorSource, type WidgetErrorSource } from '@golemui/core/internals';
 import { type Component, inject, type InjectionKey, provide, type Ref } from 'vue';
 import DefaultWidgetErrorFallback from './DefaultWidgetErrorFallback.vue';
-import type { WidgetErrorFallbackProps } from './FormComponent.types';
+import type { WidgetErrorFallbackProps } from './FormComponent.types.js';
 
 /** What a form gives to the renderers of its widgets for the errors of the widgets. */
 export type WidgetErrorContext = {

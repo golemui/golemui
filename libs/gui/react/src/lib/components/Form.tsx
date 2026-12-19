@@ -8,7 +8,7 @@ import {
   type WidgetErrorFallback,
 } from '@golemui/react';
 import { type ForwardRefExoticComponent, type PropsWithoutRef, type RefAttributes } from 'react';
-import { widgetLoaders } from '../widget.loaders';
+import { widgetLoaders } from '../widget.loaders.js';
 
 export interface ReactFormComponentProps {
   config: GuiFormInitConfig;

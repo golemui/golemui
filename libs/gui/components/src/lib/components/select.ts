@@ -4,11 +4,11 @@ import { property } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { addErrors, addIcon, addLabel, type ControlTemplateData } from '../utils/templates';
-import { inferOptionValue, isOptionValueOf, updateOptions } from './one-of';
-import type { Option, OptionInput, OptionValue } from '../types';
-import { GuiFormControl, type GuiValidity } from '../gui-form-control';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { addErrors, addIcon, addLabel, type ControlTemplateData } from '../utils/templates.js';
+import { inferOptionValue, isOptionValueOf, updateOptions } from './one-of.js';
+import type { Option, OptionInput, OptionValue } from '../types.js';
+import { GuiFormControl, type GuiValidity } from '../gui-form-control.js';
 import {
   dispatchBlur,
   dispatchInputError,
@@ -16,8 +16,8 @@ import {
   fires,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { message, requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { message, requiredName } from '../utils/messages.js';
 
 /** What <gui-select> renders besides the control state: its presentation props. */
 export type GuiSelectProps = {

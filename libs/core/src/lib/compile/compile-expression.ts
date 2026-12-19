@@ -1,30 +1,30 @@
 import { parse } from 'subscript/justin';
-import { type DotPath } from '../shared';
+import { type DotPath } from '../shared.js';
 import {
   checkParsedExpression,
   type ExpressionIssue,
   expressionLengthIssue,
   type ExpressionPolicy,
-} from '../utils/check-expression';
-import { isDevMode } from '../utils/dev-mode';
-import { readsOfExpression } from '../utils/expression-reads';
+} from '../utils/check-expression.js';
+import { isDevMode } from '../utils/dev-mode.js';
+import { readsOfExpression } from '../utils/expression-reads.js';
 import {
   compileAcceptedExpression,
   compileAcceptedExpressionAsText,
-} from '../utils/expression-run-limits';
+} from '../utils/expression-run-limits.js';
 import {
   COMPILED_EXPRESSION_CACHE_LIMIT,
   compileExpression,
   ExpressionRejectedError,
   expressionWarning,
-} from '../utils/justin';
-import { normalizeArrayIndexes } from '../utils/normalize-array-indexes';
+} from '../utils/justin.js';
+import { normalizeArrayIndexes } from '../utils/normalize-array-indexes.js';
 import {
   ITEMS_TOKEN,
   type RepeaterRow,
   transformRepeaterItemWhenExpression,
-} from '../utils/repeater';
-import { type CompiledExpression, type ExpressionScope, pathInRow } from './compiled-form';
+} from '../utils/repeater.js';
+import { type CompiledExpression, type ExpressionScope, pathInRow } from './compiled-form.js';
 
 /**
  * The scope key that holds the row indexes of a widget in a repeater row, the outermost

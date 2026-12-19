@@ -3,7 +3,7 @@ import { useInputWidget } from '@golemui/react';
 import type { TimeRange, MultiRangeTimePickerProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
 import '../styles.scss';
-import { GuiMultiRangeTimePickerReact } from '../web-components';
+import { GuiMultiRangeTimePickerReact } from '../web-components.js';
 
 export function MultiRangeTimePicker(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<TimeRange[]>;

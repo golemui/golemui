@@ -3,7 +3,7 @@
 // markup stays byte for byte as it was. The frameworks hydrate against that markup, so it must not
 // be re-serialized.
 import { type DefaultTreeAdapterMap, parse } from 'parse5';
-import { serverRenderedClass } from '../define';
+import { serverRenderedClass } from '../define.js';
 
 export type MarkupNode = DefaultTreeAdapterMap['node'];
 export type MarkupElement = DefaultTreeAdapterMap['element'];

@@ -80,8 +80,8 @@ import type {
   TimeInputProps,
   TimePickerProps,
   ToggleProps,
-} from './widget.props';
-import type { FileItem } from './shared';
+} from './widget.props.js';
+import type { FileItem } from './shared.js';
 
 // -------------------
 //

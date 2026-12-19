@@ -1,5 +1,5 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import type { I18nTranslator } from './i18n';
+import type { I18nTranslator } from './i18n.js';
 
 export type ValidatorFn<V> = (validator: V, localization?: I18nTranslator) => StandardSchemaV1;
 

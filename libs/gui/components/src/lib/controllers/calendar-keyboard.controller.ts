@@ -1,6 +1,6 @@
 import { type ReactiveController, type ReactiveControllerHost } from 'lit';
-import { parseISODateString, toISODateString } from '../utils/date';
-import { gridKeyStep, nextEnabledIndex } from '../utils/grid-nav';
+import { parseISODateString, toISODateString } from '../utils/date.js';
+import { gridKeyStep, nextEnabledIndex } from '../utils/grid-nav.js';
 
 export type GUICalendarKeyboardHost = ReactiveControllerHost & HTMLElement;
 

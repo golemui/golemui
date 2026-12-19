@@ -1,34 +1,34 @@
-import { compileForm } from '../../compile/compile-form';
-import { type CompiledForm } from '../../compile/compiled-form';
-import { type Form } from '../../form';
-import { type FormWidget, type LayoutWidget } from '../../form-widget';
-import { buildWidgetInstances } from '../../instances/build-instances';
-import { instancesByUid } from '../../instances/instances-by-uid';
+import { compileForm } from '../../compile/compile-form.js';
+import { type CompiledForm } from '../../compile/compiled-form.js';
+import { type Form } from '../../form.js';
+import { type FormWidget, type LayoutWidget } from '../../form-widget.js';
+import { buildWidgetInstances } from '../../instances/build-instances.js';
+import { instancesByUid } from '../../instances/instances-by-uid.js';
 import {
   forEachInstance,
   type WidgetInstance,
   type WidgetInstanceTree,
-} from '../../instances/widget-instance';
-import { type DotPath } from '../../shared';
-import { type ExpressionPolicy } from '../../utils/check-expression';
-import { pathsAbove } from '../../utils/form';
+} from '../../instances/widget-instance.js';
+import { type DotPath } from '../../shared.js';
+import { type ExpressionPolicy } from '../../utils/check-expression.js';
+import { pathsAbove } from '../../utils/form.js';
 import {
   copyOnWriteUnsetPaths,
   get,
   isPlainObject,
   pathExists,
   setOwnKey,
-} from '../../utils/object';
-import { isRepeaterWidget } from '../../utils/repeater';
-import type { REPLACE_DEFINITION } from '../actions';
-import { type FormHealth, type PendingDefinition, type State } from '../model';
+} from '../../utils/object.js';
+import { isRepeaterWidget } from '../../utils/repeater.js';
+import type { REPLACE_DEFINITION } from '../actions.js';
+import { type FormHealth, type PendingDefinition, type State } from '../model.js';
 import {
   decodeDefinition,
   repeatedUidHealth,
   reportDefinitionIssues,
   unreadableDefinitionHealth,
-} from './initialize';
-import { deepEqual } from './utils';
+} from './initialize.js';
+import { deepEqual } from './utils.js';
 
 /** What a new definition does to the state of a form. */
 export type DefinitionReplacement =

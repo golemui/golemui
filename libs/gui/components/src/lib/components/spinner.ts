@@ -1,7 +1,7 @@
 import { html, LitElement } from 'lit';
 import { property } from 'lit/decorators.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { spinnerIcon } from '../utils/icons';
+import { spinnerIcon } from '../utils/icons.js';
 
 /**
  * An indeterminate spinner, for a wait of unknown length, such as results loading.

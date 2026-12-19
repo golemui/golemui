@@ -3,7 +3,7 @@ import { useInputWidget } from '@golemui/react';
 import type { DateRange, MultiRangeDatePickerProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
 import '../styles.scss';
-import { GuiMultiRangeDatePickerReact } from '../web-components';
+import { GuiMultiRangeDatePickerReact } from '../web-components.js';
 
 export function MultiRangeDatePicker(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<DateRange[]>;

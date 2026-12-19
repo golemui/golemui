@@ -1,8 +1,8 @@
 import { property } from 'lit/decorators.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { GuiList } from './list';
-import type { GuiVisibleItem, ListItem, OptionValue } from '../types';
-import { dispatch, dispatchValue, fires, valueEvents } from '../utils/events';
+import { GuiList } from './list.js';
+import type { GuiVisibleItem, ListItem, OptionValue } from '../types.js';
+import { dispatch, dispatchValue, fires, valueEvents } from '../utils/events.js';
 
 /**
  * Multi-select listbox. Same virtualization, keyboard navigation and focus

@@ -1,4 +1,4 @@
-import { isPlainObject } from '../../utils/object';
+import { isPlainObject } from '../../utils/object.js';
 
 export const hasWhen = (val: unknown): val is { when: string } => {
   return val !== undefined && typeof val === 'object' && val !== null && 'when' in val;

@@ -1,23 +1,23 @@
 import { html, nothing, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { cspStyleMap } from '@golemui/lit-utils';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { GUIEditSessionController } from '../controllers/edit-session.controller';
-import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
-import { GUIPartsController } from '../controllers/parts.controller';
-import { GUIPillsNavigationController } from '../controllers/pills-navigation.controller';
-import { renderGroupParts, type GUIPartsTemplateData } from '../utils/part-templates';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { GUIEditSessionController } from '../controllers/edit-session.controller.js';
+import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
+import { GUIPartsController } from '../controllers/parts.controller.js';
+import { GUIPillsNavigationController } from '../controllers/pills-navigation.controller.js';
+import { renderGroupParts, type GUIPartsTemplateData } from '../utils/part-templates.js';
 import {
   getTimeLocaleData,
   parseTimeGroup,
   timeBoundsError,
   type DateTimePartDescriptor,
   type DateTimePartType,
-} from '../utils/parts';
-import { commitRange, type RangeEndpoint } from '../utils/range-commit';
+} from '../utils/parts.js';
+import { commitRange, type RangeEndpoint } from '../utils/range-commit.js';
 import {
   buildPillItems,
   findRangeByKey,
@@ -26,7 +26,7 @@ import {
   removeRangeByKey,
   sameRanges,
   sortRangesByStart,
-} from '../utils/pill-ranges';
+} from '../utils/pill-ranges.js';
 import {
   compareISOTimes,
   formatISOTimeForLocale,
@@ -34,13 +34,13 @@ import {
   isTimeRangeDisabled,
   mergeTimeRanges,
   type HourFormat,
-} from '../utils/time';
-import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates';
-import './pills';
-import type { GuiPillEventDetail, GuiPillItem, GuiPillsDropdownEventDetail } from './pills';
-import type { TimeRange } from '../types';
-import { GuiFormControl, type GuiValidity } from '../gui-form-control';
-import { timeRangesValidity } from '../utils/range-validity';
+} from '../utils/time.js';
+import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
+import './pills.js';
+import type { GuiPillEventDetail, GuiPillItem, GuiPillsDropdownEventDetail } from './pills.js';
+import type { TimeRange } from '../types.js';
+import { GuiFormControl, type GuiValidity } from '../gui-form-control.js';
+import { timeRangesValidity } from '../utils/range-validity.js';
 import {
   dispatch,
   dispatchBlur,
@@ -49,8 +49,8 @@ import {
   fires,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { message, optionalName, requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { message, optionalName, requiredName } from '../utils/messages.js';
 
 /** What <gui-multi-range-time-input> renders besides the control state: its presentation props. */
 export type GuiMultiRangeTimeInputProps = {

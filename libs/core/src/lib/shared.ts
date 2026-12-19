@@ -1,5 +1,5 @@
-import { type ActionWidget, type FormWidget } from './form-widget';
-import { type INJECT_VALIDATION_ISSUES, type OVERRIDE_WIDGET_PROP } from './store/actions';
+import { type ActionWidget, type FormWidget } from './form-widget.js';
+import { type INJECT_VALIDATION_ISSUES, type OVERRIDE_WIDGET_PROP } from './store/actions.js';
 
 /**
  * The UI state name.

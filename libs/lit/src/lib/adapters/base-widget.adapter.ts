@@ -6,7 +6,7 @@ import {
 } from '@golemui/core';
 import { assertNoPropCollisions, toDomId } from '@golemui/core/internals';
 import { Subject, takeUntil } from 'rxjs';
-import { type LitFormContext } from '../context/form.context';
+import { type LitFormContext } from '../context/form.context.js';
 
 export abstract class BaseWidgetAdapter<F extends FormWidget> {
   context!: LitFormContext<WithWidget>;

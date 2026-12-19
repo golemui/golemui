@@ -1,7 +1,7 @@
-import { weekInfoData } from './week-info';
-import type { CompleteDateRange, DateRange } from '../types';
-import { requiredName } from './messages';
-import { completeRange } from './range-commit';
+import { weekInfoData } from './week-info.js';
+import type { CompleteDateRange, DateRange } from '../types.js';
+import { requiredName } from './messages.js';
+import { completeRange } from './range-commit.js';
 
 /**
  * Converts a Date object to a string formatted as an ISO 8601 date (YYYY-MM-DD).

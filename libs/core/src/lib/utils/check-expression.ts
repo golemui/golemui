@@ -1,7 +1,7 @@
 import { type AST, parse } from 'subscript/justin';
-import { errorCodes } from '../errors';
-import { isLiteral, listItems, withoutGroups } from './expression-ast';
-import { normalizeArrayIndexes } from './normalize-array-indexes';
+import { errorCodes } from '../errors.js';
+import { isLiteral, listItems, withoutGroups } from './expression-ast.js';
+import { normalizeArrayIndexes } from './normalize-array-indexes.js';
 
 /**
  * How the runtime treats the issues {@link checkExpression} finds, and an evaluation that passes

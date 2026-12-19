@@ -1,5 +1,5 @@
-export { updateListItems } from './lib/components/list-items';
-export { searchItems, itemLabel, selectedPills, type ItemFields } from './lib/utils/items';
+export { updateListItems } from './lib/components/list-items.js';
+export { searchItems, itemLabel, selectedPills, type ItemFields } from './lib/utils/items.js';
 export {
   createDateRange,
   getDateFormatParts,
@@ -15,9 +15,9 @@ export {
   mergeDateRanges,
   toISODateString,
   weekDaysOrder,
-} from './lib/utils/date';
-export { addErrors, addHint, addIcon, addLabel } from './lib/utils/templates';
-export type { ControlTemplateData } from './lib/utils/templates';
+} from './lib/utils/date.js';
+export { addErrors, addHint, addIcon, addLabel } from './lib/utils/templates.js';
+export type { ControlTemplateData } from './lib/utils/templates.js';
 export {
   buildTimeOptions,
   compareISOTimes,
@@ -37,12 +37,12 @@ export {
   type HourFormat,
   type TimeOption,
   type TimeRange,
-} from './lib/utils/time';
-export type { TabsEventDetail, AccordionEventDetail } from './lib/widget-event.details';
-export { configureMessages, interpolate, message } from './lib/utils/messages';
+} from './lib/utils/time.js';
+export type { TabsEventDetail, AccordionEventDetail } from './lib/widget-event.details.js';
+export { configureMessages, interpolate, message } from './lib/utils/messages.js';
 // Checks an href before it reaches the page: gui-link renders it, and the Forms adapters may reuse it.
-export { safeHref } from './lib/utils/url';
+export { safeHref } from './lib/utils/url.js';
 // Places floating elements next to their anchors. The playground forces its measuring path.
-export { GUIAnchorController } from './lib/controllers/anchor.controller';
+export { GUIAnchorController } from './lib/controllers/anchor.controller.js';
 // Floats a field's panel in the top layer: the Forms adapters' own dropdowns use it.
-export { GUIFloatingPanel } from './lib/controllers/floating-panel';
+export { GUIFloatingPanel } from './lib/controllers/floating-panel.js';

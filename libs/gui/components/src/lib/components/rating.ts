@@ -2,13 +2,13 @@ import { html, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { type GuiValidity, GuiFormControl } from '../gui-form-control';
-import { dispatchBlur, dispatchValue, valueEvents } from '../utils/events';
-import { starIcon } from '../utils/icons';
-import { requiredName } from '../utils/messages';
-import { isRealNumber } from '../utils/numeric';
-import { addErrors, addLabel, type ControlTemplateData, showsErrors } from '../utils/templates';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { type GuiValidity, GuiFormControl } from '../gui-form-control.js';
+import { dispatchBlur, dispatchValue, valueEvents } from '../utils/events.js';
+import { starIcon } from '../utils/icons.js';
+import { requiredName } from '../utils/messages.js';
+import { isRealNumber } from '../utils/numeric.js';
+import { addErrors, addLabel, type ControlTemplateData, showsErrors } from '../utils/templates.js';
 
 const DEFAULT_MAX = 5;
 

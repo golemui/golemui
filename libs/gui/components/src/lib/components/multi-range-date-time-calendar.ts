@@ -1,38 +1,38 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { GUIEditSessionController } from '../controllers/edit-session.controller';
-import './pills';
-import type { GuiPillEventDetail, GuiPillItem } from './pills';
-import { toISODateString } from '../utils/date';
+import { GUIEditSessionController } from '../controllers/edit-session.controller.js';
+import './pills.js';
+import type { GuiPillEventDetail, GuiPillItem } from './pills.js';
+import { toISODateString } from '../utils/date.js';
 import {
   buildPillItems,
   findRangeByKey,
   removeRangeByKey,
   sameRanges,
   sortRangesByStart,
-} from '../utils/pill-ranges';
+} from '../utils/pill-ranges.js';
 import {
   formatISODateTimeForLocale,
   mergeDateTimeRanges,
   parseISODateTimeString,
   resolveHourFormat,
-} from '../utils/time';
-import { idleRangeSelection } from '../utils/range-selection';
-import type { DateTimeRange } from '../types';
+} from '../utils/time.js';
+import { idleRangeSelection } from '../utils/range-selection.js';
+import type { DateTimeRange } from '../types.js';
 import {
   GuiRangeDateTimeCalendarBase,
   type DayBadge,
   type RangeDateTimeCalendarDay,
-} from './range-date-time-calendar-base';
+} from './range-date-time-calendar-base.js';
 import {
   fires,
   stopPropagation,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { message, requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { message, requiredName } from '../utils/messages.js';
 
 /**
  * A calendar with start and end time pickers, to pick one or more date-time ranges.

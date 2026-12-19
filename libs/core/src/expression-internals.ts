@@ -7,13 +7,13 @@
 // imports internals.ts and loads no evaluator.
 
 // `compileExpression` and a `strict` evaluation throw the error class, so a caller needs it.
-export { ExpressionRejectedError, parseAndCheckExpression } from './lib/utils/check-expression';
+export { ExpressionRejectedError, parseAndCheckExpression } from './lib/utils/check-expression.js';
 // The types of the issues and of the policy too, so that a caller needs one import.
 export type {
   CheckedExpression,
   ExpressionIssue,
   ExpressionNode,
   ExpressionPolicy,
-} from './lib/utils/check-expression';
-export { compileExpression } from './lib/utils/justin';
-export type { ExpressionEvaluator } from './lib/utils/justin';
+} from './lib/utils/check-expression.js';
+export { compileExpression } from './lib/utils/justin.js';
+export type { ExpressionEvaluator } from './lib/utils/justin.js';

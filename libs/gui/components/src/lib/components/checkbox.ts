@@ -1,12 +1,12 @@
-import { GUIAriaController } from '../controllers/aria.controller';
+import { GUIAriaController } from '../controllers/aria.controller.js';
 import { html, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { addErrors, requiredMarker, type ControlTemplateData } from '../utils/templates';
-import { GuiFormControl } from '../gui-form-control';
-import { dispatchBlur, dispatchValue, valueEvents } from '../utils/events';
-import { booleanAttribute } from '../utils/converters';
+import { addErrors, requiredMarker, type ControlTemplateData } from '../utils/templates.js';
+import { GuiFormControl } from '../gui-form-control.js';
+import { dispatchBlur, dispatchValue, valueEvents } from '../utils/events.js';
+import { booleanAttribute } from '../utils/converters.js';
 
 /** What <gui-checkbox> renders besides the control state: its presentation props. */
 export type GuiCheckboxProps = {

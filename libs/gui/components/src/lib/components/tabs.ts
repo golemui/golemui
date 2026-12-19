@@ -1,15 +1,15 @@
 import { ReactiveElement, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { GUIRovingFocusController } from '../controllers/roving-focus.controller';
-import { ensureId, syncAttribute } from '../utils/attributes';
-import { fires } from '../utils/events';
-import type { GuiTab } from './tab';
-import type { GuiTabList } from './tab-list';
-import type { GuiTabPanel } from './tab-panel';
-import './tab';
-import './tab-list';
-import './tab-panel';
+import { GUIRovingFocusController } from '../controllers/roving-focus.controller.js';
+import { ensureId, syncAttribute } from '../utils/attributes.js';
+import { fires } from '../utils/events.js';
+import type { GuiTab } from './tab.js';
+import type { GuiTabList } from './tab-list.js';
+import type { GuiTabPanel } from './tab-panel.js';
+import './tab.js';
+import './tab-list.js';
+import './tab-panel.js';
 
 /** The detail of `gui-tab-change`: the `panel` of the tab the user selected. */
 export type GuiTabChangeEventDetail = { value: string };

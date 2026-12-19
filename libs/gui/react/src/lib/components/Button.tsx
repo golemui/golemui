@@ -1,6 +1,6 @@
 import type { ActionWidget, WithWidget } from '@golemui/core';
 import { useActionWidget } from '@golemui/react';
-import { GuiButtonReact, GuiTooltipReact } from '../web-components';
+import { GuiButtonReact, GuiTooltipReact } from '../web-components.js';
 import '../styles.scss';
 import { widgetTooltip, type ButtonProps } from '@golemui/gui-shared/internals';
 

@@ -2,7 +2,7 @@ import type { InputWidget, Validator, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/react';
 import type { TagsProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
-import { GuiTagsReact } from '../web-components';
+import { GuiTagsReact } from '../web-components.js';
 import '../styles.scss';
 
 export function Tags(widgetInstance: WithWidget) {

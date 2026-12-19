@@ -1,6 +1,6 @@
 import type { FormInitConfig, ValidatorFn, WithWidget } from '@golemui/core';
-import type { FormElement } from '../components/form/form.element';
-import type { Type } from '../utils/type';
+import type { FormElement } from '../components/form/form.element.js';
+import type { Type } from '../utils/type.js';
 
 /**
  * Client entry point for a server-rendered GolemUI form.

@@ -1,4 +1,4 @@
-import { type DotPath } from '../shared';
+import { type DotPath } from '../shared.js';
 
 /**
  * Retrieves a value from a nested object using a dot-separated path.

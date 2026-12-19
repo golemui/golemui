@@ -1,19 +1,19 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
-import { messageOfThrownValue } from '../../errors';
+import { messageOfThrownValue } from '../../errors.js';
 import {
   isStandardValidateSuccess,
   schemaSettlementOf,
   standardValidate,
   type ValidatorFn,
-} from '../../form-validator';
-import { type InputWidget, isInputWidget } from '../../form-widget';
-import { type I18nTranslator } from '../../i18n';
-import { withValidatorErrors } from '../../instances/errors-of-tree';
-import { forEachInstance } from '../../instances/widget-instance';
-import { type DotPath, type ValidationStatus } from '../../shared';
-import { zipEvery } from '../../utils/array';
-import { get } from '../../utils/object';
-import { type State } from '../model';
+} from '../../form-validator.js';
+import { type InputWidget, isInputWidget } from '../../form-widget.js';
+import { type I18nTranslator } from '../../i18n.js';
+import { withValidatorErrors } from '../../instances/errors-of-tree.js';
+import { forEachInstance } from '../../instances/widget-instance.js';
+import { type DotPath, type ValidationStatus } from '../../shared.js';
+import { zipEvery } from '../../utils/array.js';
+import { get } from '../../utils/object.js';
+import { type State } from '../model.js';
 
 /**
  * The validation message of an input whose validator threw. The user sees it at the field. The

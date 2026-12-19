@@ -1,5 +1,6 @@
 import nx from '@nx/eslint-plugin';
 import baseConfig from '../../eslint.config.mjs';
+import relativeImportExtensions from '../../tools/eslint/relative-import-extensions.mjs';
 
 export default [
   ...baseConfig,
@@ -34,4 +35,6 @@ export default [
       parser: await import('jsonc-eslint-parser'),
     },
   },
+  // After the React preset of Nx, which sets the same rule.
+  ...relativeImportExtensions,
 ];

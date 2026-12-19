@@ -19,7 +19,7 @@ import {
   VALIDATORS_SCHEMA,
   WIDGETS_SCHEMA,
   type WidgetSchema,
-} from './index';
+} from './index.js';
 
 const DERIVED_SCHEMA_ID_BASE = 'https://golemui.com/schemas/gui/mcp/';
 

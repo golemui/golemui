@@ -1,7 +1,9 @@
 import baseConfig from '../../../eslint.config.mjs';
+import relativeImportExtensions from '../../../tools/eslint/relative-import-extensions.mjs';
 
 export default [
   ...baseConfig,
+  ...relativeImportExtensions,
   {
     // Built by the nx target generate-validators, not hand-written.
     ignores: ['**/schemas/generated/**/*.js'],

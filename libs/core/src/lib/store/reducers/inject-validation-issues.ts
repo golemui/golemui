@@ -1,6 +1,6 @@
-import { type DotPath } from '../../shared';
-import { type INJECT_VALIDATION_ISSUES } from '../actions';
-import { type State } from '../model';
+import { type DotPath } from '../../shared.js';
+import { type INJECT_VALIDATION_ISSUES } from '../actions.js';
+import { type State } from '../model.js';
 
 export function injectValidationIssues(state: State, action: INJECT_VALIDATION_ISSUES): State {
   const { path, issues, reportedByWidget } = action.payload;

@@ -1,11 +1,11 @@
-import { GuiErrorsReact, GuiLabelReact, GuiListReact } from '../web-components';
+import { GuiErrorsReact, GuiLabelReact, GuiListReact } from '../web-components.js';
 import React, { useCallback, useRef, useState } from 'react';
 import type { InputWidget, Validator, WithWidget } from '@golemui/core';
 import { useInputWidget, useItemRenderer } from '@golemui/react';
 import type { ListProps, OptionValue } from '@golemui/gui-shared/internals';
-import { DefaultListItemRenderer } from './item-renderers/DefaultListItemRenderer';
-import { type ListItemRendererProps } from './item-renderers/props';
-import { useBrowserLayoutEffect } from './shared/use-browser-layout-effect';
+import { DefaultListItemRenderer } from './item-renderers/DefaultListItemRenderer.js';
+import { type ListItemRendererProps } from './item-renderers/props.js';
+import { useBrowserLayoutEffect } from './shared/use-browser-layout-effect.js';
 import type { GuiList } from '@golemui/gui-components/list';
 import type { GuiVisibleItem } from '@golemui/gui-components';
 

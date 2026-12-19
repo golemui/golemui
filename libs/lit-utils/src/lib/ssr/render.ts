@@ -3,14 +3,20 @@
 import { LitElementRenderer, render } from '@lit-labs/ssr';
 import { collectResult, collectResultSync } from '@lit-labs/ssr/lib/render-result.js';
 import { html, unsafeStatic } from 'lit/static-html.js';
-import { serverRenderedClass } from '../define';
+import { serverRenderedClass } from '../define.js';
 import {
   type ElementRenderValues,
   type RenderedElement,
   setServerElementRenderer,
-} from '../server-renderer';
-import { cleanServerMarkup, isElement, nodesOf, parseMarkup, type MarkupElement } from './markup';
-import { installLitSsrSupport, RegisteredElementRenderer } from './support';
+} from '../server-renderer.js';
+import {
+  cleanServerMarkup,
+  isElement,
+  nodesOf,
+  parseMarkup,
+  type MarkupElement,
+} from './markup.js';
+import { installLitSsrSupport, RegisteredElementRenderer } from './support.js';
 
 /**
  * Renders a lit template to an HTML string in plain Node.

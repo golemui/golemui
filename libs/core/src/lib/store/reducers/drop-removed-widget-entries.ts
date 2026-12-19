@@ -1,6 +1,6 @@
-import { forEachInstance, type WidgetInstanceTree } from '../../instances/widget-instance';
-import { type DotPath, type Uid } from '../../shared';
-import { type State } from '../model';
+import { forEachInstance, type WidgetInstanceTree } from '../../instances/widget-instance.js';
+import { type DotPath, type Uid } from '../../shared.js';
+import { type State } from '../model.js';
 
 /**
  * Removes the entries that belong to widgets the current data no longer produces, for example

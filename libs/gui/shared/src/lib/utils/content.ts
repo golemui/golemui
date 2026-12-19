@@ -5,7 +5,7 @@
  * The tags and classes the four adapters render for them, from the GolemUI Components classes
  * `.gui-typography` and `.gui-image`.
  */
-import type { ImageProps, TypographyVariant } from '../widget.props';
+import type { ImageProps, TypographyVariant } from '../widget.props.js';
 
 const HEADINGS = new Set<TypographyVariant>(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
 const TEXT_VARIANTS = new Set<TypographyVariant>(['body', 'small']);

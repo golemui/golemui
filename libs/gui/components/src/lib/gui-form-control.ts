@@ -1,7 +1,7 @@
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from './utils/converters';
-import { GuiElement } from './gui-element';
-import { requiredName } from './utils/messages';
+import { booleanAttribute } from './utils/converters.js';
+import { GuiElement } from './gui-element.js';
+import { requiredName } from './utils/messages.js';
 
 /** Why a control's value is invalid, see {@link GuiFormControl.validate}. */
 export type GuiValidity = { flags: ValidityStateFlags; message: string };

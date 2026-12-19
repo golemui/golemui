@@ -1,5 +1,5 @@
 import { isI18nParamExpression } from '@golemui/core/internals';
-import { runtimeExpressionFindings } from '../shared/lint/reactive-expressions';
+import { runtimeExpressionFindings } from '../shared/lint/reactive-expressions.js';
 
 export type InterpolationFinding = {
   path: string;

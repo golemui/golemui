@@ -2,15 +2,15 @@ import { html } from 'lit';
 import { property } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { safeDefine } from '@golemui/lit-utils';
-import './multi-list';
-import './multi-select-trigger';
-import type { GuiMultiSelectTrigger } from './multi-select-trigger';
-import type { GuiPillEventDetail, GuiPillsDropdownEventDetail } from './pills';
-import { GuiDropdown, type GuiFilterEventDetail } from './dropdown';
-import type { OptionValue } from '../types';
-import { dispatchValue, fires, valueEvents } from '../utils/events';
-import { selectedPills } from '../utils/items';
-import type { addIcon } from '../utils/templates';
+import './multi-list.js';
+import './multi-select-trigger.js';
+import type { GuiMultiSelectTrigger } from './multi-select-trigger.js';
+import type { GuiPillEventDetail, GuiPillsDropdownEventDetail } from './pills.js';
+import { GuiDropdown, type GuiFilterEventDetail } from './dropdown.js';
+import type { OptionValue } from '../types.js';
+import { dispatchValue, fires, valueEvents } from '../utils/events.js';
+import { selectedPills } from '../utils/items.js';
+import type { addIcon } from '../utils/templates.js';
 
 /**
  * A text field that searches a list of items and picks several, shown as pills. Its value is

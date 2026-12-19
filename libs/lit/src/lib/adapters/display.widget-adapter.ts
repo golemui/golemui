@@ -1,6 +1,6 @@
 import type { DisplayWidget, DisplayWidgetTemplateData } from '@golemui/core';
 import { createContext } from '@lit/context';
-import { BaseWidgetAdapter } from './base-widget.adapter';
+import { BaseWidgetAdapter } from './base-widget.adapter.js';
 
 export const displayWidgetContext =
   createContext<DisplayWidgetAdapter<any>>('guiDisplayWidgetAdapter');

@@ -3,10 +3,10 @@ import { property } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { addErrors, addIcon, addLabel, type ControlTemplateData } from '../utils/templates';
-import { GuiFormControl } from '../gui-form-control';
-import { dispatchBlur, dispatchChange, dispatchValue, valueEvents } from '../utils/events';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { addErrors, addIcon, addLabel, type ControlTemplateData } from '../utils/templates.js';
+import { GuiFormControl } from '../gui-form-control.js';
+import { dispatchBlur, dispatchChange, dispatchValue, valueEvents } from '../utils/events.js';
 
 /** What <gui-textinput> renders besides the control state: its presentation props. */
 export type GuiTextinputProps = {

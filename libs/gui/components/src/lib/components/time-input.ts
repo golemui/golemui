@@ -1,12 +1,12 @@
 import { html, nothing, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
-import { GUIPartsController } from '../controllers/parts.controller';
-import { renderGroupParts, type GUIPartsTemplateData } from '../utils/part-templates';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
+import { GUIPartsController } from '../controllers/parts.controller.js';
+import { renderGroupParts, type GUIPartsTemplateData } from '../utils/part-templates.js';
 import {
   getTimeLocaleData,
   parseTimeGroup,
@@ -16,12 +16,12 @@ import {
   type GroupCompleteness,
   type GroupParseResult,
   type TimeLocaleData,
-} from '../utils/parts';
+} from '../utils/parts.js';
 
 const TIME_PART_TYPES: readonly DateTimePartType[] = ['hour', 'minute'];
-import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates';
-import { getTimeFormatParts, type HourFormat } from '../utils/time';
-import { boundsValidity, GuiFormControl, type GuiValidity } from '../gui-form-control';
+import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
+import { getTimeFormatParts, type HourFormat } from '../utils/time.js';
+import { boundsValidity, GuiFormControl, type GuiValidity } from '../gui-form-control.js';
 import {
   dispatch,
   dispatchBlur,
@@ -30,8 +30,8 @@ import {
   fires,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { message, requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { message, requiredName } from '../utils/messages.js';
 
 /** What <gui-time-input> renders besides the control state: its presentation props. */
 export type GuiTimeProps = {

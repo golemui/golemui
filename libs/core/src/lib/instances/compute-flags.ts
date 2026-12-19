@@ -2,15 +2,15 @@ import {
   type CompiledConditions,
   type CompiledWidget,
   type ExpressionScope,
-} from '../compile/compiled-form';
-import { scopeOfRow } from './row-scope';
-import { FailedField, failureOfConditions, type WidgetFailure } from './widget-error';
+} from '../compile/compiled-form.js';
+import { scopeOfRow } from './row-scope.js';
+import { FailedField, failureOfConditions, type WidgetFailure } from './widget-error.js';
 import {
   previousIfSameInstances,
   type WidgetFlags,
   type WidgetInstance,
   type WidgetInstanceTree,
-} from './widget-instance';
+} from './widget-instance.js';
 
 // Every widget below a hidden widget has these flags. One object, so it is never built again.
 const HIDDEN_BY_A_WIDGET_ABOVE: WidgetFlags = Object.freeze({ hidden: true });

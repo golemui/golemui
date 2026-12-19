@@ -3,10 +3,17 @@ import { defineConfig } from 'cypress';
 import { fileURLToPath } from 'node:url';
 
 const configFilename = fileURLToPath(import.meta.url);
+const preset = nxComponentTestingPreset(configFilename);
 
 export default defineConfig({
   component: {
-    ...nxComponentTestingPreset(configFilename),
+    ...preset,
+    devServer: {
+      ...preset.devServer,
+      // The library sources import `./name.js`, and the file is `name.ts`. The preset does not
+      // read the webpack file of the playground.
+      webpackConfig: { resolve: { extensionAlias: { '.js': ['.ts', '.js'] } } },
+    },
     specPattern: ['cypress/test/**/*.cy.ts'],
     justInTimeCompile: false,
     numTestsKeptInMemory: 0,

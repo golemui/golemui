@@ -11,13 +11,13 @@ import { property, state } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
 import { html as staticHtml, unsafeStatic } from 'lit/static-html.js';
 import { filter, skip, take } from 'rxjs';
-import { BaseWidgetAdapter } from '../adapters/base-widget.adapter';
+import { BaseWidgetAdapter } from '../adapters/base-widget.adapter.js';
 import {
   defaultWidgetErrorFallback,
   type WidgetErrorFallback,
-} from '../components/widget/widget-error-fallback';
-import { formContext, type LitFormContext } from '../context/form.context';
-import { widgetErrorFallbackContext } from '../context/widget-error-fallback.context';
+} from '../components/widget/widget-error-fallback.js';
+import { formContext, type LitFormContext } from '../context/form.context.js';
+import { widgetErrorFallbackContext } from '../context/widget-error-fallback.context.js';
 import { tagNameOf } from '@golemui/lit-utils';
 
 // Static template identity is derived from the strings, so one value per tag is enough.

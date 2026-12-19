@@ -1,4 +1,4 @@
-import { type FormWidget } from '../form-widget';
+import { type FormWidget } from '../form-widget.js';
 
 /**
  * Map of widget type to a lazy component loader. This is the shape of

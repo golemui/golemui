@@ -1,29 +1,29 @@
 import { html, nothing, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
-import { GUIPartsController } from '../controllers/parts.controller';
-import { completeDateRange, getDateFormatParts, toISODateString } from '../utils/date';
-import { renderGroupParts, type GUIPartsTemplateData } from '../utils/part-templates';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
+import { GUIPartsController } from '../controllers/parts.controller.js';
+import { completeDateRange, getDateFormatParts, toISODateString } from '../utils/date.js';
+import { renderGroupParts, type GUIPartsTemplateData } from '../utils/part-templates.js';
 import {
   dateInputPartDescriptors,
   parseDateGroup,
   type DateTimePartDescriptor,
   type DateTimePartType,
   type GroupCompleteness,
-} from '../utils/parts';
+} from '../utils/parts.js';
 import {
   orderEndpoints,
   resolveRangeEndpoints,
   type RangeEndpoint,
   type RangeEndpointsResult,
-} from '../utils/range-commit';
-import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates';
-import type { CompleteDateRange } from '../types';
-import { GuiFormControl, type GuiValidity } from '../gui-form-control';
+} from '../utils/range-commit.js';
+import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
+import type { CompleteDateRange } from '../types.js';
+import { GuiFormControl, type GuiValidity } from '../gui-form-control.js';
 import {
   dispatch,
   dispatchInputError,
@@ -32,8 +32,8 @@ import {
   fires,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { message, optionalName, requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { message, optionalName, requiredName } from '../utils/messages.js';
 
 const DATE_PART_TYPES: readonly DateTimePartType[] = ['day', 'month', 'year'];
 

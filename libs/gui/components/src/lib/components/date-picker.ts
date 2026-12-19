@@ -1,17 +1,17 @@
 import { html, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import './date-input';
-import './calendar';
-import type { GuiDate } from './date-input';
-import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
-import { fieldPanel, GUIPopupController } from '../controllers/popup.controller';
-import { dateBoundsError } from '../utils/date';
-import { addErrors, addIcon, addLabel, addPickerPanel } from '../utils/templates';
-import type { DateRange } from '../types';
-import { boundsValidity, GuiFormControl, type GuiValidity } from '../gui-form-control';
+import './date-input.js';
+import './calendar.js';
+import type { GuiDate } from './date-input.js';
+import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
+import { fieldPanel, GUIPopupController } from '../controllers/popup.controller.js';
+import { dateBoundsError } from '../utils/date.js';
+import { addErrors, addIcon, addLabel, addPickerPanel } from '../utils/templates.js';
+import type { DateRange } from '../types.js';
+import { boundsValidity, GuiFormControl, type GuiValidity } from '../gui-form-control.js';
 import {
   dispatchBlur,
   dispatchChange,
@@ -21,8 +21,8 @@ import {
   stopPropagation,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { requiredName } from '../utils/messages.js';
 
 /**
  * A date field with a calendar popup.

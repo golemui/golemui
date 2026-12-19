@@ -2,7 +2,7 @@ import type { InputWidget, Validator, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/react';
 import type { OptionValue, SelectProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
-import { GuiSelectReact } from '../web-components';
+import { GuiSelectReact } from '../web-components.js';
 import '../styles.scss';
 
 export function Select(widgetInstance: WithWidget) {

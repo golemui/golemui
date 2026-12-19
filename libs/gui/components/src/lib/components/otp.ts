@@ -3,12 +3,12 @@ import { property } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { live } from 'lit/directives/live.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { GuiFormControl, type GuiValidity } from '../gui-form-control';
-import { warnInDevelopment } from '../utils/dev';
-import { dispatchBlur, dispatchChange, dispatchValue, valueEvents } from '../utils/events';
-import { requiredName } from '../utils/messages';
-import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { GuiFormControl, type GuiValidity } from '../gui-form-control.js';
+import { warnInDevelopment } from '../utils/dev.js';
+import { dispatchBlur, dispatchChange, dispatchValue, valueEvents } from '../utils/events.js';
+import { requiredName } from '../utils/messages.js';
+import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
 
 const DEFAULT_LENGTH = 6;
 

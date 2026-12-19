@@ -1,6 +1,6 @@
 import { distinctUntilChanged, map, type Observable, pipe } from 'rxjs';
-import { type WidgetErrors } from '../instances/widget-error';
-import { type State } from './model';
+import { type WidgetErrors } from '../instances/widget-error.js';
+import { type State } from './model.js';
 
 // --------------------------------
 //

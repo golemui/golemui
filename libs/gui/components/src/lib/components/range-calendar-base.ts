@@ -1,42 +1,42 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
-import { booleanAttribute } from '../utils/converters';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { GUICalendarKeyboardController } from '../controllers/calendar-keyboard.controller';
-import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
-import { GUIMonthNavigationController } from '../controllers/month-navigation.controller';
+import { booleanAttribute } from '../utils/converters.js';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { GUICalendarKeyboardController } from '../controllers/calendar-keyboard.controller.js';
+import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
+import { GUIMonthNavigationController } from '../controllers/month-navigation.controller.js';
 import {
   getDayLabel,
   getFullDateLabel,
   parseISODateString,
   rangeSpansDisabledDay,
   toISODateString,
-} from '../utils/date';
+} from '../utils/date.js';
 import {
   renderCalendarChrome,
   renderCalendarMonthPanel,
   renderCalendarPanelBody,
-} from '../utils/calendar-templates';
+} from '../utils/calendar-templates.js';
 import {
   buildMonthDays,
   computeDayStatus,
   orderedDaySpan,
   type DaySpan,
   focusTargetISO,
-} from '../utils/day-status';
+} from '../utils/day-status.js';
 import {
   idleRangeSelection,
   reduceRangeSelection,
   selectionPreviewSpan,
   workingPhase,
   type RangeSelectionState,
-} from '../utils/range-selection';
-import type { DateRange } from '../types';
-import { GuiFormControl, type GuiValidity } from '../gui-form-control';
-import { dateRangesValidity } from '../utils/range-validity';
-import { dispatch, dispatchBlur } from '../utils/events';
-import { requiredName } from '../utils/messages';
+} from '../utils/range-selection.js';
+import type { DateRange } from '../types.js';
+import { GuiFormControl, type GuiValidity } from '../gui-form-control.js';
+import { dateRangesValidity } from '../utils/range-validity.js';
+import { dispatch, dispatchBlur } from '../utils/events.js';
+import { requiredName } from '../utils/messages.js';
 
 /** One day of a range calendar's grid, with how the ranges and the pick paint it. */
 export interface RangeCalendarDay {

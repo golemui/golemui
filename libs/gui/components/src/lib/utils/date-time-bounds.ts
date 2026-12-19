@@ -1,13 +1,13 @@
-import type { DateRange, DisabledTimeRange } from '../types';
-import { dateBoundsError, toISODateString } from './date';
-import { requiredName } from './messages';
-import { timeBoundsError } from './parts';
+import type { DateRange, DisabledTimeRange } from '../types.js';
+import { dateBoundsError, toISODateString } from './date.js';
+import { requiredName } from './messages.js';
+import { timeBoundsError } from './parts.js';
 import {
   isTimeDisabled,
   parseISODateTimeString,
   resolveDisabledTimeRangesForDate,
   toISOTimeString,
-} from './time';
+} from './time.js';
 
 /** The bounds of a date and time value, with optional message overrides. */
 export interface DateTimeValueBounds {

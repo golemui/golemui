@@ -25,7 +25,7 @@
     ]
   },
   "targetDefaults": {
-    "@angular-devkit/build-angular:browser": {
+    "@nx/angular:webpack-browser": {
       "cache": true,
       "dependsOn": ["^build"],
       "inputs": ["production", "^production"]
@@ -36,7 +36,8 @@
         "default",
         "{workspaceRoot}/.eslintrc.json",
         "{workspaceRoot}/.eslintignore",
-        "{workspaceRoot}/eslint.config.mjs"
+        "{workspaceRoot}/eslint.config.mjs",
+        "{workspaceRoot}/tools/eslint/**/*"
       ]
     },
     "@nx/vitest:test": {

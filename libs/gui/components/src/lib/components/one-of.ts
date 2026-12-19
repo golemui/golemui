@@ -1,4 +1,4 @@
-import type { Option, OptionInput, OptionValue } from '../types';
+import type { Option, OptionInput, OptionValue } from '../types.js';
 
 /** The fields that map an object's properties to an option's label and value. */
 export type OptionFields = {

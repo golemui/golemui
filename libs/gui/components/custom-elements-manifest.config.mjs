@@ -72,7 +72,7 @@ function vueTypesPlugin() {
       const imports = [];
       const components = [];
       for (const module of customElementsManifest.modules) {
-        const path = `./${module.path.replace(/^src\//, '').replace(/\.ts$/, '')}`;
+        const path = `./${module.path.replace(/^src\//, '').replace(/\.ts$/, '.js')}`;
         for (const declaration of module.declarations ?? []) {
           if (!declaration.tagName) continue;
           const { name, tagName } = declaration;
@@ -99,7 +99,7 @@ function vueTypesPlugin() {
 
       const typings = `// Generated from the element sources by custom-elements-manifest.config.mjs.
 import type { EmitFn, PublicProps } from 'vue';
-import type { GuiEventMap } from './index';
+import type { GuiEventMap } from './index.js';
 ${imports.sort().join('\n')}
 
 /** A GolemUI element in Vue templates: its props and its \`@gui-*\` events, typed. */

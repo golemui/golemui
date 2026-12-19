@@ -1,8 +1,8 @@
-import { isInputWidget } from '../../form-widget';
-import { buildWidgetInstances } from '../../instances/build-instances';
-import { forEachInstance } from '../../instances/widget-instance';
-import { cloneObject, copyOnWriteSet, pathExists } from '../../utils/object';
-import { type State } from '../model';
+import { isInputWidget } from '../../form-widget.js';
+import { buildWidgetInstances } from '../../instances/build-instances.js';
+import { forEachInstance } from '../../instances/widget-instance.js';
+import { cloneObject, copyOnWriteSet, pathExists } from '../../utils/object.js';
+import { type State } from '../model.js';
 
 // A default value can create repeater rows whose inputs have defaults of their own, so the
 // walk repeats until nothing is written. Templates are finite, the cap is only a safety net.

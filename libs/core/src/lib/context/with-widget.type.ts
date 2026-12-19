@@ -1,4 +1,4 @@
-import { type FormWidget } from '../form-widget';
+import { type FormWidget } from '../form-widget.js';
 
 /**
  * Contract implemented by every widget component: the component receives the widget

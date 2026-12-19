@@ -1,5 +1,5 @@
-import { GET_CONCEPT_TOOL, getConcept } from './get-concept';
-import { defineTool, type ToolEntry } from './tool';
+import { GET_CONCEPT_TOOL, getConcept } from './get-concept.js';
+import { defineTool, type ToolEntry } from './tool.js';
 
 /**
  * Cross-cutting reference tools. `get_concept` explains behavior that spans widgets

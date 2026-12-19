@@ -2,7 +2,7 @@ import type { InputWidget, Validator, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/react';
 import type { DateTimeRange, MultiRangeDateTimeCalendarProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
-import { GuiMultiRangeDateTimeCalendarReact } from '../web-components';
+import { GuiMultiRangeDateTimeCalendarReact } from '../web-components.js';
 import '../styles.scss';
 
 export function MultiRangeDateTimeCalendar(widgetInstance: WithWidget) {

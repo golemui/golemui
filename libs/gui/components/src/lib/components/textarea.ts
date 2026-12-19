@@ -1,14 +1,14 @@
 import { html, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { live } from 'lit/directives/live.js';
 import { cspStyleMap } from '@golemui/lit-utils';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates';
-import { GuiFormControl } from '../gui-form-control';
-import { dispatchBlur, dispatchChange, dispatchValue, valueEvents } from '../utils/events';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
+import { GuiFormControl } from '../gui-form-control.js';
+import { dispatchBlur, dispatchChange, dispatchValue, valueEvents } from '../utils/events.js';
 
 /** What <gui-textarea> renders besides the control state: its presentation props. */
 export type GuiTextareaProps = {

@@ -1,5 +1,10 @@
-import { type FormWidget, isInputWidget, isLayoutWidget, type LayoutWidget } from '../form-widget';
-import { childPositionUid, ROOT_POSITION_UID, templatePositionUid } from './widget-uid';
+import {
+  type FormWidget,
+  isInputWidget,
+  isLayoutWidget,
+  type LayoutWidget,
+} from '../form-widget.js';
+import { childPositionUid, ROOT_POSITION_UID, templatePositionUid } from './widget-uid.js';
 
 /**
  * Assigns a position-based uid to every widget in the tree that has none, e.g. '#0.2.t.1'

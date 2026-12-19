@@ -2,7 +2,7 @@ import type { InputWidget, Validator, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/react';
 import type { CompleteDateRange, RangeDateInputProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
-import { GuiRangeDateReact } from '../web-components';
+import { GuiRangeDateReact } from '../web-components.js';
 import '../styles.scss';
 
 export function RangeDateInput(widgetInstance: WithWidget) {

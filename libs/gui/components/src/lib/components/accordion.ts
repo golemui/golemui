@@ -1,10 +1,10 @@
 import { ReactiveElement } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { dispatchToggle, fires, type GuiToggleEventDetail } from '../utils/events';
-import type { GuiAccordionItem } from './accordion-item';
-import './accordion-item';
+import { dispatchToggle, fires, type GuiToggleEventDetail } from '../utils/events.js';
+import type { GuiAccordionItem } from './accordion-item.js';
+import './accordion-item.js';
 
 /**
  * An accordion of `gui-accordion-item`s. Opening an item closes the others, unless `multiple` is

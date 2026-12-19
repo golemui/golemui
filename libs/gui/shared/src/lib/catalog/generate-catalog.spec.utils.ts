@@ -4,9 +4,9 @@ import {
   buildCatalog,
   type BuiltCatalog,
   type WidgetList,
-} from '../../../tools/catalog/build-catalog';
-import { createSchemaDocuments } from '../../../tools/catalog/schema-documents';
-import { type EventTables, guiEventTables } from '../../../tools/catalog/widget-events';
+} from '../../../tools/catalog/build-catalog.js';
+import { createSchemaDocuments } from '../../../tools/catalog/schema-documents.js';
+import { type EventTables, guiEventTables } from '../../../tools/catalog/widget-events.js';
 
 /** A schema file that a spec writes. */
 export type SchemaFile = { readonly $id: string; readonly [keyword: string]: unknown };

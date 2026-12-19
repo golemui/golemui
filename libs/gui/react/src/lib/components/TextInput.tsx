@@ -2,7 +2,7 @@ import type { InputWidget, Validator, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/react';
 import type { TextinputProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
-import { GuiTextinputReact } from '../web-components';
+import { GuiTextinputReact } from '../web-components.js';
 import '../styles.scss';
 
 export function TextInput(widgetInstance: WithWidget) {

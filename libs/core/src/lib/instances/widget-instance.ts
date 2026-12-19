@@ -1,12 +1,12 @@
-import { type FormWidget } from '../form-widget';
-import { type DotPath, type Uid } from '../shared';
-import { type DerivedWidget } from '../store/model';
+import { type FormWidget } from '../form-widget.js';
+import { type DotPath, type Uid } from '../shared.js';
+import { type DerivedWidget } from '../store/model.js';
 import {
   NO_WIDGET_ERRORS,
   type WidgetError,
   type WidgetErrors,
   type WidgetFailure,
-} from './widget-error';
+} from './widget-error.js';
 
 /**
  * What the conditions of a widget give. A flag has a key only when the widget has that

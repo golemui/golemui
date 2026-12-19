@@ -1,5 +1,5 @@
 import { formatIssuePath } from 'ts.data.json';
-import { compileForm } from '../../compile/compile-form';
+import { compileForm } from '../../compile/compile-form.js';
 import {
   type CompiledExpression,
   type CompiledFailure,
@@ -8,17 +8,17 @@ import {
   type CompiledValue,
   type CompiledWidget,
   forEachCompiledWidget,
-} from '../../compile/compiled-form';
-import { errorCodes, errorMessage } from '../../errors';
-import { type Form, formDefDecoder } from '../../form';
-import { type FormWidget, isInputWidget, isLayoutWidget } from '../../form-widget';
-import { buildWidgetInstances } from '../../instances/build-instances';
-import { type ExpressionPolicy } from '../../utils/check-expression';
-import { isDevMode } from '../../utils/dev-mode';
-import { isRepeaterWidget } from '../../utils/repeater';
-import { createUidCollisionChecker } from '../../utils/widget-uid';
-import type { INITIALIZE } from '../actions';
-import { createInitialState, type FormHealth, type State } from '../model';
+} from '../../compile/compiled-form.js';
+import { errorCodes, errorMessage } from '../../errors.js';
+import { type Form, formDefDecoder } from '../../form.js';
+import { type FormWidget, isInputWidget, isLayoutWidget } from '../../form-widget.js';
+import { buildWidgetInstances } from '../../instances/build-instances.js';
+import { type ExpressionPolicy } from '../../utils/check-expression.js';
+import { isDevMode } from '../../utils/dev-mode.js';
+import { isRepeaterWidget } from '../../utils/repeater.js';
+import { createUidCollisionChecker } from '../../utils/widget-uid.js';
+import type { INITIALIZE } from '../actions.js';
+import { createInitialState, type FormHealth, type State } from '../model.js';
 
 /**
  * Builds the state of a form from a new definition. Only the language of the state before

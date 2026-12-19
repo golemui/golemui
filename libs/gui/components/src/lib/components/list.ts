@@ -2,13 +2,13 @@ import { css, html, render, type PropertyValues } from 'lit';
 import { property, query, state } from 'lit/decorators.js';
 import { cspStyleMap } from '@golemui/lit-utils';
 import { safeDefine } from '@golemui/lit-utils';
-import { gridKeyStep, listPageSize, nextEnabledIndex, pageStepIndex } from '../utils/grid-nav';
-import { updateListItems } from './list-items';
-import { isOptionValueOf } from './one-of';
-import type { GuiVisibleItem, ListItem, ListItemInput, OptionValue } from '../types';
-import { GuiFormControl } from '../gui-form-control';
-import { dispatch, dispatchBlur, dispatchValue, fires, valueEvents } from '../utils/events';
-import { addErrors, showsErrors } from '../utils/templates';
+import { gridKeyStep, listPageSize, nextEnabledIndex, pageStepIndex } from '../utils/grid-nav.js';
+import { updateListItems } from './list-items.js';
+import { isOptionValueOf } from './one-of.js';
+import type { GuiVisibleItem, ListItem, ListItemInput, OptionValue } from '../types.js';
+import { GuiFormControl } from '../gui-form-control.js';
+import { dispatch, dispatchBlur, dispatchValue, fires, valueEvents } from '../utils/events.js';
+import { addErrors, showsErrors } from '../utils/templates.js';
 
 /**
  * A virtualized listbox to pick one item, with keyboard navigation. It renders no items: render

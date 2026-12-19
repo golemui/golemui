@@ -1,4 +1,4 @@
-import { NO_WIDGET_ERRORS, type WidgetErrors } from '../instances/widget-error';
+import { NO_WIDGET_ERRORS, type WidgetErrors } from '../instances/widget-error.js';
 
 /**
  * Makes the function with which a binding writes the errors of the widgets to the console. A

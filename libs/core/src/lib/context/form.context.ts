@@ -1,9 +1,9 @@
 import { Subject } from 'rxjs';
-import { createFormStore, type FormStore } from '../form-store';
-import { type ValidatorFn } from '../form-validator';
-import { type FormWidget, type InputWidget, type On } from '../form-widget';
-import { type I18nTranslator, identityTranslator } from '../i18n';
-import { type ItemRenderer } from '../item-renderer';
+import { createFormStore, type FormStore } from '../form-store.js';
+import { type ValidatorFn } from '../form-validator.js';
+import { type FormWidget, type InputWidget, type On } from '../form-widget.js';
+import { type I18nTranslator, identityTranslator } from '../i18n.js';
+import { type ItemRenderer } from '../item-renderer.js';
 import {
   type EventHandlerCallback,
   type EventName,
@@ -11,13 +11,13 @@ import {
   type FormEvent,
   type FormSubmitEvent,
   type ValidateOn,
-} from '../shared';
-import { type Action } from '../store/actions';
-import { type Middleware, type State } from '../store/model';
-import { type ExpressionPolicy } from '../utils/check-expression';
-import { pruneHiddenData } from '../utils/form';
-import { getFormEventRow } from '../utils/repeater';
-import { type WidgetLoaders, WidgetRegistry } from './widget-registry';
+} from '../shared.js';
+import { type Action } from '../store/actions.js';
+import { type Middleware, type State } from '../store/model.js';
+import { type ExpressionPolicy } from '../utils/check-expression.js';
+import { pruneHiddenData } from '../utils/form.js';
+import { getFormEventRow } from '../utils/repeater.js';
+import { type WidgetLoaders, WidgetRegistry } from './widget-registry.js';
 
 export class FormContext<ComponentType> {
   widgetRegistry = new WidgetRegistry<ComponentType>();

@@ -1,6 +1,6 @@
 import { type ReactiveController, type ReactiveControllerHost } from 'lit';
-import { showsErrors, type ControlTemplateData } from '../utils/templates';
-import { warnIfUnlabelled } from '../utils/dev';
+import { showsErrors, type ControlTemplateData } from '../utils/templates.js';
+import { warnIfUnlabelled } from '../utils/dev.js';
 
 export class GUIAriaController<T, ExtraProps extends { hint?: string; required?: boolean }>
   implements ReactiveController

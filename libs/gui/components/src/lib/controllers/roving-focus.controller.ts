@@ -1,5 +1,5 @@
 import { type ReactiveController, type ReactiveControllerHost } from 'lit';
-import { rovingStep, typeaheadMatch } from '../utils/roving';
+import { rovingStep, typeaheadMatch } from '../utils/roving.js';
 
 export interface GUIRovingFocusOptions {
   /** The items, in order. */

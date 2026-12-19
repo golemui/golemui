@@ -6,7 +6,7 @@ import {
   validatorTypes,
   widgetKindByType,
 } from './schemas/generated/metadata.js';
-import { lookupOwn, type ValidatorLookup } from './schemas/validator-lookup';
+import { lookupOwn, type ValidatorLookup } from './schemas/validator-lookup.js';
 
 export type FormattedError = {
   path: string;

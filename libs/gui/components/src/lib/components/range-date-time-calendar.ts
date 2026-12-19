@@ -1,11 +1,11 @@
 import { type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { completeRange } from '../utils/range-commit';
-import { idleRangeSelection } from '../utils/range-selection';
-import type { DateTimeRange } from '../types';
-import { GuiRangeDateTimeCalendarBase } from './range-date-time-calendar-base';
-import { fires, valueEvents, type GuiInputErrorEventDetail } from '../utils/events';
+import { completeRange } from '../utils/range-commit.js';
+import { idleRangeSelection } from '../utils/range-selection.js';
+import type { DateTimeRange } from '../types.js';
+import { GuiRangeDateTimeCalendarBase } from './range-date-time-calendar-base.js';
+import { fires, valueEvents, type GuiInputErrorEventDetail } from '../utils/events.js';
 
 const dayOf = (iso: string) => iso.split('T')[0];
 const timeOf = (iso: string | undefined) => (iso ? iso.split('T')[1] : undefined);

@@ -1,5 +1,5 @@
-import type { SET_DATA } from '../actions';
-import { type State } from '../model';
+import type { SET_DATA } from '../actions.js';
+import { type State } from '../model.js';
 
 /**
  * Replaces the data of the form with a copy of the data of the action. Only the root object is

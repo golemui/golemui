@@ -22,10 +22,10 @@ import { computed, onMounted, onUnmounted, ref, toRef, useId, watch } from 'vue'
 import DefaultFormHealthBoundary from './DefaultFormHealthBoundary.vue';
 import WidgetErrorBoundary from './WidgetErrorBoundary.vue';
 import WidgetRenderer from './WidgetRenderer.vue';
-import { VueFormContext } from './VueFormContext';
-import { provideFormContext } from './provideFormContext';
-import { provideWidgetErrorContext } from './widget-errors';
-import type { FormComponentHandle, FormComponentProps } from './FormComponent.types';
+import { VueFormContext } from './VueFormContext.js';
+import { provideFormContext } from './provideFormContext.js';
+import { provideWidgetErrorContext } from './widget-errors.js';
+import type { FormComponentHandle, FormComponentProps } from './FormComponent.types.js';
 
 const props = defineProps<FormComponentProps>();
 const emit = defineEmits<{

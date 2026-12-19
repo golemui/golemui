@@ -3,7 +3,7 @@
  *
  * The parts of the menuButton widget the four adapters must render the same way.
  */
-import type { MenuButtonItem, MenuButtonProps, MenuButtonSeparator } from '../widget.props';
+import type { MenuButtonItem, MenuButtonProps, MenuButtonSeparator } from '../widget.props.js';
 
 /** Where a menu opens when its props don't say. */
 export const DEFAULT_MENU_BUTTON_PLACEMENT = 'bottom-start';

@@ -10,8 +10,8 @@ import { memo, useCallback, useEffect, useState, useSyncExternalStore } from 're
 import WidgetErrorBoundary, {
   DefaultWidgetErrorFallback,
   WidgetErrorFallbackView,
-} from './WidgetErrorBoundary';
-import { useReactFormContext } from './ReactFormContext';
+} from './WidgetErrorBoundary.js';
+import { useReactFormContext } from './ReactFormContext.js';
 
 type Props = {
   widget: FormWidget<string>;

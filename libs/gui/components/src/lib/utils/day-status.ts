@@ -10,7 +10,7 @@ import {
   parseISODateString,
   toISODateString,
   weekDaysOrder,
-} from './date';
+} from './date.js';
 
 /** An ordered, inclusive pair of calendar-day Dates. */
 export interface DaySpan {

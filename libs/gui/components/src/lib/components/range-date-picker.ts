@@ -1,18 +1,18 @@
 import { html, nothing } from 'lit';
 import { property, query, state } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import './range-date-input';
-import type { GuiRangeDateInput } from './range-date-input';
-import './range-calendar';
-import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
-import { fieldPanel, GUIPopupController } from '../controllers/popup.controller';
-import { completeDateRange } from '../utils/date';
-import { addErrors, addIcon, addLabel, addPickerPanel } from '../utils/templates';
-import type { CompleteDateRange, DateRange } from '../types';
-import { GuiFormControl, type GuiValidity } from '../gui-form-control';
-import { dateRangesValidity } from '../utils/range-validity';
+import './range-date-input.js';
+import type { GuiRangeDateInput } from './range-date-input.js';
+import './range-calendar.js';
+import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
+import { fieldPanel, GUIPopupController } from '../controllers/popup.controller.js';
+import { completeDateRange } from '../utils/date.js';
+import { addErrors, addIcon, addLabel, addPickerPanel } from '../utils/templates.js';
+import type { CompleteDateRange, DateRange } from '../types.js';
+import { GuiFormControl, type GuiValidity } from '../gui-form-control.js';
+import { dateRangesValidity } from '../utils/range-validity.js';
 import {
   dispatchBlur,
   dispatchChange,
@@ -22,8 +22,8 @@ import {
   stopPropagation,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { requiredName } from '../utils/messages.js';
 
 /**
  * A date range field with a calendar popup: the start and the end are typed, or picked with two

@@ -7,4 +7,4 @@ export {
   renderTemplate,
 } from '@golemui/lit-utils/ssr';
 export type { CleanOptions } from '@golemui/lit-utils/ssr';
-export { renderForm } from './lib/ssr/server';
+export { renderForm } from './lib/ssr/server.js';

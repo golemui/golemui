@@ -2,7 +2,7 @@ import { html, LitElement } from 'lit';
 import { property } from 'lit/decorators.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
-import type { MarkdownParser } from '../types';
+import type { MarkdownParser } from '../types.js';
 
 /**
  * Renders Markdown as HTML, with the parser the app provides.

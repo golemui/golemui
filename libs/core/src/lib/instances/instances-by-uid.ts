@@ -1,5 +1,9 @@
-import { type Uid } from '../shared';
-import { forEachInstance, type WidgetInstance, type WidgetInstanceTree } from './widget-instance';
+import { type Uid } from '../shared.js';
+import {
+  forEachInstance,
+  type WidgetInstance,
+  type WidgetInstanceTree,
+} from './widget-instance.js';
 
 // The root is a new object exactly when an instance of its tree changed, so a map of a root is
 // never out of date. The garbage collector frees the map together with its root.

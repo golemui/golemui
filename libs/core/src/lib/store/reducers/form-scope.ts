@@ -1,8 +1,8 @@
-import { type ExpressionScope } from '../../compile/compiled-form';
-import { type ExpressionFunctions } from '../../shared';
-import { Debug } from '../../utils/debug';
-import { type ValidationVariables } from '../../utils/form';
-import { type State } from '../model';
+import { type ExpressionScope } from '../../compile/compiled-form.js';
+import { type ExpressionFunctions } from '../../shared.js';
+import { Debug } from '../../utils/debug.js';
+import { type ValidationVariables } from '../../utils/form.js';
+import { type State } from '../model.js';
 
 /**
  * The scope that the expressions of a form read outside a repeater row. The states, the flags and

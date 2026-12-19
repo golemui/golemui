@@ -1,6 +1,6 @@
 import { GUIFloatingPanel } from '@golemui/gui-components/internals';
 import { useRef, type RefObject } from 'react';
-import { useBrowserLayoutEffect } from './use-browser-layout-effect';
+import { useBrowserLayoutEffect } from './use-browser-layout-effect.js';
 
 /**
  * Shows a field's panel (rendered with `popover="manual"`) in the top layer while `open`, placed

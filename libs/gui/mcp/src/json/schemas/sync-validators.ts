@@ -13,7 +13,7 @@ import {
   SHALLOW_WIDGET_VALIDATORS,
   VALIDATOR_BRANCH_VALIDATORS,
 } from './generated/sync.js';
-import { lookupOwn, type ValidatorLookup } from './validator-lookup';
+import { lookupOwn, type ValidatorLookup } from './validator-lookup.js';
 
 export const SYNC_VALIDATORS: ValidatorLookup = {
   root: () => rootValidator,

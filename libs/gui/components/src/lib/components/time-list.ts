@@ -1,6 +1,6 @@
 import { html } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { cspStyleMap } from '@golemui/lit-utils';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
@@ -10,7 +10,7 @@ import {
   listPageSize,
   nextEnabledIndex,
   pageStepIndex,
-} from '../utils/grid-nav';
+} from '../utils/grid-nav.js';
 import {
   buildTimeOptions,
   compareISOTimes,
@@ -19,10 +19,10 @@ import {
   type HourFormat,
   type TimeOption,
   type TimeRange,
-} from '../utils/time';
-import { GuiElement } from '../gui-element';
-import { dispatchValue, fires, type GuiValueEvent } from '../utils/events';
-import { message, requiredName } from '../utils/messages';
+} from '../utils/time.js';
+import { GuiElement } from '../gui-element.js';
+import { dispatchValue, fires, type GuiValueEvent } from '../utils/events.js';
+import { message, requiredName } from '../utils/messages.js';
 
 /**
  * A grid of times to pick from.

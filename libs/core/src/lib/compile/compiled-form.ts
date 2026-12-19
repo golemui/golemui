@@ -1,6 +1,6 @@
-import { type FormWidget } from '../form-widget';
-import { type TranslationConfig } from '../i18n';
-import { type DotPath } from '../shared';
+import { type FormWidget } from '../form-widget.js';
+import { type TranslationConfig } from '../i18n.js';
+import { type DotPath } from '../shared.js';
 
 /**
  * A form definition in which everything that does not depend on the form data is already

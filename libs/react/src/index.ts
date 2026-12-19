@@ -1,29 +1,29 @@
-export { default as WidgetRenderer } from './lib/WidgetRenderer';
+export { default as WidgetRenderer } from './lib/WidgetRenderer.js';
 
-export { FormComponent } from './lib/FormComponent';
-export type { FormComponentHandle, FormComponentProps } from './lib/FormComponent';
+export { FormComponent } from './lib/FormComponent.js';
+export type { FormComponentHandle, FormComponentProps } from './lib/FormComponent.js';
 
-export { createFormComponent } from './lib/createFormComponent';
+export { createFormComponent } from './lib/createFormComponent.js';
 export type {
   CreateFormComponentOptions,
   WidgetSetFormComponent,
   WidgetSetFormProps,
-} from './lib/createFormComponent';
+} from './lib/createFormComponent.js';
 
-export { DefaultWidgetErrorFallback } from './lib/WidgetErrorBoundary';
-export type { WidgetErrorFallback } from './lib/WidgetErrorBoundary';
+export { DefaultWidgetErrorFallback } from './lib/WidgetErrorBoundary.js';
+export type { WidgetErrorFallback } from './lib/WidgetErrorBoundary.js';
 
-export { DefaultFormHealthBoundary } from './lib/FormHealthBoundary';
-export type { FormHealthBoundary, FormHealthBoundaryProps } from './lib/FormHealthBoundary';
+export { DefaultFormHealthBoundary } from './lib/FormHealthBoundary.js';
+export type { FormHealthBoundary, FormHealthBoundaryProps } from './lib/FormHealthBoundary.js';
 
-export { useActionWidget } from './lib/hooks/useActionWidget';
-export { useDebounceCallback } from './lib/hooks/useDebounceCallback';
-export { useDisplayWidget } from './lib/hooks/useDisplayWidget';
-export { useInputWidget } from './lib/hooks/useInputWidget';
-export { useItemRenderer } from './lib/hooks/useItemRenderer';
-export { useLayoutWidget } from './lib/hooks/useLayoutWidget';
+export { useActionWidget } from './lib/hooks/useActionWidget.js';
+export { useDebounceCallback } from './lib/hooks/useDebounceCallback.js';
+export { useDisplayWidget } from './lib/hooks/useDisplayWidget.js';
+export { useInputWidget } from './lib/hooks/useInputWidget.js';
+export { useItemRenderer } from './lib/hooks/useItemRenderer.js';
+export { useLayoutWidget } from './lib/hooks/useLayoutWidget.js';
 
-export { cn } from './lib/utils/cn';
-export type { Cn, CnArray, CnRecord, CnValue } from './lib/utils/cn';
+export { cn } from './lib/utils/cn.js';
+export type { Cn, CnArray, CnRecord, CnValue } from './lib/utils/cn.js';
 
-export type { ReactItemRenderer } from './lib/item-renderers/item-renderers';
+export type { ReactItemRenderer } from './lib/item-renderers/item-renderers.js';

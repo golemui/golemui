@@ -1,8 +1,8 @@
-import { instancesByUid } from '../../instances/instances-by-uid';
-import { forEachInstance } from '../../instances/widget-instance';
-import { inputPath } from '../../utils/form';
-import type { OVERRIDE_WIDGET_PROP } from '../actions';
-import { type State } from '../model';
+import { instancesByUid } from '../../instances/instances-by-uid.js';
+import { forEachInstance } from '../../instances/widget-instance.js';
+import { inputPath } from '../../utils/form.js';
+import type { OVERRIDE_WIDGET_PROP } from '../actions.js';
+import { type State } from '../model.js';
 
 /**
  * Stores a prop override for one widget, addressed by uid or by the path its input owns.
