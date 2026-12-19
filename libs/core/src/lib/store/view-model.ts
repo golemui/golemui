@@ -7,7 +7,7 @@ import {
   type WidgetInstance,
   type WidgetInstanceTree,
 } from '../instances/widget-instance';
-import { type DotPath, type Uid } from '../shared';
+import { type DotPath, type Uid, type ValidationStatus } from '../shared';
 import { get } from '../utils/object';
 import { type DerivedWidget, type State } from './model';
 
@@ -184,8 +184,8 @@ type Slices = [
   derived: DerivedWidget<FormWidget<string>> | undefined,
   lang: string,
   value: unknown,
-  validation: State['validations'][DotPath] | null,
-  injectedValidation: State['injectedValidations'][DotPath] | null,
+  validation: State['validations'][DotPath] | undefined,
+  injectedValidation: State['injectedValidations'][DotPath] | undefined,
   touched: boolean,
   formInvalid: boolean,
   hidden: boolean,
@@ -205,8 +205,8 @@ function collectSlices(state: State, instance: WidgetInstance | undefined): Slic
     instance?.calculated,
     state.lang,
     path === undefined ? undefined : get(state.data, path),
-    path !== undefined && state.touched ? state.validations[path] : null,
-    path !== undefined && state.touched ? state.injectedValidations[path] : null,
+    path !== undefined && state.touched ? statusOf(state.validations, path) : null,
+    path !== undefined && state.touched ? statusOf(state.injectedValidations, path) : null,
     path !== undefined && state.touchedControls[path] === true,
     state.touched && !state.isFormValid,
     instance?.flags?.hidden === true,
@@ -214,6 +214,17 @@ function collectSlices(state: State, instance: WidgetInstance | undefined): Slic
     // Most forms have no error, and then no widget reads the errors.
     instance === undefined || errors === NO_WIDGET_ERRORS ? undefined : errors[instance.uid],
   ];
+}
+
+/**
+ * @returns The status of the path, or `undefined` when it has none. Only an own key counts, because
+ *   a path such as `toString` reads a function that every object has.
+ */
+function statusOf(
+  statuses: Readonly<Record<DotPath, ValidationStatus>>,
+  path: DotPath,
+): ValidationStatus | undefined {
+  return Object.prototype.hasOwnProperty.call(statuses, path) ? statuses[path] : undefined;
 }
 
 function sameSlices(previous: Slices, next: Slices): boolean {
@@ -324,8 +335,8 @@ function hasSameWidgets(first: FormWidget<string>[], second: FormWidget<string>[
 }
 
 function mergedErrors(
-  validation: State['validations'][DotPath] | null,
-  injectedValidation: State['injectedValidations'][DotPath] | null,
+  validation: State['validations'][DotPath] | undefined,
+  injectedValidation: State['injectedValidations'][DotPath] | undefined,
 ): string[] {
   const total = (validation?.length ?? 0) + (injectedValidation?.length ?? 0);
   if (total === 0) {
