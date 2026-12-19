@@ -1,10 +1,26 @@
+import type { AppCatalog } from '../catalog/app-catalog.js';
 import type { AppDocument } from '../format/app-document.js';
 import type { ArgsRules } from './check-args.js';
 import type { WidgetNames } from './check-names.js';
 import type { Collection } from './check-references.js';
 import type { Route } from './check-routes.js';
-import type { DeclaredRequests } from './checked-options.js';
+import type { CompiledPatterns } from './check-shape.js';
+import type { DeclaredFunctions, DeclaredRequests } from './checked-options.js';
 import type { DocumentScope, HostEvents, Surface } from './validation.js';
+
+/** The sources that one page or dialog loads. */
+export type ListedSources = {
+  /** The ids of the sources in `uses`, and of the source of `draft.from` of a page. */
+  ids: ReadonlySet<string>;
+  /** `true` when a reference in `uses` or in `draft.from` got an issue. It can mean any source. */
+  hasWrongReference: boolean;
+};
+
+/**
+ * For each handler and each source that a step of it reads: the pages and dialogs for the issue
+ * about that read, or an empty list for no issue.
+ */
+type SurfacesWithNoSource = Map<string, Map<string, readonly Surface[]>>;
 
 /** What the rules of a document read and write in one call. */
 export type DocumentRules = ArgsRules & {
@@ -21,6 +37,12 @@ export type DocumentRules = ArgsRules & {
   declaredRequests: DeclaredRequests | undefined;
   /** `undefined` when the host gave no list of its events. */
   hostEvents: HostEvents | undefined;
+  /** `undefined` when the host gave no list of its functions. */
+  functions: DeclaredFunctions | undefined;
+  /** The catalog of the widgets, for a step that sets a prop of a widget. */
+  catalog: AppCatalog;
+  /** The compiled `pattern` texts of the shapes of the catalog that a call has used. */
+  patterns: CompiledPatterns;
   /** The handlers, and the pages and dialogs that run each of them. */
   scope: DocumentScope;
   /** The route of each page whose path has no fault. */
@@ -33,4 +55,16 @@ export type DocumentRules = ArgsRules & {
   draftSources: Set<string>;
   /** `true` after a reference in `uses` or `draft` of a page got an issue. */
   hasWrongSourceOfPage: boolean;
+  /** The sources that each page and dialog loads, for an expression that reads a source. */
+  sourcesOfSurface: Map<Surface, ListedSources>;
+  /**
+   * The keys of `pick` of each source that an expression has read. A document can hold many
+   * reads of one source with a long list, so the call reads each list one time.
+   */
+  keptKeysOfSources: Map<string, ReadonlySet<string>>;
+  /** The answers of the rule about a step that reads a source, which the call keeps. */
+  surfacesWithNoSource: {
+    withCondition: SurfacesWithNoSource;
+    withNoCondition: SurfacesWithNoSource;
+  };
 };

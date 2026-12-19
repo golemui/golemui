@@ -31,6 +31,16 @@ describe('the options of validatePageBody', () => {
       allowedWidgets?: readonly string[];
       hostEvents?: { readonly [name: string]: { readonly events?: readonly string[] } };
       validators?: { readonly [type: string]: { readonly rules?: readonly string[] } };
+      functions?: {
+        readonly [name: string]: {
+          readonly args?: readonly {
+            readonly name: string;
+            readonly schema: object;
+            readonly optional?: boolean;
+          }[];
+        };
+      };
+      scopeRoots?: readonly string[];
     }>();
   });
 

@@ -20,6 +20,9 @@ export const validatorIssueCodes = [
   'UNKNOWN_STATE',
   'DUPLICATE_NAME',
   'UNKNOWN_VALIDATOR',
+  'INVALID_EXPRESSION',
+  'ROOT_NOT_ALLOWED',
+  'UNKNOWN_FUNCTION',
 ] as const;
 
 /** The codes that only the validator of a document gives. */
@@ -73,14 +76,27 @@ export const appIssueCodes = [
  *   or dialog does not declare.
  * - `DUPLICATE_NAME`: two widgets of a page or dialog have one name.
  * - `UNKNOWN_VALIDATOR`: a validator names a type or a rule that the host does not have.
+ * - `INVALID_EXPRESSION`: an expression does not parse, it uses syntax or a method that the form
+ *   does not run, it is above a limit of its size, or it is empty. Also a `{{` with no `}}`, and a
+ *   `when` or a state that can never give `true`.
+ * - `ROOT_NOT_ALLOWED`: an expression reads a name that its place does not have, such as `$form`
+ *   in a handler, `$item` outside the row of a repeater, or `Math`.
+ * - `UNKNOWN_FUNCTION`: an expression reads `$fn.<name>`, and the host has no function with that
+ *   name.
+ *
+ * For an expression, the validators also give `UNKNOWN_KEY` for a read of a field that never
+ * exists, such as `$event.foo`. They give `INVALID_VALUE` for a `{{ }}` at a place where nothing
+ * evaluates it and for a wrong number of args of a function, and `INVALID_TYPE` for an arg of a
+ * function with a wrong type.
  *
  * Only the validator of a document gives these codes.
  *
  * - `UNKNOWN_PAGE`, `UNKNOWN_DIALOG`, `UNKNOWN_SOURCE`, `UNKNOWN_HANDLER`: a reference names an
- *   entry that the document does not have.
+ *   entry that the document does not have. Also an expression that reads such a source or handler,
+ *   or a source that its page or dialog does not list in `uses`.
  * - `UNKNOWN_REQUEST`: a reference names a request that the host does not have.
  * - `UNKNOWN_APP_KEY`: a step with the effect `set` writes to a key that `app` does not have, or
- *   below one.
+ *   below one. Also an expression that reads such a key.
  * - `UNKNOWN_WIDGET`: a step with the effect `formProp` names a widget that a page or dialog
  *   which runs the handler does not have. For a step with `when`, none of them has it.
  * - `DUPLICATE_ROUTE`: the paths of two pages match the same addresses.

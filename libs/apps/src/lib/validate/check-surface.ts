@@ -5,15 +5,20 @@ import { checkNameOfWidget, checkStateNames } from './check-names.js';
 import { checkPathOfInput } from './check-paths.js';
 import { checkProps } from './check-props.js';
 import { checkStatesOfWidget, MOST_LISTED_STATES } from './check-states.js';
+import { checkExpressionsOfStates, checkTextsOfWidget } from './check-texts.js';
 import { entryOfWidget } from './check-type.js';
 import { checkValidators } from './check-validators.js';
 import type { CheckedOptions } from './checked-options.js';
+import type { ExpressionScope } from './expression-scope.js';
 import type { AppPageBody, PlacedWidget } from './page-body.js';
 import { widgetsOf } from './page-body.js';
 import type { DocumentScope, Surface, Validation } from './validation.js';
 
 /** The part of the state of a call that is the same for each page and dialog. */
-export type SharedRules = Omit<Validation, 'surface' | 'declaredStates' | 'listedStates'>;
+export type SharedRules = Omit<
+  Validation,
+  'surface' | 'expressions' | 'declaredStates' | 'listedStates'
+>;
 
 /**
  * Builds the part of the state of a call that is the same for each page and dialog.
@@ -55,6 +60,7 @@ function checkWidget(placed: PlacedWidget, validation: Validation, names: Widget
     checkProps(placed, entry, validation);
   }
   checkEvents(placed, entry, validation);
+  checkTextsOfWidget(placed, validation);
 }
 
 /**
@@ -63,21 +69,25 @@ function checkWidget(placed: PlacedWidget, validation: Validation, names: Widget
  * @param pageBody - The states and the widgets. The decoder accepted them.
  * @param surface - The place of the page body, and the words for it.
  * @param rules - The shared state of the call.
+ * @param expressions - What the expressions of the states and of the widgets read.
  * @returns The widgets in the order of the document, and the names of the widgets.
  */
 export function checkSurface(
   pageBody: AppPageBody,
   surface: Surface,
   rules: SharedRules,
+  expressions: ExpressionScope,
 ): { widgets: PlacedWidget[]; names: WidgetNames } {
   const stateNames = Object.keys(pageBody.states ?? {});
   const validation: Validation = {
     ...rules,
     surface,
+    expressions,
     declaredStates: new Set(stateNames),
     listedStates: stateNames.slice(0, MOST_LISTED_STATES),
   };
   checkStateNames(pageBody.states, validation);
+  checkExpressionsOfStates(pageBody.states, validation);
   const names: WidgetNames = new Map();
   const widgets = widgetsOf(pageBody, surface.pointer);
   for (const placed of widgets) {

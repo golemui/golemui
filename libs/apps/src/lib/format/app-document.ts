@@ -57,6 +57,7 @@ export type AppPage = {
 
 /** A dialog: a body with no route. A step with the effect `openDialog` opens it. */
 export type AppDialog = {
+  /** The title of the dialog. It can hold `{{ }}` expressions. */
   title?: string;
   /** The sources that the dialog reads as `$sources`. */
   uses?: SourceReference[];

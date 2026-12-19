@@ -97,7 +97,16 @@ The result has the form of the result of the decoder, and its list of issues has
 - A key of `on` is an event of the entry, with or without a state suffix (`UNKNOWN_EVENT`). Its value holds no `{{ }}`.
 - The `path` of an input is a list of keys joined by single dots, such as `address.city`. It holds no `{{ }}` and no key `__proto__`, `constructor` or `prototype`. The path of an input in the row of a repeater is the path of the row or a path below it: `lines.items` or `lines.items.amount` for the repeater with the path `lines`. Some paths cannot be the name of a widget: the name of a member of every JavaScript object, a path that ends with an index such as `[0]`, and a path such as `#0.1`, which is a name that a form gives to a widget with no name. An input with such a path needs a `uid`.
 
-The validator checks no expression and no `{{ }}` template. A catalog says nothing about the value of `defaultValue` and the number of `children`, so the validator does not check them.
+The function also checks each expression of the page body. It does not evaluate one.
+
+- An expression stands where a form evaluates one: a `{{ }}` in a `label` and in a text of `props`, a `validator` that is one `{{ }}`, a first-level value of a validator object that is exactly one `{{ }}`, and a param of a translation that starts with a scope root, such as `$form.name`. The `when` of `include`, `exclude`, `disabled` and `readonly`, and a value of `states`, are each one whole expression with no braces.
+- An expression passes the strict check of a form (`INVALID_EXPRESSION`): it parses, it only reads, and it is below the limits of 400 characters, 80 nodes and a depth of 30. A `{{` has a `}}` after it, and no `{{ }}` is empty. A form that the compiler of a form refuses, such as `()`, gets the same issue.
+- A `when` and a value of `states` can give `true` or `false`. A written text or number, a list, an object and arithmetic never give one, so they get `INVALID_EXPRESSION`.
+- A form reads the expression of a state in parentheses, and it joins a state such as `register:adult` with the state `register` as `(...) && (...)`. That text passes the same check. So a state has at most 398 characters, it does not end with a comment, and the joined text of a child state is below the limits of one expression. A chain of states gets one issue, at the first state that a form refuses.
+- A text that a form does not evaluate holds no `{{` (`INVALID_VALUE`): a text inside a list or an object of a prop, a `defaultValue`, a value of a validator that is not exactly one `{{ }}`, and the `key`, the `default` and a param with braces of a translation.
+- A name of an expression starts with `$`, or it is a parameter of an arrow function. A name such as `form` or `Math` does not exist (`ROOT_NOT_ALLOWED`). `$item` and `$index` stand only in the row template of a repeater.
+
+A catalog says nothing about the value of `defaultValue` and the number of `children`, so the validator does not check them.
 
 A fault of an option makes the function throw a `TypeError` whose message lists the faults. Examples are a shape of the catalog with an unknown keyword, and a name in `allowedWidgets` that is no type of the catalog. A key of the options with another name is also a fault, so a typing mistake such as `allowedWidget` gets a message. The options:
 
@@ -105,10 +114,12 @@ A fault of an option makes the function throw a `TypeError` whose message lists 
 - `allowedWidgets` lists the widget types that the page can use. A type of the catalog outside the list gives `WIDGET_TYPE_NOT_ALLOWED`. With no list, the page can use every type of the catalog.
 - `hostEvents` lists the events of the host, such as `{ saveStarted: {}, countriesNeeded: { events: ['load'] } }`. A value of `on` is then one of these names (`UNKNOWN_HOST_EVENT`). A page body has no handlers, so a reference such as `handlers.save` is an unknown host event. A host event with a list `events` handles only those widget events, and a host event with no list handles every widget event except `load` (`HOST_EVENT_NOT_ALLOWED`). With no `hostEvents`, the function checks no name of a host event, and it reports each `load` key. An item of `events` is the name of an event of a catalog entry, with no state suffix: a host event that lists `click` also handles `click.busy`.
 - `validators` lists the validator types of the host, such as `{ string: {}, number: {}, custom: { rules: ['required', 'vat'] } }`. The `type` of a validator of an input is then one of these names (`UNKNOWN_VALIDATOR`). A type with a list `rules` takes only those keys beside `type`, so the list has every key that the type can have, also `required`. The function does not read the value of a rule, so it does not check a validator inside another validator. With no `validators`, the function checks no validator.
+- `functions` lists the functions of the host, such as `{ today: {}, sumOf: { args: [{ name: 'lines', schema: { type: 'array' } }] } }`. A read of `$fn` is then one of these names (`UNKNOWN_FUNCTION`). For a function with `args`, a call gives the args in their order: no arg is missing unless it has `optional: true`, and no arg is too many. An arg that the expression writes out, such as `1` or `'EUR'`, has the type of its `schema`, with the keywords that the option `requests` of `validateAppDocument` reads. The function does not check an arg that the expression reads or computes. An arg after an optional arg is optional too. With no `functions`, the function checks no read of `$fn`.
+- `scopeRoots` lists the names of the scope roots that the host gives to the page, each with no `$`, such as `['meta']`. An expression then reads only the roots of a form (`$form`, `$errors`, `$formIsInvalid`, `$fn`, `$log`, and `$item` and `$index` in a row template) and `$<name>` for each name of the list (`ROOT_NOT_ALLOWED`). So an expression with `$meta` needs `scopeRoots: ['meta']`. With no `scopeRoots`, the function checks no name that starts with `$`, except `$item` and `$index` outside a row template.
 
 ## The validator of a document
 
-`validateAppDocument` of the same entry checks a whole app document. Its input is a parsed JSON value. Its options are the options of `validatePageBody` and the requests of the host.
+`validateAppDocument` of the same entry checks a whole app document. Its input is a parsed JSON value. Its options are the options of `validatePageBody` except `scopeRoots`, and the requests of the host.
 
 ```ts
 import { validateAppDocument } from '@golemui/apps/validator';
@@ -141,8 +152,29 @@ The function first checks the form of the document, as `decodeAppDocument` does.
 - The args of a source and of a step `request` fit the schema of the request: the name of each arg, each arg that the request needs, and the type of each value that the document writes out. A text that is exactly one `{{ }}` passes for every type.
 - A list `pick` of a source has one key or more. No key has a dot or a `{{ }}`, and no key is `__proto__`, `constructor` or `prototype`. A source with `ssr: true` is one that a page loads when it opens.
 - The `path` of a step `set` names a key that `app` declares, or a place below one (`UNKNOWN_APP_KEY`). The `path` of a step `formData` and each key of `issues` of a step `formErrors` are keys joined by single dots. None of these paths holds a `{{ }}` or has a key `__proto__`, `constructor` or `prototype`.
-- The `uid` of a step `formProp` is the name of a widget of each page and each dialog that runs the handler (`UNKNOWN_WIDGET`). For a step with `when`, one page or dialog with that widget is enough. The function compares the first 100 pages and dialogs. The `prop` is the name of a prop with no state suffix. The `uid` and the `prop` hold no `{{ }}`. The function does not compare the `prop` and the `value` with the catalog.
+- The `uid` of a step `formProp` is the name of a widget of each page and each dialog that runs the handler (`UNKNOWN_WIDGET`). For a step with `when`, one page or dialog with that widget is enough. The function compares the first 100 pages and dialogs. The `prop` is the name of a prop with no state suffix. The `uid` and the `prop` hold no `{{ }}`. The `prop` is a prop of the type of that widget in the catalog (`UNKNOWN_KEY`), and a `value` that the document writes out fits the shape of the prop. The function does not check a `value` that is one `{{ }}`, or one with a `{{ }}` inside it. A step cannot set the prop `template` of a repeater.
 - The `name` of a step `emit` is a host event (`UNKNOWN_HOST_EVENT`). It holds no `{{ }}`.
+
+The function checks the expressions of the whole document with the rules of a page. A document says which names each place reads, so a name that starts with `$` is one of these (`ROOT_NOT_ALLOWED`):
+
+| Place                                       | Names                                                                                                                                                 |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The body and the states of a page or dialog | `$form`, `$errors`, `$formIsInvalid`, `$fn`, `$log`, `$sources`, `$route`, `$app`, `$dialog`, `$handlers`, and `$item` and `$index` in a row template |
+| The `title` of a page                       | `$sources`, `$route`, `$app`, `$handlers`, `$fn`                                                                                                      |
+| The `title` of a dialog                     | The names of the title of a page, and `$dialog`                                                                                                       |
+| The `args` of a source                      | `$route`, `$app`, `$fn`                                                                                                                               |
+| A step of a handler                         | `$sources`, `$route`, `$app`, `$dialog`, `$handlers`, `$event`, `$results`, `$fn`, `$log`, and `$error` in a list `onError`                           |
+
+A `title`, the `args` of a source, and these keys of a step hold texts with `{{ }}`, at each depth: `params` and `query` of `navigate`, `args` of `request`, `value` of `set`, `formData` and `formProp`, `issues` of `formErrors`, `text` of `toast`, `context` and `data` of `openDialog`, `result` of `closeDialog`, and `context` of `emit`. The `when` of a step is one whole expression that can give `true` or `false`. A handler reads the data of the form as `$event.data`.
+
+The function reports a read that is always `undefined`. Only a key that the expression writes out counts, as in `$app.total` and `$app['total']`:
+
+- `$app.<key>` names a key that `app` declares (`UNKNOWN_APP_KEY`), and `$handlers.<id>` names a handler (`UNKNOWN_HANDLER`).
+- `$sources.<id>` names a source that the page or dialog of the expression lists in `uses` or names in `draft.from` (`UNKNOWN_SOURCE`). For a step, each page and each dialog that runs the handler lists the source. For a step with `when`, or below one, one such page or dialog is enough. The function compares the first 100 pages and dialogs.
+- `$sources.<id>.data.<key>` names a key that the `pick` of the source keeps (`UNKNOWN_KEY`). An index, `length` and a call, such as `data[0].name` and `data.map(...)`, pass.
+- `$results.<id>` names a step that stands before the step in its handler (`UNKNOWN_KEY`).
+- `$route.params.<name>` in a page names a param of the path of the page (`UNKNOWN_KEY`).
+- `$event.<key>` is `data`, `detail`, `row` or `widget`. `$event.row` has `index`, `indexes` and `path`, and `$event.widget` has `uid`, `type` and `path` (`UNKNOWN_KEY`).
 
 A submit button on a page with no `on.submit` gets the issue `SUBMIT_NOT_HANDLED` with `severity: 'warning'`. A dialog has no `on.submit`, so a submit button of a dialog gets this warning when its `on` has no event other than `load`. A document with warnings and no error has `ok: true`, and its warnings are in `issues`. With errors, the warnings come after the errors. The issue `TOO_MANY_ISSUES` is always the last one.
 

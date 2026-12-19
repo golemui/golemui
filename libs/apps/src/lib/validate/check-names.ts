@@ -22,6 +22,8 @@ type NamedWidget = {
   isPathName: boolean;
   /** `false` when another issue refuses the name. Then no hint gives it. */
   isRight: boolean;
+  /** The type of the widget. A step that sets a prop of the widget needs it. */
+  type: string;
 };
 
 /** The names of the widgets that the walk has seen. */
@@ -143,7 +145,7 @@ export function checkNameOfWidget(
   const isPathName = uid === undefined;
   const first = names.get(name);
   if (first === undefined) {
-    names.set(name, { pointer, isPathName, isRight });
+    names.set(name, { pointer, isPathName, isRight, type: widget.type });
     return;
   }
   const namePointer = childPointer(pointer, isPathName ? 'path' : 'uid');

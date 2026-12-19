@@ -27,6 +27,8 @@ export type PlacedWidget = {
   pointer: string;
   /** `true` for the row template of a repeater, which is always a layout widget. */
   isRowTemplate: boolean;
+  /** `true` for a row template and for each widget inside one. Its expressions read `$item`. */
+  isInRow: boolean;
   /**
    * For a widget in the row of a repeater: the text that the path of an input in that row
    * starts with, such as `lines.items.`. `undefined` outside a row, and in the row of a repeater
@@ -76,6 +78,7 @@ function addWidget(placed: PlacedWidget, widgets: PlacedWidget[]): void {
       widget: rowTemplate,
       pointer: templatePointer,
       isRowTemplate: true,
+      isInRow: true,
       rowPathStart: rowPathStartOf(placed),
     };
     addWidget(template, widgets);
@@ -84,9 +87,9 @@ function addWidget(placed: PlacedWidget, widgets: PlacedWidget[]): void {
     const childrenPointer = childPointer(pointer, 'children');
     widget.children.forEach((child, index) => {
       const childPlace = childPointer(childrenPointer, index);
-      const { rowPathStart } = placed;
+      const { isInRow, rowPathStart } = placed;
       addWidget(
-        { widget: child, pointer: childPlace, isRowTemplate: false, rowPathStart },
+        { widget: child, pointer: childPlace, isRowTemplate: false, isInRow, rowPathStart },
         widgets,
       );
     });
@@ -110,7 +113,10 @@ export function widgetsOf(pageBody: AppPageBody, basePointer = ''): PlacedWidget
   const bodyPointer = childPointer(basePointer, 'body');
   pageBody.body.forEach((widget, index) => {
     const pointer = childPointer(bodyPointer, index);
-    addWidget({ widget, pointer, isRowTemplate: false, rowPathStart: undefined }, widgets);
+    addWidget(
+      { widget, pointer, isRowTemplate: false, isInRow: false, rowPathStart: undefined },
+      widgets,
+    );
   });
   return widgets;
 }
