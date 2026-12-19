@@ -454,7 +454,9 @@ function componentDependencyKeys(file: string): string[] {
   const parent = /class \w+ extends (\w+)/.exec(text)?.[1];
   const parentFile =
     parent &&
-    new RegExp(`import \\{[^}]*\\b${parent}\\b[^}]*\\} from '\\./([\\w-]+)'`).exec(text)?.[1];
+    new RegExp(`import \\{[^}]*\\b${parent}\\b[^}]*\\} from '\\./([\\w-]+)(?:\\.js)?'`).exec(
+      text,
+    )?.[1];
   return [...new Set([...own, ...(parentFile ? componentDependencyKeys(parentFile) : [])])];
 }
 
