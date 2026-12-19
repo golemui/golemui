@@ -60,7 +60,7 @@
     "*.md"
   ],
   "dependencies": {
-    "ts.data.json": "^4.1.0"
+    "ts.data.json": "^4.4.0"
   },
   "peerDependencies": {
     "rxjs": "^7.8.0",

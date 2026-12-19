@@ -6177,6 +6177,21 @@ describe('reducer end-to-end', () => {
       });
     });
 
+    it('reports code 22 for states that are an array', () => {
+      const formDef = {
+        states: ['isAdult'],
+        form: [{ uid: 'name', kind: 'input', type: 'textinput', path: 'name' }],
+      };
+
+      const state = drive([initFromString(JSON.stringify(formDef))]);
+
+      expect(state.formHealth).toEqual({
+        status: 'errored',
+        message: '[22] states: ["isAdult"] is not a valid object',
+        code: 22,
+      });
+    });
+
     it('treats a state expression that throws as an inactive state, not as code 10', () => {
       const formDef = {
         states: { broken: '$form.missing.deep === 1', always: 'true' },
