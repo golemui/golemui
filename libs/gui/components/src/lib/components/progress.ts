@@ -1,11 +1,11 @@
 import { html, nothing, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { GuiElement } from '../gui-element';
-import { booleanAttribute } from '../utils/converters';
-import { warnInDevelopment } from '../utils/dev';
-import { isRealNumber } from '../utils/numeric';
-import { addLabel } from '../utils/templates';
+import { GuiElement } from '../gui-element.js';
+import { booleanAttribute } from '../utils/converters.js';
+import { warnInDevelopment } from '../utils/dev.js';
+import { isRealNumber } from '../utils/numeric.js';
+import { addLabel } from '../utils/templates.js';
 
 const DEFAULT_MAX = 100;
 

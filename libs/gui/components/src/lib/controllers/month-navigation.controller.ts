@@ -4,8 +4,8 @@ import {
   isDateInVisibleMonths,
   parseISODateString,
   toISODateString,
-} from '../utils/date';
-import type { DateRange } from '../types';
+} from '../utils/date.js';
+import type { DateRange } from '../types.js';
 
 export type GUIMonthNavigationHost = ReactiveControllerHost;
 

@@ -1,20 +1,20 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { property, state } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import './time-picker';
-import type { GuiTime } from './time-input';
-import type { GuiTimePicker } from './time-picker';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { GUICalendarKeyboardController } from '../controllers/calendar-keyboard.controller';
-import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
-import { GUIMonthNavigationController } from '../controllers/month-navigation.controller';
+import './time-picker.js';
+import type { GuiTime } from './time-input.js';
+import type { GuiTimePicker } from './time-picker.js';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { GUICalendarKeyboardController } from '../controllers/calendar-keyboard.controller.js';
+import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
+import { GUIMonthNavigationController } from '../controllers/month-navigation.controller.js';
 import {
   renderCalendarChrome,
   renderCalendarMonthPanel,
   renderCalendarPanelBody,
-} from '../utils/calendar-templates';
+} from '../utils/calendar-templates.js';
 import {
   getDayLabel,
   getFullDateLabel,
@@ -22,9 +22,9 @@ import {
   isToday,
   parseISODateString,
   toISODateString,
-} from '../utils/date';
-import { buildMonthDays, computeDayStatus, focusTargetISO } from '../utils/day-status';
-import { timeBoundsError } from '../utils/parts';
+} from '../utils/date.js';
+import { buildMonthDays, computeDayStatus, focusTargetISO } from '../utils/day-status.js';
+import { timeBoundsError } from '../utils/parts.js';
 import {
   isTimeDisabled,
   parseISODateTimeString,
@@ -32,9 +32,9 @@ import {
   toISOTimeString,
   type HourFormat,
   type TimeRange,
-} from '../utils/time';
-import type { DateRange, DisabledTimeRange } from '../types';
-import { boundsValidity, GuiFormControl, type GuiValidity } from '../gui-form-control';
+} from '../utils/time.js';
+import type { DateRange, DisabledTimeRange } from '../types.js';
+import { boundsValidity, GuiFormControl, type GuiValidity } from '../gui-form-control.js';
 import {
   dispatch,
   dispatchBlur,
@@ -45,9 +45,9 @@ import {
   stopPropagation,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { dateTimeValueBoundsError } from '../utils/date-time-bounds';
-import { requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { dateTimeValueBoundsError } from '../utils/date-time-bounds.js';
+import { requiredName } from '../utils/messages.js';
 
 export interface DateTimeCalendarDay {
   date: Date;

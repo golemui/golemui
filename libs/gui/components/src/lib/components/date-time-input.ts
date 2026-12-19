@@ -1,13 +1,13 @@
 import { html, nothing, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
-import { GUIPartsController } from '../controllers/parts.controller';
-import { dateBoundsError } from '../utils/date';
-import { renderGroupParts, type GUIPartsTemplateData } from '../utils/part-templates';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
+import { GUIPartsController } from '../controllers/parts.controller.js';
+import { dateBoundsError } from '../utils/date.js';
+import { renderGroupParts, type GUIPartsTemplateData } from '../utils/part-templates.js';
 import {
   getTimeLocaleData,
   parseDateTimeGroup,
@@ -18,7 +18,7 @@ import {
   type GroupCompleteness,
   type GroupParseResult,
   type TimeLocaleData,
-} from '../utils/parts';
+} from '../utils/parts.js';
 
 const DATE_TIME_PART_TYPES: readonly DateTimePartType[] = [
   'day',
@@ -32,9 +32,9 @@ import {
   parseISODateTimeString,
   toISOTimeString,
   type HourFormat,
-} from '../utils/time';
-import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates';
-import { boundsValidity, GuiFormControl, type GuiValidity } from '../gui-form-control';
+} from '../utils/time.js';
+import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
+import { boundsValidity, GuiFormControl, type GuiValidity } from '../gui-form-control.js';
 import {
   dispatch,
   dispatchBlur,
@@ -43,8 +43,8 @@ import {
   fires,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { message, requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { message, requiredName } from '../utils/messages.js';
 
 /** What <gui-date-time-input> renders besides the control state: its presentation props. */
 export type GuiDateTimeProps = {

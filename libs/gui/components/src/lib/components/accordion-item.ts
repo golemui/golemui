@@ -1,10 +1,10 @@
 import { ReactiveElement, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { dispatchToggle, fires, type GuiToggleEventDetail } from '../utils/events';
+import { dispatchToggle, fires, type GuiToggleEventDetail } from '../utils/events.js';
 
-export type { GuiToggleEventDetail } from '../utils/events';
+export type { GuiToggleEventDetail } from '../utils/events.js';
 
 /**
  * An item of a `gui-accordion`: a `<details>` the app renders, with its `<summary>` as the header

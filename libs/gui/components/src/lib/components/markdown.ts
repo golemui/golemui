@@ -1,15 +1,15 @@
 import { html, nothing } from 'lit';
 import { property, state } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { live } from 'lit/directives/live.js';
 import { cspStyleMap } from '@golemui/lit-utils';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates';
-import type { MarkdownParser } from '../types';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
+import type { MarkdownParser } from '../types.js';
 import { ifDefined } from 'lit/directives/if-defined.js';
-import './markdown-text';
+import './markdown-text.js';
 import {
   LINE_VERTICAL_BOLD_PATH,
   LINK_BOLD_PATH,
@@ -21,10 +21,10 @@ import {
   TEXT_H_BOLD_PATH,
   TEXT_ITALIC_BOLD_PATH,
   TEXT_STRIKETHROUGH_PATH,
-} from '../utils/icons';
-import { GuiFormControl } from '../gui-form-control';
-import { dispatchBlur, dispatchChange, dispatchValue, valueEvents } from '../utils/events';
-import { optionalName, requiredName } from '../utils/messages';
+} from '../utils/icons.js';
+import { GuiFormControl } from '../gui-form-control.js';
+import { dispatchBlur, dispatchChange, dispatchValue, valueEvents } from '../utils/events.js';
+import { optionalName, requiredName } from '../utils/messages.js';
 
 /** The formats that apply to whole lines, with the prefix that marks a line as formatted. */
 const LINE_FORMATS = {

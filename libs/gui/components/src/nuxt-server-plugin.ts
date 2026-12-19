@@ -1,6 +1,6 @@
 // The Nitro plugin the Nuxt module (nuxt.ts) registers: Nuxt renders the elements' tags with their
 // attributes but empty, and this fills in their content before the page is sent.
-import { renderElementsInHtml } from './ssr';
+import { renderElementsInHtml } from './ssr.js';
 
 /** The part of the Nitro app the plugin uses: the hook Nuxt calls with each rendered page. */
 interface NitroApp {

@@ -1,6 +1,6 @@
 import { isServer, LitElement } from 'lit';
 import { property } from 'lit/decorators.js';
-import { trackMessages } from './utils/messages';
+import { trackMessages } from './utils/messages.js';
 
 let uidCounter = 0;
 

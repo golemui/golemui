@@ -2,17 +2,17 @@ import { html, nothing, type PropertyValues } from 'lit';
 import { property, query, state } from 'lit/decorators.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { addErrors, addIcon, addLabel, type ControlTemplateData } from '../utils/templates';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { addErrors, addIcon, addLabel, type ControlTemplateData } from '../utils/templates.js';
 import {
   blockNonNumericInput,
   blockNonNumericKeys,
   serverValue,
   stepValue,
   toRealNumber,
-} from '../utils/numeric';
-import { GuiFormControl } from '../gui-form-control';
-import { dispatchBlur, dispatchChange, dispatchValue, valueEvents } from '../utils/events';
+} from '../utils/numeric.js';
+import { GuiFormControl } from '../gui-form-control.js';
+import { dispatchBlur, dispatchChange, dispatchValue, valueEvents } from '../utils/events.js';
 
 /** What <gui-currency> renders besides the control state: its presentation props. */
 export type GuiCurrencyProps = {

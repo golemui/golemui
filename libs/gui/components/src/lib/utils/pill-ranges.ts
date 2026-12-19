@@ -1,4 +1,4 @@
-import { parseISODateString } from './date';
+import { parseISODateString } from './date.js';
 
 /** The structural shape all pill-backed ranges share. */
 export interface RangeLike {

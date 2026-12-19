@@ -1,9 +1,9 @@
 import { html } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { addErrors } from '../utils/templates';
-import { GuiElement } from '../gui-element';
+import { addErrors } from '../utils/templates.js';
+import { GuiElement } from '../gui-element.js';
 
 /** The error list of a control built by hand. */
 export class GuiErrors extends GuiElement {

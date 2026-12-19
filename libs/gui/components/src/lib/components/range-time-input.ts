@@ -1,12 +1,12 @@
 import { html, nothing, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
-import { GUIPartsController } from '../controllers/parts.controller';
-import { renderGroupParts, type GUIPartsTemplateData } from '../utils/part-templates';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
+import { GUIPartsController } from '../controllers/parts.controller.js';
+import { renderGroupParts, type GUIPartsTemplateData } from '../utils/part-templates.js';
 import {
   getTimeLocaleData,
   parseTimeGroup,
@@ -15,23 +15,23 @@ import {
   type DateTimePartType,
   type GroupCompleteness,
   type TimeLocaleData,
-} from '../utils/parts';
+} from '../utils/parts.js';
 import {
   completeRange,
   resolveRangeEndpoints,
   type RangeEndpoint,
   type RangeEndpointsResult,
-} from '../utils/range-commit';
+} from '../utils/range-commit.js';
 import {
   compareISOTimes,
   getTimeFormatParts,
   isTimeRangeDisabled,
   type HourFormat,
-} from '../utils/time';
-import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates';
-import type { TimeRange } from '../types';
-import { GuiFormControl, type GuiValidity } from '../gui-form-control';
-import { timeRangesValidity } from '../utils/range-validity';
+} from '../utils/time.js';
+import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
+import type { TimeRange } from '../types.js';
+import { GuiFormControl, type GuiValidity } from '../gui-form-control.js';
+import { timeRangesValidity } from '../utils/range-validity.js';
 import {
   dispatch,
   dispatchBlur,
@@ -40,8 +40,8 @@ import {
   fires,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { message, optionalName, requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { message, optionalName, requiredName } from '../utils/messages.js';
 
 const TIME_PART_TYPES: readonly DateTimePartType[] = ['hour', 'minute'];
 

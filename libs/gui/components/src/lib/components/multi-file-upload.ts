@@ -1,17 +1,17 @@
 import { html, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { GuiFileUpload } from './file-upload';
-import { message, requiredName } from '../utils/messages';
-import './pills';
-import type { GuiPillEventDetail, GuiPillItem } from './pills';
-import type { FileItem } from '../types';
+import { GuiFileUpload } from './file-upload.js';
+import { message, requiredName } from '../utils/messages.js';
+import './pills.js';
+import type { GuiPillEventDetail, GuiPillItem } from './pills.js';
+import type { FileItem } from '../types.js';
 import {
   stopPropagation,
   fires,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
+} from '../utils/events.js';
 
 /**
  * A file upload that accepts several files, shown as pills. Its value is `values`, the list of

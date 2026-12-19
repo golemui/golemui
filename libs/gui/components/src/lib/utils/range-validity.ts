@@ -1,13 +1,13 @@
-import type { GuiValidity } from '../gui-form-control';
-import type { DateRange, DateTimeRange, TimeRange } from '../types';
-import { rangeSpansDisabledDay } from './date';
-import { requiredName } from './messages';
+import type { GuiValidity } from '../gui-form-control.js';
+import type { DateRange, DateTimeRange, TimeRange } from '../types.js';
+import { rangeSpansDisabledDay } from './date.js';
+import { requiredName } from './messages.js';
 import {
   compareISOTimes,
   dateTimeRangeOverlaps,
   isTimeRangeDisabled,
   parseISODateTimeString,
-} from './time';
+} from './time.js';
 
 /** One bound pair a range's endpoints must stay within, with the message for each side. */
 interface EndpointBounds {

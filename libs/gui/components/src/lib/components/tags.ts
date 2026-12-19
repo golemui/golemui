@@ -3,15 +3,15 @@ import { property } from 'lit/decorators.js';
 import { cspStyleMap } from '@golemui/lit-utils';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { GUIPillsNavigationController } from '../controllers/pills-navigation.controller';
-import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates';
-import './pills';
-import type { GuiPillEventDetail, GuiPillItem } from './pills';
-import { GuiFormControl } from '../gui-form-control';
-import { dispatchBlur, dispatchValue, stopPropagation, valueEvents } from '../utils/events';
-import { booleanAttribute } from '../utils/converters';
-import { message, requiredName } from '../utils/messages';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { GUIPillsNavigationController } from '../controllers/pills-navigation.controller.js';
+import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
+import './pills.js';
+import type { GuiPillEventDetail, GuiPillItem } from './pills.js';
+import { GuiFormControl } from '../gui-form-control.js';
+import { dispatchBlur, dispatchValue, stopPropagation, valueEvents } from '../utils/events.js';
+import { booleanAttribute } from '../utils/converters.js';
+import { message, requiredName } from '../utils/messages.js';
 
 type TagsSeparator = 'Enter' | ',' | 'Tab' | 'blur' | string;
 

@@ -1,10 +1,10 @@
 import { html } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { addLabel } from '../utils/templates';
-import { GuiElement } from '../gui-element';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { addLabel } from '../utils/templates.js';
+import { GuiElement } from '../gui-element.js';
 
 /** A label for a control built by hand. It sets the control's ARIA attributes from its state. */
 export class GuiLabel extends GuiElement {

@@ -12,11 +12,11 @@ import type {
   ChartSeries,
   ChartSpec,
   ChartType,
-} from '../chart/types';
-import { GuiElement } from '../gui-element';
-import { warnInDevelopment } from '../utils/dev';
-import { dispatch, fires } from '../utils/events';
-import { message } from '../utils/messages';
+} from '../chart/types.js';
+import { GuiElement } from '../gui-element.js';
+import { warnInDevelopment } from '../utils/dev.js';
+import { dispatch, fires } from '../utils/events.js';
+import { message } from '../utils/messages.js';
 
 /** The proportions of a chart's box, width to height. */
 export type GuiChartRatio = '1/1' | '4/3' | '3/2' | '16/9' | '21/9';

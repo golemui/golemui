@@ -2,10 +2,10 @@ import { html, nothing, ReactiveElement, render, type PropertyValues } from 'lit
 import { property } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { dispatch, fires, type GuiActionEventDetail } from '../utils/events';
-import { X_PATH } from '../utils/icons';
-import { requiredName, trackMessages } from '../utils/messages';
-import { onModalsChange, topmostModal } from '../utils/modal-stack';
+import { dispatch, fires, type GuiActionEventDetail } from '../utils/events.js';
+import { X_PATH } from '../utils/icons.js';
+import { requiredName, trackMessages } from '../utils/messages.js';
+import { onModalsChange, topmostModal } from '../utils/modal-stack.js';
 
 /** The intents a toast can show, as `gui-alert` does. */
 export type GuiToastVariant = 'default' | 'info' | 'success' | 'warning' | 'error';

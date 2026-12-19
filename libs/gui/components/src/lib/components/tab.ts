@@ -1,6 +1,6 @@
 import { property } from 'lit/decorators.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { GuiTabsPart } from './tab-part';
+import { GuiTabsPart } from './tab-part.js';
 
 /**
  * A tab of a `gui-tabs`. Its content is its label.

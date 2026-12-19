@@ -6,7 +6,7 @@ import {
   type ElementPart,
   type PartInfo,
 } from 'lit/async-directive.js';
-import type { ListItem } from '../types';
+import type { ListItem } from '../types.js';
 
 /** The state of an option, as `renderItem` gets it. */
 export type GuiItemState = {

@@ -2,9 +2,9 @@ import { html, nothing, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { GuiElement } from '../gui-element';
-import { warnInDevelopment } from '../utils/dev';
-import { safeHref } from '../utils/url';
+import { GuiElement } from '../gui-element.js';
+import { warnInDevelopment } from '../utils/dev.js';
+import { safeHref } from '../utils/url.js';
 
 /** Where a link may open: this page or a new one. */
 export type GuiLinkTarget = '_self' | '_blank';

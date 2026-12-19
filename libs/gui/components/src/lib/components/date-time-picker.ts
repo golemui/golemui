@@ -1,17 +1,17 @@
 import { html, nothing, type PropertyValues } from 'lit';
 import { property, state } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import './date-time-input';
-import './date-time-calendar';
-import type { GuiDateTime } from './date-time-input';
-import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
-import { fieldPanel, GUIPopupController } from '../controllers/popup.controller';
-import { type HourFormat } from '../utils/time';
-import { addErrors, addIcon, addLabel, addPickerPanel } from '../utils/templates';
-import type { DateRange, DisabledTimeRange } from '../types';
-import { boundsValidity, GuiFormControl, type GuiValidity } from '../gui-form-control';
+import './date-time-input.js';
+import './date-time-calendar.js';
+import type { GuiDateTime } from './date-time-input.js';
+import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
+import { fieldPanel, GUIPopupController } from '../controllers/popup.controller.js';
+import { type HourFormat } from '../utils/time.js';
+import { addErrors, addIcon, addLabel, addPickerPanel } from '../utils/templates.js';
+import type { DateRange, DisabledTimeRange } from '../types.js';
+import { boundsValidity, GuiFormControl, type GuiValidity } from '../gui-form-control.js';
 import {
   dispatchBlur,
   dispatchInputError,
@@ -20,9 +20,9 @@ import {
   fires,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { dateTimeValueBoundsError } from '../utils/date-time-bounds';
-import { requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { dateTimeValueBoundsError } from '../utils/date-time-bounds.js';
+import { requiredName } from '../utils/messages.js';
 
 /**
  * A date and time field with a calendar and time popup.

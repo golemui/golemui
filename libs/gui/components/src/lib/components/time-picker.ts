@@ -1,24 +1,24 @@
 import { html, isServer, nothing, type PropertyValues } from 'lit';
 import { property, query } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import './time-input';
-import './time-list';
-import type { GuiTime } from './time-input';
-import type { GuiTimeList } from './time-list';
-import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
-import { fieldPanel, GUIPopupController } from '../controllers/popup.controller';
+import './time-input.js';
+import './time-list.js';
+import type { GuiTime } from './time-input.js';
+import type { GuiTimeList } from './time-list.js';
+import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
+import { fieldPanel, GUIPopupController } from '../controllers/popup.controller.js';
 import {
   adjacentTimeOptionIndex,
   buildTimeOptions,
   isTimeDisabled,
   type HourFormat,
   type TimeRange,
-} from '../utils/time';
-import { timeBoundsError } from '../utils/parts';
-import { addErrors, addIcon, addLabel, addPickerPanel } from '../utils/templates';
-import { boundsValidity, GuiFormControl, type GuiValidity } from '../gui-form-control';
+} from '../utils/time.js';
+import { timeBoundsError } from '../utils/parts.js';
+import { addErrors, addIcon, addLabel, addPickerPanel } from '../utils/templates.js';
+import { boundsValidity, GuiFormControl, type GuiValidity } from '../gui-form-control.js';
 import {
   dispatch,
   dispatchBlur,
@@ -28,8 +28,8 @@ import {
   fires,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { requiredName } from '../utils/messages.js';
 
 /**
  * A time field with a list of times in a popup.

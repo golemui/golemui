@@ -1,41 +1,41 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { property, state } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { classMap } from 'lit/directives/class-map.js';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { GUICalendarKeyboardController } from '../controllers/calendar-keyboard.controller';
-import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
-import { GUIMonthNavigationController } from '../controllers/month-navigation.controller';
-import type { RangeCalendarDay } from './range-calendar-base';
-import './time-picker';
-import type { GuiTime } from './time-input';
-import type { GuiTimePicker } from './time-picker';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { GUICalendarKeyboardController } from '../controllers/calendar-keyboard.controller.js';
+import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
+import { GUIMonthNavigationController } from '../controllers/month-navigation.controller.js';
+import type { RangeCalendarDay } from './range-calendar-base.js';
+import './time-picker.js';
+import type { GuiTime } from './time-input.js';
+import type { GuiTimePicker } from './time-picker.js';
 import {
   getDayLabel,
   getFullDateLabel,
   isDateDisabled,
   parseISODateString,
   toISODateString,
-} from '../utils/date';
+} from '../utils/date.js';
 import {
   renderCalendarChrome,
   renderCalendarMonthPanel,
   renderCalendarPanelBody,
-} from '../utils/calendar-templates';
+} from '../utils/calendar-templates.js';
 import {
   buildMonthDays,
   computeDayStatus,
   orderedDaySpan,
   type DaySpan,
   focusTargetISO,
-} from '../utils/day-status';
+} from '../utils/day-status.js';
 import {
   idleRangeSelection,
   reduceRangeSelection,
   selectionPreviewSpan,
   workingPhase,
   type RangeSelectionState,
-} from '../utils/range-selection';
+} from '../utils/range-selection.js';
 import {
   dateTimeBoundsError,
   dateTimeRangeOverlaps,
@@ -48,10 +48,10 @@ import {
   resolveHourFormat,
   type HourFormat,
   type TimeRange,
-} from '../utils/time';
-import type { DateTimeRange } from '../types';
-import { GuiFormControl, type GuiValidity } from '../gui-form-control';
-import { dateTimeRangesValidity } from '../utils/range-validity';
+} from '../utils/time.js';
+import type { DateTimeRange } from '../types.js';
+import { GuiFormControl, type GuiValidity } from '../gui-form-control.js';
+import { dateTimeRangesValidity } from '../utils/range-validity.js';
 import {
   dispatch,
   dispatchBlur,
@@ -59,8 +59,8 @@ import {
   dispatchValue,
   stopPropagation,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { message, requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { message, requiredName } from '../utils/messages.js';
 
 /** One day of a range date-time calendar's grid: the same as a range calendar's. */
 export type RangeDateTimeCalendarDay = RangeCalendarDay;

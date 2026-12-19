@@ -1,11 +1,11 @@
 import { html, nothing, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import { GuiElement } from '../gui-element';
-import { warnInDevelopment } from '../utils/dev';
-import { spinnerIcon } from '../utils/icons';
+import { GuiElement } from '../gui-element.js';
+import { warnInDevelopment } from '../utils/dev.js';
+import { spinnerIcon } from '../utils/icons.js';
 
 /**
  * A button, with an optional icon. It renders a native `<button>` in the page, so inside a form

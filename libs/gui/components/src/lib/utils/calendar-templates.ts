@@ -1,9 +1,14 @@
 import { html, nothing, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import { getMonthYearLabel, getMonthYearParts, getWeekdayLabels, type WeekdayFormat } from './date';
-import { chunk } from './grid-nav';
-import { addErrors, addLabel, type ElementIds } from './templates';
-import { requiredName } from './messages';
+import {
+  getMonthYearLabel,
+  getMonthYearParts,
+  getWeekdayLabels,
+  type WeekdayFormat,
+} from './date.js';
+import { chunk } from './grid-nav.js';
+import { addErrors, addLabel, type ElementIds } from './templates.js';
+import { requiredName } from './messages.js';
 
 /**
  * The month a panel shows: the nav cursor normalized to day 1, shifted by the

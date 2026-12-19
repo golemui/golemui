@@ -1,14 +1,14 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { GUIEditSessionController } from '../controllers/edit-session.controller';
+import { GUIEditSessionController } from '../controllers/edit-session.controller.js';
 import {
   createDateRange,
   mergeDateRanges,
   parseISODateString,
   toISODateString,
-} from '../utils/date';
+} from '../utils/date.js';
 import {
   buildPillItems,
   findRangeByKey,
@@ -17,20 +17,20 @@ import {
   removeRangeByKey,
   sameRanges,
   sortRangesByStart,
-} from '../utils/pill-ranges';
-import { idleRangeSelection } from '../utils/range-selection';
-import './pills';
-import type { GuiPillEventDetail, GuiPillItem } from './pills';
-import type { DateRange } from '../types';
-import { GuiRangeCalendarBase, type RangeCalendarDay } from './range-calendar-base';
+} from '../utils/pill-ranges.js';
+import { idleRangeSelection } from '../utils/range-selection.js';
+import './pills.js';
+import type { GuiPillEventDetail, GuiPillItem } from './pills.js';
+import type { DateRange } from '../types.js';
+import { GuiRangeCalendarBase, type RangeCalendarDay } from './range-calendar-base.js';
 import {
   stopPropagation,
   dispatchValue,
   fires,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { message, requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { message, requiredName } from '../utils/messages.js';
 
 /** One day of the multi-range calendar's grid. */
 export type MultiRangeCalendarDay = RangeCalendarDay;

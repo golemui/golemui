@@ -1,5 +1,5 @@
 import { type ReactiveController, type ReactiveControllerHost } from 'lit';
-import type { GuiPills } from '../components/pills';
+import type { GuiPills } from '../components/pills.js';
 import {
   excludeRangeByKey,
   findRangeByKey,
@@ -7,8 +7,8 @@ import {
   rangeKey,
   sortRangesByStart,
   type RangeLike,
-} from '../utils/pill-ranges';
-import { formatEditMessage } from '../utils/messages';
+} from '../utils/pill-ranges.js';
+import { formatEditMessage } from '../utils/messages.js';
 
 export type GUIEditSessionHost = ReactiveControllerHost & HTMLElement;
 

@@ -1,5 +1,5 @@
-import { type GuiPlacement } from '../utils/placement';
-import { GUIAnchorController } from './anchor.controller';
+import { type GuiPlacement } from '../utils/placement.js';
+import { GUIAnchorController } from './anchor.controller.js';
 
 export interface GUIFloatingPanelOptions {
   /** The panel, when it floats: `null`, or a panel without `popover`, stays where it is rendered. */

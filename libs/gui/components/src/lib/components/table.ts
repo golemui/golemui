@@ -1,6 +1,6 @@
 import { ReactiveElement } from 'lit';
 import { safeDefine } from '@golemui/lit-utils';
-import { warnInDevelopment } from '../utils/dev';
+import { warnInDevelopment } from '../utils/dev.js';
 
 /** The attributes the element writes on itself while its table overflows. */
 type RegionAttribute = 'tabindex' | 'role' | 'aria-labelledby' | 'aria-label';

@@ -1,4 +1,4 @@
-import { nextEnabledIndex } from './grid-nav';
+import { nextEnabledIndex } from './grid-nav.js';
 
 export interface RovingStepOptions {
   /** Which arrows move: ArrowLeft/Right for `horizontal`, ArrowUp/Down for `vertical`. */

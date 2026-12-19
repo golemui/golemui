@@ -1,27 +1,27 @@
 import { html, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { cspStyleMap } from '@golemui/lit-utils';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { GUIEditSessionController } from '../controllers/edit-session.controller';
-import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
-import { GUIPartsController } from '../controllers/parts.controller';
-import { GUIPillsNavigationController } from '../controllers/pills-navigation.controller';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { GUIEditSessionController } from '../controllers/edit-session.controller.js';
+import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
+import { GUIPartsController } from '../controllers/parts.controller.js';
+import { GUIPillsNavigationController } from '../controllers/pills-navigation.controller.js';
 import {
   getDateFormatParts,
   mergeDateRanges,
   parseISODateString,
   toISODateString,
-} from '../utils/date';
-import { renderGroupParts, type GUIPartsTemplateData } from '../utils/part-templates';
+} from '../utils/date.js';
+import { renderGroupParts, type GUIPartsTemplateData } from '../utils/part-templates.js';
 import {
   dateInputPartDescriptors,
   parseDateGroup,
   type DateTimePartDescriptor,
   type DateTimePartType,
-} from '../utils/parts';
+} from '../utils/parts.js';
 import {
   buildPillItems,
   findRangeByKey,
@@ -31,13 +31,13 @@ import {
   removeRangeByKey,
   sameRanges,
   sortRangesByStart,
-} from '../utils/pill-ranges';
-import { commitRange, orderEndpoints, type RangeEndpoint } from '../utils/range-commit';
-import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates';
-import './pills';
-import type { GuiPillEventDetail, GuiPillItem, GuiPillsDropdownEventDetail } from './pills';
-import type { DateRange } from '../types';
-import { GuiFormControl, type GuiValidity } from '../gui-form-control';
+} from '../utils/pill-ranges.js';
+import { commitRange, orderEndpoints, type RangeEndpoint } from '../utils/range-commit.js';
+import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
+import './pills.js';
+import type { GuiPillEventDetail, GuiPillItem, GuiPillsDropdownEventDetail } from './pills.js';
+import type { DateRange } from '../types.js';
+import { GuiFormControl, type GuiValidity } from '../gui-form-control.js';
 import {
   dispatch,
   dispatchBlur,
@@ -46,8 +46,8 @@ import {
   fires,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { message, optionalName, requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { message, optionalName, requiredName } from '../utils/messages.js';
 
 /** What <gui-multi-range-date-input> renders besides the control state: its presentation props. */
 export type GuiMultiRangeDateInputProps = {

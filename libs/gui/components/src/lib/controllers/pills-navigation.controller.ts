@@ -1,6 +1,6 @@
 import { type ReactiveController, type ReactiveControllerHost } from 'lit';
-import type { GuiPillKeydownEventDetail, GuiPills } from '../components/pills';
-import { stopPropagation } from '../utils/events';
+import type { GuiPillKeydownEventDetail, GuiPills } from '../components/pills.js';
+import { stopPropagation } from '../utils/events.js';
 
 export type GUIPillsNavigationHost = ReactiveControllerHost & HTMLElement;
 

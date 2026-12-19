@@ -1,13 +1,13 @@
 import { ReactiveElement, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { GUIAnchorController } from '../controllers/anchor.controller';
-import { booleanAttribute } from '../utils/converters';
-import { warnInDevelopment } from '../utils/dev';
-import { dispatchToggle, fires, type GuiToggleEventDetail } from '../utils/events';
-import { toPlacement, type GuiPlacement } from '../utils/placement';
+import { GUIAnchorController } from '../controllers/anchor.controller.js';
+import { booleanAttribute } from '../utils/converters.js';
+import { warnInDevelopment } from '../utils/dev.js';
+import { dispatchToggle, fires, type GuiToggleEventDetail } from '../utils/events.js';
+import { toPlacement, type GuiPlacement } from '../utils/placement.js';
 
-export type { GuiPlacement } from '../utils/placement';
+export type { GuiPlacement } from '../utils/placement.js';
 
 /** Whether a popover is showing. A browser, or a DOM, without the Popover API never shows one. */
 const isShowing = (panel: HTMLElement | null): boolean => {

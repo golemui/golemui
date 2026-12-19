@@ -1,6 +1,6 @@
-import { parseISODateString } from './date';
-import type { DateTimeRange, DisabledTimeRange, TimeRange } from '../types';
-import { requiredName } from './messages';
+import { parseISODateString } from './date.js';
+import type { DateTimeRange, DisabledTimeRange, TimeRange } from '../types.js';
+import { requiredName } from './messages.js';
 
 export type HourFormat = '12' | '24';
 

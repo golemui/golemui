@@ -1,4 +1,4 @@
-import { isRealNumber } from './numeric';
+import { isRealNumber } from './numeric.js';
 
 /** A tick mark on a slider's track: a value, with an optional label under it. */
 export type GuiSliderMark = number | { value: number; label?: string };

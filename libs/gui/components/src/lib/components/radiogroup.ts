@@ -3,12 +3,12 @@ import { repeat } from 'lit/directives/repeat.js';
 import { property } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { addErrors, addLabel, type ControlTemplateData, showsErrors } from '../utils/templates';
-import { inferOptionValue, isOptionValueOf, updateOptions } from './one-of';
-import type { Option, OptionInput, OptionValue } from '../types';
-import { GuiFormControl } from '../gui-form-control';
-import { dispatchBlur, dispatchValue, valueEvents } from '../utils/events';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { addErrors, addLabel, type ControlTemplateData, showsErrors } from '../utils/templates.js';
+import { inferOptionValue, isOptionValueOf, updateOptions } from './one-of.js';
+import type { Option, OptionInput, OptionValue } from '../types.js';
+import { GuiFormControl } from '../gui-form-control.js';
+import { dispatchBlur, dispatchValue, valueEvents } from '../utils/events.js';
 
 /** What <gui-radiogroup> renders besides the control state: its presentation props. */
 export type GuiRadiogroupProps = {

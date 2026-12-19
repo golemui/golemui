@@ -1,16 +1,16 @@
 import { html, nothing, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { cspStyleMap } from '@golemui/lit-utils';
 import { safeDefine } from '@golemui/lit-utils';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { GUIPillsNavigationController } from '../controllers/pills-navigation.controller';
-import './pills';
-import type { GuiPillEventDetail, GuiPillItem, GuiPillsDropdownEventDetail } from './pills';
-import { GuiElement } from '../gui-element';
-import { message, requiredName } from '../utils/messages';
-import { fires } from '../utils/events';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { GUIPillsNavigationController } from '../controllers/pills-navigation.controller.js';
+import './pills.js';
+import type { GuiPillEventDetail, GuiPillItem, GuiPillsDropdownEventDetail } from './pills.js';
+import { GuiElement } from '../gui-element.js';
+import { message, requiredName } from '../utils/messages.js';
+import { fires } from '../utils/events.js';
 
 /**
  * The field of a multi-select dropdown: the selected options as pills and a search input. A

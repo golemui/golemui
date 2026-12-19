@@ -1,19 +1,19 @@
 import { html, nothing } from 'lit';
 import { property, query, state } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
-import './range-date-time-input';
-import './range-date-time-calendar';
-import type { GuiRangeDateTimeInput } from './range-date-time-input';
-import { GUIFocusLeaveController } from '../controllers/focus-leave.controller';
-import { fieldPanel, GUIPopupController } from '../controllers/popup.controller';
-import { completeRange } from '../utils/range-commit';
-import { type HourFormat } from '../utils/time';
-import { addErrors, addIcon, addLabel, addPickerPanel } from '../utils/templates';
-import type { DateTimeRange } from '../types';
-import { GuiFormControl, type GuiValidity } from '../gui-form-control';
-import { dateTimeRangesValidity } from '../utils/range-validity';
+import './range-date-time-input.js';
+import './range-date-time-calendar.js';
+import type { GuiRangeDateTimeInput } from './range-date-time-input.js';
+import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
+import { fieldPanel, GUIPopupController } from '../controllers/popup.controller.js';
+import { completeRange } from '../utils/range-commit.js';
+import { type HourFormat } from '../utils/time.js';
+import { addErrors, addIcon, addLabel, addPickerPanel } from '../utils/templates.js';
+import type { DateTimeRange } from '../types.js';
+import { GuiFormControl, type GuiValidity } from '../gui-form-control.js';
+import { dateTimeRangesValidity } from '../utils/range-validity.js';
 import {
   dispatchBlur,
   dispatchChange,
@@ -23,8 +23,8 @@ import {
   stopPropagation,
   valueEvents,
   type GuiInputErrorEventDetail,
-} from '../utils/events';
-import { requiredName } from '../utils/messages';
+} from '../utils/events.js';
+import { requiredName } from '../utils/messages.js';
 
 interface WorkingRange {
   start?: string;

@@ -1,6 +1,6 @@
 import { type ReactiveController } from 'lit';
-import { GUIFloatingPanel, type GUIFloatingPanelOptions } from './floating-panel';
-import { GUIFocusLeaveController, type GUIFocusLeaveHost } from './focus-leave.controller';
+import { GUIFloatingPanel, type GUIFloatingPanelOptions } from './floating-panel.js';
+import { GUIFocusLeaveController, type GUIFocusLeaveHost } from './focus-leave.controller.js';
 
 export type GUIPopupHost = GUIFocusLeaveHost;
 

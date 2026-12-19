@@ -1,10 +1,10 @@
 import { html, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
-import { booleanAttribute } from '../utils/converters';
+import { booleanAttribute } from '../utils/converters.js';
 import { cspStyleMap } from '@golemui/lit-utils';
 import { safeDefine } from '@golemui/lit-utils';
-import { GUIAriaController } from '../controllers/aria.controller';
-import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates';
+import { GUIAriaController } from '../controllers/aria.controller.js';
+import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
 import {
   blockNonNumericInput,
   blockNonNumericKeys,
@@ -12,10 +12,10 @@ import {
   serverValue,
   stepValue,
   toRealNumber,
-} from '../utils/numeric';
-import { GuiFormControl, type GuiValidity } from '../gui-form-control';
-import { dispatchBlur, dispatchChange, dispatchValue, valueEvents } from '../utils/events';
-import { requiredName } from '../utils/messages';
+} from '../utils/numeric.js';
+import { GuiFormControl, type GuiValidity } from '../gui-form-control.js';
+import { dispatchBlur, dispatchChange, dispatchValue, valueEvents } from '../utils/events.js';
+import { requiredName } from '../utils/messages.js';
 
 /** What <gui-number> renders besides the control state: its presentation props. */
 export type GuiNumberProps = {

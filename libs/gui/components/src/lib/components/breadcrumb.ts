@@ -1,7 +1,7 @@
 import { ReactiveElement } from 'lit';
 import { safeDefine } from '@golemui/lit-utils';
-import { warnInDevelopment } from '../utils/dev';
-import { dispatch, fires, type GuiActionEventDetail } from '../utils/events';
+import { warnInDevelopment } from '../utils/dev.js';
+import { dispatch, fires, type GuiActionEventDetail } from '../utils/events.js';
 
 /** The items of the trail the user can activate: its buttons and links. */
 const ITEMS = 'nav > ol > li > :is(button, a[href])';

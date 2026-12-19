@@ -1,11 +1,16 @@
 import { property } from 'lit/decorators.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { booleanAttribute } from '../utils/converters';
-import { completeDateRange, toISODateString } from '../utils/date';
-import { idleRangeSelection } from '../utils/range-selection';
-import type { CompleteDateRange, DateRange } from '../types';
-import { GuiRangeCalendarBase } from './range-calendar-base';
-import { dispatchValue, fires, valueEvents, type GuiInputErrorEventDetail } from '../utils/events';
+import { booleanAttribute } from '../utils/converters.js';
+import { completeDateRange, toISODateString } from '../utils/date.js';
+import { idleRangeSelection } from '../utils/range-selection.js';
+import type { CompleteDateRange, DateRange } from '../types.js';
+import { GuiRangeCalendarBase } from './range-calendar-base.js';
+import {
+  dispatchValue,
+  fires,
+  valueEvents,
+  type GuiInputErrorEventDetail,
+} from '../utils/events.js';
 
 /**
  * A calendar to pick one date range: the first click picks the start, the second the end.
