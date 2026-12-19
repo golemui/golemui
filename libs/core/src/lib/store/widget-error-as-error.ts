@@ -1,4 +1,4 @@
-import { type WidgetError } from '../instances/widget-error';
+import { type WidgetError } from '../instances/widget-error.js';
 
 const errorsOfWidgetErrors = new WeakMap<WidgetError, Error>();
 

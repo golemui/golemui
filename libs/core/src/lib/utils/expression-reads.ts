@@ -1,5 +1,5 @@
 import { type AST } from 'subscript/justin';
-import { isLiteral, listItems } from './expression-ast';
+import { isLiteral, listItems } from './expression-ast.js';
 
 /**
  * Lists the names that an expression reads from its scope, such as `$form` or `$sources`.

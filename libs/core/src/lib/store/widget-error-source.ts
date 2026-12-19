@@ -1,7 +1,7 @@
 import { type Subscription } from 'rxjs';
-import { type FormStore } from '../form-store';
-import { type WidgetError, type WidgetErrors } from '../instances/widget-error';
-import { type Uid } from '../shared';
+import { type FormStore } from '../form-store.js';
+import { type WidgetError, type WidgetErrors } from '../instances/widget-error.js';
+import { type Uid } from '../shared.js';
 
 /**
  * The error of single widgets of one form, for the code of a binding that renders one widget. It

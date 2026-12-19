@@ -1,8 +1,8 @@
-import { computeWidgetFlags } from '../../instances/compute-flags';
-import { type ExpressionFunctions } from '../../shared';
-import { type ValidationVariables } from '../../utils/form';
-import { type State } from '../model';
-import { formExpressionScope } from './form-scope';
+import { computeWidgetFlags } from '../../instances/compute-flags.js';
+import { type ExpressionFunctions } from '../../shared.js';
+import { type ValidationVariables } from '../../utils/form.js';
+import { type State } from '../model.js';
+import { formExpressionScope } from './form-scope.js';
 
 /**
  * Computes the flags of every widget instance from its include / exclude / disabled / readonly

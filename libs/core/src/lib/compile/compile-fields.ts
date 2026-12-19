@@ -1,15 +1,15 @@
-import { type FormWidget, isActionWidget, isInputWidget } from '../form-widget';
-import { isTranslationConfig, type TranslationConfig } from '../i18n';
-import { hasWhen } from '../store/reducers/utils';
-import { type ExpressionPolicy, isI18nParamExpression } from '../utils/check-expression';
-import { forbiddenPathSegmentIssue, isPlainObject } from '../utils/object';
-import { isOneTemplate, TEMPLATE_END, TEMPLATE_START } from '../utils/one-template';
+import { type FormWidget, isActionWidget, isInputWidget } from '../form-widget.js';
+import { isTranslationConfig, type TranslationConfig } from '../i18n.js';
+import { hasWhen } from '../store/reducers/utils.js';
+import { type ExpressionPolicy, isI18nParamExpression } from '../utils/check-expression.js';
+import { forbiddenPathSegmentIssue, isPlainObject } from '../utils/object.js';
+import { isOneTemplate, TEMPLATE_END, TEMPLATE_START } from '../utils/one-template.js';
 import {
   compileExpressionOfText,
   compileExpressionOfWholeValue,
   compileFormExpression,
   compileFormExpressionWithCache,
-} from './compile-expression';
+} from './compile-expression.js';
 import {
   type CompiledCandidate,
   type CompiledExpression,
@@ -20,7 +20,7 @@ import {
   type CompiledTranslation,
   type CompiledValidatorRule,
   type CompiledValue,
-} from './compiled-form';
+} from './compiled-form.js';
 
 /** What the fields of every widget of one form definition share. */
 export type FieldCompileContext = {

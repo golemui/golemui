@@ -1,6 +1,6 @@
-import { type CompiledExpression, type ExpressionScope } from '../compile/compiled-form';
-import { type FormWidget } from '../form-widget';
-import { isSameComputedValue } from '../store/reducers/utils';
+import { type CompiledExpression, type ExpressionScope } from '../compile/compiled-form.js';
+import { type FormWidget } from '../form-widget.js';
+import { isSameComputedValue } from '../store/reducers/utils.js';
 
 /** The last result of one expression for one widget instance, with the values that gave it. */
 type KeptResult = {

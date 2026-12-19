@@ -1,8 +1,8 @@
-import { type FormWidget, type InputWidget, type LayoutWidget } from '../form-widget';
-import { instancesByUid } from '../instances/instances-by-uid';
-import { innermostRowIndex } from '../instances/widget-instance';
-import { type DotPath, type FormEventRow, type Uid } from '../shared';
-import { type State } from '../store/model';
+import { type FormWidget, type InputWidget, type LayoutWidget } from '../form-widget.js';
+import { instancesByUid } from '../instances/instances-by-uid.js';
+import { innermostRowIndex } from '../instances/widget-instance.js';
+import { type DotPath, type FormEventRow, type Uid } from '../shared.js';
+import { type State } from '../store/model.js';
 
 /**
  * A repeater input widget as the core reads it: an input with a layout template under `props.template`.

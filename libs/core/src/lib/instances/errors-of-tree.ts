@@ -1,11 +1,15 @@
-import { type DotPath, type Uid } from '../shared';
+import { type DotPath, type Uid } from '../shared.js';
 import {
   NO_WIDGET_ERRORS,
   validatorErrorOf,
   type WidgetError,
   widgetErrorsOf,
-} from './widget-error';
-import { forEachInstance, type WidgetInstance, type WidgetInstanceTree } from './widget-instance';
+} from './widget-error.js';
+import {
+  forEachInstance,
+  type WidgetInstance,
+  type WidgetInstanceTree,
+} from './widget-instance.js';
 
 /**
  * Collects the errors of a tree again, after a validation changed which validators threw. The

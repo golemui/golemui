@@ -1,15 +1,18 @@
-import { type I18nTranslator } from '../../i18n';
-import { computeWidgets, forgetResultsOfWidgetsNotComputed } from '../../instances/compute-props';
-import { failureOfValues } from '../../instances/widget-error';
-import { type ExpressionFunctions } from '../../shared';
-import { type ExpressionPolicy } from '../../utils/check-expression';
+import { type I18nTranslator } from '../../i18n.js';
+import {
+  computeWidgets,
+  forgetResultsOfWidgetsNotComputed,
+} from '../../instances/compute-props.js';
+import { failureOfValues } from '../../instances/widget-error.js';
+import { type ExpressionFunctions } from '../../shared.js';
+import { type ExpressionPolicy } from '../../utils/check-expression.js';
 import {
   calculateValidationVariables,
   isSameErrors,
   type ValidationVariables,
-} from '../../utils/form';
-import { type State } from '../model';
-import { formExpressionScope } from './form-scope';
+} from '../../utils/form.js';
+import { type State } from '../model.js';
+import { formExpressionScope } from './form-scope.js';
 
 /**
  * Computes every visible widget of a form, and writes the result to the instances. A value of a

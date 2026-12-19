@@ -1,4 +1,4 @@
-import { isDevMode } from './dev-mode';
+import { isDevMode } from './dev-mode.js';
 
 const NO_RENDERERS = {};
 const warned = new WeakMap<object, Set<string>>();

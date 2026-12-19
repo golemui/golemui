@@ -1,34 +1,34 @@
-import { errorCodes, messageOfThrownValue } from '../errors';
-import { type ValidatorFn } from '../form-validator';
-import { type I18nTranslator } from '../i18n';
-import { isTreeBuiltFor } from '../instances/build-instances';
-import { hasWidgetErrorThatBlocksSubmit } from '../instances/errors-of-tree';
-import { instancesByUid } from '../instances/instances-by-uid';
-import { expressionRejectionCodeOf } from '../instances/widget-error';
+import { errorCodes, messageOfThrownValue } from '../errors.js';
+import { type ValidatorFn } from '../form-validator.js';
+import { type I18nTranslator } from '../i18n.js';
+import { isTreeBuiltFor } from '../instances/build-instances.js';
+import { hasWidgetErrorThatBlocksSubmit } from '../instances/errors-of-tree.js';
+import { instancesByUid } from '../instances/instances-by-uid.js';
+import { expressionRejectionCodeOf } from '../instances/widget-error.js';
 import {
   forEachInstance,
   type WidgetInstance,
   type WidgetInstanceTree,
-} from '../instances/widget-instance';
-import { type DotPath, type ExpressionFunctions, type ValidateOn } from '../shared';
-import { assertNever } from '../utils/assert-never';
-import { type ExpressionPolicy } from '../utils/check-expression';
+} from '../instances/widget-instance.js';
+import { type DotPath, type ExpressionFunctions, type ValidateOn } from '../shared.js';
+import { assertNever } from '../utils/assert-never.js';
+import { type ExpressionPolicy } from '../utils/check-expression.js';
 import {
   calculateValidationVariables,
   inputPath,
   type ValidationVariables,
   visibleInputPaths,
-} from '../utils/form';
-import { isDevMode } from '../utils/dev-mode';
-import { readMetaScopeRoots } from '../utils/meta-scope-roots';
-import { isInputWidget } from '../form-widget';
+} from '../utils/form.js';
+import { isDevMode } from '../utils/dev-mode.js';
+import { readMetaScopeRoots } from '../utils/meta-scope-roots.js';
+import { isInputWidget } from '../form-widget.js';
 import {
   type Action,
   type ATTEMPT_VALIDATION,
   type OVERRIDE_WIDGET_PROP,
   type REPLACE_DEFINITION,
-} from './actions';
-import { type FormHealth, type State } from './model';
+} from './actions.js';
+import { type FormHealth, type State } from './model.js';
 import {
   applyDefaultValues,
   calculateCurrentState,
@@ -48,8 +48,8 @@ import {
   setWidgetData,
   validateAll,
   withPendingDefinition,
-} from './reducers';
-import { isSameComputedValue } from './reducers/utils';
+} from './reducers/index.js';
+import { isSameComputedValue } from './reducers/utils.js';
 
 export const reducer = ({
   validators,

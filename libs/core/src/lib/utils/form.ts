@@ -1,8 +1,8 @@
-import { type FormWidget, isInputWidget } from '../form-widget';
-import { forEachInstance } from '../instances/widget-instance';
-import { type $Errors, type DotPath } from '../shared';
-import { type State } from '../store/model';
-import { cloneObject, isPlainObject, set, unset } from './object';
+import { type FormWidget, isInputWidget } from '../form-widget.js';
+import { forEachInstance } from '../instances/widget-instance.js';
+import { type $Errors, type DotPath } from '../shared.js';
+import { type State } from '../store/model.js';
+import { cloneObject, isPlainObject, set, unset } from './object.js';
 
 /**
  * The validation variables reactive expressions can read.

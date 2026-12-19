@@ -1,5 +1,5 @@
-import { type DotPath, type Uid, type ValidateOn } from '../shared';
-import { type FormHealth } from './model';
+import { type DotPath, type Uid, type ValidateOn } from '../shared.js';
+import { type FormHealth } from './model.js';
 
 export type INITIALIZE = {
   type: 'INITIALIZE';

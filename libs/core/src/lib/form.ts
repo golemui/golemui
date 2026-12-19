@@ -1,19 +1,19 @@
 import { lazy, object, optional, record, string } from 'ts.data.json';
-import { type WidgetLoaders } from './context/widget-registry';
-import { type FormWidget, type LayoutWidget, layoutWidgetDecoder } from './form-widget';
-import { type I18nTranslator } from './i18n';
-import { type ItemRenderer } from './item-renderer';
+import { type WidgetLoaders } from './context/widget-registry.js';
+import { type FormWidget, type LayoutWidget, layoutWidgetDecoder } from './form-widget.js';
+import { type I18nTranslator } from './i18n.js';
+import { type ItemRenderer } from './item-renderer.js';
 import {
   type ExpressionFunctions,
   type ReactiveExpression,
   type UiState,
   type ValidateOn,
-} from './shared';
-import { type Action } from './store/actions';
-import { type Middleware, type State } from './store/model';
-import { type ExpressionPolicy } from './utils/check-expression';
-import { noFunction } from './utils/decoder';
-import { assignDeterministicUids } from './utils/deterministic-uids';
+} from './shared.js';
+import { type Action } from './store/actions.js';
+import { type Middleware, type State } from './store/model.js';
+import { type ExpressionPolicy } from './utils/check-expression.js';
+import { noFunction } from './utils/decoder.js';
+import { assignDeterministicUids } from './utils/deterministic-uids.js';
 
 // --------------------------------
 //

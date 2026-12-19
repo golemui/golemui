@@ -15,12 +15,12 @@ import {
   succeed,
   type FromDecoder,
 } from 'ts.data.json';
-import { type Localizable, type TranslationConfig } from './i18n';
-import { type DotPath, type ReactiveExpression, type Uid, type UiState } from './shared';
-import { functionInDefinitionMessage, noFunction, objectWithSuffix } from './utils/decoder';
-import { forbiddenPathSegmentIssue } from './utils/object';
-import { type AllSuffixable, type SomeSuffixable } from './utils/suffixable';
-import { derivedInputUid, writtenUidIssue } from './utils/widget-uid';
+import { type Localizable, type TranslationConfig } from './i18n.js';
+import { type DotPath, type ReactiveExpression, type Uid, type UiState } from './shared.js';
+import { functionInDefinitionMessage, noFunction, objectWithSuffix } from './utils/decoder.js';
+import { forbiddenPathSegmentIssue } from './utils/object.js';
+import { type AllSuffixable, type SomeSuffixable } from './utils/suffixable.js';
+import { derivedInputUid, writtenUidIssue } from './utils/widget-uid.js';
 
 // --------------------------------
 //

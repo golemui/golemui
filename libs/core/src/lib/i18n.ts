@@ -1,4 +1,4 @@
-import { type DotPath } from './shared';
+import { type DotPath } from './shared.js';
 
 export type I18nParams = Record<string, string | number | DotPath>;
 

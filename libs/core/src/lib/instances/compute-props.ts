@@ -1,4 +1,4 @@
-import { compileNestedTranslationsOf } from '../compile/compile-fields';
+import { compileNestedTranslationsOf } from '../compile/compile-fields.js';
 import {
   type CompiledCandidate,
   type CompiledExpression,
@@ -10,18 +10,18 @@ import {
   type CompiledValue,
   type CompiledWidget,
   type ExpressionScope,
-} from '../compile/compiled-form';
-import { errorCodes, errorMessage } from '../errors';
-import { type FormWidget, isLayoutWidget } from '../form-widget';
-import { type I18nParams, type I18nTranslator } from '../i18n';
-import { type DotPath, type Uid } from '../shared';
-import { type DerivedWidget } from '../store/model';
-import { isSameComputedValue } from '../store/reducers/utils';
-import { type ExpressionPolicy } from '../utils/check-expression';
-import { ExpressionRejectedError } from '../utils/justin';
-import { forbiddenPathSegmentIssue, get, set, setOwnKey } from '../utils/object';
-import { forgetKeptResults, keepResult, keptResultOf, NO_KEPT_RESULT } from './kept-results';
-import { scopeOfRow } from './row-scope';
+} from '../compile/compiled-form.js';
+import { errorCodes, errorMessage } from '../errors.js';
+import { type FormWidget, isLayoutWidget } from '../form-widget.js';
+import { type I18nParams, type I18nTranslator } from '../i18n.js';
+import { type DotPath, type Uid } from '../shared.js';
+import { type DerivedWidget } from '../store/model.js';
+import { isSameComputedValue } from '../store/reducers/utils.js';
+import { type ExpressionPolicy } from '../utils/check-expression.js';
+import { ExpressionRejectedError } from '../utils/justin.js';
+import { forbiddenPathSegmentIssue, get, set, setOwnKey } from '../utils/object.js';
+import { forgetKeptResults, keepResult, keptResultOf, NO_KEPT_RESULT } from './kept-results.js';
+import { scopeOfRow } from './row-scope.js';
 import {
   FailedField,
   failureOfValues,
@@ -31,13 +31,13 @@ import {
   type WidgetErrors,
   widgetErrorsOf,
   type WidgetFailure,
-} from './widget-error';
+} from './widget-error.js';
 import {
   forEachInstance,
   previousIfSameInstances,
   type WidgetInstance,
   type WidgetInstanceTree,
-} from './widget-instance';
+} from './widget-instance.js';
 
 /** What the computation of the widgets needs next to the scope of the expressions. */
 export type ComputeWidgetsContext = {

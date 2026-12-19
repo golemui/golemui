@@ -1,5 +1,5 @@
-import { type Action } from '../../store/actions';
-import { type Middleware, type State } from '../../store/model';
+import { type Action } from '../../store/actions.js';
+import { type Middleware, type State } from '../../store/model.js';
 
 interface DevToolsConnection {
   init(state: unknown): void;

@@ -1,19 +1,19 @@
-import { type Form } from '../form';
-import { type FormWidget, isActionWidget, isInputWidget, isLayoutWidget } from '../form-widget';
-import { type DotPath, type Uid } from '../shared';
-import { expandStateExpressions } from '../store/reducers/calculate-current-state';
-import { hasWhen } from '../store/reducers/utils';
-import { type ExpressionPolicy } from '../utils/check-expression';
-import { isPlainObject } from '../utils/object';
-import { isRepeaterWidget, ITEMS_TOKEN, type RepeaterTemplateWidget } from '../utils/repeater';
-import { compileFormExpression, compileRowCondition, type RowLevel } from './compile-expression';
+import { type Form } from '../form.js';
+import { type FormWidget, isActionWidget, isInputWidget, isLayoutWidget } from '../form-widget.js';
+import { type DotPath, type Uid } from '../shared.js';
+import { expandStateExpressions } from '../store/reducers/calculate-current-state.js';
+import { hasWhen } from '../store/reducers/utils.js';
+import { type ExpressionPolicy } from '../utils/check-expression.js';
+import { isPlainObject } from '../utils/object.js';
+import { isRepeaterWidget, ITEMS_TOKEN, type RepeaterTemplateWidget } from '../utils/repeater.js';
+import { compileFormExpression, compileRowCondition, type RowLevel } from './compile-expression.js';
 import {
   compileCoreFields,
   compileOnFields,
   compilePropFields,
   createFieldCompileContext,
   type FieldCompileContext,
-} from './compile-fields';
+} from './compile-fields.js';
 import {
   type CompiledConditions,
   type CompiledExpression,
@@ -24,7 +24,7 @@ import {
   type CompiledState,
   type CompiledValue,
   type CompiledWidget,
-} from './compiled-form';
+} from './compiled-form.js';
 
 type WidgetCompileContext = FieldCompileContext & {
   /** The repeaters around the widget, the outermost first. Empty outside a row template. */

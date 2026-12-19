@@ -1,9 +1,9 @@
-import { type CompiledWidget, pathInRow } from '../compile/compiled-form';
-import { type FormWidget, isInputWidget } from '../form-widget';
-import { type DotPath, type Uid } from '../shared';
-import { get } from '../utils/object';
-import { toRepeaterItemUid } from '../utils/repeater';
-import { instancesByUid } from './instances-by-uid';
+import { type CompiledWidget, pathInRow } from '../compile/compiled-form.js';
+import { type FormWidget, isInputWidget } from '../form-widget.js';
+import { type DotPath, type Uid } from '../shared.js';
+import { get } from '../utils/object.js';
+import { toRepeaterItemUid } from '../utils/repeater.js';
+import { instancesByUid } from './instances-by-uid.js';
 import {
   emptyWidgetInstanceTree,
   hasSameInstances,
@@ -11,7 +11,7 @@ import {
   previousIfSameInstances,
   type WidgetInstance,
   type WidgetInstanceTree,
-} from './widget-instance';
+} from './widget-instance.js';
 
 // One list for every instance without children or rows, so "no entries" is one object. Every
 // form of the process shares the two lists. The readonly types reject a write in TypeScript code.

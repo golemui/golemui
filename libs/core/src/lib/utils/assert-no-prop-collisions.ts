@@ -1,4 +1,4 @@
-import { isDevMode } from './dev-mode';
+import { isDevMode } from './dev-mode.js';
 
 /**
  * Throws when properties in widget.props collide with base widget props, which should never happen.

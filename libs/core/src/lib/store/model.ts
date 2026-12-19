@@ -1,8 +1,8 @@
-import { type CompiledForm, emptyCompiledForm } from '../compile/compiled-form';
-import { type Form, formDefDecoder } from '../form';
-import type { FormWidget } from '../form-widget';
-import { emptyWidgetInstanceTree, type WidgetInstanceTree } from '../instances/widget-instance';
-import { type $Errors, type DotPath, type Uid, type ValidationStatus } from '../shared';
+import { type CompiledForm, emptyCompiledForm } from '../compile/compiled-form.js';
+import { type Form, formDefDecoder } from '../form.js';
+import type { FormWidget } from '../form-widget.js';
+import { emptyWidgetInstanceTree, type WidgetInstanceTree } from '../instances/widget-instance.js';
+import { type $Errors, type DotPath, type Uid, type ValidationStatus } from '../shared.js';
 
 // ------------------------------
 //

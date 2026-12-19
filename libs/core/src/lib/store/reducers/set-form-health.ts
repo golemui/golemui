@@ -1,5 +1,5 @@
-import type { SET_FORM_HEALTH } from '../actions';
-import { type State } from '../model';
+import type { SET_FORM_HEALTH } from '../actions.js';
+import { type State } from '../model.js';
 
 /**
  * Updates the operational state of the form.

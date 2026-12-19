@@ -5,10 +5,10 @@ import {
   type ExpressionPolicy,
   ExpressionRejectedError,
   expressionWarning,
-} from './check-expression';
-import { isDevMode } from './dev-mode';
-import { compileAcceptedExpression } from './expression-run-limits';
-import { normalizeArrayIndexes } from './normalize-array-indexes';
+} from './check-expression.js';
+import { isDevMode } from './dev-mode.js';
+import { compileAcceptedExpression } from './expression-run-limits.js';
+import { normalizeArrayIndexes } from './normalize-array-indexes.js';
 
 export { ExpressionRejectedError, expressionWarning };
 

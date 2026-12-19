@@ -1,7 +1,7 @@
-import { ROW_INDEXES_SCOPE_KEY } from '../compile/compile-expression';
-import { type ExpressionScope } from '../compile/compiled-form';
-import { get } from '../utils/object';
-import { innermostRowIndex, type WidgetInstance } from './widget-instance';
+import { ROW_INDEXES_SCOPE_KEY } from '../compile/compile-expression.js';
+import { type ExpressionScope } from '../compile/compiled-form.js';
+import { get } from '../utils/object.js';
+import { innermostRowIndex, type WidgetInstance } from './widget-instance.js';
 
 /**
  * Makes the scope that the expressions of the widgets of one repeater row read.
