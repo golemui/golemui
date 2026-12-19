@@ -1,6 +1,6 @@
 import { type LayoutTemplateData, type LayoutWidget } from '@golemui/core';
 import { createContext } from '@lit/context';
-import { BaseWidgetAdapter } from './base-widget.adapter';
+import { BaseWidgetAdapter } from './base-widget.adapter.js';
 
 export const layoutContext = createContext<LayoutWidgetAdapter<any>>('guiLayoutWidgetAdapter');
 

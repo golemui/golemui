@@ -1,8 +1,8 @@
 import { type ControlTemplateData, type InputWidget, type ItemRenderItemData } from '@golemui/core';
 import { resolveItemRenderer } from '@golemui/core/internals';
 import { createContext } from '@lit/context';
-import { type LitItemRenderer } from '../components/item-renderers/item-renderer';
-import { BaseWidgetAdapter } from './base-widget.adapter';
+import { type LitItemRenderer } from '../components/item-renderers/item-renderer.js';
+import { BaseWidgetAdapter } from './base-widget.adapter.js';
 
 export const inputContext = createContext<InputWidgetAdapter<any, any>>('guiInputWidgetAdapter');
 

@@ -1,6 +1,6 @@
 import type { ActionWidget, ActionWidgetTemplateData } from '@golemui/core';
 import { createContext } from '@lit/context';
-import { BaseWidgetAdapter } from './base-widget.adapter';
+import { BaseWidgetAdapter } from './base-widget.adapter.js';
 
 export const actionContext = createContext<ActionWidgetAdapter<any>>('guiActionWidgetAdapter');
 

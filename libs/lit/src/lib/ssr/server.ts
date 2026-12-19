@@ -9,8 +9,8 @@
 import type { FormInitConfig, ValidatorFn, WithWidget } from '@golemui/core';
 import { html } from 'lit';
 import { renderTemplate } from '@golemui/lit-utils/ssr';
-import '../components/form/form.element';
-import type { Type } from '../utils/type';
+import '../components/form/form.element.js';
+import type { Type } from '../utils/type.js';
 
 /**
  * Renders one GolemUI form to an HTML string in plain Node.

@@ -15,15 +15,15 @@ import { consume } from '@lit/context';
 import { html, LitElement, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { type Subscription } from 'rxjs';
-import { ActionWidgetAdapter } from './adapters/action-widget.adapter';
-import { type BaseWidgetAdapter } from './adapters/base-widget.adapter';
-import { DisplayWidgetAdapter } from './adapters/display.widget-adapter';
-import { InputWidgetAdapter } from './adapters/input-widget.adapter';
-import { LayoutWidgetAdapter } from './adapters/layout-widget.adapter';
-import { formContext, type LitFormContext } from './context/form.context';
+import { ActionWidgetAdapter } from './adapters/action-widget.adapter.js';
+import { type BaseWidgetAdapter } from './adapters/base-widget.adapter.js';
+import { DisplayWidgetAdapter } from './adapters/display.widget-adapter.js';
+import { InputWidgetAdapter } from './adapters/input-widget.adapter.js';
+import { LayoutWidgetAdapter } from './adapters/layout-widget.adapter.js';
+import { formContext, type LitFormContext } from './context/form.context.js';
 import { safeDefine } from '@golemui/lit-utils';
-import type { Type } from './utils/type';
-import './components/form/form.element';
+import type { Type } from './utils/type.js';
+import './components/form/form.element.js';
 
 /**
  * Stub widget elements and a form definition shared by the server render, the resume and the

@@ -4,6 +4,7 @@ import {
   directive,
   PartType,
   type AttributePart,
+  type DirectiveResult,
   type PartInfo,
 } from 'lit/directive.js';
 
@@ -76,10 +77,14 @@ class CspStyleMapDirective extends Directive {
   }
 }
 
+// The inferred type names `lit-html/directive` in the declaration file. A host with nodenext
+// module resolution cannot resolve that path, so the type is written here.
 /**
  * CSP-safe replacement for lit's `styleMap`, which commits its first render through
  * `setAttribute('style', …)` and is therefore blocked by a strict `style-src` policy.
  * Every client write goes through the CSSOM, which the policy allows. It also runs while
  * hydrating, so styles the browser blocked in server-rendered markup are re-applied.
  */
-export const cspStyleMap = directive(CspStyleMapDirective);
+export const cspStyleMap: (
+  styleInfo: CspStyleInfo,
+) => DirectiveResult<typeof CspStyleMapDirective> = directive(CspStyleMapDirective);

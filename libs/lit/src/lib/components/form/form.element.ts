@@ -26,14 +26,14 @@ import { property, state } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
 import { when } from 'lit/directives/when.js';
 import { type Subscription } from 'rxjs';
-import { formContext, LitFormContext } from '../../context/form.context';
-import { widgetErrorFallbackContext } from '../../context/widget-error-fallback.context';
+import { formContext, LitFormContext } from '../../context/form.context.js';
+import { widgetErrorFallbackContext } from '../../context/widget-error-fallback.context.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { unsubscribeAll } from '../../utils/subscriptions';
-import '../widget/widget-element';
-import type { WidgetErrorFallback } from '../widget/widget-error-fallback';
-import { defaultFormHealthBoundary, type FormHealthBoundary } from './form-health-boundary';
-import { type KeptFormCall, lastKeptData } from './kept-calls';
+import { unsubscribeAll } from '../../utils/subscriptions.js';
+import '../widget/widget-element.js';
+import type { WidgetErrorFallback } from '../widget/widget-error-fallback.js';
+import { defaultFormHealthBoundary, type FormHealthBoundary } from './form-health-boundary.js';
+import { type KeptFormCall, lastKeptData } from './kept-calls.js';
 
 export class FormElement extends LitElement {
   @provide({ context: formContext })
