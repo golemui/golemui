@@ -13,7 +13,7 @@ import {
   type JsonSchema,
   type WidgetPatch,
 } from '@golemui/schemas/json-schema';
-import { FORM_SCHEMA_URL } from '../../shared/form-schema-url';
+import { FORM_SCHEMA_URL } from '../../shared/form-schema-url.js';
 
 /** A JSON Schema object, under the name the tool types have always used. */
 export type JsonSchemaLike = JsonSchema;

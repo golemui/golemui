@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { validateFormDefinition } from './json/validate-form-definition';
+import { validateFormDefinition } from './json/validate-form-definition.js';
 
 /**
  * The `golemui-mcp` CLI subcommands. `validate-json` runs the same check as the MCP tool

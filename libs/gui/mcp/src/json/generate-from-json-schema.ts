@@ -4,8 +4,8 @@ import {
   jsonSchemaToGui,
   type JsonSchemaLike,
   type MapResult,
-} from './mapping/json-schema-to-gui';
-import { validateFormDefinition } from './validate-form-definition';
+} from './mapping/json-schema-to-gui.js';
+import { validateFormDefinition } from './validate-form-definition.js';
 
 export type GenerateFromJsonSchemaInput = {
   jsonSchema: JsonSchemaLike;

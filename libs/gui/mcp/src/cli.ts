@@ -4,11 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { runCli } from './cli-commands';
-import { JSON_INSTRUCTIONS } from './json/instructions';
-import { jsonTools } from './json/tools';
-import { err, ok, type ToolEntry } from './shared/tool';
-import { sharedTools } from './shared/tools';
+import { runCli } from './cli-commands.js';
+import { JSON_INSTRUCTIONS } from './json/instructions.js';
+import { jsonTools } from './json/tools.js';
+import { err, ok, type ToolEntry } from './shared/tool.js';
+import { sharedTools } from './shared/tools.js';
 
 /**
  * Resolve the server's name and version from package.json at runtime. Tried in order:

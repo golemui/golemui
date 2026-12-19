@@ -8,7 +8,7 @@ import type {
   ValidateOn,
 } from '@golemui/core';
 import type { CustomValidatorSchemas } from '@golemui/gui-validators';
-import type { Dependencies } from './shared';
+import type { Dependencies } from './shared.js';
 
 /**
  * The configuration of one form of the GolemUI widget set. Every framework form component

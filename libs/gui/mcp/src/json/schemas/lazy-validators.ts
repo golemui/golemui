@@ -4,7 +4,7 @@
  * with a dynamic `import()` the first time a form needs it, and kept for the next forms.
  */
 import type { ValidateFunction } from 'ajv';
-import { collectFormErrors } from '../errors';
+import { collectFormErrors } from '../errors.js';
 import {
   CUSTOM_WIDGET_LOADERS,
   loadChunkRefValidator,
@@ -13,7 +13,7 @@ import {
   VALIDATOR_BRANCH_LOADERS,
   type ValidatorLoader,
 } from './generated/lazy.js';
-import { lookupOwn, type ValidatorLookup } from './validator-lookup';
+import { lookupOwn, type ValidatorLookup } from './validator-lookup.js';
 
 type Family = 'root' | 'chunkRef' | 'shallowWidget' | 'validatorBranch' | 'customWidget';
 

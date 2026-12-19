@@ -1,13 +1,13 @@
-import { collectFormErrors, type FormattedError } from './errors';
-import type { ValidatorLookup } from './schemas/validator-lookup';
+import { collectFormErrors, type FormattedError } from './errors.js';
+import type { ValidatorLookup } from './schemas/validator-lookup.js';
 import {
   lintReactiveExpressions,
   type ExpressionFinding,
-} from '../shared/lint/reactive-expressions';
-import { lintBooleanValidators } from '../shared/lint/boolean-validator';
-import { lintCardRegions } from '../shared/lint/card-regions';
-import { lintChartKeys } from '../shared/lint/chart-keys';
-import { lintStringInterpolations, type InterpolationFinding } from './string-interpolation';
+} from '../shared/lint/reactive-expressions.js';
+import { lintBooleanValidators } from '../shared/lint/boolean-validator.js';
+import { lintCardRegions } from '../shared/lint/card-regions.js';
+import { lintChartKeys } from '../shared/lint/chart-keys.js';
+import { lintStringInterpolations, type InterpolationFinding } from './string-interpolation.js';
 
 export type ValidateInput = {
   formDefinition: unknown;

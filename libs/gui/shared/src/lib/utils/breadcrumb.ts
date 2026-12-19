@@ -4,7 +4,7 @@
  * The parts of the breadcrumb widget the four adapters must render the same way.
  */
 import { message } from '@golemui/gui-components/internals';
-import type { BreadcrumbItem } from '../widget.props';
+import type { BreadcrumbItem } from '../widget.props.js';
 
 /**
  * The name of the trail's `<nav>`: the widget's label, or the Components' `breadcrumb` message

@@ -4,8 +4,8 @@
  * The regions of the card layout, which the four adapters must fill the same way.
  */
 import { isDevMode } from '@golemui/core/internals';
-import type { CardHeadingLevel, CardVariant } from '../widget.props';
-import { repeaterIndexSuffix } from './repeater';
+import type { CardHeadingLevel, CardVariant } from '../widget.props.js';
+import { repeaterIndexSuffix } from './repeater.js';
 
 /** A widget as the adapters receive it: its uid is all the card needs here. */
 type WithUid = { uid: string };

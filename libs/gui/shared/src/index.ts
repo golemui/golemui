@@ -6,7 +6,7 @@
 // `@golemui/gui-shared/internals`.
 
 // --- form config ---
-export type { GuiFormInitConfig } from './lib/form-init-config';
+export type { GuiFormInitConfig } from './lib/form-init-config.js';
 
 // ─── shared (external libs dependency injection) ───
 export type {
@@ -21,8 +21,8 @@ export type {
   MarkdownParser,
   SanitizedHtml,
   UploadService,
-} from './lib/shared';
+} from './lib/shared.js';
 export type { ExpressionFunction, ExpressionFunctions } from '@golemui/core';
 
 // ─── utils (form composition) ───
-export { resolveChunkRefs } from './lib/utils/schema';
+export { resolveChunkRefs } from './lib/utils/schema.js';

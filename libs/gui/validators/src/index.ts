@@ -1,4 +1,4 @@
-export { initValidators } from './lib/validators';
+export { initValidators } from './lib/validators.js';
 export type {
   ArrayValidator,
   BooleanValidator,
@@ -11,4 +11,4 @@ export type {
   RangeValidator,
   StringValidator,
   Validator,
-} from './lib/validators';
+} from './lib/validators.js';

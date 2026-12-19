@@ -4,7 +4,7 @@
  * The grid layout's props as Components' `gui-grid` classes. Every adapter's grid renders
  * `gridClasses()` on its container and `gridCellClasses()` on each child's cell.
  */
-import type { GridGap, GridJustify, GridProps } from '../widget.props';
+import type { GridGap, GridJustify, GridProps } from '../widget.props.js';
 
 /** A grid's props, with their defaults. */
 export type ResolvedGrid = {

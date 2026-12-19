@@ -1,9 +1,9 @@
-import { formatUidErrors } from './format-uid-errors';
-import { collectUidIssues } from './repeated-uids';
-import { SYNC_VALIDATORS } from './schemas/sync-validators';
-import { runValidation, type ValidateInput, type ValidateResult } from './validate-core';
+import { formatUidErrors } from './format-uid-errors.js';
+import { collectUidIssues } from './repeated-uids.js';
+import { SYNC_VALIDATORS } from './schemas/sync-validators.js';
+import { runValidation, type ValidateInput, type ValidateResult } from './validate-core.js';
 
-export type { ValidateInput, ValidateResult } from './validate-core';
+export type { ValidateInput, ValidateResult } from './validate-core.js';
 
 /**
  * Validates a GolemUI form definition with every generated validator loaded up front. For

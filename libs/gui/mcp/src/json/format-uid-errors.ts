@@ -1,5 +1,5 @@
-import type { FormattedError } from './errors';
-import type { UidIssue, WidgetUidEntry } from './repeated-uids';
+import type { FormattedError } from './errors.js';
+import type { UidIssue, WidgetUidEntry } from './repeated-uids.js';
 
 /** These diagnostics are loaded by the browser validator when a uid actually fails a check. */
 export function formatUidErrors(issues: UidIssue[]): FormattedError[] {

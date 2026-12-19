@@ -110,7 +110,7 @@ export type {
   TimePickerProps,
   TimeRange,
   ToggleProps,
-} from './lib/widget.props';
+} from './lib/widget.props.js';
 
 export type {
   Dependencies,
@@ -119,18 +119,18 @@ export type {
   MarkdownParser,
   SanitizedHtml,
   UploadService,
-} from './lib/shared';
+} from './lib/shared.js';
 
-export type { GolemWidget } from './lib/widgets';
-export { actionWidgets, displayWidgets, inputWidgets, layoutWidgets } from './lib/widgets';
+export type { GolemWidget } from './lib/widgets.js';
+export { actionWidgets, displayWidgets, inputWidgets, layoutWidgets } from './lib/widgets.js';
 
 // ─── golem-form (JSON form builder — currently used only by test libs) ───
 
-export { golemForm } from './lib/golem-form';
+export { golemForm } from './lib/golem-form.js';
 
 // ─── Utils ───
 
-export { isOption } from './lib/utils/one-of';
+export { isOption } from './lib/utils/one-of.js';
 export {
   accordionButtonId,
   accordionSectionId,
@@ -138,26 +138,26 @@ export {
   tabButtonId,
   tabPanelCy,
   tabPanelId,
-} from './lib/utils/layout-ids';
-export { repeaterIndexSuffix } from './lib/utils/repeater';
-export { imageClasses, typographyClasses, typographyTag } from './lib/utils/content';
-export { tableCellClass, tableCellText } from './lib/utils/table';
-export { findRepeaterRowFocus, focusAfterRowRemoval } from './lib/utils/repeater-focus';
-export type { RepeaterRowFocus } from './lib/utils/repeater-focus';
+} from './lib/utils/layout-ids.js';
+export { repeaterIndexSuffix } from './lib/utils/repeater.js';
+export { imageClasses, typographyClasses, typographyTag } from './lib/utils/content.js';
+export { tableCellClass, tableCellText } from './lib/utils/table.js';
+export { findRepeaterRowFocus, focusAfterRowRemoval } from './lib/utils/repeater-focus.js';
+export type { RepeaterRowFocus } from './lib/utils/repeater-focus.js';
 export {
   DEFAULT_MENU_BUTTON_PLACEMENT,
   isMenuButtonSeparator,
   menuButtonAriaLabel,
   menuButtonClasses,
   menuButtonPanelId,
-} from './lib/utils/menu-button';
-export { breadcrumbLabel, breadcrumbTrail } from './lib/utils/breadcrumb';
+} from './lib/utils/menu-button.js';
+export { breadcrumbLabel, breadcrumbTrail } from './lib/utils/breadcrumb.js';
 export {
   sidebarRegions,
   sidebarSideId,
   sidebarSideLabel,
   sidebarToggleLabel,
-} from './lib/utils/sidebar';
+} from './lib/utils/sidebar.js';
 export {
   CARD_REGIONS,
   cardClasses,
@@ -165,9 +165,9 @@ export {
   cardProblemMessage,
   cardRegions,
   warnCardProblems,
-} from './lib/utils/card';
-export type { CardRegion, CardRegionProblem, CardRegions } from './lib/utils/card';
-export { widgetTooltip, type WidgetTooltip } from './lib/utils/tooltip';
+} from './lib/utils/card.js';
+export type { CardRegion, CardRegionProblem, CardRegions } from './lib/utils/card.js';
+export { widgetTooltip, type WidgetTooltip } from './lib/utils/tooltip.js';
 export {
   isMenuGroup,
   menuGroupId,
@@ -175,5 +175,5 @@ export {
   menuOpenGroups,
   menuPathTo,
   toggleMenuGroup,
-} from './lib/utils/menu';
-export { gridCellClasses, gridClasses, resolveGrid, type ResolvedGrid } from './lib/utils/grid';
+} from './lib/utils/menu.js';
+export { gridCellClasses, gridClasses, resolveGrid, type ResolvedGrid } from './lib/utils/grid.js';

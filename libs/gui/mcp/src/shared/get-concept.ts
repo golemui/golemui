@@ -1,4 +1,4 @@
-import { FORM_SCHEMA_URL } from './form-schema-url';
+import { FORM_SCHEMA_URL } from './form-schema-url.js';
 
 export type GetConceptInput = {
   concept: string;

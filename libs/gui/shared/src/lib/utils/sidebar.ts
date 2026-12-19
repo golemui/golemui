@@ -4,7 +4,7 @@
  * The parts of the sidebar layout the four adapters must render the same way.
  */
 import { message } from '@golemui/gui-components/internals';
-import { repeaterIndexSuffix } from './repeater';
+import { repeaterIndexSuffix } from './repeater.js';
 
 /** A widget as the adapters receive it: its uid is all the sidebar needs here. */
 type WithUid = { uid: string };

@@ -3,7 +3,7 @@
  *
  * The parts of the navigation menu widget the four adapters must render the same way.
  */
-import type { MenuItem } from '../widget.props';
+import type { MenuItem } from '../widget.props.js';
 
 /** Whether a menu item is a group: it holds items, and its button opens them. */
 export function isMenuGroup(item: MenuItem): item is MenuItem & { items: MenuItem[] } {
