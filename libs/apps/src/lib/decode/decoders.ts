@@ -353,6 +353,18 @@ export function rejectValue(
 }
 
 /**
+ * Gives the message about a required key that an object lacks.
+ *
+ * @param key - The missing key.
+ * @param owner - The words that name the object, such as `page "home"`.
+ * @param hint - A sentence that starts with a space, or the empty text.
+ * @returns The full message.
+ */
+export function missingKeyMessage(key: string, owner: string, hint = ''): string {
+  return `Missing required key ${quoteText(key)} on ${owner}.${hint}`;
+}
+
+/**
  * Reports a required key that an object lacks.
  *
  * @param context - The state of the call.
@@ -368,7 +380,7 @@ export function reportMissingKey(
   owner: string,
   hint = '',
 ): void {
-  const message = `Missing required key ${quoteText(key)} on ${owner}.${hint}`;
+  const message = missingKeyMessage(key, owner, hint);
   reportIssue(context, 'MISSING_KEY', childPointer(objectPointer, key), message);
 }
 
