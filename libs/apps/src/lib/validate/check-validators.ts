@@ -1,14 +1,16 @@
 import { widgetOwner } from '../decode/decode-widget.js';
-import { didYouMean, reportCostlyIssue } from '../decode/decoders.js';
+import { didYouMean, reportCostlyIssue, templateHint } from '../decode/decoders.js';
 import type { PlainObject } from '../decode/describe-value.js';
 import { isPlainObject, quoteText } from '../decode/describe-value.js';
 import { childPointer } from '../decode/json-pointer.js';
+import { isOneTemplate } from '../decode/one-template.js';
 import type { PlacedWidget } from './page-body.js';
 import type { Validation, ValidatorTypes } from './validation.js';
 import { splitKeyInState } from './validation.js';
 
 const VALIDATOR_KEY = 'validator';
 const TYPE_KEY = 'type';
+const ONE_TEMPLATE_HINT = ' A type is a template only when it is exactly one {{ }}.';
 
 /** One written validator object with its place, for the issues about it. */
 type WrittenValidator = {
@@ -26,8 +28,8 @@ function checkValidator(
 ): void {
   const { rules, pointer, owner } = written;
   const type = rules[TYPE_KEY];
-  // A type with a template is known only when the page runs.
-  if (typeof type !== 'string' || type.includes('{{')) {
+  // The form gives the type of such a template. It reads every other text as a type.
+  if (typeof type !== 'string' || isOneTemplate(type)) {
     return;
   }
   if (!Object.hasOwn(validators, type)) {
@@ -38,7 +40,7 @@ function checkValidator(
         types.length === 0
           ? ' The host has no validator types.'
           : ` Validator types of the host: ${types.join(', ')}.`;
-      const hint = didYouMean(type, types);
+      const hint = templateHint(type, ONE_TEMPLATE_HINT) || didYouMean(type, types);
       return `Unknown validator type ${quoteText(type)} on ${owner}.${declared}${hint}`;
     });
     return;

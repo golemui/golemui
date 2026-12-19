@@ -1,4 +1,5 @@
 import { closestName } from '../decode/closest-name.js';
+import type { Place } from '../decode/decoders.js';
 import {
   countInFullList,
   didYouMean,
@@ -8,7 +9,7 @@ import {
   TEMPLATE_HINT,
   templateHint,
 } from '../decode/decoders.js';
-import { describeValue, quoteText } from '../decode/describe-value.js';
+import { describeValue, LONGEST_QUOTED_TEXT, quoteText } from '../decode/describe-value.js';
 import { childPointer } from '../decode/json-pointer.js';
 import type {
   EmitStep,
@@ -21,24 +22,27 @@ import type {
   SetStep,
 } from '../format/handler-steps.js';
 import { checkArgs } from './check-args.js';
-import { checkId } from './check-ids.js';
+import { checkId, isId } from './check-ids.js';
 import {
   DOT_PATH_EXPECTED,
   dotPathFault,
   hasForbiddenPart,
-  NO_FORBIDDEN_PART_EXPECTED,
+  NO_FORBIDDEN_NAME_EXPECTED,
 } from './check-paths.js';
 import type { ReferenceUse } from './check-references.js';
 import { checkReference } from './check-references.js';
 import type { Route } from './check-routes.js';
 import type { DocumentRules } from './document-rules.js';
-import { listedNamesSentence, MOST_LISTED_NAMES } from './validation.js';
+import type { Surface } from './validation.js';
+import { listedNamesSentence, MOST_LISTED_NAMES, namesForHint } from './validation.js';
 
 /**
  * A step with the effect `formProp` is compared with at most this number of the pages and
- * dialogs that run its handler. So the time of the rule grows with the size of the document.
+ * dialogs that run its handler. With no limit, the time of the rule is the number of the steps
+ * multiplied by the number of the pages.
  */
 const MOST_COMPARED_SURFACES = 100;
+const PROP_EXPECTED = 'the name of a prop with no dot, such as "options"';
 const APP_PREFIX = 'app.';
 const APP_PATH_EXPECTED = '"app." and keys joined by single dots, such as "app.filters.city"';
 
@@ -51,6 +55,8 @@ type PlacedStep<Step extends HandlerStep = HandlerStep> = {
   owner: string;
   /** The id of the handler of the step. */
   handlerId: string;
+  /** `true` for a step with `when`, and for each step of the list `onError` of such a step. */
+  hasCondition: boolean;
 };
 
 function referenceUseOf(placed: PlacedStep, key: string, reference: string): ReferenceUse {
@@ -60,6 +66,24 @@ function referenceUseOf(placed: PlacedStep, key: string, reference: string): Ref
     valueWords: `value of ${quoteText(key)} on ${placed.owner}`,
     usage: placed.owner,
   };
+}
+
+/** Reports a name of a step with a `{{ }}`. With `false`, the name holds none. */
+function reportTemplateInName(
+  placed: PlacedStep,
+  key: string,
+  name: string,
+  expected: string,
+  rules: DocumentRules,
+): boolean {
+  if (!name.includes('{{')) {
+    return false;
+  }
+  const pointer = childPointer(placed.pointer, key);
+  const place = { pointer, name: `value of ${quoteText(key)} on ${placed.owner}` };
+  const got = describeValue(name);
+  reportWrongValue(rules.context, 'INVALID_VALUE', place, expected, got, TEMPLATE_HINT);
+  return true;
 }
 
 function checkParams(
@@ -76,8 +100,10 @@ function checkParams(
     const path = quoteText(rules.document.pages[pageId].path);
     return `The path ${path} of page ${quoteText(pageId)}`;
   };
+  let missingCount = route.params.length;
   for (const name of Object.keys(params)) {
     if (route.paramNames.has(name)) {
+      missingCount -= 1;
       continue;
     }
     reportCostlyIssue(context, 'UNKNOWN_KEY', childPointer(paramsPointer, name), () => {
@@ -85,13 +111,18 @@ function checkParams(
       const noParam = ` ${pathWordsOf()} has no param.`;
       const start = `${pathWordsOf()} has the params`;
       const declared = listedNamesSentence(start, listedParams, route.params.length, noParam);
-      const hint = didYouMean(name, listedParams);
+      const hint = didYouMean(name, namesForHint(route.params));
       return `Unknown key ${quoteText(name)} on ${owner}.${declared}${hint}`;
     });
   }
   for (const name of route.params) {
-    if (!Object.hasOwn(params, name) && !countInFullList(context)) {
+    // Many steps can show a page with many params. So a full list ends the loop.
+    if (missingCount === 0 || countInFullList(context, missingCount)) {
+      return;
+    }
+    if (!Object.hasOwn(params, name)) {
       reportMissingKey(context, paramsPointer, name, owner, ` ${pathWordsOf()} needs it.`);
+      missingCount -= 1;
     }
   }
 }
@@ -112,12 +143,12 @@ function checkRequest(placed: PlacedStep<RequestStep>, rules: DocumentRules): vo
   const schema = requestId === undefined ? undefined : rules.declaredRequests?.[requestId]?.args;
   if (schema !== undefined) {
     const pointer = childPointer(placed.pointer, 'args');
-    checkArgs({ args: placed.step.args, pointer, owner: placed.owner }, schema, rules.context);
+    checkArgs({ args: placed.step.args, pointer, owner: placed.owner }, schema, rules);
   }
 }
 
 function checkSet(placed: PlacedStep<SetStep>, rules: DocumentRules): void {
-  const { context } = rules;
+  const { context, appKeys } = rules;
   const { path } = placed.step;
   const pointer = childPointer(placed.pointer, 'path');
   const place = { pointer, name: `value of "path" on ${placed.owner}` };
@@ -136,34 +167,45 @@ function checkSet(placed: PlacedStep<SetStep>, rules: DocumentRules): void {
   }
   const dotIndex = dotPath.indexOf('.');
   const key = dotIndex === -1 ? dotPath : dotPath.slice(0, dotIndex);
-  const app = rules.document.app ?? {};
-  if (Object.hasOwn(app, key)) {
+  if (Object.hasOwn(rules.document.app ?? {}, key)) {
     return;
   }
   reportCostlyIssue(context, 'UNKNOWN_APP_KEY', pointer, () => {
-    const keys = Object.keys(app);
-    const listedKeys = keys.slice(0, MOST_LISTED_NAMES);
+    const listedKeys = appKeys.slice(0, MOST_LISTED_NAMES);
     const noKey = ' The document declares no key of "app".';
-    const declared = listedNamesSentence('Keys of "app"', listedKeys, keys.length, noKey);
-    const suggestion = closestName(key, listedKeys);
+    const declared = listedNamesSentence('Keys of "app"', listedKeys, appKeys.length, noKey);
+    const pathBelowKey = dotPath.slice(key.length);
+    const suggestion =
+      pathBelowKey.length > LONGEST_QUOTED_TEXT
+        ? undefined
+        : closestName(key, namesForHint(appKeys).filter(isId));
     const hint =
-      suggestion === undefined ? '' : ` Did you mean ${quoteText(`${APP_PREFIX}${suggestion}`)}?`;
+      suggestion === undefined
+        ? ''
+        : ` Did you mean ${JSON.stringify(`${APP_PREFIX}${suggestion}${pathBelowKey}`)}?`;
     const start = `Unknown key ${quoteText(key)} of "app" in ${placed.owner}.`;
-    return `${start} A step writes only below a key that "app" declares.${declared}${hint}`;
+    const rule = ' A step writes only to a key that "app" declares, or below one.';
+    return `${start}${rule}${declared}${hint}`;
   });
 }
 
-function checkFormData(placed: PlacedStep<FormDataStep>, rules: DocumentRules): void {
-  const { path } = placed.step;
-  const hasTemplate = path.includes('{{');
-  const expected = hasTemplate ? DOT_PATH_EXPECTED : dotPathFault(path);
-  if (expected === undefined) {
+/** Checks a path that names an input of the form or a place of its data. */
+function checkFormPath(path: string, placeOf: () => Place, rules: DocumentRules): void {
+  const expected = path.includes('{{') ? DOT_PATH_EXPECTED : dotPathFault(path);
+  if (expected === undefined || countInFullList(rules.context)) {
     return;
   }
-  const pointer = childPointer(placed.pointer, 'path');
-  const place = { pointer, name: `value of "path" on ${placed.owner}` };
   const hint = templateHint(path, TEMPLATE_HINT);
-  reportWrongValue(rules.context, 'INVALID_VALUE', place, expected, describeValue(path), hint);
+  const got = describeValue(path);
+  reportWrongValue(rules.context, 'INVALID_VALUE', placeOf(), expected, got, hint);
+}
+
+function checkFormData(placed: PlacedStep<FormDataStep>, rules: DocumentRules): void {
+  const placeOf = () => ({
+    pointer: childPointer(placed.pointer, 'path'),
+    name: `value of "path" on ${placed.owner}`,
+  });
+  checkFormPath(placed.step.path, placeOf, rules);
 }
 
 function checkFormErrors(placed: PlacedStep<FormErrorsStep>, rules: DocumentRules): void {
@@ -174,64 +216,95 @@ function checkFormErrors(placed: PlacedStep<FormErrorsStep>, rules: DocumentRule
   }
   const issuesPointer = childPointer(placed.pointer, 'issues');
   for (const path of Object.keys(issues)) {
-    if (hasForbiddenPart(path) && !countInFullList(rules.context)) {
-      const place = {
-        pointer: childPointer(issuesPointer, path),
-        name: `key of "issues" on ${placed.owner}`,
-      };
-      const got = describeValue(path);
-      reportWrongValue(rules.context, 'INVALID_VALUE', place, NO_FORBIDDEN_PART_EXPECTED, got);
-    }
+    const placeOf = () => ({
+      pointer: childPointer(issuesPointer, path),
+      name: `key of "issues" on ${placed.owner}`,
+    });
+    checkFormPath(path, placeOf, rules);
   }
 }
 
-/** The first names of a page or dialog, for a hint. It can have a million of them. */
-function firstKeysOf(names: ReadonlyMap<string, unknown>): string[] {
-  const firstKeys: string[] = [];
-  for (const name of names.keys()) {
-    if (firstKeys.length === MOST_LISTED_NAMES) {
-      break;
-    }
-    firstKeys.push(name);
+/** The form sets a prop by its name alone, so a name with a state suffix has no effect. */
+function checkNameOfProp(placed: PlacedStep<FormPropStep>, rules: DocumentRules): void {
+  const { prop } = placed.step;
+  if (reportTemplateInName(placed, 'prop', prop, PROP_EXPECTED, rules)) {
+    return;
   }
-  return firstKeys;
+  const hasNoName = prop === '' || prop.includes('.');
+  if (!hasNoName && !hasForbiddenPart(prop)) {
+    return;
+  }
+  const pointer = childPointer(placed.pointer, 'prop');
+  const place = { pointer, name: `value of "prop" on ${placed.owner}` };
+  const expected = hasNoName ? PROP_EXPECTED : NO_FORBIDDEN_NAME_EXPECTED;
+  reportWrongValue(rules.context, 'INVALID_VALUE', place, expected, describeValue(prop));
+}
+
+/**
+ * Gives the pages and dialogs for the issue about a step whose widget is missing, or an empty
+ * list for no issue.
+ *
+ * A step with no condition needs its widget on each page and dialog that runs the handler, and
+ * the issue names the first one that lacks it. The condition of a step can be false where the
+ * widget is missing. So a step with a condition needs its widget on one of them.
+ */
+function surfacesWithNoWidget(
+  { step, handlerId, hasCondition }: PlacedStep<FormPropStep>,
+  rules: DocumentRules,
+): readonly Surface[] {
+  const surfaces = rules.scope.surfacesOfHandler.get(handlerId) ?? [];
+  const compared = surfaces.slice(0, MOST_COMPARED_SURFACES);
+  const hasWidget = (surface: Surface) => rules.namesOfSurface.get(surface)?.has(step.uid) === true;
+  if (!hasCondition) {
+    const firstWithNoWidget = compared.find((surface) => !hasWidget(surface));
+    return firstWithNoWidget === undefined ? [] : [firstWithNoWidget];
+  }
+  const isCompared = surfaces.length === compared.length;
+  return isCompared && !compared.some(hasWidget) ? compared : [];
+}
+
+/** Gives the names of the widgets that a hint can give. Another issue refuses the other names. */
+function* rightNamesOf(surfaces: readonly Surface[], rules: DocumentRules): Iterable<string> {
+  for (const surface of surfaces) {
+    for (const [name, { isRight }] of rules.namesOfSurface.get(surface) ?? []) {
+      if (isRight) {
+        yield name;
+      }
+    }
+  }
 }
 
 function checkFormProp(placed: PlacedStep<FormPropStep>, rules: DocumentRules): void {
   const { uid } = placed.step;
-  if (uid.includes('{{')) {
-    const pointer = childPointer(placed.pointer, 'uid');
-    const place = { pointer, name: `value of "uid" on ${placed.owner}` };
-    const got = describeValue(uid);
-    const expected = 'the name of a widget';
-    reportWrongValue(rules.context, 'INVALID_VALUE', place, expected, got, TEMPLATE_HINT);
+  const hasTemplate = reportTemplateInName(placed, 'uid', uid, 'the name of a widget', rules);
+  checkNameOfProp(placed, rules);
+  if (hasTemplate) {
     return;
   }
-  const surfaces = rules.scope.surfacesOfHandler.get(placed.handlerId) ?? [];
-  const comparedCount = Math.min(surfaces.length, MOST_COMPARED_SURFACES);
-  for (let index = 0; index < comparedCount; index += 1) {
-    const surface = surfaces[index];
-    const names = rules.namesOfSurface.get(surface);
-    if (names === undefined || names.has(uid)) {
-      continue;
-    }
-    reportCostlyIssue(rules.context, 'UNKNOWN_WIDGET', childPointer(placed.pointer, 'uid'), () => {
-      const listedNames = firstKeysOf(names);
-      const runner = `The ${surface.kind} ${quoteText(surface.id)} runs this handler`;
-      const start = `Unknown widget ${quoteText(uid)} in ${placed.owner}.`;
-      return (
-        `${start} ${runner} and has no widget with that name. The name of a widget is its ` +
-        `uid, and the name of an input with no uid is its path.${didYouMean(uid, listedNames)}`
-      );
-    });
-    // One issue for the step, at the first page or dialog that lacks the widget.
+  const surfaces = surfacesWithNoWidget(placed, rules);
+  if (surfaces.length === 0) {
     return;
   }
+  reportCostlyIssue(rules.context, 'UNKNOWN_WIDGET', childPointer(placed.pointer, 'uid'), () => {
+    const start = `Unknown widget ${quoteText(uid)} in ${placed.owner}.`;
+    const [{ kind, id }] = surfaces;
+    const place =
+      surfaces.length === 1
+        ? `The ${kind} ${quoteText(id)} runs this handler and has no widget with that name.`
+        : 'No page and no dialog that runs this handler has a widget with that name.';
+    const rule =
+      ' The name of a widget is its uid, and the name of an input with no uid is its path.';
+    const hint = didYouMean(uid, namesForHint(rightNamesOf(surfaces, rules)));
+    return `${start} ${place}${rule}${hint}`;
+  });
 }
 
 function checkEmit(placed: PlacedStep<EmitStep>, rules: DocumentRules): void {
   const { hostEvents } = rules;
   const { name } = placed.step;
+  if (reportTemplateInName(placed, 'name', name, 'the name of a host event', rules)) {
+    return;
+  }
   if (hostEvents === undefined || Object.hasOwn(hostEvents, name)) {
     return;
   }
@@ -299,28 +372,36 @@ function checkStep(placed: PlacedStep, rules: DocumentRules): void {
  * - A reference of a step holds no `{{ }}`, and it names an entry that exists.
  * - The `params` of a step `navigate` are the params of the path of its page.
  * - The args of a step `request` fit the schema that the host declared for the request.
- * - The `path` of a step `set` is below a key of `app`, and a path of a step `set`, `formData`
- *   or `formErrors` has no key that reaches the prototype of an object.
- * - The `uid` of a step `formProp` holds no `{{ }}`, and it names a widget of each page and
- *   dialog that runs the handler.
- * - The `name` of a step `emit` is an event of the host.
+ * - The `path` of a step `set` names a key of `app` or a place below one.
+ * - A path of a step `set`, `formData` or `formErrors` holds no `{{ }}`. It is keys joined by
+ *   single dots, with no key that reaches the prototype of an object.
+ * - The `uid` and the `prop` of a step `formProp` hold no `{{ }}`. The `uid` names a widget of
+ *   each page and dialog that runs the handler. For a step with `when`, one of them is enough.
+ *   The `prop` is a name with no dot. The function does not compare `prop` and `value` with the
+ *   catalog.
+ * - The `name` of a step `emit` holds no `{{ }}`, and it is an event of the host.
  *
  * @param steps - The steps. The decoder accepted them, so their nesting has a limit.
  * @param stepsPointer - The JSON Pointer of the list.
  * @param handlerId - The id of the handler.
  * @param rules - The state of the call.
+ * @param isBelowCondition - `true` for the list `onError` of a step that has a condition.
  */
 export function checkSteps(
   steps: readonly HandlerStep[],
   stepsPointer: string,
   handlerId: string,
   rules: DocumentRules,
+  isBelowCondition = false,
 ): void {
   steps.forEach((step, index) => {
     const pointer = childPointer(stepsPointer, index);
-    checkStep({ step, pointer, owner: `step ${quoteText(step.effect)}`, handlerId }, rules);
+    const owner = `step ${quoteText(step.effect)}`;
+    const hasCondition = isBelowCondition || step.when !== undefined;
+    checkStep({ step, pointer, owner, handlerId, hasCondition }, rules);
     if (step.onError !== undefined) {
-      checkSteps(step.onError, childPointer(pointer, 'onError'), handlerId, rules);
+      const onErrorPointer = childPointer(pointer, 'onError');
+      checkSteps(step.onError, onErrorPointer, handlerId, rules, hasCondition);
     }
   });
 }

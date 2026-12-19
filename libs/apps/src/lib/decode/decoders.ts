@@ -56,11 +56,19 @@ export type Place = {
 /** The place of the document. */
 export const ROOT_PLACE: Place = { pointer: '', name: '' };
 
+/** A warning that waits for the end of the call. */
+type WaitingWarning = { code: AppIssueCode; path: string; messageOf: () => string };
+
 /** The state of one call of the decoder. */
 export type DecodeContext = {
-  /** The issues that the call reports, in the order of the document. */
+  /** The issues that the call reports, in the order in which it finds them. */
   issues: AppIssue[];
-  /** The number of the issues that the call found. `issues` holds the first of them. */
+  /**
+   * The first warnings that the call found. They get their place in `issues` at the end of the
+   * call, so that a warning never takes the place of an error.
+   */
+  warnings: WaitingWarning[];
+  /** The number of the issues that the call found, also outside `issues`. */
   issueCount: number;
   /** The number of the found issues with the severity `error`, also outside `issues`. */
   errorCount: number;
@@ -143,6 +151,7 @@ type UntypedObjectRules = {
 export function newDecodeContext(): DecodeContext {
   return {
     issues: [],
+    warnings: [],
     issueCount: 0,
     errorCount: 0,
     issueTextLength: 0,
@@ -166,13 +175,16 @@ export function reportIssue(
   path: string,
   message: string,
 ): void {
+  context.issueCount += 1;
   context.errorCount += 1;
-  addIssue(context, { code, severity: 'error', message, path });
+  if (!isIssueListFull(context)) {
+    addToList(context, { code, severity: 'error', message, path });
+  }
 }
 
 /**
- * Counts an issue with the severity `warning`, and adds it to the list of the call unless the
- * list is full. A call with warnings only gives a usable value.
+ * Counts an issue with the severity `warning`. {@link reportedIssues} adds it to the list of the
+ * call after the errors, when the list has room. A call with warnings only gives a usable value.
  *
  * @param context - The state of the call.
  * @param code - The cause of the issue.
@@ -185,18 +197,13 @@ export function reportWarning(
   path: string,
   messageOf: () => string,
 ): void {
-  if (isIssueListFull(context)) {
-    context.issueCount += 1;
-    return;
+  context.issueCount += 1;
+  if (context.warnings.length < MOST_REPORTED_ISSUES) {
+    context.warnings.push({ code, path, messageOf });
   }
-  addIssue(context, { code, severity: 'warning', message: messageOf(), path });
 }
 
-function addIssue(context: DecodeContext, issue: AppIssue): void {
-  context.issueCount += 1;
-  if (isIssueListFull(context)) {
-    return;
-  }
+function addToList(context: DecodeContext, issue: AppIssue): void {
   context.issues.push(issue);
   context.issueTextLength += issue.path.length + issue.message.length;
 }
@@ -209,19 +216,20 @@ function isIssueListFull(context: DecodeContext): boolean {
 }
 
 /**
- * Counts an issue with the severity `error` when the list of the call is full. Use it before the
+ * Counts issues with the severity `error` when the list of the call is full. Use it before the
  * work for a message that a full list does not take.
  *
  * @param context - The state of the call.
- * @returns `true` when the list is full and the issue is counted. With `false` nothing changed,
- * and the caller reports the issue.
+ * @param count - The number of the issues. The default is one issue.
+ * @returns `true` when the list is full and the issues are counted. With `false` nothing
+ * changed, and the caller reports the issues.
  */
-export function countInFullList(context: DecodeContext): boolean {
+export function countInFullList(context: DecodeContext, count = 1): boolean {
   if (!isIssueListFull(context)) {
     return false;
   }
-  context.issueCount += 1;
-  context.errorCount += 1;
+  context.issueCount += count;
+  context.errorCount += count;
   return true;
 }
 
@@ -247,22 +255,29 @@ export function reportCostlyIssue(
 }
 
 /**
- * Gives the list of issues of a call that has read its value.
+ * Gives the list of issues of a call that has read its value. Run it one time, at the end of the
+ * call.
  *
  * @param context - The state of the call.
  * @param finder - The words for the code that found the issues, for the message of the last
  * issue.
- * @returns The issues of the list. When the call found more, one last issue has both numbers.
- * That issue is a warning when the call found no error, so that warnings alone never make a
- * value unusable.
+ * @returns The issues of the list, the errors before the warnings. When the call found more, one
+ * last issue has both numbers. That issue stands after the warnings too. It is a warning when the
+ * call found no error, so that warnings alone never make a value unusable.
  */
 export function reportedIssues(context: DecodeContext, finder = 'decoder'): AppIssue[] {
+  for (const { code, path, messageOf } of context.warnings) {
+    if (isIssueListFull(context)) {
+      break;
+    }
+    addToList(context, { code, severity: 'warning', message: messageOf(), path });
+  }
   if (context.issueCount === context.issues.length) {
     return context.issues;
   }
   const message =
-    `The ${finder} found ${context.issueCount} issues, and this list has the first ` +
-    `${context.issues.length}. A list ends at ${MOST_REPORTED_ISSUES} issues or at ` +
+    `The ${finder} found ${context.issueCount} issues, and this list has ` +
+    `${context.issues.length} of them. A list ends at ${MOST_REPORTED_ISSUES} issues or at ` +
     `${MOST_REPORTED_TEXT_LENGTH} characters of paths and messages.`;
   const lastIssue: AppIssue = {
     code: 'TOO_MANY_ISSUES',
@@ -384,7 +399,8 @@ export function didYouMean(
   const suggestion = Object.hasOwn(otherNames, written)
     ? otherNames[written]
     : closestName(written, names);
-  return suggestion === undefined ? '' : ` Did you mean ${quoteText(suggestion)}?`;
+  // An author copies the name, so the hint holds all of it. `closestName` limits its length.
+  return suggestion === undefined ? '' : ` Did you mean ${JSON.stringify(suggestion)}?`;
 }
 
 /**

@@ -47,8 +47,8 @@ export function sharedRulesOf(
 
 function checkWidget(placed: PlacedWidget, validation: Validation, names: WidgetNames): void {
   const entry = entryOfWidget(placed, validation);
-  checkPathOfInput(placed, validation);
-  checkNameOfWidget(placed, validation, names);
+  const hasRightPath = checkPathOfInput(placed, validation);
+  checkNameOfWidget(placed, hasRightPath, validation, names);
   checkStatesOfWidget(placed, validation);
   checkValidators(placed, validation);
   if (entry !== undefined) {

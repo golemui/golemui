@@ -4,7 +4,7 @@ import { optional, required, strictObject } from '../decode/decoders.js';
 import { childPointer } from '../decode/json-pointer.js';
 import type { AppStates } from '../format/app-document.js';
 import type { AppWidget } from '../format/app-widget.js';
-import { dotPathFault, isInRow } from './check-paths.js';
+import { dotPathFault, isInRow, ROWS_KEY } from './check-paths.js';
 
 /**
  * The states and the widgets of one page or dialog, with no other key of it.
@@ -34,9 +34,6 @@ export type PlacedWidget = {
    */
   rowPathStart: string | undefined;
 };
-
-/** The key of the data of a repeater that stands for each of its rows. */
-const ROWS_KEY = 'items';
 
 /** Checks the form of a page body with the rules of a page of a document, and builds its copy. */
 export const decodePageBody = strictObject<AppPageBody>({

@@ -1,7 +1,7 @@
 import type { AppCatalog } from '../catalog/app-catalog.js';
 import { closestName } from '../decode/closest-name.js';
 import type { DecodeContext } from '../decode/decoders.js';
-import { quoteText } from '../decode/describe-value.js';
+import { LONGEST_QUOTED_TEXT, quoteText } from '../decode/describe-value.js';
 import type { Collection } from './check-references.js';
 import type { CompiledPatterns } from './check-shape.js';
 
@@ -17,6 +17,13 @@ export type ValidatorTypes = {
 
 /** At most this number of names of a document stands in one message. */
 export const MOST_LISTED_NAMES = 100;
+/** A "Did you mean" hint compares a name with at most this number of names of a document. */
+const MOST_COMPARED_NAMES = 500;
+/**
+ * A longer name is never a hint. A written name of more than 40 characters gets no hint, and a
+ * hint needs at most two changes of the written name.
+ */
+const LONGEST_HINT = LONGEST_QUOTED_TEXT + 2;
 
 /** The page body, the page or the dialog whose states and widgets the rules check. */
 export type Surface = {
@@ -93,13 +100,36 @@ export function splitKeyInState(key: string): KeyInState {
  *
  * @param key - The written key.
  * @param names - The allowed names, each with no state suffix.
- * @returns ` Did you mean "<name><suffix>"?`, or the empty text when no name is near.
+ * @returns ` Did you mean "<name><suffix>"?`, or the empty text when no name is near or when the
+ * suffix is longer than a text that a message quotes.
  */
 export function didYouMeanKey(key: string, names: readonly string[]): string {
   const { name } = splitKeyInState(key);
   const suffix = key.slice(name.length);
-  const suggestion = closestName(name, names);
-  return suggestion === undefined ? '' : ` Did you mean ${quoteText(`${suggestion}${suffix}`)}?`;
+  // An author copies the key, so the hint holds all of it. The suffix starts with a dot.
+  const suggestion = suffix.length > LONGEST_QUOTED_TEXT + 1 ? undefined : closestName(name, names);
+  return suggestion === undefined
+    ? ''
+    : ` Did you mean ${JSON.stringify(`${suggestion}${suffix}`)}?`;
+}
+
+/**
+ * Gives the names of a document for a "Did you mean" hint. With more than 500 different names it
+ * gives none. A hint from a part of the names could suggest a name that is not the nearest one.
+ *
+ * @param names - The names. One name can come several times.
+ * @returns Each name that is not too long for a hint one time, or an empty list.
+ */
+export function namesForHint(names: Iterable<string>): readonly string[] {
+  const comparedNames = new Set<string>();
+  for (const name of names) {
+    comparedNames.add(name);
+    if (comparedNames.size > MOST_COMPARED_NAMES) {
+      return [];
+    }
+  }
+  // Each message reads the names again, so it leaves out the long ones.
+  return [...comparedNames].filter((name) => name.length <= LONGEST_HINT);
 }
 
 /**

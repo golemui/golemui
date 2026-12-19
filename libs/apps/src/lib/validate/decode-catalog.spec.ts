@@ -836,7 +836,7 @@ describe('decodeCatalog', () => {
       issue(
         'TOO_MANY_ISSUES',
         '',
-        'The check of the catalog found 150 issues, and this list has the first 100. A list ends at 100 issues or at 1000000 characters of paths and messages.',
+        'The check of the catalog found 150 issues, and this list has 100 of them. A list ends at 100 issues or at 1000000 characters of paths and messages.',
       ),
     ]);
   });

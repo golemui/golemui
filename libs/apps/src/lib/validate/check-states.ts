@@ -2,9 +2,10 @@ import { widgetOwner } from '../decode/decode-widget.js';
 import { didYouMean, reportCostlyIssue } from '../decode/decoders.js';
 import { quoteText } from '../decode/describe-value.js';
 import { childPointer } from '../decode/json-pointer.js';
+import { isStateName } from './check-names.js';
 import type { PlacedWidget } from './page-body.js';
 import type { Validation } from './validation.js';
-import { splitKeyInState } from './validation.js';
+import { namesForHint, splitKeyInState } from './validation.js';
 
 /** At most this number of declared states stands in one message. */
 export const MOST_LISTED_STATES = 100;
@@ -32,7 +33,7 @@ function checkUsedState(
   }
   reportCostlyIssue(validation.context, 'UNKNOWN_STATE', pointer, () => {
     const declared = declaredStatesSentence(validation);
-    const hint = didYouMean(state, validation.listedStates);
+    const hint = didYouMean(state, namesForHint(validation.declaredStates).filter(isStateName));
     return `Unknown state ${quoteText(state)} in ${usage}.${declared}${hint}`;
   });
 }

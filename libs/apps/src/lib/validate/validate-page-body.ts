@@ -22,7 +22,7 @@ export type ValidatePageBodyOptions = {
    * The function checks a catalog object at its first use and keeps a copy of it. So a change
    * of the object after that use has no effect. Pass a new object for a changed catalog.
    *
-   * Write no chain of more than 20 shapes that each have other keywords beside their `$ref` or
+   * Write no chain of more than 8 shapes that each have other keywords beside their `$ref` or
    * `anyOf`. For a value with many levels, such a chain can fill the call stack, and then the
    * function throws a `RangeError`.
    */
@@ -50,12 +50,14 @@ export type ValidatePageBodyOptions = {
   hostEvents?: { readonly [name: string]: { readonly events?: readonly string[] } };
   /**
    * The validator types of the host. The `type` of a validator of an input is one of them. A
-   * type with a list `rules` takes only those keys beside `type`. A type with no list takes
-   * every key. With no `validators`, the function checks no validator.
+   * type with a list `rules` takes only those keys beside `type`, so the list has every key that
+   * the type can have, also `required`. A type with no list takes every key. The function does
+   * not read the value of a rule, so it does not check a validator inside another validator. With
+   * no `validators`, the function checks no validator.
    *
    * @example
    * // `{ type: 'custom', vat: true }` passes, and `{ type: 'custom', iban: true }` does not.
-   * const validators = { string: {}, number: {}, custom: { rules: ['vat'] } };
+   * const validators = { string: {}, number: {}, custom: { rules: ['required', 'vat'] } };
    */
   validators?: { readonly [type: string]: { readonly rules?: readonly string[] } };
 };
@@ -71,21 +73,22 @@ export type ValidatePageBodyOptions = {
  *   kind of its catalog entry.
  * - A key of `props` is a prop of the entry, and its value fits the shape of the prop. A text
  *   that is exactly one `{{ }}` passes for every shape. A prop that the entry needs is there.
- * - A `uid` has letters, digits, `_` and `-`, with a letter first. It is not the name of a member
- *   of every JavaScript object, such as `toString`. The name of a widget is its uid, and the name
- *   of an input with no uid is its path. No two widgets have one name.
+ * - A `uid` has only the characters A-Z, a-z, 0-9, `_` and `-`, with a letter first. It is not
+ *   the name of a member of every JavaScript object, such as `toString`. The name of a widget is
+ *   its uid, and the name of an input with no uid is its path. No two widgets have one name.
  * - The name of a state is one or more names of the form of a uid, joined by `:`.
  * - A state in the suffix of a key (`label.business`), in `include.in` or in `exclude.from` is a
  *   state of `states`.
- * - A key of `on` is an event of the entry, with or without a state suffix. Its value is a host
- *   event that can handle the event.
+ * - A key of `on` is an event of the entry, with or without a state suffix. Its value holds no
+ *   `{{ }}`, and it is a host event that can handle the event.
  * - The `path` of an input is keys joined by single dots, such as `address.city`. It has no
  *   `{{ }}` and no key `__proto__`, `constructor` or `prototype`. In the row of a repeater with
- *   the path `lines`, it starts with `lines.items.`. The path of an input with no uid is its
- *   name, so it is not a name such as `toString`, and it does not end with an index such as
- *   `[0]`.
+ *   the path `lines`, it is `lines.items` or a path below it. The path of an input with no uid is
+ *   its name, so it is not a name such as `toString`, it does not end with an index such as
+ *   `[0]`, and it is not a name such as `#0.1`, which a form gives to a widget with no name.
  * - The `type` of a validator is a validator type of the host, and each other key of the
- *   validator is a rule of that type.
+ *   validator is a rule of that type. A `type` that is exactly one `{{ }}` gets no check, and
+ *   neither do its rules.
  *
  * The function does not check an expression and does not check a `{{ }}` template. A catalog says
  * nothing about the value of `defaultValue` and the number of `children`, so the function does
@@ -116,8 +119,8 @@ export function validatePageBody(
     return { ok: false, issues: reportedIssues(context) };
   }
   checkSurface(decodedPageBody, PAGE_BODY, sharedRulesOf(checkedOptions, context, undefined));
-  if (context.issueCount > 0) {
-    return { ok: false, issues: reportedIssues(context, 'validator') };
-  }
-  return { ok: true, value: decodedPageBody, issues: [] };
+  const issues = reportedIssues(context, 'validator');
+  return context.errorCount > 0
+    ? { ok: false, issues }
+    : { ok: true, value: decodedPageBody, issues };
 }

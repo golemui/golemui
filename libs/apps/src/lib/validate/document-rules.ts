@@ -1,5 +1,5 @@
-import type { DecodeContext } from '../decode/decoders.js';
 import type { AppDocument } from '../format/app-document.js';
+import type { ArgsRules } from './check-args.js';
 import type { WidgetNames } from './check-names.js';
 import type { Collection } from './check-references.js';
 import type { Route } from './check-routes.js';
@@ -7,11 +7,11 @@ import type { DeclaredRequests } from './checked-options.js';
 import type { DocumentScope, HostEvents, Surface } from './validation.js';
 
 /** What the rules of a document read and write in one call. */
-export type DocumentRules = {
-  /** It holds the list of the issues. */
-  context: DecodeContext;
+export type DocumentRules = ArgsRules & {
   /** The document. The decoder accepted it. */
   document: AppDocument;
+  /** The keys of `app`. The call reads them one time, because `app` can have a million of them. */
+  appKeys: readonly string[];
   pages: Collection;
   dialogs: Collection;
   sources: Collection;
@@ -31,4 +31,6 @@ export type DocumentRules = {
   sourcesOfPages: Set<string>;
   /** The sources that the `draft` of a page names. A page loads such a source when it opens. */
   draftSources: Set<string>;
+  /** `true` after a reference in `uses` or `draft` of a page got an issue. */
+  hasWrongSourceOfPage: boolean;
 };

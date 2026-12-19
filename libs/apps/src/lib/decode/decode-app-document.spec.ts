@@ -759,7 +759,7 @@ describe('decodeAppDocument, for a document with many issues', () => {
       error(
         'TOO_MANY_ISSUES',
         '',
-        'The decoder found 101 issues, and this list has the first 100. A list ends at 100 issues or at 1000000 characters of paths and messages.',
+        'The decoder found 101 issues, and this list has 100 of them. A list ends at 100 issues or at 1000000 characters of paths and messages.',
       ),
     ]);
   });
@@ -769,7 +769,7 @@ describe('decodeAppDocument, for a document with many issues', () => {
 
     expect(result.issues).toHaveLength(101);
     expect(result.issues[100].message).toContain(
-      'The decoder found 2500 issues, and this list has the first 100.',
+      'The decoder found 2500 issues, and this list has 100 of them.',
     );
   });
 
@@ -786,7 +786,7 @@ describe('decodeAppDocument, for a document with many issues', () => {
       error(
         'TOO_MANY_ISSUES',
         '',
-        'The decoder found 11 issues, and this list has the first 10. A list ends at 100 issues or at 1000000 characters of paths and messages.',
+        'The decoder found 11 issues, and this list has 10 of them. A list ends at 100 issues or at 1000000 characters of paths and messages.',
       ),
     );
   });
@@ -800,7 +800,7 @@ describe('decodeAppDocument, for a document with many issues', () => {
     expect(result.issues).toHaveLength(12);
     expect(result.issues[10].path).toBe(`/app/${key}/10`);
     expect(result.issues[11].message).toContain(
-      'The decoder found 12 issues, and this list has the first 11.',
+      'The decoder found 12 issues, and this list has 11 of them.',
     );
   });
 

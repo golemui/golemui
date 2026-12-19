@@ -2,7 +2,8 @@ import { closestName } from '../decode/closest-name.js';
 import type { DecodeContext } from '../decode/decoders.js';
 import { reportCostlyIssue, reportWrongValue, TEMPLATE_HINT } from '../decode/decoders.js';
 import { describeValue, quoteText } from '../decode/describe-value.js';
-import { listedNamesSentence, MOST_LISTED_NAMES } from './validation.js';
+import { isId } from './check-ids.js';
+import { listedNamesSentence, MOST_LISTED_NAMES, namesForHint } from './validation.js';
 
 /** The words of the messages about one collection of a document. */
 type CollectionWords = Pick<Collection, 'prefix' | 'code' | 'noun'> & {
@@ -25,8 +26,8 @@ export type Collection = {
   noun: string;
   /** `undefined` when nobody gave the list of the entries. Then every id passes. */
   ids: ReadonlySet<string> | undefined;
-  /** The ids that a "Did you mean" hint can name. */
-  hintIds: readonly string[];
+  /** Gives the ids that a "Did you mean" hint can name. */
+  hintIds: () => readonly string[];
   /** Builds the sentence that lists the ids. It starts with a space. */
   listSentence: () => string;
 };
@@ -84,7 +85,8 @@ export const HANDLER_WORDS: CollectionWords = {
  *
  * @param words - The words of the messages about the collection.
  * @param entries - The value of the key. `undefined` for a document with no such key.
- * @returns The collection. A message lists its first 100 ids.
+ * @returns The collection. A message lists its first 100 ids. A "Did you mean" hint names only an
+ * id with the form of an id, because another issue refuses every other one.
  * @example
  * const pages = documentCollection(PAGE_WORDS, document.pages);
  */
@@ -100,7 +102,7 @@ export function documentCollection(
     code,
     noun,
     ids: new Set(allIds),
-    hintIds: listedIds,
+    hintIds: () => namesForHint(allIds).filter(isId),
     listSentence: () => listedNamesSentence(listStart, listedIds, allIds.length, noIdSentence),
   };
 }
@@ -119,7 +121,7 @@ export function requestCollection(requests: object | undefined): Collection {
     code: 'UNKNOWN_REQUEST',
     noun: 'request',
     ids: requests === undefined ? undefined : new Set(ids),
-    hintIds: ids,
+    hintIds: () => ids,
     listSentence: () => {
       if (ids.length === 0) {
         return ' The host has no requests.';
@@ -161,11 +163,11 @@ export function checkReference(
     return id;
   }
   reportCostlyIssue(context, collection.code, pointer, () => {
-    const suggestion = closestName(id, collection.hintIds);
+    const suggestion = closestName(id, collection.hintIds());
     const hint =
       suggestion === undefined
         ? ''
-        : ` Did you mean ${quoteText(`${collection.prefix}.${suggestion}`)}?`;
+        : ` Did you mean ${JSON.stringify(`${collection.prefix}.${suggestion}`)}?`;
     const start = `Unknown ${collection.noun} ${quoteText(id)} in ${usage}.`;
     return `${start}${collection.listSentence()}${hint}`;
   });

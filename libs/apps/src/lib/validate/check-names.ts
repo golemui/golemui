@@ -11,7 +11,7 @@ import type { Surface, Validation } from './validation.js';
 const NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]*$/;
 
 const SEGMENT_SEPARATOR = ':';
-const UID_CHARACTERS = 'letters, digits, "_" and "-" with a letter first';
+const UID_CHARACTERS = 'the characters A-Z, a-z, 0-9, "_" and "-" with a letter first';
 const STATE_CHARACTERS = `names of ${UID_CHARACTERS}, joined by ":"`;
 const STATE_NO_MEMBER = 'no name that is a member of every JavaScript object';
 
@@ -20,10 +20,31 @@ type NamedWidget = {
   pointer: string;
   /** `true` for an input with no uid, whose name is its path. */
   isPathName: boolean;
+  /** `false` when another issue refuses the name. Then no hint gives it. */
+  isRight: boolean;
 };
 
 /** The names of the widgets that the walk has seen. */
 export type WidgetNames = Map<string, NamedWidget>;
+
+/** Gives the words for what the format allows, or `undefined` for a name with no fault. */
+function faultOfStateName(name: string): string | undefined {
+  const segments = name.split(SEGMENT_SEPARATOR);
+  if (!segments.every((segment) => NAME_PATTERN.test(segment))) {
+    return STATE_CHARACTERS;
+  }
+  return segments.some((segment) => MEMBER_NAMES.has(segment)) ? STATE_NO_MEMBER : undefined;
+}
+
+/**
+ * Says if a text can be the name of a state.
+ *
+ * @param name - The text.
+ * @returns `true` for a name that gets no issue from {@link checkStateNames}.
+ */
+export function isStateName(name: string): boolean {
+  return faultOfStateName(name) === undefined;
+}
 
 /**
  * Checks the name of each state: one or more segments joined by `:`, each with the characters of
@@ -35,22 +56,20 @@ export type WidgetNames = Map<string, NamedWidget>;
 export function checkStateNames(states: AppStates | undefined, validation: Validation): void {
   const statesPointer = childPointer(validation.surface.pointer, 'states');
   for (const name of Object.keys(states ?? {})) {
-    const segments = name.split(SEGMENT_SEPARATOR);
-    const place = { pointer: childPointer(statesPointer, name), name: 'name of a state' };
-    if (!segments.every((segment) => NAME_PATTERN.test(segment))) {
+    const expected = faultOfStateName(name);
+    if (expected !== undefined) {
+      const place = { pointer: childPointer(statesPointer, name), name: 'name of a state' };
       const got = describeValue(name);
-      reportWrongValue(validation.context, 'INVALID_VALUE', place, STATE_CHARACTERS, got);
-    } else if (segments.some((segment) => MEMBER_NAMES.has(segment))) {
-      const got = describeValue(name);
-      reportWrongValue(validation.context, 'INVALID_VALUE', place, STATE_NO_MEMBER, got);
+      reportWrongValue(validation.context, 'INVALID_VALUE', place, expected, got);
     }
   }
 }
 
-function checkUid(uid: string, placed: PlacedWidget, validation: Validation): void {
+/** Checks the characters of a uid. It returns `false` for a uid that got an issue. */
+function checkUid(uid: string, placed: PlacedWidget, validation: Validation): boolean {
   const isMemberName = MEMBER_NAMES.has(uid);
   if (NAME_PATTERN.test(uid) && !isMemberName) {
-    return;
+    return true;
   }
   const owner = widgetOwner(placed.widget, placed.widget.kind);
   const place = {
@@ -59,6 +78,7 @@ function checkUid(uid: string, placed: PlacedWidget, validation: Validation): vo
   };
   const expected = isMemberName ? NO_MEMBER_NAME : UID_CHARACTERS;
   reportWrongValue(validation.context, 'INVALID_VALUE', place, expected, describeValue(uid));
+  return false;
 }
 
 function writtenUidOf(widget: AppWidget): string | undefined {
@@ -102,19 +122,19 @@ function duplicateMessage(
  * widget is its uid. The name of an input with no uid is its path.
  *
  * @param placed - The widget and its place.
+ * @param hasRightPath - `false` for an input whose path got an issue.
  * @param validation - The state of the call.
  * @param names - The names of the widgets before this one. The function adds a new name.
  */
 export function checkNameOfWidget(
   placed: PlacedWidget,
+  hasRightPath: boolean,
   validation: Validation,
   names: WidgetNames,
 ): void {
   const { widget, pointer } = placed;
   const uid = writtenUidOf(widget);
-  if (uid !== undefined) {
-    checkUid(uid, placed, validation);
-  }
+  const isRight = uid === undefined ? hasRightPath : checkUid(uid, placed, validation);
   const pathName = widget.kind === 'input' && widget.path !== '' ? widget.path : undefined;
   const name = uid ?? pathName;
   if (name === undefined) {
@@ -123,7 +143,7 @@ export function checkNameOfWidget(
   const isPathName = uid === undefined;
   const first = names.get(name);
   if (first === undefined) {
-    names.set(name, { pointer, isPathName });
+    names.set(name, { pointer, isPathName, isRight });
     return;
   }
   const namePointer = childPointer(pointer, isPathName ? 'path' : 'uid');

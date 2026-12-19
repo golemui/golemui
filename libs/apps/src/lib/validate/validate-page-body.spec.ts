@@ -93,7 +93,7 @@ const VALIDATORS = { string: {}, number: { rules: [] }, custom: { rules: ['vat',
 
 const ALLOWED_TYPES =
   ' Allowed types: textinput, repeater, button, heading, menu, grid, card, custom.';
-const UID_CHARACTERS = 'letters, digits, "_" and "-" with a letter first';
+const UID_CHARACTERS = 'the characters A-Z, a-z, 0-9, "_" and "-" with a letter first';
 const TWO_STATES = ' Declared states: "business", "private".';
 const UNIQUE_NAME = 'A name is unique in a page.';
 const ROW_TEMPLATE = ' The row template of a repeater is a layout widget.';
@@ -101,7 +101,8 @@ const DOT_PATH = 'keys joined by single dots, such as "address.city"';
 const NO_FORBIDDEN_PART = 'a path with no part "__proto__", "constructor" or "prototype"';
 const PATH_IS_NAME = ' An input with no uid has its path as its name,';
 const WRITE_UID = ' Write a "uid" on this input.';
-const ROW_PATH = ' An input in the row of a repeater has a path below the path of the repeater.';
+const ROW_PATH =
+  ' An input in the row of a repeater has a path that starts with the path of the repeater and the key "items".';
 
 type Options = Partial<ValidatePageBodyOptions>;
 
@@ -964,6 +965,32 @@ const wrongEvents: WrongPageBody[] = [
     ],
   },
   {
+    name: 'a value of `on` with a template, when the host gave no list of its events',
+    pageBody: { body: [button({ on: { click: 'save{{ $form.kind }}' } })] },
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/body/0/on/click',
+        'Invalid value of "click" on the events of widget "save": expected the name of a host event, got the string "save{{ $form.kind }}". A {{ }} template cannot stand here.',
+      ),
+    ],
+  },
+  {
+    name: 'a value of `on` with a template, when the host gave a list of its events',
+    options: { hostEvents: HOST_EVENTS },
+    pageBody: {
+      body: [button({ on: { 'click.busy': '{{ $form.kind }}' } })],
+      states: { busy: 'true' },
+    },
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/body/0/on/click.busy',
+        'Invalid value of "click.busy" on the events of widget "save": expected the name of a host event, got the string "{{ $form.kind }}". A {{ }} template cannot stand here.',
+      ),
+    ],
+  },
+  {
     name: 'a host event on a widget event that it does not list',
     options: { hostEvents: HOST_EVENTS },
     pageBody: { body: [button({ on: { click: 'countriesNeeded' } })] },
@@ -1112,7 +1139,7 @@ const wrongPaths: WrongPageBody[] = [
   },
   {
     name: 'an input with no uid whose path cannot be a name',
-    pageBody: { body: [textinput('toString'), textinput('phones[0]')] },
+    pageBody: { body: [textinput('toString'), textinput('phones[0]'), textinput('#0.1')] },
     issues: [
       issue(
         'INVALID_VALUE',
@@ -1123,6 +1150,11 @@ const wrongPaths: WrongPageBody[] = [
         'INVALID_VALUE',
         '/body/1/path',
         `Invalid value of "path" on widget "phones[0]": expected a path that can be the name of the input, got the string "phones[0]".${PATH_IS_NAME} and a name does not end with an index such as "[0]".${WRITE_UID}`,
+      ),
+      issue(
+        'INVALID_VALUE',
+        '/body/2/path',
+        `Invalid value of "path" on widget "#0.1": expected a path that can be the name of the input, got the string "#0.1".${PATH_IS_NAME} and the form uses names such as "#0.1" for the widgets with no name.${WRITE_UID}`,
       ),
     ],
   },
@@ -1151,7 +1183,7 @@ const wrongPaths: WrongPageBody[] = [
       issue(
         'INVALID_VALUE',
         '/body/0/props/template/children/2/path',
-        `Invalid value of "path" on widget "linesXitems.note": expected a path that starts with "lines.items.", got the string "linesXitems.note".${ROW_PATH} For example "lines.items.note".`,
+        `Invalid value of "path" on widget "linesXitems.note": expected a path that starts with "lines.items.", got the string "linesXitems.note".${ROW_PATH} For example "lines.items.linesXitems.note".`,
       ),
     ],
   },
@@ -1258,6 +1290,28 @@ const wrongValidators: WrongPageBody[] = [
         'UNKNOWN_VALIDATOR',
         '/body/1/validator/min',
         'Unknown rule "min" of the validator type "number" on widget "age". That type has no rules.',
+      ),
+    ],
+  },
+  {
+    name: 'a validator type with a template and other characters, which the form reads as a type',
+    pageBody: {
+      body: [
+        textinput('name', { validator: { type: '{{ $form.kind }} ' } }),
+        textinput('vat', { validator: { type: 'str{{ $form.kind }}', required: true } }),
+      ],
+    },
+    options: { validators: VALIDATORS },
+    issues: [
+      issue(
+        'UNKNOWN_VALIDATOR',
+        '/body/0/validator/type',
+        'Unknown validator type "{{ $form.kind }} " on widget "name". Validator types of the host: string, number, custom. A type is a template only when it is exactly one {{ }}.',
+      ),
+      issue(
+        'UNKNOWN_VALIDATOR',
+        '/body/1/validator/type',
+        'Unknown validator type "str{{ $form.kind }}" on widget "vat". Validator types of the host: string, number, custom. A type is a template only when it is exactly one {{ }}.',
       ),
     ],
   },
@@ -1409,7 +1463,11 @@ describe('validatePageBody, for a page body that the rules allow', () => {
 
   it('accepts a path that is a name only for an input with a uid', () => {
     const pageBody = {
-      body: [textinput('toString', { uid: 'text' }), textinput('phones[0]', { uid: 'firstPhone' })],
+      body: [
+        textinput('toString', { uid: 'text' }),
+        textinput('phones[0]', { uid: 'firstPhone' }),
+        textinput('#0', { uid: 'number' }),
+      ],
     };
 
     expect(validate(pageBody).issues).toEqual([]);
@@ -1429,6 +1487,23 @@ describe('validatePageBody, for a page body that the rules allow', () => {
 
       expect(found.map((one) => `${one.code} ${one.path}`)).toEqual(['INVALID_VALUE /body/0/path']);
       expect(found[0].message).toContain('a name does not end with an index such as "[0]"');
+    },
+  );
+
+  it.each(['#0', '#0.0', '#0.1.t'])(
+    'refuses the path %s for an input with no uid, because the form can give that name',
+    (path) => {
+      const found = validate({ body: [textinput(path)] }).issues;
+
+      expect(found.map((one) => `${one.code} ${one.path}`)).toEqual(['INVALID_VALUE /body/0/path']);
+      expect(found[0].message).toContain('the form uses names such as "#0.1"');
+    },
+  );
+
+  it.each(['#', '#1', '#00', '#0a', 'a.#0'])(
+    'accepts the path %s for an input with no uid, because the form never gives that name',
+    (path) => {
+      expect(validate({ body: [textinput(path)] }).issues).toEqual([]);
     },
   );
 
@@ -1472,6 +1547,13 @@ describe('validatePageBody, for a page body that the rules allow', () => {
         textinput('vat', { 'validator.business': { type: '{{ $form.kind }}', vta: true } }),
       ],
     };
+
+    expect(validate(pageBody, { validators: VALIDATORS }).issues).toEqual([]);
+  });
+
+  it('reads no other object of an input as a validator', () => {
+    const house = { type: 'house', rooms: 3 };
+    const pageBody = { body: [textinput('home', { defaultValue: house })] };
 
     expect(validate(pageBody, { validators: VALIDATORS }).issues).toEqual([]);
   });
@@ -1562,6 +1644,55 @@ describe('validatePageBody, for a page body that a rule does not allow', () => {
     expect(validatorIssueCodes.filter((code) => !codesOfCases.has(code))).toEqual([]);
   });
 
+  it.each([
+    { path: 'product.name', example: 'lines.items.product.name' },
+    { path: 'lines.product.name', example: 'lines.items.product.name' },
+    { path: 'lines.0.product.name', example: 'lines.items.product.name' },
+    { path: 'line.items.product.name', example: 'lines.items.product.name' },
+    { path: 'line.items.2.product.name', example: 'lines.items.product.name' },
+    { path: 'line', example: 'lines.items.line' },
+    { path: 'lines.line', example: 'lines.items.line' },
+    { path: 'product.lines', example: 'lines.items.product.lines' },
+  ])('gives the example $example for the path $path in a row', ({ path, example }) => {
+    const { issues } = validate({ body: [repeater('lines', [textinput(path, { uid: 'input' })])] });
+
+    expect(issues).toHaveLength(1);
+    expect(issues[0].message.endsWith(` For example "${example}".`)).toBe(true);
+  });
+
+  it('gives the example of the nearest row for an input in a row of a row', () => {
+    const inputOf = (path: string) => repeater('a.items.b', [textinput(path, { uid: 'input' })]);
+
+    const messages = ['a.items.b.name', 'b.items.name', 'a.item.b.items.name'].map((path) => {
+      const { issues } = validate({ body: [repeater('a', [inputOf(path)])] });
+      return issues.map((found) => found.message.slice(found.message.indexOf(' For example')));
+    });
+
+    const example = ' For example "a.items.b.items.name".';
+    expect(messages).toEqual([[example], [example], [example]]);
+  });
+
+  it.each([
+    'lines',
+    '0',
+    'items',
+    'a'.repeat(41),
+    `product.${'a'.repeat(21)}`,
+    // The first key can be the path of the repeater with a typing mistake, or another list.
+    'line.amount',
+    'line.0.amount',
+    'item.amount',
+    'rows.0.amount',
+    'items.rows.0.amount',
+  ])('gives no example for the path %s in a row', (path) => {
+    const body = [repeater('lines', [textinput(path, { uid: 'input' })])];
+
+    const { issues } = validate({ body });
+
+    expect(issues).toHaveLength(1);
+    expect(issues[0].message.endsWith(ROW_PATH)).toBe(true);
+  });
+
   it.each(['1st', 'my uid', 'a.b', '#root', 'box[2]', '_name', '-name', 'caf\u00e9'])(
     'refuses the uid %j for its characters',
     (uid) => {
@@ -1593,6 +1724,24 @@ describe('validatePageBody, for a page body that a rule does not allow', () => {
       issue('INVALID_VALUE', '/body/0/uid', message),
     ]);
   });
+
+  it.each(['constructor', 'toString'])(
+    'refuses the prop %j, the name of a member of every object, for a type with no such prop',
+    (prop) => {
+      const pageBody = { body: [{ ...heading(), props: { [prop]: 'x' } }] };
+      const catalog: AppCatalog = {
+        heading: { kind: 'display', events: [], props: { text: { type: 'string' } } },
+      };
+
+      expect(validatePageBody(pageBody, { catalog }).issues).toEqual([
+        issue(
+          'UNKNOWN_KEY',
+          `/body/0/props/${prop}`,
+          `Unknown key "${prop}" on the props of a widget. Allowed keys: text.`,
+        ),
+      ]);
+    },
+  );
 
   it('refuses each name that every object has as a member', () => {
     const memberNames = Object.getOwnPropertyNames(Object.prototype);
@@ -1642,6 +1791,44 @@ describe('validatePageBody, for a page body that a rule does not allow', () => {
     ]);
   });
 
+  it.each([
+    { count: 500, hint: ' Did you mean "state499"?' },
+    { count: 501, hint: ' more.' },
+  ])('compares an unknown state with at most 500 declared states: $count', ({ count, hint }) => {
+    const stateNames = Array.from({ length: count }, (_unused, index) => `state${index}`);
+    const states = Object.fromEntries(stateNames.map((name) => [name, 'true']));
+
+    const { issues } = validate({ states, body: [custom({ 'size.xstate499': 6 })] });
+
+    expect(issues).toHaveLength(1);
+    expect(issues[0].message.endsWith(hint)).toBe(true);
+  });
+
+  it('gives all of a state suffix of at most 40 characters in the hint for a key', () => {
+    const messageOf = (state: string) => {
+      const { issues } = validate({
+        states: { [state]: 'true' },
+        body: [button({ on: { [`clik.${state}`]: 'saveStarted' } })],
+      });
+      expect(issues).toHaveLength(1);
+      return issues[0].message;
+    };
+    const longest = 'a'.repeat(40);
+
+    expect(messageOf(longest).endsWith(` Did you mean "click.${longest}"?`)).toBe(true);
+    expect(messageOf(`${longest}a`)).not.toContain('Did you mean');
+  });
+
+  it('suggests no state whose name another issue refuses', () => {
+    const states = { 'my state': 'true', toString: 'true' };
+    const body = [custom({ 'size.my_state': 6, 'size.toStrin': 6 })];
+
+    const messages = validate({ states, body }).issues.map((found) => found.message);
+
+    expect(messages).toHaveLength(4);
+    expect(messages.filter((message) => message.includes('Did you mean'))).toEqual([]);
+  });
+
   it('ends a list of more than 100 issues with the number of all issues', () => {
     const body = Array.from({ length: 150 }, () => ({ kind: 'display', type: 'gauge' }));
 
@@ -1653,7 +1840,7 @@ describe('validatePageBody, for a page body that a rule does not allow', () => {
       code: 'TOO_MANY_ISSUES',
       severity: 'error',
       message:
-        'The validator found 150 issues, and this list has the first 100. A list ends at 100 issues or at 1000000 characters of paths and messages.',
+        'The validator found 150 issues, and this list has 100 of them. A list ends at 100 issues or at 1000000 characters of paths and messages.',
       path: '',
     });
   });
@@ -1919,7 +2106,7 @@ describe('validatePageBody, for an option with a fault', () => {
       [
         'Invalid option "allowedWidgets" of validatePageBody.',
         ...faults,
-        '- at "": The check of the options found 150 issues, and this list has the first 100. A list ends at 100 issues or at 1000000 characters of paths and messages.',
+        '- at "": The check of the options found 150 issues, and this list has 100 of them. A list ends at 100 issues or at 1000000 characters of paths and messages.',
       ].join('\n'),
     );
   });
