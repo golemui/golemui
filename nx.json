@@ -25,7 +25,7 @@
     ]
   },
   "targetDefaults": {
-    "@angular-devkit/build-angular:browser": {
+    "@nx/angular:webpack-browser": {
       "cache": true,
       "dependsOn": ["^build"],
       "inputs": ["production", "^production"]
