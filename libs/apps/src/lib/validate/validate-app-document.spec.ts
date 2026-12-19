@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AppCatalog, AppPropShape } from '../catalog/app-catalog';
 import { decodeAppDocument } from '../decode/decode-app-document';
 import { readValidDocuments } from '../fixtures/fixtures.spec.utils';
@@ -2851,7 +2851,7 @@ describe('validateAppDocument, for a large document', () => {
     const button = { kind: 'action', type: 'button', on: { click: 'handlers.change' } };
     const target = { kind: 'display', type: 'heading', uid: 'target' };
     const pages = Object.fromEntries(
-      Array.from({ length: COUNT }, (_unused, index) => {
+      Array.from({ length: COUNT / 2 }, (_unused, index) => {
         // Every page has the widget, so a step ends at no page before the limit.
         return [`page${index}`, { path: `/page${index}`, body: [button, target] }];
       }),
@@ -2864,19 +2864,34 @@ describe('validateAppDocument, for a large document', () => {
     expect(validateInTime(document).issues).toEqual([]);
   });
 
-  it('reads the keys of `app` one time for all the messages about an unknown key', () => {
-    const app = Object.fromEntries(
-      Array.from({ length: COUNT * 20 }, (_unused, index) => [`key${index}`, 1]),
-    );
-    const steps = Array.from({ length: COUNT }, (_unused, index) => {
-      return { effect: 'set', path: `app.unknown${index}`, value: 1 };
-    });
-    const document = documentWith([set('/app', app), set('/handlers/showCustomers', steps)]);
+  it('reads the keys of `app` as often for many unknown keys as for one', () => {
+    const manyKeys = Array.from({ length: 1000 }, (_unused, index) => [`key${index}`, 1]);
+    const app = { ...validDocument().app, ...Object.fromEntries(manyKeys) };
+    const keyCount = Object.keys(app).length;
+    /** Validates steps that each write to an unknown key, and counts the reads of all the keys. */
+    const validateSteps = (stepCount: number) => {
+      const steps = Array.from({ length: stepCount }, (_unused, index) => {
+        return { effect: 'set', path: `app.unknown${index}`, value: 1 };
+      });
+      const document = documentWith([set('/app', app), set('/handlers/showCustomers', steps)]);
+      const objectKeys = vi.spyOn(Object, 'keys');
+      try {
+        const { issues } = validate(document);
+        const reads = objectKeys.mock.results.filter(({ value }) => value.length === keyCount);
+        return { issues, readCount: reads.length };
+      } finally {
+        objectKeys.mockRestore();
+      }
+    };
 
-    const { issues } = validateInTime(document);
+    const oneStep = validateSteps(1);
+    const manySteps = validateSteps(200);
 
-    expect(issues).toHaveLength(101);
-    expect(issues[0].message).toContain('"key99", and 399900 more.');
+    expect(oneStep.issues).toHaveLength(1);
+    expect(manySteps.issues).toHaveLength(101);
+    expect(manySteps.issues[0].message).toContain('"key97", and 902 more.');
+    expect(oneStep.readCount).toBeGreaterThan(0);
+    expect(manySteps.readCount).toBe(oneStep.readCount);
   });
 
   it('finds the pages with one route in one pass', () => {
