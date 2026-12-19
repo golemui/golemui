@@ -2,7 +2,7 @@ import type { InputWidget, Validator, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/react';
 import type { PasswordProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
-import { GuiPasswordReact } from '../web-components';
+import { GuiPasswordReact } from '../web-components.js';
 import '../styles.scss';
 
 export function Password(widgetInstance: WithWidget) {

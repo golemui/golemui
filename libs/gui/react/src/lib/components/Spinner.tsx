@@ -1,7 +1,7 @@
 import type { DisplayWidget, WithWidget } from '@golemui/core';
 import { useDisplayWidget } from '@golemui/react';
 import type { SpinnerProps } from '@golemui/gui-shared/internals';
-import { GuiSpinnerReact } from '../web-components';
+import { GuiSpinnerReact } from '../web-components.js';
 
 export function Spinner(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as DisplayWidget;

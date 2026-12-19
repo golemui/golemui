@@ -34,10 +34,10 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { DefaultFormHealthBoundary, type FormHealthBoundary } from './FormHealthBoundary';
-import { ReactFormContextProvider } from './ReactFormContextProvider';
-import WidgetErrorBoundary, { type WidgetErrorFallback } from './WidgetErrorBoundary';
-import WidgetRenderer from './WidgetRenderer';
+import { DefaultFormHealthBoundary, type FormHealthBoundary } from './FormHealthBoundary.js';
+import { ReactFormContextProvider } from './ReactFormContextProvider.js';
+import WidgetErrorBoundary, { type WidgetErrorFallback } from './WidgetErrorBoundary.js';
+import WidgetRenderer from './WidgetRenderer.js';
 
 export interface FormComponentHandle {
   /**

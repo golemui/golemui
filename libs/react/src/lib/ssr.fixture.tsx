@@ -11,11 +11,11 @@ import type {
   WithWidget,
 } from '@golemui/core';
 import { useEffect, useLayoutEffect } from 'react';
-import WidgetRenderer from './WidgetRenderer';
-import { useActionWidget } from './hooks/useActionWidget';
-import { useDisplayWidget } from './hooks/useDisplayWidget';
-import { useInputWidget } from './hooks/useInputWidget';
-import { useLayoutWidget } from './hooks/useLayoutWidget';
+import WidgetRenderer from './WidgetRenderer.js';
+import { useActionWidget } from './hooks/useActionWidget.js';
+import { useDisplayWidget } from './hooks/useDisplayWidget.js';
+import { useInputWidget } from './hooks/useInputWidget.js';
+import { useLayoutWidget } from './hooks/useLayoutWidget.js';
 
 /**
  * Stub widgets and a form definition shared by the server render specs and the hook specs.

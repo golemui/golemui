@@ -3,7 +3,7 @@ import { useInputWidget } from '@golemui/react';
 import type { GuiSlider } from '@golemui/gui-components/slider';
 import type { SliderProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
-import { GuiSliderReact } from '../web-components';
+import { GuiSliderReact } from '../web-components.js';
 import '../styles.scss';
 
 export function Slider(widgetInstance: WithWidget) {

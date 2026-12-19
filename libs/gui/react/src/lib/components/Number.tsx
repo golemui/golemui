@@ -2,7 +2,7 @@ import type { InputWidget, Validator, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/react';
 import type { NumberinputProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
-import { GuiNumberReact } from '../web-components';
+import { GuiNumberReact } from '../web-components.js';
 import '../styles.scss';
 
 export function NumberInput(widgetInstance: WithWidget) {

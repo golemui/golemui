@@ -9,7 +9,7 @@ import {
   widgetTooltip,
   type MenuButtonProps,
 } from '@golemui/gui-shared/internals';
-import { GuiMenuButtonReact, GuiTooltipReact } from '../web-components';
+import { GuiMenuButtonReact, GuiTooltipReact } from '../web-components.js';
 import '../styles.scss';
 
 /**

@@ -19,9 +19,9 @@ import {
   type RefAttributes,
   useMemo,
 } from 'react';
-import { FormComponent, type FormComponentHandle } from './FormComponent';
-import { type FormHealthBoundary } from './FormHealthBoundary';
-import { type WidgetErrorFallback } from './WidgetErrorBoundary';
+import { FormComponent, type FormComponentHandle } from './FormComponent.js';
+import { type FormHealthBoundary } from './FormHealthBoundary.js';
+import { type WidgetErrorFallback } from './WidgetErrorBoundary.js';
 
 /**
  * Props of a form component returned by {@link createFormComponent}, generic

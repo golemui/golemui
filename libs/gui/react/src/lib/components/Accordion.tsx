@@ -8,7 +8,7 @@ import {
   repeaterIndexSuffix,
 } from '@golemui/gui-shared/internals';
 import { useEffect, useRef, useState } from 'react';
-import { GuiAccordionItemReact, GuiAccordionReact } from '../web-components';
+import { GuiAccordionItemReact, GuiAccordionReact } from '../web-components.js';
 
 const empty = {};
 

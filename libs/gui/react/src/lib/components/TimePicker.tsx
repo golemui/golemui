@@ -3,7 +3,7 @@ import { useInputWidget } from '@golemui/react';
 import type { TimePickerProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
 import '../styles.scss';
-import { GuiTimePickerReact } from '../web-components';
+import { GuiTimePickerReact } from '../web-components.js';
 
 export function TimePicker(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string>;

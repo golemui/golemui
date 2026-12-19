@@ -1,8 +1,8 @@
 import type { FormContext, WithWidget } from '@golemui/core';
 import { noWidgetErrorSource, type WidgetErrorSource } from '@golemui/core/internals';
 import { useMemo } from 'react';
-import { ReactFormContext } from './ReactFormContext';
-import type { WidgetErrorFallback } from './WidgetErrorBoundary';
+import { ReactFormContext } from './ReactFormContext.js';
+import type { WidgetErrorFallback } from './WidgetErrorBoundary.js';
 
 export function ReactFormContextProvider({
   children,

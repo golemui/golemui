@@ -2,7 +2,7 @@ import type { InputWidget, Validator, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/react';
 import type { Dependencies, FileItem, FileUploadProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
-import { GuiFileUploadReact } from '../web-components';
+import { GuiFileUploadReact } from '../web-components.js';
 import '../styles.scss';
 
 export function FileUpload(widgetInstance: WithWidget) {

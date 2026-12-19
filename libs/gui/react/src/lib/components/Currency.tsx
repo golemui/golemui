@@ -2,7 +2,7 @@ import type { InputWidget, Validator, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/react';
 import type { CurrencyProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
-import { GuiCurrencyReact } from '../web-components';
+import { GuiCurrencyReact } from '../web-components.js';
 import '../styles.scss';
 
 export function Currency(widgetInstance: WithWidget) {

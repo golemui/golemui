@@ -1,10 +1,10 @@
 import { type ActionWidget } from '@golemui/core';
 import { useCallback, useEffect, useRef } from 'react';
-import { useReactFormContext } from '../ReactFormContext';
-import { buildTemplateData, type WithFlattenedProps } from './internal/template-data';
-import { useLatestWidget } from './internal/use-latest-widget';
-import { useWidgetIds } from './internal/use-widget-ids';
-import { useViewModelAccumulator, useWidgetViewModel } from './internal/use-widget-view-model';
+import { useReactFormContext } from '../ReactFormContext.js';
+import { buildTemplateData, type WithFlattenedProps } from './internal/template-data.js';
+import { useLatestWidget } from './internal/use-latest-widget.js';
+import { useWidgetIds } from './internal/use-widget-ids.js';
+import { useViewModelAccumulator, useWidgetViewModel } from './internal/use-widget-view-model.js';
 
 type ActionTemplateData<ExtraProps extends Record<string, any>> = WithFlattenedProps<
   ActionWidget<string>,

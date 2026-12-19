@@ -1,7 +1,7 @@
 import type { DisplayWidget, WithWidget } from '@golemui/core';
 import { useDisplayWidget } from '@golemui/react';
 import type { ProgressProps } from '@golemui/gui-shared/internals';
-import { GuiProgressReact } from '../web-components';
+import { GuiProgressReact } from '../web-components.js';
 
 export function Progress(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as DisplayWidget;

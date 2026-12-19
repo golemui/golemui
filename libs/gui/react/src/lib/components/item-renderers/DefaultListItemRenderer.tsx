@@ -1,5 +1,5 @@
 import React from 'react';
-import { type ListItemRendererProps } from './props';
+import { type ListItemRendererProps } from './props.js';
 import type { OptionValue } from '@golemui/gui-shared/internals';
 
 export function DefaultListItemRenderer({

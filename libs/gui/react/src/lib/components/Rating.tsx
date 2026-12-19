@@ -3,7 +3,7 @@ import type { NumberValidator } from '@golemui/gui-validators';
 import { useInputWidget } from '@golemui/react';
 import type { RatingProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
-import { GuiRatingReact } from '../web-components';
+import { GuiRatingReact } from '../web-components.js';
 import '../styles.scss';
 
 export function Rating(widgetInstance: WithWidget) {

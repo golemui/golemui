@@ -2,7 +2,7 @@ import type { InputWidget, Validator, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/react';
 import type { DateTimeRange, RangeDateTimePickerProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
-import { GuiRangeDateTimePickerReact } from '../web-components';
+import { GuiRangeDateTimePickerReact } from '../web-components.js';
 import '../styles.scss';
 
 export function RangeDateTimePicker(widgetInstance: WithWidget) {

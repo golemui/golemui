@@ -1,7 +1,7 @@
 import type { ActionWidget, WithWidget } from '@golemui/core';
 import { useActionWidget } from '@golemui/react';
 import { safeHref } from '@golemui/gui-components/internals';
-import { GuiLinkReact, GuiTooltipReact } from '../web-components';
+import { GuiLinkReact, GuiTooltipReact } from '../web-components.js';
 import '../styles.scss';
 import { widgetTooltip, type LinkProps } from '@golemui/gui-shared/internals';
 

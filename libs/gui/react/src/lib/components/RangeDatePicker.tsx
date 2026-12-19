@@ -3,7 +3,7 @@ import { useInputWidget } from '@golemui/react';
 import type { CompleteDateRange, RangeDatePickerProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
 import '../styles.scss';
-import { GuiRangeDatePickerReact } from '../web-components';
+import { GuiRangeDatePickerReact } from '../web-components.js';
 
 export function RangeDatePicker(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<CompleteDateRange>;

@@ -1,12 +1,12 @@
-import { GuiErrorsReact, GuiLabelReact, GuiListReact } from '../web-components';
+import { GuiErrorsReact, GuiLabelReact, GuiListReact } from '../web-components.js';
 import type { InputWidget, Validator, WithWidget } from '@golemui/core';
 import { useDebounceCallback, useInputWidget, useItemRenderer } from '@golemui/react';
 import type { DropdownProps, ListItem, OptionValue } from '@golemui/gui-shared/internals';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { DefaultListItemRenderer } from './item-renderers/DefaultListItemRenderer';
-import { type ListItemRendererProps } from './item-renderers/props';
-import { useBrowserLayoutEffect } from './shared/use-browser-layout-effect';
-import { useFloatingPanel } from './shared/use-floating-panel';
+import { DefaultListItemRenderer } from './item-renderers/DefaultListItemRenderer.js';
+import { type ListItemRendererProps } from './item-renderers/props.js';
+import { useBrowserLayoutEffect } from './shared/use-browser-layout-effect.js';
+import { useFloatingPanel } from './shared/use-floating-panel.js';
 import { searchItems } from '@golemui/gui-components/internals';
 import type { GuiList } from '@golemui/gui-components/list';
 import type { GuiVisibleItem } from '@golemui/gui-components';

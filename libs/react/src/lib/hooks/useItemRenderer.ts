@@ -1,5 +1,5 @@
 import { resolveItemRenderer } from '@golemui/core/internals';
-import { useReactFormContext } from '../ReactFormContext';
+import { useReactFormContext } from '../ReactFormContext.js';
 import { useMemo } from 'react';
 
 /**
