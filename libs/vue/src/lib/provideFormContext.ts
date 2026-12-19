@@ -1,5 +1,5 @@
 import { inject, provide, type InjectionKey } from 'vue';
-import type { VueFormContext } from './VueFormContext';
+import type { VueFormContext } from './VueFormContext.js';
 
 export const formContextInjectionKey: InjectionKey<VueFormContext> = Symbol(
   '@golemui/vue:formContext',

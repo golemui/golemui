@@ -19,7 +19,7 @@ import {
   useDisplayWidget,
   useInputWidget,
   useLayoutWidget,
-} from './composables';
+} from './composables/index.js';
 
 /**
  * Stub widgets and a form definition shared by the server render specs and the composable

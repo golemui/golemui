@@ -2,7 +2,7 @@
 import type { FormWidget } from '@golemui/core';
 import { onErrorCaptured, shallowRef } from 'vue';
 import FallbackErrorRecorder from './FallbackErrorRecorder.vue';
-import { useWidgetErrorFallback } from './widget-errors';
+import { useWidgetErrorFallback } from './widget-errors.js';
 
 defineProps<{
   widget: FormWidget<string>;

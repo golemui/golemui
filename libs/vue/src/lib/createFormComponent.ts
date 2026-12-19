@@ -14,7 +14,7 @@ import {
 } from '@golemui/core/internals';
 import { type Component, computed, defineComponent, h, ref } from 'vue';
 import FormComponent from './FormComponent.vue';
-import type { FormComponentHandle } from './FormComponent.types';
+import type { FormComponentHandle } from './FormComponent.types.js';
 
 /**
  * Props of a form component returned by {@link createFormComponent}, generic

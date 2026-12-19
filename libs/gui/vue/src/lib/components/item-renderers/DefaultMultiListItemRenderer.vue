@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { OptionValue } from '@golemui/gui-shared/internals';
-import type { ListItemRendererProps } from './props';
+import type { ListItemRendererProps } from './props.js';
 
 const props = defineProps<ListItemRendererProps<OptionValue>>();
 

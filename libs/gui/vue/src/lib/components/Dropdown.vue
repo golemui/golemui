@@ -5,7 +5,7 @@ import { useDebounceCallback, useInputWidget, useItemRenderer } from '@golemui/v
 import type { DropdownProps, ListItem, OptionValue } from '@golemui/gui-shared/internals';
 import { searchItems, type ItemFields } from '@golemui/gui-components/internals';
 import { computed, onMounted, onUnmounted, ref, watch, type Component } from 'vue';
-import { useFloatingPanel } from './shared/use-floating-panel';
+import { useFloatingPanel } from './shared/use-floating-panel.js';
 import DefaultListItemRenderer from './item-renderers/DefaultListItemRenderer.vue';
 import '@golemui/gui-components/label';
 import '@golemui/gui-components/list';

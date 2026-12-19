@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { WidgetErrorFallbackProps } from './FormComponent.types';
+import type { WidgetErrorFallbackProps } from './FormComponent.types.js';
 
 /** Default fallback: a red box with the type and the uid of the widget, and the message of the error. Override via the `widgetErrorFallback` prop. */
 defineProps<WidgetErrorFallbackProps>();

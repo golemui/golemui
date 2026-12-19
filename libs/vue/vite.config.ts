@@ -23,6 +23,12 @@ export default defineConfig(() => ({
       entryRoot: 'src',
       tsconfigPath: join(__dirname, 'tsconfig.lib.json'),
       pathsToAliases: false,
+      // The declaration file of `Name.vue` is `Name.vue.d.ts`. A host with nodenext module
+      // resolution finds it only through the path `Name.vue.js`.
+      beforeWriteFile: (filePath, content) => ({
+        filePath,
+        content: content.replace(/(['"]\.{1,2}\/[^'"]*\.vue)(['"])/g, '$1.js$2'),
+      }),
     }),
   ],
   build: {
