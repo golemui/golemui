@@ -297,6 +297,35 @@ describe('widgetViewModel', () => {
     });
   });
 
+  // A plain object finds these names on its prototype. `toString` is a function with the length 0
+  // and `hasOwnProperty` is one with the length 1.
+  describe.each(['toString', 'hasOwnProperty'])('an input with the path %s', (path) => {
+    const formDefWith = (validator?: TestValidator) => ({
+      form: [{ uid: 'text', kind: 'input', type: 'textinput', path, validator }],
+    });
+
+    it('has no errors after a submit when its value is valid', () => {
+      const state = drive([init(formDefWith()), setData({}), validateAllAction]);
+      const vm = widgetViewModel(state, 'text');
+
+      expect(vm.touched).toBe(true);
+      expect(vm.errors).toEqual([]);
+    });
+
+    it('reports its schema issue after a submit', () => {
+      const state = drive([init(formDefWith({ required: true })), setData({}), validateAllAction]);
+
+      expect(widgetViewModel(state, 'text').errors).toEqual(['required']);
+    });
+
+    it('reports an injected issue when no validation ran before', () => {
+      const state = drive([init(formDefWith()), injectIssues(path, ['already taken'])]);
+
+      expect(Object.keys(state.validations)).toEqual([]);
+      expect(widgetViewModel(state, 'text').errors).toEqual(['already taken']);
+    });
+  });
+
   it('reports a hidden widget as hidden and recovers when it is revealed', () => {
     const reduce = makeReducer();
     let state = drive([init(makeBaseFormDef()), setData({ users: [] })]);
