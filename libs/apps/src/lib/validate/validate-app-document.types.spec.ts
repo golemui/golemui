@@ -1,0 +1,88 @@
+import { describe, expectTypeOf, it } from 'vitest';
+import type { ValidateAppDocumentOptions, ValidatePageBodyOptions } from '../../validator';
+import { validateAppDocument } from '../../validator';
+import type { AppCatalog } from '../catalog/app-catalog';
+import type { AppDocument } from '../format/app-document';
+import type { AppResult } from '../issues/app-issue';
+
+/** Gives the value back. The call checks the value against the type parameter. */
+function accept<Value>(value: Value): Value {
+  return value;
+}
+
+const catalog: AppCatalog = { note: { kind: 'display', events: [] } };
+
+describe('the options of validateAppDocument', () => {
+  it('have exactly these keys', () => {
+    expectTypeOf<ValidateAppDocumentOptions>().toEqualTypeOf<{
+      catalog: AppCatalog;
+      allowedWidgets?: readonly string[];
+      hostEvents?: { readonly [name: string]: { readonly events?: readonly string[] } };
+      validators?: { readonly [type: string]: { readonly rules?: readonly string[] } };
+      requests?: { readonly [id: string]: { readonly args?: object } };
+    }>();
+  });
+
+  it('need a catalog', () => {
+    // @ts-expect-error `catalog` is required
+    accept<ValidateAppDocumentOptions>({ requests: {} });
+  });
+
+  it('accept the options of validatePageBody', () => {
+    const options: ValidatePageBodyOptions = { catalog, validators: { string: {} } };
+
+    accept<ValidateAppDocumentOptions>(options);
+  });
+
+  it('accept as `args` a schema whose type is an interface of another tool', () => {
+    interface InputSchemaOfTool {
+      type: 'object';
+      properties?: { [name: string]: unknown };
+      required?: string[];
+    }
+    const schema: InputSchemaOfTool = { type: 'object', required: ['id'] };
+
+    accept<ValidateAppDocumentOptions>({
+      catalog,
+      requests: { 'customers.get': { args: schema } },
+    });
+  });
+
+  it('accept requests and validator types that are read-only', () => {
+    const requests = {
+      'customers.list': {},
+      'customers.get': { args: { type: 'object', required: ['id'] } },
+    } as const;
+    const validators = { string: {}, custom: { rules: ['vat'] } } as const;
+
+    accept<ValidateAppDocumentOptions>({ catalog, requests, validators });
+  });
+
+  it('reject `args` that are no object', () => {
+    accept<ValidateAppDocumentOptions>({
+      catalog,
+      // @ts-expect-error the schema of the args is an object
+      requests: { 'customers.get': { args: 'id' } },
+    });
+  });
+
+  it('reject the rules of a validator type that are no list', () => {
+    accept<ValidateAppDocumentOptions>({
+      catalog,
+      // @ts-expect-error `rules` is a list of names
+      validators: { custom: { rules: 'vat' } },
+    });
+  });
+});
+
+describe('the function validateAppDocument', () => {
+  it('takes a value of every type as the document, and the options', () => {
+    expectTypeOf(validateAppDocument).parameters.toEqualTypeOf<
+      [document: unknown, options: ValidateAppDocumentOptions]
+    >();
+  });
+
+  it('gives the result type with an app document', () => {
+    expectTypeOf(validateAppDocument).returns.toEqualTypeOf<AppResult<AppDocument>>();
+  });
+});

@@ -162,8 +162,8 @@ export type AppCatalogEntry = {
 
 /**
  * The widget types that an app can use, each with its entry. A widget set gives the catalog of
- * its widgets, and a host adds the entries of its own widget types. `validatePageBody` of
- * `@golemui/apps/validator` checks the widgets of a page against it.
+ * its widgets, and a host adds the entries of its own widget types. The functions of
+ * `@golemui/apps/validator` check the widgets of a page or of a document against it.
  *
  * @example
  * const catalog: AppCatalog = { ...widgetSetCatalog, 'acme-mapPicker': mapPicker };

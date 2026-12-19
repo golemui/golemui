@@ -10,7 +10,7 @@ export const decoderIssueCodes = [
   'TOO_MANY_ISSUES',
 ] as const;
 
-/** The codes that only the validator gives. */
+/** The codes that only the validator gives, for one page body and for a document. */
 export const validatorIssueCodes = [
   'UNKNOWN_WIDGET_TYPE',
   'WIDGET_TYPE_NOT_ALLOWED',
@@ -19,10 +19,29 @@ export const validatorIssueCodes = [
   'HOST_EVENT_NOT_ALLOWED',
   'UNKNOWN_STATE',
   'DUPLICATE_NAME',
+  'UNKNOWN_VALIDATOR',
+] as const;
+
+/** The codes that only the validator of a document gives. */
+export const documentIssueCodes = [
+  'UNKNOWN_PAGE',
+  'UNKNOWN_DIALOG',
+  'UNKNOWN_SOURCE',
+  'UNKNOWN_HANDLER',
+  'UNKNOWN_REQUEST',
+  'UNKNOWN_APP_KEY',
+  'UNKNOWN_WIDGET',
+  'DUPLICATE_ROUTE',
+  'HANDLER_NOT_ALLOWED',
+  'SUBMIT_NOT_HANDLED',
 ] as const;
 
 /** The codes of an issue, one for each cause. */
-export const appIssueCodes = [...decoderIssueCodes, ...validatorIssueCodes] as const;
+export const appIssueCodes = [
+  ...decoderIssueCodes,
+  ...validatorIssueCodes,
+  ...documentIssueCodes,
+] as const;
 
 /**
  * The code of an issue.
@@ -31,24 +50,43 @@ export const appIssueCodes = [...decoderIssueCodes, ...validatorIssueCodes] as c
  * - `INVALID_VALUE`: a value has the right type, and its key does not allow it.
  * - `MISSING_KEY`: a required key is missing.
  * - `UNKNOWN_KEY`: an object has a key that it does not allow.
- * - `INVALID_REFERENCE`: a reference has no prefix, or the prefix of another collection.
+ * - `INVALID_REFERENCE`: a reference has no prefix, or the prefix of another collection. From
+ *   the validator: a reference holds a `{{ }}` template.
  * - `UNSUPPORTED_FORMAT_VERSION`: the package does not read the format version of the document.
  * - `FORBIDDEN_KEY`: an object has the key `__proto__`.
  * - `TOO_MANY_ISSUES`: the decoder found more issues than the list holds. This issue is the last
  *   one of the list, and its message has the number of the issues that the decoder found.
  *
- * The validator gives these codes, and the codes above except the two about a reference and a
- * format version. Its list of issues ends in the same way as the list of the decoder.
+ * The validators give these codes, and the codes above. `validatePageBody` never gives
+ * `INVALID_REFERENCE` and `UNSUPPORTED_FORMAT_VERSION`, because a page body has no reference and
+ * no format version. The list of issues of a validator ends in the same way as the list of the
+ * decoder. When a validator found warnings only, the issue `TOO_MANY_ISSUES` is a warning too.
  *
  * - `UNKNOWN_WIDGET_TYPE`: the catalog has no entry for the type of a widget.
  * - `WIDGET_TYPE_NOT_ALLOWED`: the catalog has the type of a widget, and the host does not allow
  *   it.
  * - `UNKNOWN_EVENT`: a key of `on` names an event that the widget type does not send.
- * - `UNKNOWN_HOST_EVENT`: a value of `on` names an event that the host does not have.
+ * - `UNKNOWN_HOST_EVENT`: a value of `on`, or the `name` of a step with the effect `emit`, names
+ *   an event that the host does not have.
  * - `HOST_EVENT_NOT_ALLOWED`: a host event stands on a widget event that it cannot handle.
  * - `UNKNOWN_STATE`: a state suffix, `include.in` or `exclude.from` names a state that the page
- *   does not declare.
- * - `DUPLICATE_NAME`: two widgets of a page have one name.
+ *   or dialog does not declare.
+ * - `DUPLICATE_NAME`: two widgets of a page or dialog have one name.
+ * - `UNKNOWN_VALIDATOR`: a validator names a type or a rule that the host does not have.
+ *
+ * Only the validator of a document gives these codes.
+ *
+ * - `UNKNOWN_PAGE`, `UNKNOWN_DIALOG`, `UNKNOWN_SOURCE`, `UNKNOWN_HANDLER`: a reference names an
+ *   entry that the document does not have.
+ * - `UNKNOWN_REQUEST`: a reference names a request that the host does not have.
+ * - `UNKNOWN_APP_KEY`: a step with the effect `set` writes to a key that `app` does not have, or
+ *   below one.
+ * - `UNKNOWN_WIDGET`: a step with the effect `formProp` names a widget that a page or dialog
+ *   which runs the handler does not have. For a step with `when`, none of them has it.
+ * - `DUPLICATE_ROUTE`: the paths of two pages match the same addresses.
+ * - `HANDLER_NOT_ALLOWED`: the value of the widget event `load` is a reference to a handler.
+ * - `SUBMIT_NOT_HANDLED`: a page has a submit button and no `on.submit`, or a dialog has a submit
+ *   button that handles no action of the user. It is a warning.
  */
 export type AppIssueCode = (typeof appIssueCodes)[number];
 

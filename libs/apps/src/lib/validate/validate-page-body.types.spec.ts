@@ -30,6 +30,7 @@ describe('the options of validatePageBody', () => {
       catalog: AppCatalog;
       allowedWidgets?: readonly string[];
       hostEvents?: { readonly [name: string]: { readonly events?: readonly string[] } };
+      validators?: { readonly [type: string]: { readonly rules?: readonly string[] } };
     }>();
   });
 

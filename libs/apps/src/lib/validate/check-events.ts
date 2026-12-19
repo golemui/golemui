@@ -1,20 +1,32 @@
 import type { AppCatalogEntry } from '../catalog/app-catalog.js';
 import { widgetOwner } from '../decode/decode-widget.js';
-import { didYouMean, reportCostlyIssue, reportIssue } from '../decode/decoders.js';
-import { quoteText } from '../decode/describe-value.js';
+import {
+  didYouMean,
+  reportCostlyIssue,
+  reportIssue,
+  reportWrongValue,
+  TEMPLATE_HINT,
+} from '../decode/decoders.js';
+import { describeValue, LONGEST_QUOTED_TEXT, quoteText } from '../decode/describe-value.js';
 import { childPointer } from '../decode/json-pointer.js';
+import { isId } from './check-ids.js';
+import { checkReference } from './check-references.js';
 import type { PlacedWidget } from './page-body.js';
-import type { Validation } from './validation.js';
-import { didYouMeanKey, splitKeyInState } from './validation.js';
+import type { DocumentScope, Validation } from './validation.js';
+import { addSurfaceOfHandler, didYouMeanKey, splitKeyInState } from './validation.js';
 
 /** A widget sends `load` with no action of the user. So a host event must list it to handle it. */
-const LOAD_EVENT = 'load';
+export const LOAD_EVENT = 'load';
+/** In a document, a value of `on` with this start names a handler. */
+const HANDLER_REFERENCE_START = 'handlers.';
 
 /** One written key of `on` with its parts, for the issues about it. */
 type WrittenEvent = {
+  /** The written key, such as `click.busy`. */
+  key: string;
   /** The name of the widget event, with no state suffix. */
   event: string;
-  /** The value of the key: the name of a host event. */
+  /** The value of the key: the name of a host event, or a reference to a handler. */
   hostEvent: string;
   /** The JSON Pointer of the key. */
   pointer: string;
@@ -22,10 +34,25 @@ type WrittenEvent = {
   owner: string;
 };
 
+/** The words for a value of `on` in a message about its form. */
+function valueWordsOf({ key, owner }: WrittenEvent): string {
+  return `value of ${quoteText(key)} on the events of ${owner}`;
+}
+
 function checkHostEvent(written: WrittenEvent, validation: Validation): void {
-  const { context, hostEvents } = validation;
+  const { context, document, hostEvents } = validation;
   const { event, hostEvent, pointer, owner } = written;
   const eventWords = `the event ${quoteText(event)} of ${owner}`;
+  if (hostEvent.includes('{{')) {
+    const place = { pointer, name: valueWordsOf(written) };
+    const expected =
+      document === undefined
+        ? 'the name of a host event'
+        : 'the name of a host event or a reference such as "handlers.<id>"';
+    const got = describeValue(hostEvent);
+    reportWrongValue(context, 'INVALID_VALUE', place, expected, got, TEMPLATE_HINT);
+    return;
+  }
   if (hostEvents === undefined) {
     // With no list of the host, the validator cannot check a name.
     if (event === LOAD_EVENT) {
@@ -41,7 +68,13 @@ function checkHostEvent(written: WrittenEvent, validation: Validation): void {
       const names = Object.keys(hostEvents);
       const declared =
         names.length === 0 ? ' The host has no events.' : ` Host events: ${names.join(', ')}.`;
-      const hint = didYouMean(hostEvent, names);
+      // Another issue refuses a handler whose id has a wrong form.
+      const isHandlerId = isId(hostEvent) && document?.handlers.ids?.has(hostEvent) === true;
+      const canRunHandler = isHandlerId && event !== LOAD_EVENT;
+      const hint =
+        canRunHandler && hostEvent.length <= LONGEST_QUOTED_TEXT
+          ? ` Write ${JSON.stringify(`${HANDLER_REFERENCE_START}${hostEvent}`)}.`
+          : didYouMean(hostEvent, names);
       return `Unknown host event ${quoteText(hostEvent)} in ${eventWords}.${declared}${hint}`;
     });
     return;
@@ -66,9 +99,35 @@ function checkHostEvent(written: WrittenEvent, validation: Validation): void {
   }
 }
 
+function checkHandler(
+  written: WrittenEvent,
+  document: DocumentScope,
+  validation: Validation,
+): void {
+  const { event, hostEvent: reference, pointer, owner } = written;
+  if (event === LOAD_EVENT) {
+    const message =
+      `A handler cannot handle the event "load" of ${owner}. A widget sends "load" with no ` +
+      'action of the user. Only a host event that lists "load" can handle it.';
+    reportIssue(validation.context, 'HANDLER_NOT_ALLOWED', pointer, message);
+    return;
+  }
+  const use = {
+    reference,
+    pointer,
+    valueWords: valueWordsOf(written),
+    usage: `the event ${quoteText(event)} of ${owner}`,
+  };
+  const handlerId = checkReference(use, document.handlers, validation.context);
+  if (handlerId !== undefined) {
+    addSurfaceOfHandler(document, handlerId, validation.surface);
+  }
+}
+
 /**
  * Checks the keys of `on` of a widget: the event before a state suffix is an event of the widget
- * type, and the host event of the value can handle it.
+ * type, and the host event of the value can handle it. In a document, a value that starts with
+ * `handlers.` names a handler of the document.
  *
  * @param placed - The widget and its place.
  * @param entry - The catalog entry of the type of the widget. With `undefined`, the function
@@ -102,6 +161,12 @@ export function checkEvents(
       });
       continue;
     }
-    checkHostEvent({ event, hostEvent: on[key], pointer: keyPointer, owner }, validation);
+    const written = { key, event, hostEvent: on[key], pointer: keyPointer, owner };
+    const { document } = validation;
+    if (document !== undefined && written.hostEvent.startsWith(HANDLER_REFERENCE_START)) {
+      checkHandler(written, document, validation);
+    } else {
+      checkHostEvent(written, validation);
+    }
   }
 }

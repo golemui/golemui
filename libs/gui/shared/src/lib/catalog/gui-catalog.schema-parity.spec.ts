@@ -91,11 +91,14 @@ const oneTemplatePattern = /^\{\{(?:[^}]|\}[^}])*\}\}$/;
  */
 const oneTemplateTexts = ['{{}}', '{{ $form.value }}', `{{ ${'$form.value + '.repeat(100)}1 }}`];
 
-/** A row template of a repeater that the schema files accept. */
+/**
+ * A row template of a repeater that the schema files accept. The path of its input is below
+ * the rows of the repeater of a sample, which has the path `value`.
+ */
 const sampleWidget = {
   kind: 'layout',
   type: 'grid',
-  children: [{ kind: 'input', type: 'textinput', path: 'name' }],
+  children: [{ kind: 'input', type: 'textinput', path: 'value.items.name' }],
 };
 
 /** The props that hold a widget. The catalog only says that the value is an object. */

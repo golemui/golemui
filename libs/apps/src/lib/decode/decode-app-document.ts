@@ -84,7 +84,8 @@ const decodeSource = strictObject<AppSource>({
   },
 });
 
-const decodeDocument = strictObject<AppDocument>({
+/** Checks the form of a document and builds its copy. It checks no rule of the validator. */
+export const decodeDocument = strictObject<AppDocument>({
   expected: 'an app document object',
   owner: 'the app document',
   shape: {

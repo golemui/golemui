@@ -21,6 +21,23 @@ describe('editDistance', () => {
     expect(editDistance('kitten', 'sitting')).toBe(3);
     expect(editDistance('sitting', 'kitten')).toBe(3);
   });
+
+  it('gives no number above the limit', () => {
+    expect(editDistance('kitten', 'sitting', 4)).toBe(3);
+    expect(editDistance('kitten', 'sitting', 3)).toBe(3);
+    expect(editDistance('kitten', 'sitting', 2)).toBe(2);
+    expect(editDistance('', 'uid', 2)).toBe(2);
+    expect(editDistance('uid', '', 2)).toBe(2);
+  });
+
+  it('stops at the first character after which the texts need more changes than the limit', () => {
+    // Without the end, these two texts take 400,000,000 steps.
+    const otherCharacters = 'a'.repeat(20_000);
+    const start = performance.now();
+
+    expect(editDistance(`b${otherCharacters}`, `c${otherCharacters}`, 1)).toBe(1);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
 });
 
 describe('closestName', () => {

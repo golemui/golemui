@@ -4,6 +4,7 @@ import { optional, required, strictObject } from '../decode/decoders.js';
 import { childPointer } from '../decode/json-pointer.js';
 import type { AppStates } from '../format/app-document.js';
 import type { AppWidget } from '../format/app-widget.js';
+import { dotPathFault, isInRow, ROWS_KEY } from './check-paths.js';
 
 /**
  * The states and the widgets of one page or dialog, with no other key of it.
@@ -22,8 +23,16 @@ export type AppPageBody = {
 /** One widget of a body with its place. */
 export type PlacedWidget = {
   widget: AppWidget;
-  /** The JSON Pointer of the widget. It starts at the page body. */
+  /** The JSON Pointer of the widget. */
   pointer: string;
+  /** `true` for the row template of a repeater, which is always a layout widget. */
+  isRowTemplate: boolean;
+  /**
+   * For a widget in the row of a repeater: the text that the path of an input in that row
+   * starts with, such as `lines.items.`. `undefined` outside a row, and in the row of a repeater
+   * whose own path has a fault. Then the right paths of its row are not known.
+   */
+  rowPathStart: string | undefined;
 };
 
 /** Checks the form of a page body with the rules of a page of a document, and builds its copy. */
@@ -45,17 +54,41 @@ function rowTemplateOf(widget: AppWidget): AppWidget | undefined {
   return widget.props?.[ROW_TEMPLATE_PROP] as AppWidget | undefined;
 }
 
-function addWidget(widget: AppWidget, pointer: string, widgets: PlacedWidget[]): void {
-  widgets.push({ widget, pointer });
+function rowPathStartOf(repeater: PlacedWidget): string | undefined {
+  const { widget, rowPathStart } = repeater;
+  if (widget.kind !== 'input' || widget.path.includes('{{')) {
+    return undefined;
+  }
+  const isOutsideItsRow = rowPathStart !== undefined && !isInRow(widget.path, rowPathStart);
+  if (isOutsideItsRow || dotPathFault(widget.path) !== undefined) {
+    return undefined;
+  }
+  return `${widget.path}.${ROWS_KEY}.`;
+}
+
+function addWidget(placed: PlacedWidget, widgets: PlacedWidget[]): void {
+  const { widget, pointer } = placed;
+  widgets.push(placed);
   const rowTemplate = rowTemplateOf(widget);
   if (rowTemplate !== undefined) {
     const templatePointer = childPointer(childPointer(pointer, 'props'), ROW_TEMPLATE_PROP);
-    addWidget(rowTemplate, templatePointer, widgets);
+    const template: PlacedWidget = {
+      widget: rowTemplate,
+      pointer: templatePointer,
+      isRowTemplate: true,
+      rowPathStart: rowPathStartOf(placed),
+    };
+    addWidget(template, widgets);
   }
   if (widget.kind === 'layout') {
     const childrenPointer = childPointer(pointer, 'children');
     widget.children.forEach((child, index) => {
-      addWidget(child, childPointer(childrenPointer, index), widgets);
+      const childPlace = childPointer(childrenPointer, index);
+      const { rowPathStart } = placed;
+      addWidget(
+        { widget: child, pointer: childPlace, isRowTemplate: false, rowPathStart },
+        widgets,
+      );
     });
   }
 }
@@ -65,17 +98,19 @@ function addWidget(widget: AppWidget, pointer: string, widgets: PlacedWidget[]):
  * row template of each repeater.
  *
  * @param pageBody - A page body that the decoder accepted. So its nesting has a limit.
+ * @param basePointer - The JSON Pointer of the page body. The default is the root.
  * @returns The widgets in the order of the document. A widget stands before the widgets inside
  * it.
  * @example
  * widgetsOf({ body: [{ kind: 'layout', type: 'grid', children: [divider] }] });
- * // [{ widget: grid, pointer: '/body/0' }, { widget: divider, pointer: '/body/0/children/0' }]
+ * // Two widgets, with the pointers '/body/0' and '/body/0/children/0'.
  */
-export function widgetsOf(pageBody: AppPageBody): PlacedWidget[] {
+export function widgetsOf(pageBody: AppPageBody, basePointer = ''): PlacedWidget[] {
   const widgets: PlacedWidget[] = [];
-  const bodyPointer = childPointer('', 'body');
+  const bodyPointer = childPointer(basePointer, 'body');
   pageBody.body.forEach((widget, index) => {
-    addWidget(widget, childPointer(bodyPointer, index), widgets);
+    const pointer = childPointer(bodyPointer, index);
+    addWidget({ widget, pointer, isRowTemplate: false, rowPathStart: undefined }, widgets);
   });
   return widgets;
 }

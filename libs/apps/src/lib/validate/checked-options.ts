@@ -15,12 +15,12 @@ import {
   strictObject,
 } from '../decode/decoders.js';
 import type { PlainObject } from '../decode/describe-value.js';
-import { describeValue } from '../decode/describe-value.js';
+import { describeValue, isPlainObject } from '../decode/describe-value.js';
 import { childPointer } from '../decode/json-pointer.js';
 import type { AppIssue } from '../issues/app-issue.js';
 import type { CompiledPatterns } from './check-shape.js';
 import { decodeCatalog, decodeEventName } from './decode-catalog.js';
-import type { HostEvents } from './validation.js';
+import type { HostEvents, ValidatorTypes } from './validation.js';
 
 /** A catalog that passed its check, with what the validator keeps for it between two calls. */
 export type CheckedCatalog = {
@@ -34,26 +34,42 @@ export type CheckedCatalog = {
   patterns: CompiledPatterns;
 };
 
-/** The keys that the options can have. The check of the keys accepts every value. */
-type OptionKeys = { catalog?: unknown; allowedWidgets?: unknown; hostEvents?: unknown };
+/** The requests of the host. Each one can have a JSON Schema for its args. */
+export type DeclaredRequests = { readonly [id: string]: { readonly args?: PlainObject } };
+
+/** The options that the validator of a page body and the validator of a document share. */
+export type CheckedOptions = {
+  checkedCatalog: CheckedCatalog;
+  /** `undefined` when the host limits no widget type. */
+  allowedWidgets: readonly string[] | undefined;
+  /** `undefined` when the host gave no list of its events. */
+  hostEvents: HostEvents | undefined;
+  /** `undefined` when the host gave no list of its validator types. */
+  validators: ValidatorTypes | undefined;
+};
+
+/** The options of both functions, as a caller wrote them. */
+type WrittenOptions = {
+  catalog?: unknown;
+  allowedWidgets?: unknown;
+  hostEvents?: unknown;
+  validators?: unknown;
+  requests?: unknown;
+};
 
 const FINDER = 'check of the options';
 const OPTIONS_OWNER = 'the options';
 const ALLOWED_WIDGETS_PLACE: Place = { pointer: '', name: 'option "allowedWidgets"' };
 const HOST_EVENTS_PLACE: Place = { pointer: '', name: 'option "hostEvents"' };
+const VALIDATORS_PLACE: Place = { pointer: '', name: 'option "validators"' };
+const REQUESTS_PLACE: Place = { pointer: '', name: 'option "requests"' };
+/** The keys of the options that both functions take. */
+const SHARED_OPTIONS = ['catalog', 'allowedWidgets', 'hostEvents', 'validators'];
 
 // The key is the catalog object of the host, so a catalog that the host drops is not kept.
 const checkedCatalogs = new WeakMap<object, CheckedCatalog>();
 
 const acceptEachValue: Decoder<unknown> = (input) => input;
-
-const optionRules: ObjectRules<OptionKeys> = {
-  shape: {
-    catalog: optional(acceptEachValue),
-    allowedWidgets: optional(acceptEachValue),
-    hostEvents: optional(acceptEachValue),
-  },
-};
 
 const decodeAllowedWidgets = arrayOf('allowed widget type', decodeString);
 
@@ -66,32 +82,67 @@ const decodeHostEvents = mapOf(
   }),
 );
 
-function faultOf(subject: string, issues: readonly AppIssue[]): TypeError {
+const decodeValidators = mapOf(
+  'validator type',
+  strictObject<{ rules?: string[] }>({
+    expected: 'an object',
+    owner: 'a validator type',
+    shape: { rules: optional(arrayOf('rule', decodeString)) },
+  }),
+);
+
+/** The function keeps the schema of the host as it is, and reads it when it checks args. */
+const decodeArgsSchema: Decoder<PlainObject> = (input, place, context) => {
+  return isPlainObject(input) ? input : rejectType(context, place, 'a JSON Schema object', input);
+};
+
+const decodeRequests = mapOf(
+  'request',
+  strictObject<{ args?: PlainObject }>({
+    expected: 'an object',
+    owner: 'a request',
+    shape: { args: optional(decodeArgsSchema) },
+  }),
+);
+
+function faultOf(subject: string, functionName: string, issues: readonly AppIssue[]): TypeError {
   const faults = issues.map((issue) => `- at "${issue.path}": ${issue.message}`);
-  return new TypeError(`Invalid ${subject} of validatePageBody.\n${faults.join('\n')}`);
+  return new TypeError(`Invalid ${subject} of ${functionName}.\n${faults.join('\n')}`);
 }
 
-function faultOfOption(option: string, issues: readonly AppIssue[]): TypeError {
-  return faultOf(`option "${option}"`, issues);
+function faultOfOption(
+  option: string,
+  functionName: string,
+  issues: readonly AppIssue[],
+): TypeError {
+  return faultOf(`option "${option}"`, functionName, issues);
 }
 
 /**
- * Checks that the options are an object with no key beside `catalog`, `allowedWidgets` and
- * `hostEvents`. So a typing mistake in the name of an option gets a message.
+ * Checks that the options are an object with no key beside the allowed ones. So a typing
+ * mistake in the name of an option gets a message.
  *
  * @param options - The options of the call.
+ * @param allowedKeys - The keys that the function takes.
+ * @param functionName - The name of the function, for the message.
  * @throws A `TypeError` when the options are no object, or one that lists each unknown key.
  */
-export function checkKeysOfOptions(options: unknown): void {
+function checkKeysOfOptions(
+  options: unknown,
+  allowedKeys: readonly string[],
+  functionName: string,
+): void {
   const context = newDecodeContext();
   if (typeof options !== 'object' || options === null || Array.isArray(options)) {
     rejectType(context, ROOT_PLACE, 'an object', options);
   } else {
+    const shape = Object.fromEntries(allowedKeys.map((key) => [key, optional(acceptEachValue)]));
+    const rules = { shape } as ObjectRules<PlainObject>;
     // An object of a class is also accepted: only the keys that `Object.keys` lists are read.
-    decodeKeys(options as PlainObject, ROOT_PLACE, context, OPTIONS_OWNER, optionRules);
+    decodeKeys(options as PlainObject, ROOT_PLACE, context, OPTIONS_OWNER, rules);
   }
   if (context.issueCount > 0) {
-    throw faultOf('options', reportedIssues(context, FINDER));
+    throw faultOf('options', functionName, reportedIssues(context, FINDER));
   }
 }
 
@@ -100,12 +151,13 @@ export function checkKeysOfOptions(options: unknown): void {
  * of the same object.
  *
  * @param catalog - The option `catalog`.
+ * @param functionName - The name of the function, for the message.
  * @returns The checked catalog.
  * @throws A `TypeError` that lists the faults of the catalog with their JSON Pointers.
  */
-export function checkedCatalogOf(catalog: unknown): CheckedCatalog {
+function checkedCatalogOf(catalog: unknown, functionName: string): CheckedCatalog {
   if (typeof catalog !== 'object' || catalog === null) {
-    throw faultOfOption('catalog', decodeCatalog(catalog).issues);
+    throw faultOfOption('catalog', functionName, decodeCatalog(catalog).issues);
   }
   const knownCatalog = checkedCatalogs.get(catalog);
   if (knownCatalog !== undefined) {
@@ -113,7 +165,7 @@ export function checkedCatalogOf(catalog: unknown): CheckedCatalog {
   }
   const result = decodeCatalog(catalog);
   if (!result.ok) {
-    throw faultOfOption('catalog', result.issues);
+    throw faultOfOption('catalog', functionName, result.issues);
   }
   const entries = Object.values(result.value);
   const checkedCatalog: CheckedCatalog = {
@@ -131,12 +183,14 @@ export function checkedCatalogOf(catalog: unknown): CheckedCatalog {
  *
  * @param allowedWidgets - The option.
  * @param checkedCatalog - The checked catalog of the call.
+ * @param functionName - The name of the function, for the message.
  * @returns The types, each one time, or `undefined` when the host gave no list.
  * @throws A `TypeError` that lists the faults of the option.
  */
-export function checkedAllowedWidgets(
+function checkedAllowedWidgets(
   allowedWidgets: unknown,
   checkedCatalog: CheckedCatalog,
+  functionName: string,
 ): readonly string[] | undefined {
   if (allowedWidgets === undefined) {
     return undefined;
@@ -155,7 +209,7 @@ export function checkedAllowedWidgets(
     }
   });
   if (types === undefined || context.issueCount > 0) {
-    throw faultOfOption('allowedWidgets', reportedIssues(context, FINDER));
+    throw faultOfOption('allowedWidgets', functionName, reportedIssues(context, FINDER));
   }
   return [...new Set(types)];
 }
@@ -190,12 +244,14 @@ function reportEventsOfNoEntry(
  *
  * @param hostEvents - The option.
  * @param checkedCatalog - The checked catalog of the call.
+ * @param functionName - The name of the function, for the message.
  * @returns A copy of the host events, or `undefined` when the host gave none.
  * @throws A `TypeError` that lists the faults of the option.
  */
-export function checkedHostEvents(
+function checkedHostEvents(
   hostEvents: unknown,
   checkedCatalog: CheckedCatalog,
+  functionName: string,
 ): HostEvents | undefined {
   if (hostEvents === undefined) {
     return undefined;
@@ -206,7 +262,76 @@ export function checkedHostEvents(
     reportEventsOfNoEntry(events, checkedCatalog, context);
   }
   if (events === undefined || context.issueCount > 0) {
-    throw faultOfOption('hostEvents', reportedIssues(context, FINDER));
+    throw faultOfOption('hostEvents', functionName, reportedIssues(context, FINDER));
   }
   return events;
+}
+
+/** Checks an option that is an object with one object for each name, and gives its copy. */
+function checkedMap<Entry>(
+  option: unknown,
+  place: Place,
+  decodeMap: Decoder<{ [name: string]: Entry }>,
+  optionName: string,
+  functionName: string,
+): { [name: string]: Entry } | undefined {
+  if (option === undefined) {
+    return undefined;
+  }
+  const context = newDecodeContext();
+  const entries = decodeMap(option, place, context);
+  if (entries === undefined || context.issueCount > 0) {
+    throw faultOfOption(optionName, functionName, reportedIssues(context, FINDER));
+  }
+  return entries;
+}
+
+/**
+ * Checks the options that the validator of a page body and the validator of a document share:
+ * the keys of the options, then `catalog`, `allowedWidgets`, `hostEvents` and `validators`.
+ *
+ * @param options - The options of the call.
+ * @param otherKeys - The keys that the function takes beside the shared ones.
+ * @param functionName - The name of the function, for the message.
+ * @returns The checked options.
+ * @throws A `TypeError` that lists the faults of the first option with a fault.
+ * @example
+ * const checkedOptions = checkedOptionsOf(options, ['requests'], 'validateAppDocument');
+ */
+export function checkedOptionsOf(
+  options: unknown,
+  otherKeys: readonly string[],
+  functionName: string,
+): CheckedOptions {
+  checkKeysOfOptions(options, [...SHARED_OPTIONS, ...otherKeys], functionName);
+  const written = options as WrittenOptions;
+  const checkedCatalog = checkedCatalogOf(written.catalog, functionName);
+  return {
+    checkedCatalog,
+    allowedWidgets: checkedAllowedWidgets(written.allowedWidgets, checkedCatalog, functionName),
+    hostEvents: checkedHostEvents(written.hostEvents, checkedCatalog, functionName),
+    validators: checkedMap(
+      written.validators,
+      VALIDATORS_PLACE,
+      decodeValidators,
+      'validators',
+      functionName,
+    ),
+  };
+}
+
+/**
+ * Checks the option `requests`: an object with one object for each request of the host. The
+ * key `args` of a request is a JSON Schema object, which the function does not copy.
+ *
+ * @param requests - The option.
+ * @param functionName - The name of the function, for the message.
+ * @returns A copy of the requests, or `undefined` when the host gave none.
+ * @throws A `TypeError` that lists the faults of the option.
+ */
+export function checkedRequests(
+  requests: unknown,
+  functionName: string,
+): DeclaredRequests | undefined {
+  return checkedMap(requests, REQUESTS_PLACE, decodeRequests, 'requests', functionName);
 }

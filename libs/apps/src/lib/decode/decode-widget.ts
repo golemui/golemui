@@ -54,7 +54,11 @@ const VALIDATOR_EXPECTED = 'a validator object or a string that is exactly one {
 const WHEN_RULE_HINT = `${TEMPLATE_HINT} Write { "when": "..." } with the expression and no braces.`;
 const REPEATER_PROPS_OWNER = 'the props of a repeater';
 
-const ROW_TEMPLATE_HINT = ' The row template of a repeater is a layout widget.';
+/** The sentence of a message for a row template that is no layout widget. */
+export const ROW_TEMPLATE_HINT = ' The row template of a repeater is a layout widget.';
+/** The sentence that says where the widget of another kind goes. */
+export const WIDGET_IN_ROW_HINT =
+  ' To show this widget in each row, put it into "children" of a layout widget.';
 
 /**
  * What decides the rules of a widget besides its kind: the position as the row template of a
@@ -264,10 +268,7 @@ function withKindOfRepeater<Widget extends AppWidget>(
 function withKindOfRowTemplate<Widget extends AppWidget>(
   widgetRules: ObjectRules<Widget>,
 ): ObjectRules<Widget> {
-  const kindOfRowTemplate = wrongKind(
-    '"layout"',
-    `${ROW_TEMPLATE_HINT} To show this widget in each row, put it into "children" of a layout widget.`,
-  );
+  const kindOfRowTemplate = wrongKind('"layout"', `${ROW_TEMPLATE_HINT}${WIDGET_IN_ROW_HINT}`);
   return { ...widgetRules, shape: { ...widgetRules.shape, kind: required(kindOfRowTemplate) } };
 }
 
