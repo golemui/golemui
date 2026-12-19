@@ -57,19 +57,21 @@ export const appIssueCodes = [
  * - `TOO_MANY_ISSUES`: the decoder found more issues than the list holds. This issue is the last
  *   one of the list, and its message has the number of the issues that the decoder found.
  *
- * The validator gives these codes, and the codes above except the one about a format version.
- * Its list of issues ends in the same way as the list of the decoder. When the validator found
- * warnings only, the issue `TOO_MANY_ISSUES` is a warning too.
+ * The validators give these codes, and the codes above. `validatePageBody` never gives
+ * `INVALID_REFERENCE` and `UNSUPPORTED_FORMAT_VERSION`, because a page body has no reference and
+ * no format version. The list of issues of a validator ends in the same way as the list of the
+ * decoder. When a validator found warnings only, the issue `TOO_MANY_ISSUES` is a warning too.
  *
  * - `UNKNOWN_WIDGET_TYPE`: the catalog has no entry for the type of a widget.
  * - `WIDGET_TYPE_NOT_ALLOWED`: the catalog has the type of a widget, and the host does not allow
  *   it.
  * - `UNKNOWN_EVENT`: a key of `on` names an event that the widget type does not send.
- * - `UNKNOWN_HOST_EVENT`: a value of `on` names an event that the host does not have.
+ * - `UNKNOWN_HOST_EVENT`: a value of `on`, or the `name` of a step with the effect `emit`, names
+ *   an event that the host does not have.
  * - `HOST_EVENT_NOT_ALLOWED`: a host event stands on a widget event that it cannot handle.
  * - `UNKNOWN_STATE`: a state suffix, `include.in` or `exclude.from` names a state that the page
- *   does not declare.
- * - `DUPLICATE_NAME`: two widgets of a page have one name.
+ *   or dialog does not declare.
+ * - `DUPLICATE_NAME`: two widgets of a page or dialog have one name.
  * - `UNKNOWN_VALIDATOR`: a validator names a type or a rule that the host does not have.
  *
  * Only the validator of a document gives these codes.
@@ -77,12 +79,14 @@ export const appIssueCodes = [
  * - `UNKNOWN_PAGE`, `UNKNOWN_DIALOG`, `UNKNOWN_SOURCE`, `UNKNOWN_HANDLER`: a reference names an
  *   entry that the document does not have.
  * - `UNKNOWN_REQUEST`: a reference names a request that the host does not have.
- * - `UNKNOWN_APP_KEY`: a step with the effect `set` writes below a key that `app` does not have.
+ * - `UNKNOWN_APP_KEY`: a step with the effect `set` writes to a key that `app` does not have, or
+ *   below one.
  * - `UNKNOWN_WIDGET`: a step with the effect `formProp` names a widget that a page or dialog
- *   which runs the handler does not have.
+ *   which runs the handler does not have. For a step with `when`, none of them has it.
  * - `DUPLICATE_ROUTE`: the paths of two pages match the same addresses.
- * - `HANDLER_NOT_ALLOWED`: a handler stands on the widget event `load`.
- * - `SUBMIT_NOT_HANDLED`: a page has a submit button and no `on.submit`. It is a warning.
+ * - `HANDLER_NOT_ALLOWED`: the value of the widget event `load` is a reference to a handler.
+ * - `SUBMIT_NOT_HANDLED`: a page has a submit button and no `on.submit`, or a dialog has a submit
+ *   button that handles no action of the user. It is a warning.
  */
 export type AppIssueCode = (typeof appIssueCodes)[number];
 

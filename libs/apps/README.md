@@ -2,7 +2,7 @@
 
 [GolemUI](https://golemui.com): dynamic forms from JSON for React, Angular, Vue, Lit and vanilla JS.
 
-The format of a GolemUI app document: an app with its pages, dialogs, data sources and handlers as one JSON object. The package has the TypeScript types of the document, a decoder that checks a JSON value against the format, the JSON Schema of the format, and the types of a widget catalog. The entry `@golemui/apps/validator` has a validator that checks the widgets of a page against a catalog.
+The format of a GolemUI app document: an app with its pages, dialogs, data sources and handlers as one JSON object. The package has the TypeScript types of the document, a decoder that checks a JSON value against the format, the JSON Schema of the format, and the types of a widget catalog. The entry `@golemui/apps/validator` has two validators: `validatePageBody` checks the widgets of one page against a catalog, and `validateAppDocument` checks a whole document.
 
 ## Install
 
@@ -32,7 +32,7 @@ The decoder checks the structure of the document. It evaluates no expression, an
 
 The list `issues` holds the first 100 issues that the decoder finds. The decoder also adds no issue to a list whose paths and messages already hold 1,000,000 characters (UTF-16 code units). A list that is not complete ends with an issue of the code `TOO_MANY_ISSUES`. Its message has the number of the issues that the decoder found.
 
-The decoder accepts a value with at most 1,000,000 items of arrays and keys of objects, and with at most 100 levels of nesting. A value above one of these limits is an issue. An object or an array that the value holds at several places counts at each place.
+The decoder accepts a value with at most 1,000,000 items of arrays and keys of objects, and with at most 100 levels of nesting. A value above one of these limits is an issue. An object or an array that the value holds at several places counts at each place. No limit holds for the length of a text, so a host that reads the JSON text of other people limits the size of that text.
 
 A document has the key `formatVersion`. `upgradeAppDocument` brings a document of an older format version to the newest one. Call it before the decoder for a document that can be old.
 
@@ -92,10 +92,10 @@ The result has the form of the result of the decoder, and its list of issues has
 
 - The `type` of a widget is a type of the catalog (`UNKNOWN_WIDGET_TYPE`), and its `kind` is the kind of its catalog entry.
 - A key of `props` is a prop of the entry, its value fits the shape of the prop, and each prop that the entry needs is there. A text that is exactly one `{{ }}` passes for every shape.
-- A `uid` has letters, digits, `_` and `-`, with a letter first, and it is not the name of a member of every JavaScript object, such as `toString`. The name of a widget is its `uid`, and the name of an input with no `uid` is its `path`. Two widgets of a page cannot have one name (`DUPLICATE_NAME`).
+- A `uid` has only the characters A-Z, a-z, 0-9, `_` and `-`, with a letter first, and it is not the name of a member of every JavaScript object, such as `toString`. The name of a widget is its `uid`, and the name of an input with no `uid` is its `path`. Two widgets of a page cannot have one name (`DUPLICATE_NAME`).
 - The name of a state is one or more names of the form of a uid, joined by `:`, such as `register:adult`. A state in the suffix of a key (`label.business`), in `include.in` or in `exclude.from` is a state of `states` (`UNKNOWN_STATE`).
-- A key of `on` is an event of the entry, with or without a state suffix (`UNKNOWN_EVENT`).
-- The `path` of an input is a list of keys joined by single dots, such as `address.city`. It holds no `{{ }}` and no key `__proto__`, `constructor` or `prototype`. The path of an input in the row of a repeater starts with the path of the row: `lines.items.` for the repeater with the path `lines`. An input whose path is the name of a member of every JavaScript object, or ends with an index such as `[0]`, needs a `uid`.
+- A key of `on` is an event of the entry, with or without a state suffix (`UNKNOWN_EVENT`). Its value holds no `{{ }}`.
+- The `path` of an input is a list of keys joined by single dots, such as `address.city`. It holds no `{{ }}` and no key `__proto__`, `constructor` or `prototype`. The path of an input in the row of a repeater is the path of the row or a path below it: `lines.items` or `lines.items.amount` for the repeater with the path `lines`. Some paths cannot be the name of a widget: the name of a member of every JavaScript object, a path that ends with an index such as `[0]`, and a path such as `#0.1`, which is a name that a form gives to a widget with no name. An input with such a path needs a `uid`.
 
 The validator checks no expression and no `{{ }}` template. A catalog says nothing about the value of `defaultValue` and the number of `children`, so the validator does not check them.
 
@@ -104,7 +104,7 @@ A fault of an option makes the function throw a `TypeError` whose message lists 
 - `catalog` is required. The function checks a catalog object at its first use, and it keeps a copy of a catalog that passed. So a change of the object after its first use has no effect.
 - `allowedWidgets` lists the widget types that the page can use. A type of the catalog outside the list gives `WIDGET_TYPE_NOT_ALLOWED`. With no list, the page can use every type of the catalog.
 - `hostEvents` lists the events of the host, such as `{ saveStarted: {}, countriesNeeded: { events: ['load'] } }`. A value of `on` is then one of these names (`UNKNOWN_HOST_EVENT`). A page body has no handlers, so a reference such as `handlers.save` is an unknown host event. A host event with a list `events` handles only those widget events, and a host event with no list handles every widget event except `load` (`HOST_EVENT_NOT_ALLOWED`). With no `hostEvents`, the function checks no name of a host event, and it reports each `load` key. An item of `events` is the name of an event of a catalog entry, with no state suffix: a host event that lists `click` also handles `click.busy`.
-- `validators` lists the validator types of the host, such as `{ string: {}, number: {}, custom: { rules: ['vat'] } }`. The `type` of a validator of an input is then one of these names, and a type with a list `rules` takes only those keys beside `type` (`UNKNOWN_VALIDATOR`). With no `validators`, the function checks no validator.
+- `validators` lists the validator types of the host, such as `{ string: {}, number: {}, custom: { rules: ['required', 'vat'] } }`. The `type` of a validator of an input is then one of these names (`UNKNOWN_VALIDATOR`). A type with a list `rules` takes only those keys beside `type`, so the list has every key that the type can have, also `required`. The function does not read the value of a rule, so it does not check a validator inside another validator. With no `validators`, the function checks no validator.
 
 ## The validator of a document
 
@@ -117,7 +117,7 @@ import { guiCatalog } from '@golemui/gui-shared/catalog';
 const result = validateAppDocument(JSON.parse(text), {
   catalog: guiCatalog,
   hostEvents: { exportStarted: { events: ['click'] }, customerSaved: { events: [] } },
-  validators: { string: {}, number: {}, custom: { rules: ['vat'] } },
+  validators: { string: {}, number: {}, custom: { rules: ['required', 'vat'] } },
   requests: {
     'customers.list': {},
     'customers.get': {
@@ -133,20 +133,20 @@ if (!result.ok) {
 
 The function first checks the form of the document, as `decodeAppDocument` does. A document with a wrong form gets the issues of its form, and no other rule runs. Then the rules of a page run for each page and each dialog, and these rules run for the document:
 
-- An id of a page, a dialog, a source, a handler or a step, and a key of `app`, has letters, digits and `_`, with a letter first. It is not the name of a member of every JavaScript object.
+- An id of a page, a dialog, a source, a handler or a step, and a key of `app`, has only the characters A-Z, a-z, 0-9 and `_`, with a letter first. It is not `prototype`, and not the name of a member of every JavaScript object. A page and a dialog cannot have one id.
 - A reference such as `pages.customer` names an entry of the document (`UNKNOWN_PAGE`, `UNKNOWN_DIALOG`, `UNKNOWN_SOURCE`, `UNKNOWN_HANDLER`) or a request of the host (`UNKNOWN_REQUEST`). It holds no `{{ }}`.
-- A value of `on` of a widget that starts with `handlers.` names a handler of the document. Every other value is the name of a host event. A handler cannot handle the widget event `load` (`HANDLER_NOT_ALLOWED`).
-- The `path` of a page starts with `/`, and its parts are joined by one `/`. A part is a text of letters, digits, `-`, `_`, `.` and `~`, or a param such as `:id`. Two pages cannot have paths that match the same addresses, such as `/customers/:id` and `/customers/:key` (`DUPLICATE_ROUTE`). The path of the `start` page has no param.
+- A value of `on` of a widget that starts with `handlers.` names a handler of the document. Every other value is the name of a host event. So only a step `emit` can send a host event whose name starts with `handlers.`. A handler cannot handle the widget event `load` (`HANDLER_NOT_ALLOWED`).
+- The `path` of a page starts with `/`, and its parts are joined by one `/`. A part is a text of letters and digits of every language, `-`, `_`, `.` and `~`, or a param such as `:id`. The name of a param has the form of an id. No part has a character with no visible form, such as U+200B. Two pages cannot have paths that match the same addresses, such as `/customers/:id` and `/customers/:key` (`DUPLICATE_ROUTE`). The path of the `start` page has no param.
 - The `params` of a step `navigate` are the params of the path of its page.
 - The args of a source and of a step `request` fit the schema of the request: the name of each arg, each arg that the request needs, and the type of each value that the document writes out. A text that is exactly one `{{ }}` passes for every type.
-- A list `pick` of a source has one key or more, and no key has a dot. A source with `ssr: true` is one that a page loads when it opens.
-- The `path` of a step `set` is below a key that `app` declares (`UNKNOWN_APP_KEY`). No path of a step has a key `__proto__`, `constructor` or `prototype`.
-- The `uid` of a step `formProp` is the name of a widget of each page and each dialog that runs the handler (`UNKNOWN_WIDGET`). The function compares the first 100 of them.
-- The `name` of a step `emit` is a host event (`UNKNOWN_HOST_EVENT`).
+- A list `pick` of a source has one key or more. No key has a dot or a `{{ }}`, and no key is `__proto__`, `constructor` or `prototype`. A source with `ssr: true` is one that a page loads when it opens.
+- The `path` of a step `set` names a key that `app` declares, or a place below one (`UNKNOWN_APP_KEY`). The `path` of a step `formData` and each key of `issues` of a step `formErrors` are keys joined by single dots. None of these paths holds a `{{ }}` or has a key `__proto__`, `constructor` or `prototype`.
+- The `uid` of a step `formProp` is the name of a widget of each page and each dialog that runs the handler (`UNKNOWN_WIDGET`). For a step with `when`, one page or dialog with that widget is enough. The function compares the first 100 pages and dialogs. The `prop` is the name of a prop with no state suffix. The `uid` and the `prop` hold no `{{ }}`. The function does not compare the `prop` and the `value` with the catalog.
+- The `name` of a step `emit` is a host event (`UNKNOWN_HOST_EVENT`). It holds no `{{ }}`.
 
-A submit button on a page with no `on.submit` gets the issue `SUBMIT_NOT_HANDLED` with `severity: 'warning'`. A document with warnings and no error has `ok: true`, and its warnings are in `issues`.
+A submit button on a page with no `on.submit` gets the issue `SUBMIT_NOT_HANDLED` with `severity: 'warning'`. A dialog has no `on.submit`, so a submit button of a dialog gets this warning when its `on` has no event other than `load`. A document with warnings and no error has `ok: true`, and its warnings are in `issues`. With errors, the warnings come after the errors. The issue `TOO_MANY_ISSUES` is always the last one.
 
-The option `requests` lists the requests of the host. A key is the id of a request, as in `requests.customers.get`. The optional key `args` of a request is the JSON Schema of its args. The function reads the keywords `type`, `enum`, `properties`, `required`, `items` and `additionalProperties`, and no other keyword, so the schema can be one that another tool wrote. With no `requests`, the function checks no request. In the same way, it checks no host event with no `hostEvents` and no validator with no `validators`.
+The option `requests` lists the requests of the host. A key is the id of a request, as in `requests.customers.get`. The optional key `args` of a request is the JSON Schema of its args, such as the input schema of a tool or the result of `z.toJSONSchema(type, { io: 'input' })`. The function checks the rules of the keywords `type`, `enum`, `properties`, `required`, `items` and `additionalProperties`, and of `nullable` from OpenAPI 3.0. It checks no rule of another keyword. An arg is a key of `properties` or a name in `required`, unless `additionalProperties` is `true` or a schema, or another keyword can declare more args, such as `allOf`. With no `requests`, the function checks no id of a request and no args. A reference to a request still holds no `{{ }}`.
 
 ## Documentation
 
