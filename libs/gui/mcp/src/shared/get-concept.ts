@@ -1,4 +1,3 @@
-/// <reference path="./raw-md.d.ts" />
 import customWidgetsMd from '@golemui/skill-concepts/custom-widgets.md?raw';
 import hostServicesMd from '@golemui/skill-concepts/host-services.md?raw';
 import iconsMd from '@golemui/skill-concepts/icons.md?raw';

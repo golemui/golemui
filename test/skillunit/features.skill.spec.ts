@@ -24,7 +24,6 @@ import {
 import { GET_CONCEPT_TOOL, getConcept } from '@golemui/gui-mcp';
 import { initValidators } from '@golemui/gui-validators';
 import { type GuiForm } from '@golemui/gui-react';
-import { type FormComponentHandle } from '@golemui/react';
 import {
   CORE_CODES_BELOW,
   checkSetHealthFreezes,

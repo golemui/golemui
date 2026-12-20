@@ -11,5 +11,10 @@
     "esModuleInterop": true,
     "types": ["node"]
   },
-  "include": ["./**/*.ts", "./**/*.tsx", "../../libs/gui/vue/src/vue-shims.d.ts"]
+  "include": [
+    "./**/*.ts",
+    "./**/*.tsx",
+    "../../libs/gui/vue/src/vue-shims.d.ts",
+    "../../libs/gui/mcp/src/shared/raw-md.d.ts"
+  ]
 }
