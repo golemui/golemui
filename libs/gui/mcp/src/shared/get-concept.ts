@@ -1,11 +1,11 @@
 /// <reference path="./raw-md.d.ts" />
-import customWidgetsMd from '../../../../../skills/golemui/references/concepts/custom-widgets.md?raw';
-import hostServicesMd from '../../../../../skills/golemui/references/concepts/host-services.md?raw';
-import iconsMd from '../../../../../skills/golemui/references/concepts/icons.md?raw';
-import reactiveScopeMd from '../../../../../skills/golemui/references/concepts/reactive-scope.md?raw';
-import statesMd from '../../../../../skills/golemui/references/concepts/states.md?raw';
-import stringInterpolationMd from '../../../../../skills/golemui/references/concepts/string-interpolation.md?raw';
-import validationMd from '../../../../../skills/golemui/references/concepts/validation.md?raw';
+import customWidgetsMd from '@golemui/skill-concepts/custom-widgets.md?raw';
+import hostServicesMd from '@golemui/skill-concepts/host-services.md?raw';
+import iconsMd from '@golemui/skill-concepts/icons.md?raw';
+import reactiveScopeMd from '@golemui/skill-concepts/reactive-scope.md?raw';
+import statesMd from '@golemui/skill-concepts/states.md?raw';
+import stringInterpolationMd from '@golemui/skill-concepts/string-interpolation.md?raw';
+import validationMd from '@golemui/skill-concepts/validation.md?raw';
 
 export type GetConceptInput = {
   concept: string;

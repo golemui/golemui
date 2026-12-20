@@ -100,6 +100,13 @@ const BROWSER_BUILD: BuildOptions = {
     {
       name: 'raw-md',
       setup(pluginBuild) {
+        const conceptsDir = join(PROJECT_ROOT, '../../../skills/golemui/references/concepts');
+        pluginBuild.onResolve({ filter: /^@golemui\/skill-concepts\/.+\.md\?raw$/ }, (args) => ({
+          path: join(
+            conceptsDir,
+            args.path.replace(/^@golemui\/skill-concepts\//, '').replace(/\?raw$/, ''),
+          ),
+        }));
         pluginBuild.onResolve({ filter: /\.md\?raw$/ }, (args) => ({
           path: join(args.resolveDir, args.path.replace(/\?raw$/, '')),
         }));
