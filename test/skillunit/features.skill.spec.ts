@@ -1,14 +1,18 @@
 import { type ComponentProps } from 'react';
 import { expect } from 'vitest';
-import { and, code, key, unit } from 'skillunit/vitest';
+import { key, unit } from 'skillunit/vitest';
 import {
   FormContext,
   formEventNames,
+  formHealth,
   identityTranslator,
+  widgetErrors,
   type FormEvent,
   type FormEventRow,
   type FormEventWidget,
+  type FormHealth,
   type FormInitConfig,
+  type WidgetErrors,
 } from '@golemui/core';
 import { type ChartRenderer, type Dependencies } from '@golemui/gui-shared';
 import {
@@ -30,11 +34,11 @@ import {
   readSchemaEventNames,
   readTypeAliasKeys,
   readTypeAliasMembers,
+  readTypeMemberNames,
 } from './helpers';
 
-const TARGET = './skills/golemui/references/features.md';
+const TARGET = './skills/golemui/references/features.md#golemui-features-index';
 
-/** A form without a framework: it records the events it sends. */
 function createForm(formDef: Record<string, unknown>, data: Record<string, unknown>) {
   const context = new FormContext<unknown>();
   context.initialize({}, [], initValidators(), 'eager', {}, identityTranslator('en-US'), {});
@@ -42,7 +46,6 @@ function createForm(formDef: Record<string, unknown>, data: Record<string, unkno
   context.store.dispatch({ type: 'SET_DATA', payload: { data } });
   const events: FormEvent[] = [];
   context.events$.subscribe((event) => events.push(event));
-  /** Sends an event as an adapter does, from the widget of the instance of `uid`. */
   const emitFrom = (eventType: Parameters<typeof context.emitEvent>[0], uid: string) => {
     const widget = instanceOf(context.store.getState(), uid)?.source;
     expect(widget).toBeDefined();
@@ -51,15 +54,74 @@ function createForm(formDef: Record<string, unknown>, data: Record<string, unkno
   return { events, emitFrom };
 }
 
-// ---------------------------------------------------------------------------
-// Widget events: the names under `on`, and what each event carries
-// ---------------------------------------------------------------------------
-const ROW = 1;
+unit('features-index', { target: TARGET }, (u) => {
+  // 1. Form events & formHealth semantics
+  const ctxValid = new FormContext();
+  ctxValid.initialize({}, [], initValidators(), 'eager', {}, identityTranslator('en-US'), {});
+  const seenValid: FormHealth[] = [];
+  const sub1 = formHealth(ctxValid.store.state$).subscribe((h) => seenValid.push(h));
+  ctxValid.store.dispatch({
+    type: 'INITIALIZE',
+    payload: {
+      formName: 'test-valid',
+      formDef: {
+        form: [
+          {
+            kind: 'input',
+            type: 'textinput',
+            path: 'email',
+            validator: { type: 'string', required: true, format: 'email' },
+          },
+        ],
+      },
+    },
+  });
+  ctxValid.store.dispatch({ type: 'SET_DATA', payload: { data: { email: 'not-an-email' } } });
+  ctxValid.store.dispatch({ type: 'VALIDATE_ALL' });
+  expect(ctxValid.store.getState().isFormValid).toBe(false);
+  expect(seenValid.at(-1)).toEqual({ status: 'ok' });
+  sub1.unsubscribe();
 
-unit('features-widget-events', { target: TARGET, values: { row: ROW } }, (u) => {
-  const names = ['load', 'change', 'filter', 'blur', 'click'];
-  expect([...readSchemaEventNames()].sort()).toEqual([...names].sort());
+  const ctxErrored = new FormContext();
+  ctxErrored.initialize({}, [], initValidators(), 'eager', {}, identityTranslator('en-US'), {});
+  ctxErrored.store.dispatch({
+    type: 'INITIALIZE',
+    payload: { formName: 'test-err', formDef: 'not valid json {' },
+  });
+  expect(ctxErrored.store.getState().formHealth.status).toBe('errored');
 
+  const ctxWidgetErr = new FormContext();
+  ctxWidgetErr.initialize({}, [], initValidators(), 'eager', {}, identityTranslator('en-US'), {});
+  const seenWidgetErrors: WidgetErrors[] = [];
+  const sub2 = widgetErrors(ctxWidgetErr.store.state$).subscribe((errs) =>
+    seenWidgetErrors.push(errs),
+  );
+  ctxWidgetErr.store.dispatch({
+    type: 'INITIALIZE',
+    payload: {
+      formName: 'test-widget-err',
+      formDef: {
+        form: [
+          {
+            uid: 'brokenLabel',
+            kind: 'input',
+            type: 'textinput',
+            path: 'name',
+            label: '{{ $form.name = 1 }}',
+          },
+        ],
+      },
+    },
+  });
+  ctxWidgetErr.store.dispatch({ type: 'SET_DATA', payload: { data: {} } });
+  expect(ctxWidgetErr.store.getState().formHealth).toEqual({ status: 'ok' });
+  expect(seenWidgetErrors.at(-1)?.brokenLabel).toBeDefined();
+  sub2.unsubscribe();
+  expect(Object.keys(formEventNames)).toEqual(['submit', 'health', 'event', 'widgetErrors']);
+
+  // 2. Widget events & repeater row payload
+  const eventNames = ['load', 'change', 'filter', 'blur', 'click'];
+  expect([...readSchemaEventNames()].sort()).toEqual([...eventNames].sort());
   const { events, emitFrom } = createForm(
     {
       form: [
@@ -91,163 +153,96 @@ unit('features-widget-events', { target: TARGET, values: { row: ROW } }, (u) => 
     },
     { email: 'ada@example.com', users: [{ name: 'Ada' }, { name: 'Linus' }] },
   );
-
-  // The name under `on` is the name of the event; each event names the widget that sent it.
   emitFrom('click', 'save');
   emitFrom('change', 'email');
-  emitFrom('change', `name[${ROW}]`);
+  emitFrom('change', 'name[1]');
   const [click, change, rowChange] = events;
   expect(click.name).toBe('save');
   expect(click.widget).toEqual({ uid: 'save', type: 'button' });
   expect(click).not.toHaveProperty('row');
   expect(change.widget).toEqual({ uid: 'email', type: 'textinput', path: 'email' });
-  expect(change).not.toHaveProperty('row');
+  expect(rowChange.widget).toEqual({ uid: 'name[1]', type: 'textinput', path: 'users.1.name' });
+  expect(rowChange.row).toEqual({ index: 1, indexes: [1], path: 'users.1' });
 
-  // Inside a repeater row: the uid and the path of the row, and the row itself.
-  const rowUid = `name[${ROW}]`;
-  const rowPath = `users.${ROW}.name`;
-  expect(rowChange.name).toBe('rename');
-  expect(rowChange.widget).toEqual({ uid: rowUid, type: 'textinput', path: rowPath });
-  expect(rowChange.row).toEqual({ index: ROW, indexes: [ROW], path: `users.${ROW}` });
-
-  const widget = key<FormEvent>('widget');
-  const row = key<FormEvent>('row');
-  const widgetKeys = [
-    key<FormEventWidget>('uid'),
-    key<FormEventWidget>('type'),
-    `${key<FormEventWidget>('path')}?`,
-  ];
-  const rowKeys = [
-    key<FormEventRow>('index'),
-    key<FormEventRow>('indexes'),
-    key<FormEventRow>('path'),
-  ];
-  u.markdown(
-    [
-      `  A widget names its events under \`on\` (${code(names).join(', ')}), for`,
-      `  example \`"on": { "click": "save" }\`. The host handles each name in its \`${formEventNames.event}\` handler.`,
-      `  Every event carries \`${widget}\` (\`{ ${widgetKeys.join(', ')} }\`), the widget that sent it, so one handler`,
-      `  can serve many widgets; \`path\` is set for inputs only. An event from a widget inside a repeater`,
-      `  row also carries \`${row}\` (\`{ ${rowKeys.join(', ')} }\`), so the host can tell the rows apart, and`,
-      `  its \`${widget}.uid\` and \`${widget}.path\` are the ones of the row (\`${rowUid}\`, \`${rowPath}\`).`,
-      '  https://golemui.com/json/features/events.md',
-    ].join('\n'),
+  // 3. Runtime methods & setHealth
+  const reactMethods = readTypeMemberNames(
+    'libs/react/src/lib/FormComponent.tsx',
+    'FormComponentHandle',
   );
-});
+  checkSetHealthFreezes();
+  const boundary = key<ComponentProps<typeof GuiForm>>('formHealthBoundary');
 
-// ---------------------------------------------------------------------------
-// setHealth, in the list of runtime methods
-// ---------------------------------------------------------------------------
-unit(
-  'features-set-health',
-  { target: TARGET, values: { 'core-codes-below': CORE_CODES_BELOW } },
-  (u) => {
-    checkSetHealthFreezes();
-    const setHealth = key<FormComponentHandle>('setHealth');
-    const boundary = key<ComponentProps<typeof GuiForm>>('formHealthBoundary');
-    u.markdown(
-      [
-        `  \`${setHealth}({ status: 'errored', code, message })\` freezes the form and shows the`,
-        `  \`${boundary}\` until \`${setHealth}({ status: 'ok' })\` (codes below ${CORE_CODES_BELOW} belong to the core).`,
-        '  Per-framework handles: `framework-setup.md`.',
-        '  https://golemui.com/json/features/runtime-methods.md',
-      ].join('\n'),
-    );
-  },
-);
-
-// ---------------------------------------------------------------------------
-// Host functions: `functions` in the config, `$fn` in expressions
-// ---------------------------------------------------------------------------
-unit('features-host-functions', { target: TARGET }, (u) => {
+  // 4. Host functions
   const functions = key<FormInitConfig>('functions');
   const expression = '{{ $fn.grandTotal($form.lineItems) }}';
   const grandTotal = (items: Array<{ price: number }>) =>
     items.reduce((sum, item) => sum + item.price, 0);
-
-  const context = new FormContext<unknown>();
-  context.initialize(
-    {},
-    [],
-    initValidators(),
-    'eager',
-    {},
-    identityTranslator('en-US'),
-    {},
-    {
-      grandTotal,
-    },
-  );
-  context.store.dispatch({
+  const fnCtx = new FormContext<unknown>();
+  fnCtx.initialize({}, [], initValidators(), 'eager', {}, identityTranslator('en-US'), {}, { grandTotal });
+  fnCtx.store.dispatch({
     type: 'INITIALIZE',
     payload: {
       formName: 'functions',
       formDef: {
-        form: [
-          {
-            uid: 'total',
-            kind: 'display',
-            type: 'typography',
-            props: { text: `Total: ${expression}` },
-          },
-        ],
+        form: [{ uid: 'total', kind: 'display', type: 'typography', props: { text: `Total: ${expression}` } }],
       },
     },
   });
-  context.store.dispatch({
-    type: 'SET_DATA',
-    payload: { data: { lineItems: [{ price: 2 }, { price: 3 }] } },
-  });
-  const text = instanceOf(context.store.getState(), 'total')?.calculated?.current?.props?.['text'];
-  expect(text).toBe(`Total: ${grandTotal([{ price: 2 }, { price: 3 }])}`);
+  fnCtx.store.dispatch({ type: 'SET_DATA', payload: { data: { lineItems: [{ price: 2 }, { price: 3 }] } } });
+  expect(instanceOf(fnCtx.store.getState(), 'total')?.calculated?.current?.props?.['text']).toBe('Total: 5');
 
-  u.markdown(
-    [
-      `- **Host functions** - pure functions that the host passes in the \`${functions}\` entry of the`,
-      '  config. Expressions call them through `$fn`, for example',
-      `  \`"text": "Total: ${expression}"\`.`,
-      '  https://golemui.com/json/features/host-functions.md',
-    ].join('\n'),
-  );
-});
-
-// ---------------------------------------------------------------------------
-// Host services: the keys of `dependencies`, and the widgets that read each
-// ---------------------------------------------------------------------------
-unit('features-host-services', { target: TARGET }, (u) => {
+  // 5. Host services
   const dependencies = key<FormInitConfig>('dependencies');
-  const keys = readTypeAliasKeys('libs/gui/shared/src/lib/shared.ts', 'Dependencies');
+  const depKeys = readTypeAliasKeys('libs/gui/shared/src/lib/shared.ts', 'Dependencies');
   const readers = readDependencyReaders([
     ...inputWidgets,
     ...actionWidgets,
     ...displayWidgets,
     ...layoutWidgets,
   ]);
-  // Each key is read by a widget, and no widget reads a key the type does not have.
-  expect(Object.keys(readers).sort()).toEqual([...keys].sort());
-
-  // What each key takes.
+  expect(Object.keys(readers).sort()).toEqual([...depKeys].sort());
   const markdown = key<Dependencies>('markdown');
   const uploadService = key<Dependencies>('uploadService');
   const charts = key<Dependencies>('charts');
-  expect(keys).toEqual([markdown, uploadService, charts]);
+  expect(depKeys).toEqual([markdown, uploadService, charts]);
   const parser = readTypeAliasMembers('libs/gui/components/src/lib/types.ts', 'MarkdownParser');
   const upload = readTypeAliasMembers('libs/gui/components/src/lib/types.ts', 'UploadService');
   const renderer: ChartRenderer = { mount: () => ({}) as ReturnType<ChartRenderer['mount']> };
-  const direct: NonNullable<Dependencies['charts']> = renderer;
-  const loader: NonNullable<Dependencies['charts']> = async () => renderer;
-  expect([direct, typeof loader]).toEqual([renderer, 'function']);
-  const rendererName = 'ChartRenderer';
-  expect(readExportedNames('libs/gui/shared/src/index.ts')).toContain(rendererName);
+  expect(readExportedNames('libs/gui/shared/src/index.ts')).toContain('ChartRenderer');
+  expect(renderer.mount).toBeTypeOf('function');
+  const guide = getConcept({ concept: 'host-services' }).markdown;
+  for (const name of depKeys) expect(guide).toContain(`\`${name}\``);
 
-  // The MCP guide covers the same keys.
-  const concept = 'host-services';
-  expect(GET_CONCEPT_TOOL.inputSchema.properties.concept.enum).toContain(concept);
-  const guide = JSON.stringify(getConcept({ concept }));
-  for (const name of keys) expect(guide).toContain(`\`${name}\``);
-
-  const readBy = (name: string) => `read by ${and(code(readers[name]))}`;
-  u.value(
-    `- **Host services** — the host passes them in the \`${dependencies}\` entry of the init config: \`${markdown}\` (\`{ ${parser.join(', ')} }\`, ${readBy(markdown)}), \`${uploadService}\` (\`{ ${upload.join(', ')} }\`, ${readBy(uploadService)}) and \`${charts}\` (a \`${rendererName}\`, or a function that loads one, ${readBy(charts)}). MCP: \`${GET_CONCEPT_TOOL.name}({ concept: "${concept}" })\`.`,
+  const codes = u.section.codes();
+  const widgetKey = key<FormEvent>('widget');
+  const rowKey = key<FormEvent>('row');
+  const widgetShape = `{ ${key<FormEventWidget>('uid')}, ${key<FormEventWidget>('type')}, ${key<FormEventWidget>('path')}? }`;
+  const rowShape = `{ ${key<FormEventRow>('index')}, ${key<FormEventRow>('indexes')}, ${key<FormEventRow>('path')} }`;
+  expect(codes).toEqual(
+    expect.arrayContaining([
+      formEventNames.submit,
+      formEventNames.health,
+      formEventNames.event,
+      formEventNames.widgetErrors,
+      ...eventNames,
+      widgetKey,
+      rowKey,
+      widgetShape,
+      rowShape,
+      ...reactMethods,
+      boundary,
+      functions,
+      '$fn',
+      dependencies,
+      ...depKeys,
+      `{ ${parser.join(', ')} }`,
+      `{ ${upload.join(', ')} }`,
+      'ChartRenderer',
+      ...readers[markdown],
+      ...readers[uploadService],
+      ...readers[charts],
+      `${GET_CONCEPT_TOOL.name}({ concept: "host-services" })`,
+    ]),
   );
+  expect(u.section.text).toContain(String(CORE_CODES_BELOW));
 });

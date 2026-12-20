@@ -757,7 +757,7 @@ const NOTES: Record<string, string[]> = {
     '`readonly` hides the add and remove buttons, `disabled` disables them; the rows still render. Both take `true`, `{ when }` and a state suffix. They do NOT pass down to the template widgets: give those their own `readonly`/`disabled`, e.g. the same `{ when }` expression or state.',
   ],
   button: [
-    '`actionType` controls the button\'s role. `actionType: "submit"` makes the button fire the form\'s `formSubmit` event natively — the host listens for it via `(formSubmit)` (Angular), `@formSubmit` (Vue), `onFormSubmit` (React), or the `form-submit` event (Lit). No custom handler needed. Use this for the primary submit button on a form.',
+    '`actionType` controls the button\'s role. `actionType: "submit"` makes the button fire the form\'s `formSubmit` event natively — the host listens for it via `(formSubmit)` (Angular), `@form-submit` (Vue), `formSubmit` (React), `@formSubmit` (Lit), or `addEventListener("formSubmit", ...)` (vanilla). No custom handler needed. Use this for the primary submit button on a form.',
     '`actionType: "button"` (the default, can be omitted) is a regular action button. Wire it via `on.click: "<handlerName>"` where `<handlerName>` is registered in the form config\'s event handlers.',
     'Supports state-suffixed props: `"label.<stateName>"` and `"disabled.<stateName>"` swap the label or disabled state when a named state is active — e.g. disable the submit button until terms are accepted, then re-enable it. Call `get_concept({ concept: "states" })` for the full pattern.',
     '`props.icon` accepts a Google Material Icons ligature name (e.g. `"send"`, `"check"`, `"arrow_forward"`) to render an icon on the button. ' +
