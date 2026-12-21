@@ -119,7 +119,7 @@
     "astro": "^7.2.10",
     "axe-core": "^4.13.0",
     "chart.js": "4.6.3",
-    "cypress": "^15.21.2",
+    "cypress": "^16.6.0",
     "cypress-axe": "^1.7.0",
     "cypress-ct-lit": "^1.0.0",
     "czg": "^1.12.0",
