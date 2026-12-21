@@ -63,7 +63,7 @@ export class MenuElement extends LitElement implements WithWidget {
   }
 
   private onAction = (event: CustomEvent<GuiActionEventDetail>) => {
-    this.adapter.click({ value: event.detail.value });
+    this.adapter.emitClick({ value: event.detail.value });
   };
 
   // The element has opened or closed the group already: the state follows it.

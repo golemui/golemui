@@ -27,18 +27,10 @@ import '@golemui/gui-components/errors';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<OptionValue[]>;
-const {
-  uid,
-  formName,
-  domId,
-  errors,
-  value,
-  isTouched,
-  templateData,
-  onFilter,
-  onValueChanged,
-  onBlur,
-} = useInputWidget<OptionValue[], MultiDropdownProps<any>>(widget);
+const { uid, formName, domId, templateData, onFilter, onValueChanged, onBlur } = useInputWidget<
+  OptionValue[],
+  MultiDropdownProps<any>
+>(widget);
 
 // The options to render, as the list reports them.
 const visibleItems = ref<GuiVisibleItem<any>[]>([]);
@@ -55,7 +47,9 @@ const widgetRef = ref<HTMLDivElement | null>(null);
 // The panel shows in the top layer while the list is visible, under the field.
 useFloatingPanel(panelRef, widgetRef, isListVisible);
 
-const currentValues = computed(() => (Array.isArray(value.value) ? value.value : []));
+const currentValues = computed(() =>
+  Array.isArray(templateData.value.value) ? templateData.value.value : [],
+);
 
 const pillItems = computed(() => {
   const data = templateData.value;
@@ -70,7 +64,9 @@ const required = computed(() => (templateData.value.validator as Validator)?.req
 const isDisabled = computed(() => templateData.value.disabled as boolean);
 const isReadOnly = computed(() => templateData.value.readonly as boolean);
 const asyncFiltering = computed(() => !!(props.widget as InputWidget<unknown>).on?.filter);
-const showErrors = computed(() => isTouched.value && errors.value && errors.value.length > 0);
+const showErrors = computed(
+  () => templateData.value.touched && templateData.value.errors.length > 0,
+);
 
 const closeList = () => {
   onBlur();
@@ -242,8 +238,8 @@ const ItemRenderer = useItemRenderer(
       :id-prefix="formName"
       :label="templateData.label"
       :hint="templateData.hint"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
       :required="required"
       :native="false"
     ></gui-label>
@@ -259,8 +255,8 @@ const ItemRenderer = useItemRenderer(
         :uid="uid"
         :id-prefix="formName"
         :pills="pillItems"
-        :errors="errors"
-        :touched="isTouched"
+        :errors="templateData.errors"
+        :touched="templateData.touched"
         :required="required"
         :disabled="isDisabled"
         :readOnly="isReadOnly"
@@ -312,7 +308,7 @@ const ItemRenderer = useItemRenderer(
           :itemHeight="templateData.itemHeight"
           :height="templateData.height"
           :required="required"
-          :touched="isTouched"
+          :touched="templateData.touched"
           :disabled="isDisabled || isReadOnly"
           :readOnly="isReadOnly"
           :hidden="!isListVisible"
@@ -355,8 +351,8 @@ const ItemRenderer = useItemRenderer(
           :panel.prop="true"
           :uid="uid"
           :id-prefix="formName"
-          :errors="errors"
-          :touched="isTouched"
+          :errors="templateData.errors"
+          :touched="templateData.touched"
         ></gui-errors>
       </div>
     </div>
@@ -365,8 +361,8 @@ const ItemRenderer = useItemRenderer(
       v-if="showErrors"
       :uid="uid"
       :id-prefix="formName"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
     ></gui-errors>
   </div>
 </template>

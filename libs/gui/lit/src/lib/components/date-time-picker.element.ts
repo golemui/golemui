@@ -99,7 +99,7 @@ export class DateTimePickerElement extends LitElement implements WithWidget {
 
   valueChanged(event: CustomEvent) {
     this.adapter.injectValidationIssues(null);
-    this.adapter.valueChanged(event.detail.value);
+    this.adapter.onValueChanged(event.detail.value);
   }
 
   onInputError(event: CustomEvent) {

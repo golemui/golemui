@@ -1,4 +1,4 @@
-import { type FormWidget, type LayoutWidget } from '@golemui/core';
+import { type FormWidget, type LayoutWidget, type WidgetExtraProps } from '@golemui/core';
 import { useCallback } from 'react';
 import { useReactFormContext } from '../ReactFormContext.js';
 import { buildTemplateData, type WithFlattenedProps } from './internal/template-data.js';
@@ -6,32 +6,32 @@ import { useLatestWidget } from './internal/use-latest-widget.js';
 import { useWidgetIds } from './internal/use-widget-ids.js';
 import { useViewModelAccumulator, useWidgetViewModel } from './internal/use-widget-view-model.js';
 
-type LayoutRenderData<ExtraProps extends Record<string, any>> = {
-  templateData: WithFlattenedProps<LayoutWidget<string>, ExtraProps>;
-  children: FormWidget<string>[];
-};
+// The children of the templateData are the visible children computed by the form, with indexed
+// uids and paths. They are `[]` until the layout is first visible.
+type LayoutTemplateData<ExtraProps extends WidgetExtraProps<'layout'>> = WithFlattenedProps<
+  LayoutWidget<string, any, any, FormWidget<string>[]>,
+  ExtraProps
+>;
 
-export function useLayoutWidget<ExtraProps extends Record<string, any>>(
+export function useLayoutWidget<ExtraProps extends WidgetExtraProps<'layout'>>(
   widget: LayoutWidget<string>,
 ) {
   const { formContext } = useReactFormContext();
   const ids = useWidgetIds(formContext, widget.uid);
 
   const viewModel = useWidgetViewModel(formContext.store, widget.uid);
-  const { templateData, children } = useViewModelAccumulator<LayoutRenderData<ExtraProps>>(
+  const templateData = useViewModelAccumulator<LayoutTemplateData<ExtraProps>>(
     viewModel,
-    (previous, currentViewModel) => ({
-      templateData: buildTemplateData(
-        previous?.templateData ?? ({} as WithFlattenedProps<LayoutWidget<string>, ExtraProps>),
+    (previous, currentViewModel) =>
+      buildTemplateData(
+        // A layout hidden at mount renders no child, and `children` is still an array.
+        previous ?? ({ children: [] } as unknown as LayoutTemplateData<ExtraProps>),
         currentViewModel,
         formContext.dependencies,
+        (vm) =>
+          // Keep the last children while hidden, otherwise the layout renders empty.
+          vm.widget !== undefined ? { children: vm.children } : {},
       ),
-      // Keep the last children while hidden, otherwise the layout renders empty
-      children:
-        currentViewModel.widget !== undefined
-          ? currentViewModel.children
-          : (previous?.children ?? []),
-    }),
   );
 
   // `onChange` reads the widget of the last render. So it stays the same function when a new
@@ -57,7 +57,6 @@ export function useLayoutWidget<ExtraProps extends Record<string, any>>(
      * its other parts extend (`${domId}_label`, `${domId}-list`).
      */
     domId: ids.domId,
-    children,
     templateData,
     onChange,
   };

@@ -7,8 +7,11 @@ import '../styles.scss';
 
 export function TextArea(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string>;
-  const { uid, formName, errors, value, isTouched, templateData, onValueChanged, onBlur } =
-    useInputWidget<string, TextareaProps>(widget);
+  const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<
+    string,
+    TextareaProps
+  >(widget);
+  const { value, errors, touched } = templateData;
 
   const handleChange = useCallback(
     (e: Event) => onValueChanged((e as CustomEvent).detail.value),
@@ -34,7 +37,7 @@ export function TextArea(widgetInstance: WithWidget) {
         idPrefix={formName}
         label={label}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         disabled={isDisabled}
         readOnly={isReadonly}

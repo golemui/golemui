@@ -7,8 +7,10 @@ import '@golemui/gui-components/checkbox-group';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<OptionValue[]>;
-const { uid, formName, errors, value, isTouched, templateData, onValueChanged, onBlur } =
-  useInputWidget<OptionValue[], CheckboxGroupProps>(widget);
+const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<
+  OptionValue[],
+  CheckboxGroupProps
+>(widget);
 
 const handleChange = (e: Event) => onValueChanged((e as CustomEvent).detail.value);
 const required = computed(() => (templateData.value.validator as Validator)?.required);
@@ -22,12 +24,12 @@ const direction = computed(() => templateData.value.direction || 'column');
       :uid="uid"
       :id-prefix="formName"
       :label="templateData.label"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
       :required="required"
       :disabled="templateData.disabled"
       :readOnly="templateData.readonly"
-      :values="value"
+      :values="templateData.value"
       :hint="templateData.hint"
       :options="templateData.options"
       :labelField="templateData.labelField"

@@ -1,4 +1,4 @@
-import { type DisplayWidget } from '@golemui/core';
+import { type DisplayWidget, type WidgetExtraProps } from '@golemui/core';
 import { useCallback } from 'react';
 import { useReactFormContext } from '../ReactFormContext.js';
 import { buildTemplateData, type WithFlattenedProps } from './internal/template-data.js';
@@ -10,7 +10,7 @@ import { useViewModelAccumulator, useWidgetViewModel } from './internal/use-widg
 // `emitClick`.
 type DisplayTemplateWidget = Omit<DisplayWidget<string>, 'on'>;
 
-export function useDisplayWidget<ExtraProps extends Record<string, any>>(
+export function useDisplayWidget<ExtraProps extends WidgetExtraProps<'display'>>(
   widget: DisplayWidget<string>,
 ) {
   const { formContext } = useReactFormContext();

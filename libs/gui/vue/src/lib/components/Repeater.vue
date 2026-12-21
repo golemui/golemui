@@ -13,21 +13,15 @@ import '@golemui/gui-components/errors';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<Record<string, unknown>[]>;
-const {
-  uid,
-  formName,
-  domId,
-  value,
-  onValueChanged,
-  onRowRemoved,
-  templateData,
-  errors,
-  isTouched,
-  onBlur,
-} = useInputWidget<Record<string, unknown>[], RepeaterProps<FormWidget<string>>>(widget);
+const { uid, formName, domId, onValueChanged, onRowRemoved, templateData, onBlur } = useInputWidget<
+  Record<string, unknown>[],
+  RepeaterProps<FormWidget<string>>
+>(widget);
 
 const required = computed(() => (templateData.value.validator as Validator)?.required);
-const showErrors = computed(() => isTouched.value && errors.value && errors.value.length > 0);
+const showErrors = computed(
+  () => templateData.value.touched && templateData.value.errors.length > 0,
+);
 const isFocused = ref(false);
 const repeaterRef = ref<HTMLDivElement | null>(null);
 
@@ -38,12 +32,12 @@ const locked = computed(() => readonly.value || disabled.value);
 
 const addItem = () => {
   if (locked.value) return;
-  onValueChanged([...(value.value ?? []), {}]);
+  onValueChanged([...(templateData.value.value ?? []), {}]);
 };
 
 const removeItem = (index: number) => {
   if (locked.value) return;
-  const items = (value.value ?? []).filter((_, i) => i !== index);
+  const items = (templateData.value.value ?? []).filter((_, i) => i !== index);
   // structuredClone throws on Vue proxies, so it gets the raw objects. A JSON copy would change
   // Date, undefined and NaN values of the rows that stay.
   const rawItems = items.map((item) => toRaw(item));
@@ -99,8 +93,8 @@ const hostClass = computed(() => ({
         :uid="uid"
         :id-prefix="formName"
         :label="templateData.label"
-        :errors="errors"
-        :touched="isTouched"
+        :errors="templateData.errors"
+        :touched="templateData.touched"
         :required="required"
         :native="false"
       ></gui-label>
@@ -154,8 +148,8 @@ const hostClass = computed(() => ({
       v-if="showErrors"
       :uid="uid"
       :id-prefix="formName"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
     ></gui-errors>
   </div>
 </template>

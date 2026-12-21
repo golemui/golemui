@@ -12,8 +12,11 @@ import type { GuiVisibleItem } from '@golemui/gui-components';
 export function List(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<OptionValue>;
 
-  const { uid, formName, domId, errors, value, isTouched, templateData, onValueChanged, onBlur } =
-    useInputWidget<OptionValue, ListProps<unknown>>(widget);
+  const { uid, formName, domId, templateData, onValueChanged, onBlur } = useInputWidget<
+    OptionValue,
+    ListProps<unknown>
+  >(widget);
+  const { value, errors, touched } = templateData;
 
   // React catches bubbling blur events meanwhile Lit and Angular don't, we prevent double blur events here
   const handleBlur = useCallback(
@@ -68,7 +71,7 @@ export function List(widgetInstance: WithWidget) {
   const isRequired = (templateData.validator as Validator)?.required;
   const isDisabled = templateData.disabled as boolean;
   const isReadOnly = templateData.readonly as boolean;
-  const showErrors = isTouched && errors && errors.length > 0;
+  const showErrors = touched && errors && errors.length > 0;
 
   return (
     <div className="gui-list gui-field">
@@ -79,7 +82,7 @@ export function List(widgetInstance: WithWidget) {
         label={label}
         hint={templateData.hint}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         disabled={isDisabled}
         readOnly={isReadOnly}
@@ -98,7 +101,7 @@ export function List(widgetInstance: WithWidget) {
           itemHeight={templateData.itemHeight}
           height={templateData.height}
           required={isRequired}
-          touched={isTouched}
+          touched={touched}
           disabled={isDisabled}
           readOnly={isReadOnly}
           onBlur={handleBlur}
@@ -141,7 +144,7 @@ export function List(widgetInstance: WithWidget) {
           uid={uid}
           idPrefix={formName}
           errors={errors}
-          touched={isTouched}
+          touched={touched}
         ></GuiErrorsReact>
       )}
     </div>

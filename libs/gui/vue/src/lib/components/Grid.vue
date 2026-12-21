@@ -11,7 +11,7 @@ import { computed } from 'vue';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as LayoutWidget;
-const { domId, children, templateData } = useLayoutWidget<GridProps>(widget);
+const { domId, templateData } = useLayoutWidget<GridProps>(widget);
 
 const grid = computed(() => resolveGrid(templateData.value));
 </script>
@@ -19,7 +19,11 @@ const grid = computed(() => resolveGrid(templateData.value));
 <template>
   <div class="gui-field">
     <div :class="gridClasses(grid)" :id="domId">
-      <div v-for="child in children" :key="child.uid" :class="gridCellClasses(grid, child.size)">
+      <div
+        v-for="child in templateData.children"
+        :key="child.uid"
+        :class="gridCellClasses(grid, child.size)"
+      >
         <WidgetRenderer :widget="child" />
       </div>
     </div>

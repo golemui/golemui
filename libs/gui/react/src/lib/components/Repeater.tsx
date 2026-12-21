@@ -45,18 +45,9 @@ class FocusAfterRowRemoval extends Component<
 
 export function Repeater(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<Record<string, unknown>[]>;
-  const {
-    uid,
-    formName,
-    domId,
-    value,
-    onValueChanged,
-    onRowRemoved,
-    templateData,
-    errors,
-    isTouched,
-    onBlur,
-  } = useInputWidget<Record<string, unknown>[], RepeaterProps<FormWidget<string>>>(widget);
+  const { uid, formName, domId, onValueChanged, onRowRemoved, templateData, onBlur } =
+    useInputWidget<Record<string, unknown>[], RepeaterProps<FormWidget<string>>>(widget);
+  const { value, errors, touched } = templateData;
 
   const repeaterRef = useRef<HTMLDivElement>(null);
 
@@ -132,7 +123,7 @@ export function Repeater(widgetInstance: WithWidget) {
   }, [templateData, value, removeItem, readonly, disabled]);
 
   const isRequired = (templateData.validator as Validator)?.required;
-  const showErrors = isTouched && errors && errors.length > 0;
+  const showErrors = touched && errors && errors.length > 0;
 
   return (
     <div
@@ -151,7 +142,7 @@ export function Repeater(widgetInstance: WithWidget) {
           idPrefix={formName}
           label={templateData.label as string}
           errors={errors}
-          touched={isTouched}
+          touched={touched}
           required={isRequired}
           native={false}
         ></GuiLabelReact>
@@ -182,7 +173,7 @@ export function Repeater(widgetInstance: WithWidget) {
           uid={uid}
           idPrefix={formName}
           errors={errors}
-          touched={isTouched}
+          touched={touched}
         ></GuiErrorsReact>
       )}
     </div>

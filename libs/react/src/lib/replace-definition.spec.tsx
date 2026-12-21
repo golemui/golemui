@@ -62,13 +62,13 @@ function TypedTextInput(widgetInstance: WithWidget) {
   useLayoutEffect(() => {
     hookOutputs.push({ uid: output.uid, widget: widgetInstance.widget, output });
   });
-  const { uid, value, templateData, onValueChanged } = output;
+  const { uid, templateData, onValueChanged } = output;
   return (
     <input
       type="text"
       id={uid}
       data-label={templateData.label as string}
-      value={value ?? ''}
+      value={templateData.value ?? ''}
       onChange={(event) => onValueChanged(event.target.value)}
     />
   );
@@ -103,10 +103,14 @@ function StubThrowingWidget(widgetInstance: WithWidget) {
 
 /** Renders its first child with no key, as a layout with fixed places, such as a sidebar. */
 function StubSlot(widgetInstance: WithWidget) {
-  const { uid, children } = useLayoutWidget<Record<string, any>>(
+  const { uid, templateData } = useLayoutWidget<Record<string, any>>(
     widgetInstance.widget as LayoutWidget<string>,
   );
-  return <div id={uid}>{children[0] ? <WidgetRenderer widget={children[0]} /> : null}</div>;
+  return (
+    <div id={uid}>
+      {templateData.children[0] ? <WidgetRenderer widget={templateData.children[0]} /> : null}
+    </div>
+  );
 }
 
 // The text input of the fixture is read-only, so these specs define their own.
@@ -445,14 +449,16 @@ describe('FormComponentHandle.replaceDefinition', () => {
 
     await replace(formRef, definition([textInput('firstName', 'Given name'), lastName]));
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').errors).toEqual(['Not a name']);
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.errors).toEqual([
+      'Not a name',
+    ]);
 
     await replace(
       formRef,
       definition([textInput('givenName', 'Given name', { path: 'firstName' }), lastName]),
     );
 
-    expect(lastHookOutput<InputHookOutput<string>>('givenName').errors).toEqual([]);
+    expect(lastHookOutput<InputHookOutput<string>>('givenName').templateData.errors).toEqual([]);
   });
 
   it('shows a new definition with an expression error in one widget at once, with the fallback in the place of that widget', async () => {
@@ -1234,7 +1240,7 @@ describe('a call before the form of a new config has started', () => {
 
     // One render, so the input never showed the data of the config.
     expect(rendersOf('firstName')).toBe(1);
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Ada');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Ada');
   });
 
   it('mounts the widgets of the config while a kept definition waits for an error of the host', async () => {
@@ -1661,7 +1667,7 @@ describe('the functions that a widget hook returns', () => {
     await replace(formRef, formWithEvents('After'));
     await act(async () => onBlur());
 
-    expect(lastHookOutput<InputHookOutput<string>>('name').isTouched).toBe(true);
+    expect(lastHookOutput<InputHookOutput<string>>('name').templateData.touched).toBe(true);
     expect(stores.actionsByStore[0]).toContainEqual({
       type: 'ATTEMPT_VALIDATION',
       payload: { reason: 'blur', path: 'name', uid: 'name' },
@@ -1702,8 +1708,8 @@ describe('the functions that a widget hook returns', () => {
     expect(requireHandle(formRef).getData()).toEqual({
       users: [{ name: 'Ada' }, { name: 'Grace' }],
     });
-    expect(lastHookOutput<InputHookOutput<string>>('name[0]').isTouched).toBe(false);
-    expect(lastHookOutput<InputHookOutput<string>>('name[1]').isTouched).toBe(true);
+    expect(lastHookOutput<InputHookOutput<string>>('name[0]').templateData.touched).toBe(false);
+    expect(lastHookOutput<InputHookOutput<string>>('name[1]').templateData.touched).toBe(true);
     expect(eventNames).toEqual(['usersChangedAfter']);
   });
 });

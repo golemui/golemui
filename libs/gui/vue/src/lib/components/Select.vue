@@ -7,17 +7,8 @@ import '@golemui/gui-components/select';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<string>;
-const {
-  uid,
-  formName,
-  errors,
-  value,
-  isTouched,
-  templateData,
-  onValueChanged,
-  onBlur,
-  injectValidationIssues,
-} = useInputWidget<OptionValue, SelectProps>(widget);
+const { uid, formName, templateData, onValueChanged, onBlur, injectValidationIssues } =
+  useInputWidget<OptionValue, SelectProps>(widget);
 
 const handleChange = (e: Event) => {
   injectValidationIssues(null);
@@ -52,12 +43,12 @@ onUnmounted(() => {
       :uid="uid"
       :id-prefix="formName"
       :label="templateData.label"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
       :required="required"
       :disabled="templateData.disabled"
       :readOnly="templateData.readonly"
-      :value="value"
+      :value="templateData.value"
       :hint="templateData.hint"
       :placeholder="templateData.placeholder"
       :autocomplete="templateData.autocomplete ?? undefined"

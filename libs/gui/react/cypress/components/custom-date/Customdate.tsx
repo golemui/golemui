@@ -4,8 +4,11 @@ import { useCallback } from 'react';
 
 export function Customdate(fieldInstance: WithWidget) {
   const field = fieldInstance.widget as InputWidget<string>;
-  const { uid, errors, value, isTouched, onValueChanged, onBlur, injectValidationIssues } =
-    useInputWidget<string, Record<string, any>>(field);
+  const { uid, templateData, onValueChanged, onBlur, injectValidationIssues } = useInputWidget<
+    string,
+    Record<string, any>
+  >(field);
+  const { value, errors, touched } = templateData;
 
   const injectIssues = useCallback(
     (ddmmyyyy: string) => {
@@ -56,7 +59,7 @@ export function Customdate(fieldInstance: WithWidget) {
     [onValueChanged, injectIssues],
   );
 
-  const showErrors = isTouched && errors && errors.length > 0;
+  const showErrors = touched && errors && errors.length > 0;
 
   return (
     <div className="gui-customdate">

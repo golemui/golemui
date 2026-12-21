@@ -7,17 +7,8 @@ import '@golemui/gui-components/file-upload';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<FileItem | null>;
-const {
-  uid,
-  formName,
-  errors,
-  value,
-  isTouched,
-  templateData,
-  onValueChanged,
-  onBlur,
-  injectValidationIssues,
-} = useInputWidget<FileItem | null, FileUploadProps>(widget);
+const { uid, formName, templateData, onValueChanged, onBlur, injectValidationIssues } =
+  useInputWidget<FileItem | null, FileUploadProps>(widget);
 
 const handleChange = (e: Event) =>
   onValueChanged((e as CustomEvent).detail.value as FileItem | null);
@@ -38,12 +29,12 @@ const required = computed(() => (templateData.value.validator as Validator)?.req
       :path="widget.path"
       :label="templateData.label"
       :hint="templateData.hint"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
       :required="required"
       :disabled="templateData.disabled"
       :readOnly="templateData.readonly"
-      :value="value ?? null"
+      :value="templateData.value ?? null"
       :dependencies="templateData.deps"
       :icon="templateData.icon"
       :accept="templateData.accept"

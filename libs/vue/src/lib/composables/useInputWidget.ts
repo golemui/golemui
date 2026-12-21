@@ -1,11 +1,16 @@
-import { type FormWidget, type InputWidget, widgetViewModel$ } from '@golemui/core';
+import {
+  type FormWidget,
+  type InputWidget,
+  type WidgetExtraProps,
+  widgetViewModel$,
+} from '@golemui/core';
 import { toDomId } from '@golemui/core/internals';
 import { onMounted, onScopeDispose, ref, type Ref } from 'vue';
 import { useVueFormContext } from '../provideFormContext.js';
 import { useLatestWidget } from './latest-widget.js';
 import { applyViewModelToTemplateData, type WithFlattenedProps } from './template-data.js';
 
-export interface UseInputWidgetReturn<T, ExtraProps extends Record<string, any>> {
+export interface UseInputWidgetReturn<T, ExtraProps extends WidgetExtraProps<'input'>> {
   uid: Ref<string>;
   /**
    * The form's `formName`. Every DOM id the widget renders starts with it, so two forms on one
@@ -18,9 +23,14 @@ export interface UseInputWidgetReturn<T, ExtraProps extends Record<string, any>>
    * up.
    */
   domId: string;
-  value: Ref<T | undefined>;
   templateData: Ref<
     WithFlattenedProps<InputWidget<T, string>, ExtraProps> & {
+      /** The data at the widget's path. */
+      value?: T;
+      /** The errors to show: empty until the input is touched. */
+      errors: string[];
+      /** Whether the input is touched and may show its errors. */
+      touched?: boolean;
       /**
        * Repeater inputs only: one row layout node per row of the array value, uid and path
        * already indexed.
@@ -28,8 +38,6 @@ export interface UseInputWidgetReturn<T, ExtraProps extends Record<string, any>>
       rows?: FormWidget<string>[];
     }
   >;
-  errors: Ref<string[]>;
-  isTouched: Ref<boolean | undefined>;
   onValueChanged: (newValue: T) => void;
   /**
    * Repeater inputs only: writes the rows after the control removed the row at `index`. The touched
@@ -41,29 +49,27 @@ export interface UseInputWidgetReturn<T, ExtraProps extends Record<string, any>>
   injectValidationIssues: (issues: string[] | null) => void;
 }
 
-export function useInputWidget<T, ExtraProps extends Record<string, any> = Record<string, any>>(
-  widget: InputWidget<T, string>,
-): UseInputWidgetReturn<T, ExtraProps> {
+export function useInputWidget<
+  T,
+  ExtraProps extends WidgetExtraProps<'input'> = Record<string, any>,
+>(widget: InputWidget<T, string>): UseInputWidgetReturn<T, ExtraProps> {
   const formContext = useVueFormContext();
   // A new definition can give this widget a new object: events and store paths use the latest.
   const latestWidget = useLatestWidget(widget);
   const uid = ref(widget.uid);
-  const value = ref<T | undefined>(undefined) as Ref<T | undefined>;
-  const errors = ref<string[]>([]);
-  const isTouched = ref<boolean | undefined>(undefined);
-  const templateData = ref({}) as UseInputWidgetReturn<T, ExtraProps>['templateData'];
+  const templateData = ref({ errors: [] }) as UseInputWidgetReturn<T, ExtraProps>['templateData'];
 
   const viewModelSub = formContext.store.state$
     .pipe(widgetViewModel$<T>(widget.uid))
     .subscribe((viewModel) => {
-      value.value = viewModel.value;
-      // `errors` is shared between widgets while the form is untouched, so never write into it.
-      errors.value = viewModel.errors;
-      isTouched.value = viewModel.touched;
-      applyViewModelToTemplateData(templateData, viewModel, formContext.dependencies, (vm) =>
+      applyViewModelToTemplateData(templateData, viewModel, formContext.dependencies, (vm) => ({
+        value: vm.value,
+        // `errors` is shared between widgets while the form is untouched, so never write into it.
+        errors: vm.errors,
+        touched: vm.touched,
         // Keep the last rows while hidden, the view model empties them.
-        vm.widget !== undefined ? { rows: vm.rows } : {},
-      );
+        ...(vm.widget !== undefined ? { rows: vm.rows } : {}),
+      }));
     });
 
   onMounted(() => formContext.emitEvent('load', latestWidget()));
@@ -125,10 +131,7 @@ export function useInputWidget<T, ExtraProps extends Record<string, any> = Recor
     uid,
     formName: formContext.formName,
     domId: toDomId(formContext.formName, widget.uid),
-    value,
     templateData,
-    errors,
-    isTouched,
     onValueChanged,
     onRowRemoved,
     onFilter,

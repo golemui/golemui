@@ -123,7 +123,12 @@ export abstract class BaseWidgetAdapter<F extends FormWidget> {
             lang: viewModel.lang,
             deps: this.context.dependencies,
           };
-          assertNoPropCollisions(calculatedWidget.uid, calculatedWidget.props, obj);
+          assertNoPropCollisions(
+            calculatedWidget.uid,
+            calculatedWidget.props,
+            obj,
+            calculatedWidget.kind,
+          );
           next = { ...obj, ...calculatedWidget.props };
         }
         if (extraFields) {

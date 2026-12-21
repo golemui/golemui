@@ -1,14 +1,20 @@
 import { Injectable, signal } from '@angular/core';
-import { type FormWidget, type LayoutTemplateData, type LayoutWidget } from '@golemui/core';
+import {
+  type FormWidget,
+  type LayoutTemplateData,
+  type LayoutWidget,
+  type WidgetExtraProps,
+} from '@golemui/core';
 import { BaseWidgetAdapter } from './base-widget.adapter';
 
 @Injectable()
 export class LayoutWidgetAdapter<
-  ExtraProps extends Record<string, any>,
+  ExtraProps extends WidgetExtraProps<'layout'>,
 > extends BaseWidgetAdapter<LayoutWidget> {
-  templateData = signal<LayoutTemplateData & ExtraProps>({
+  // `children` is a field of the engine, never a prop.
+  templateData = signal<LayoutTemplateData & Omit<ExtraProps, 'children'>>({
     children: [] as FormWidget<string>[],
-  } as LayoutTemplateData & ExtraProps);
+  } as LayoutTemplateData & Omit<ExtraProps, 'children'>);
 
   init(widget: LayoutWidget) {
     this.setWidget(widget);
@@ -25,7 +31,7 @@ export class LayoutWidgetAdapter<
     );
   }
 
-  change<T>(detail?: T) {
+  onChange<T>(detail?: T) {
     if (!this.belongsToCurrentForm()) {
       return;
     }
