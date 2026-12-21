@@ -146,8 +146,11 @@ describe('gui-chart', () => {
         expect(theme.colors).to.have.length(12);
         expect(theme.colors[0]).to.equal(page.getPropertyValue('--gui-intent-primary').trim());
         expect(theme.colors[1]).to.equal('#123456');
-        // Seven to twelve are shades of one to six, resolved to colors every library reads.
-        for (const color of theme.colors.slice(6)) expect(color).to.match(/^rgb\(\d+, \d+, \d+\)$/);
+        // Seven to twelve are shades of one to six, resolved to colors every library reads: Chrome
+        // gives `rgb()`, Firefox `#rrggbb`. Never the `color-mix()` of the stylesheet.
+        for (const color of theme.colors.slice(6)) {
+          expect(color).to.match(/^(#[\da-f]{6}|rgb\(\d+, \d+, \d+\))$/);
+        }
         expect(new Set(theme.colors)).to.have.property('size', 12);
         expect(theme.text).to.equal(page.getPropertyValue('--gui-text-secondary').trim());
         expect(theme.grid).to.equal(page.getPropertyValue('--gui-border-subtle').trim());
