@@ -166,15 +166,15 @@ describe('control boundaries (WCAG 1.4.11)', () => {
         });
       });
 
-      // A series is told apart by its color alone, so each one in the palette the element gives
-      // its renderer needs 3:1 against the page, and the axis labels, small text, 4.5:1.
+      // A series, or a slice, is told apart by its color alone, so each of the twelve the element
+      // gives its renderer needs 3:1 against the page, and the axis labels, small text, 4.5:1.
       it('gui-chart: each series color reaches 3:1 against the page, and the text 4.5:1', () => {
         cy.mount(html`<gui-chart caption="Revenue"></gui-chart>`);
 
         cy.get('gui-chart .gui-chart').should(([figure]) => {
           const page = toRgb(getComputedStyle(document.body).backgroundColor, [255, 255, 255]);
           const style = getComputedStyle(figure);
-          for (let index = 1; index <= 6; index++) {
+          for (let index = 1; index <= 12; index++) {
             const color = style.getPropertyValue(`--_chart-color-${index}`).trim();
             expect(contrast(toRgb(color, page), page), `series ${index}`).to.be.gte(3);
           }

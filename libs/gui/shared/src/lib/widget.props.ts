@@ -953,7 +953,7 @@ export type TableProps = {
 };
 
 /** The kind of chart a chart widget draws. */
-export type ChartWidgetType = 'bar' | 'line' | 'area';
+export type ChartWidgetType = 'bar' | 'line' | 'area' | 'pie';
 
 /** A chart's series: the key of each row whose value it draws, and its name in the legend. */
 export type ChartWidgetSeries = {
@@ -964,15 +964,18 @@ export type ChartWidgetSeries = {
 };
 
 export type ChartProps = {
-  /** The kind of chart: `bar`, `line` or `area`. */
+  /**
+   * The kind of chart: `bar`, `line`, `area` or `pie`. A pie draws a slice per row, sized by the
+   * first series, and always shows its legend.
+   */
   chartType: ChartWidgetType;
   /** The chart's name, shown below it. Screen readers announce it with the chart. */
   caption: Localizable;
   /** The rows, in order: one category each. */
   rows: TableRow[];
-  /** The key of each row that holds its category, shown along the axis. */
+  /** The key of each row that holds its category: shown along the axis, or as a slice's label. */
   x: string;
-  /** The series, in order. The legend shows when there are two or more. */
+  /** The series, in order. The legend shows with two or more. A pie draws the first series. */
   series: ChartWidgetSeries[];
   /** The proportions of the chart's box. Defaults to `16/9`. */
   ratio?: ImageRatio;

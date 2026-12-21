@@ -62,6 +62,42 @@ const definitions: Record<string, Definition> = {
         direct: random(5_000, 30_000),
       })),
   },
+  channels: {
+    chartType: 'pie',
+    caption: 'Sales by channel',
+    ratio: '4/3',
+    x: 'channel',
+    series: [{ key: 'sales', name: 'Sales' }],
+    // Fax sells nothing: a zero draws no slice.
+    rows: () => [
+      { channel: 'Web', sales: random(40, 60) },
+      { channel: 'Shops', sales: random(20, 40) },
+      { channel: 'Phone', sales: random(10, 20) },
+      { channel: 'Fax', sales: 0 },
+    ],
+  },
+  regions: {
+    chartType: 'pie',
+    caption: 'Customers by region',
+    ratio: '1/1',
+    x: 'region',
+    series: [{ key: 'customers', name: 'Customers' }],
+    rows: () =>
+      [
+        'North',
+        'South',
+        'East',
+        'West',
+        'Centre',
+        'Islands',
+        'Coast',
+        'Valley',
+        'Hills',
+        'Lakes',
+        'Plains',
+        'Forest',
+      ].map((region) => ({ region, customers: random(100, 900) })),
+  },
 };
 
 const renderers: [string, ChartRenderer][] = [

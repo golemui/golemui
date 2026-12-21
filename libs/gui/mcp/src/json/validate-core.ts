@@ -6,7 +6,7 @@ import {
 } from '../shared/lint/reactive-expressions.js';
 import { lintBooleanValidators } from '../shared/lint/boolean-validator.js';
 import { lintCardRegions } from '../shared/lint/card-regions.js';
-import { lintChartKeys } from '../shared/lint/chart-keys.js';
+import { lintChartKeys, lintPieSeries } from '../shared/lint/chart-keys.js';
 import { lintStringInterpolations, type InterpolationFinding } from './string-interpolation.js';
 
 export type ValidateInput = {
@@ -45,6 +45,14 @@ export function runValidation(
       keyword: 'booleanValidator',
     }),
   );
+
+  // A pie draws the first series only. The chart still draws, so these are warnings.
+  const pieSeriesWarnings = lintPieSeries(input.formDefinition).map<FormattedError>((f) => ({
+    path: f.path,
+    message: f.message,
+    suggestion: f.suggestion,
+    keyword: 'pieSeries',
+  }));
 
   // The form rejects these expressions at runtime, so they are hard errors here, after the
   // schema errors.
@@ -92,7 +100,7 @@ export function runValidation(
   return {
     valid: errors.length === 0,
     errors,
-    warnings: [...warnings, ...booleanValidatorWarnings],
+    warnings: [...warnings, ...booleanValidatorWarnings, ...pieSeriesWarnings],
     expressionWarnings: expressionFindings.filter((f) => f.failsAtRuntime !== true),
     interpolationWarnings: interpolationFindings.filter((f) => f.failsAtRuntime !== true),
   };
