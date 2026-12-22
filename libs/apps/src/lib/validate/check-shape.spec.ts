@@ -2,7 +2,13 @@ import Ajv2020 from 'ajv/dist/2020';
 import { describe, expect, it } from 'vitest';
 import type { AppPropShape } from '../catalog/app-catalog';
 import type { NamedShapes, ShapeProblem } from './check-shape';
-import { allowsSomeText, fitsShape, reportShapeProblems } from './check-shape';
+import {
+  allowsSomeText,
+  fitsShape,
+  reportShapeProblems,
+  reportShapeProblemsOfData,
+  shapeReader,
+} from './check-shape';
 
 const MENU_ITEM: AppPropShape = {
   type: 'object',
@@ -1265,6 +1271,65 @@ const PARITY_VALUES: readonly unknown[] = [
   { label: 'a', child: { label: 5 } },
   { label: 'a', child: 'b' },
 ];
+
+describe('reportShapeProblemsOfData', () => {
+  function problemsOfData(value: unknown, shape: AppPropShape): ShapeProblem[] {
+    const problems: ShapeProblem[] = [];
+    reportShapeProblemsOfData(value, shape, NAMED_SHAPES, new Map(), (problemOf) => {
+      problems.push(problemOf());
+    });
+    return problems;
+  }
+
+  it.each<[unknown, AppPropShape]>([
+    ['{{ 1 }}', { type: 'number' }],
+    ['a {{', { type: 'string', pattern: '^[0-9]*$' }],
+    [{ size: '{{ 1 }}' }, { properties: { size: { type: 'number' } } }],
+    [['{{ 1 }}', 2], { items: { type: 'number' } }],
+    ['{{ 1 }}', { $ref: '#/$defs/size' }],
+    [
+      { a: '{{ 1 }}' },
+      { anyOf: [{ type: 'null' }, { type: 'object', properties: { a: { type: 'integer' } } }] },
+    ],
+  ])('reports no problem for %j, because the text has a `{{`', (value, shape) => {
+    expect(problemsOfData(value, shape)).toEqual([]);
+    // The check of a prop reports the same value.
+    expect(problemsOf(value, shape)).not.toEqual([]);
+  });
+
+  it('reports the problems beside a text with a `{{`', () => {
+    const shape: AppPropShape = {
+      properties: { a: { type: 'number' }, b: { type: 'number' } },
+    };
+
+    expect(problemsOfData({ a: '{{ 1 }}', b: 'x' }, shape)).toEqual(
+      problemsOf({ a: 1, b: 'x' }, shape),
+    );
+  });
+});
+
+describe('shapeReader', () => {
+  it('gives the answer of `fitsShape`, and accepts a text with a `{{` for every shape', () => {
+    const fits = shapeReader(NAMED_SHAPES, new Map());
+
+    expect(fits({ a: 'auto' }, { $ref: '#/$defs/objectWithSize' })).toBe(true);
+    expect(fits({ a: 'x' }, { $ref: '#/$defs/objectWithSize' })).toBe(false);
+    expect(fits({ a: '{{ x }}' }, { $ref: '#/$defs/objectWithSize' })).toBe(true);
+    expect(fits('{{ x }}', { type: 'number' })).toBe(true);
+  });
+
+  it('keeps its answers for the values inside a value', () => {
+    const { value, reads } = nestedValue(12, { kind: 'column' });
+    const fits = shapeReader(NAMED_SHAPES, new Map());
+    const node: AppPropShape = { $ref: '#/$defs/node' };
+
+    expect(fits(value, node)).toBe(true);
+    const readsOfFirstCall = reads.count;
+    expect(fits(value, node)).toBe(true);
+
+    expect(reads.count).toBe(readsOfFirstCall);
+  });
+});
 
 describe('allowsSomeText', () => {
   const namedShapes: NamedShapes = { name: { type: 'string' }, size: { type: 'integer' } };
