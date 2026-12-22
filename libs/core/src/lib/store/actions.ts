@@ -181,6 +181,11 @@ export type OVERRIDE_WIDGET_PROP = {
   payload: { path: DotPath; prop: string; value: any } | { uid: string; prop: string; value: any };
 };
 
+/**
+ * Sets the health of the form. An error that the derive does not own, such as a code of the host,
+ * stops the derive. `{ status: 'ok' }` after such an error computes the changes that came in that
+ * time.
+ */
 export type SET_FORM_HEALTH = {
   type: 'SET_FORM_HEALTH';
   payload: { formHealth: FormHealth };
@@ -221,7 +226,8 @@ export type VALIDATE_ALL = {
  *
  * @param payload.reportedByWidget Set by a widget that reports the issue itself, such as a rejected
  * date. A row removal leaves this issue at its position, because rejected text stays in the web
- * component at that position. An issue without this flag moves with its row.
+ * component at that position. An issue without this flag moves with its row. `SET_DATA` with
+ * another value at the path removes an issue with this flag, and keeps an issue without it.
  */
 export type INJECT_VALIDATION_ISSUES = {
   type: 'INJECT_VALIDATION_ISSUES';

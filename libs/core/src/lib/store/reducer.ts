@@ -173,8 +173,9 @@ export const reducer = ({
         return deriveAndValidateAppearingInputs(setWidgetData(state, action));
 
       case 'SET_LANGUAGE': {
-        // A language change does not change the data, the states or the flags, so there is no
-        // derive. It translates the validation messages, then it resolves the translated props.
+        // A language change evaluates no state and no condition, also not one that reads the text
+        // of a message. It translates the validation messages, then it resolves the translated
+        // props.
         const translated = translateValidationMessages(setLanguage(state, action), validate);
         const next = applyWidgetPropsAgain(translated);
         // A translation that throws, or that works again, can change which widgets stop the
@@ -205,9 +206,13 @@ export const reducer = ({
 
       case 'SET_FORM_HEALTH': {
         const next = setFormHealth(state, action);
-        // The error of before can have stopped the derive of a definition that waits.
-        return (state.pendingDefinition !== undefined || state.pendingRowInstances !== undefined) &&
-          next.formHealth.status === 'ok'
+        // The state can have changes that no derive computed, because the error of before stopped
+        // the derive.
+        const hasChangesToCompute =
+          erroredOutsideDerive(state) ||
+          state.pendingDefinition !== undefined ||
+          state.pendingRowInstances !== undefined;
+        return hasChangesToCompute && next.formHealth.status === 'ok'
           ? deriveAndValidateAppearingInputs(next)
           : next;
       }
@@ -235,7 +240,10 @@ export const reducer = ({
           return injected;
         }
         // The app can inject the issues of a row before it adds the row, so the derive keeps them.
-        return deriveAndValidateAppearingInputs(injected, deriveAndKeepEntries);
+        // A derive that can show a new definition drops the entries of the inputs that it removed.
+        return injected.pendingDefinition === undefined
+          ? deriveAndValidateAppearingInputs(injected, deriveAndKeepEntries)
+          : deriveAndValidateAppearingInputs(injected);
       }
 
       default:
@@ -443,9 +451,10 @@ function deriveWithPendingDefinition(state: State, derive: (state: State) => Sta
 }
 
 /**
- * The paths of the visible, untouched inputs that are new, were hidden before this derive, or
- * have another path than before. An instance is new when the tree before has no instance with
- * its uid.
+ * The paths of the visible inputs that are new, were hidden before this derive, or have another
+ * path than before, without the touched inputs that have a validation result. An injected issue
+ * touches a path with no validation, also before the input exists. An instance is new when the
+ * tree before has no instance with its uid.
  *
  * @param hasNewWidgets - True when the tree before was built for the compiled widgets of
  *   another definition. Only such a definition gives the input of a uid another path.
@@ -462,7 +471,11 @@ function pathsOfInputsAppearingIn(
   const previousByUid = instancesByUid(previousInstances);
   const appearing: DotPath[] = [];
   forEachInstance(next.instances.root, ({ uid, path, calculated }) => {
-    if (path === undefined || calculated === undefined || next.touchedControls[path] === true) {
+    if (path === undefined || calculated === undefined) {
+      return;
+    }
+    const hasResult = Object.prototype.hasOwnProperty.call(next.validations, path);
+    if (hasResult && next.touchedControls[path] === true) {
       return;
     }
     const previous = previousByUid.get(uid);

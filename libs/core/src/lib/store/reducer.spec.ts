@@ -1716,6 +1716,63 @@ describe('reducer end-to-end', () => {
       });
     });
 
+    it('drops an injected issue on a path no input owns when the data changes', () => {
+      const injected = drive([
+        init(makeValidationDrivenFormDef()),
+        setData({ firstName: 'Joan' }),
+        inject('ghost', ['unknown']),
+        inject('firstName', ['taken']),
+      ]);
+      expect(injected.injectedValidations).toEqual({ ghost: ['unknown'], firstName: ['taken'] });
+
+      const reduce = makeReducer();
+      const state = reduce(injected, setData({ firstName: 'Ada' }));
+
+      expect(state.injectedValidations).toEqual({ firstName: ['taken'] });
+    });
+
+    it('sees a change that the app made in the array of its last issues', () => {
+      const reduce = makeReducer();
+      const issues: string[] = ['taken'];
+      const taken = drive([
+        init(makeBaseFormDef()),
+        setData(validData),
+        inject('firstName', issues),
+      ]);
+
+      issues.length = 0;
+      const cleared = reduce(taken, inject('firstName', issues));
+      expect(cleared.expressionScopeErrors).toEqual({});
+      expect(cleared.isFormValid).toBe(true);
+
+      issues.push('taken');
+      const takenAgain = reduce(cleared, inject('firstName', issues));
+      expect(takenAgain.expressionScopeErrors).toEqual({ firstName: ['taken'] });
+      expect(takenAgain.isFormValid).toBe(false);
+    });
+
+    it.each([
+      ['removes', ['taken'], null, {}, true],
+      ['injects', null, ['taken'], { firstName: ['taken'] }, false],
+    ])(
+      'computes the issue that the app %s during an error of the host when the host clears it',
+      (_name, issuesBefore, issuesDuringError, $errors, isFormValid) => {
+        const hostHealth = { status: 'errored', code: 60, message: 'The host set this' } as const;
+        const state = drive([
+          init(makeBaseFormDef()),
+          setData(validData),
+          inject('firstName', issuesBefore),
+          { type: 'SET_FORM_HEALTH', payload: { formHealth: hostHealth } },
+          inject('firstName', issuesDuringError),
+          { type: 'SET_FORM_HEALTH', payload: { formHealth: { status: 'ok' } } },
+        ]);
+
+        expect(state.formHealth).toEqual({ status: 'ok' });
+        expect(state.expressionScopeErrors).toEqual($errors);
+        expect(state.isFormValid).toBe(isFormValid);
+      },
+    );
+
     it('keeps a health that only the host can clear', () => {
       const hostHealth = { status: 'errored', code: 60, message: 'The host set this' } as const;
       const state = drive([
@@ -2182,6 +2239,23 @@ describe('reducer end-to-end', () => {
       expect(state.data).toEqual({ age: 10 });
       expect(state.instances).toBe(frozen.instances);
       expect(state.currentStates).toEqual(['adult']);
+    });
+
+    it('computes the data that came during an error of the host when the host clears it', () => {
+      const state = drive([
+        init(makeBaseFormDef()),
+        setData({ age: 10 }),
+        {
+          type: 'SET_FORM_HEALTH',
+          payload: { formHealth: { status: 'errored', code: 60, message: 'No server' } },
+        },
+        setData({ age: 21 }),
+        { type: 'SET_FORM_HEALTH', payload: { formHealth: { status: 'ok' } } },
+      ]);
+
+      expect(state.formHealth).toEqual({ status: 'ok' });
+      expect(state.currentStates).toEqual(['adult']);
+      expect(calculatedByUid(state)).toHaveProperty('bio');
     });
 
     it('SET_FORM_HEALTH sets the status without running any stage', () => {
@@ -3095,6 +3169,20 @@ describe('reducer end-to-end', () => {
 
       expect(state.touchedControls['users.1.name']).toBe(true);
       expect(state.validations['users.1.name']).toEqual(['required']);
+      expect(state.isFormValid).toBe(false);
+    });
+
+    it('validates the input of a new row whose issue the app injected before it added the row', () => {
+      const state = drive([
+        init(makeRequiredRowsFormDef()),
+        setData({ users: [] }),
+        validateAllAction,
+        { type: 'INJECT_VALIDATION_ISSUES', payload: { path: 'users.0.name', issues: ['taken'] } },
+        setData({ users: [{}] }),
+        { type: 'INJECT_VALIDATION_ISSUES', payload: { path: 'users.0.name', issues: null } },
+      ]);
+
+      expect(state.validations['users.0.name']).toEqual(['required']);
       expect(state.isFormValid).toBe(false);
     });
 
@@ -6604,23 +6692,6 @@ describe('reducer end-to-end', () => {
       expect(decodedWidgetsByUid(state)).not.toHaveProperty('nickname');
       expect(state.data).toEqual(oldData);
       expect(pruneHiddenData(state)).toEqual(oldData);
-    });
-  });
-
-  describe('injected issues and the derive', () => {
-    it('drops an injected issue on a path no input owns at the next derive', () => {
-      const injected = drive([
-        init(makeValidationDrivenFormDef()),
-        setData({ firstName: 'Joan' }),
-        { type: 'INJECT_VALIDATION_ISSUES', payload: { path: 'ghost', issues: ['unknown'] } },
-        { type: 'INJECT_VALIDATION_ISSUES', payload: { path: 'firstName', issues: ['taken'] } },
-      ]);
-      expect(injected.injectedValidations).toEqual({ ghost: ['unknown'], firstName: ['taken'] });
-
-      const reduce = makeReducer();
-      const state = reduce(injected, setData({ firstName: 'Ada' }));
-
-      expect(state.injectedValidations).toEqual({ firstName: ['taken'] });
     });
   });
 

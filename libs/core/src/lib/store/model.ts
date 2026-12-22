@@ -94,15 +94,15 @@ export type State = {
 
   /**
    * The paths in `injectedValidations` whose issue a widget reported itself. A row removal leaves
-   * these issues at their position.
+   * these issues at their position, and `SET_DATA` removes them when it changes the value.
    */
   widgetReportedIssuePaths: Record<DotPath, true>;
 
   /**
-   * Calculated on each derive, on each injected issue and on each language change. It reads
-   * `validations` and `injectedValidations`, and only the paths of visible inputs count. It is
-   * also `false` while a widget has an error and no computed widget, and that widget is an input
-   * or has a visible input below it.
+   * Calculated on each derive and on each language change. It reads `validations` and
+   * `injectedValidations`, and only the paths of visible inputs count. It is also `false` while a
+   * widget has an error and no computed widget, and that widget is an input or has a visible input
+   * below it.
    */
   isFormValid: boolean;
 
