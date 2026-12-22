@@ -37,7 +37,7 @@ describe('Chart schema validation', () => {
 
   describe('Valid configurations', () => {
     it('validates a minimal chart of each type, and one with no rows', () => {
-      for (const chartType of ['bar', 'line', 'area'] as const) {
+      for (const chartType of ['bar', 'line', 'area', 'pie'] as const) {
         for (const each of [rows, []]) {
           const formDef = golemForm().create({
             form: [
@@ -118,8 +118,8 @@ describe('Chart schema validation', () => {
             kind: 'display',
             type: 'chart',
             props: {
-              // @ts-expect-error Expected, there is no pie chart.
-              chartType: 'pie',
+              // @ts-expect-error Expected, there is no donut chart.
+              chartType: 'donut',
               caption: 'Revenue',
               rows,
               x: 'quarter',

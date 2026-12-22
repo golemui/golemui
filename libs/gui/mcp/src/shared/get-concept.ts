@@ -1094,7 +1094,9 @@ const HOST_SERVICES_CONCEPT: GetConceptResult = {
       "the chart in `element` with the host's library and returns `{ update, resize?, destroy }`. " +
       '`spec` holds `chartType`, `rows`, `x` and `series`; `context` holds the theme colours and ' +
       'font, the locale, the direction and `onSelect`, which the renderer calls when the user picks ' +
-      "a point. Pass a function, `charts: () => import('./charts').then((m) => m.renderer)`, to " +
+      'a point. `chartType` is `bar`, `line`, `area` or `pie`, so the renderer draws all four: a pie ' +
+      'has a slice per row, labelled by `x` and sized by the first series, a colour per slice and ' +
+      "its legend, and no axes. Pass a function, `charts: () => import('./charts').then((m) => m.renderer)`, to " +
       'load the library only when a chart renders.',
     'Never put a `File` object in the form value — the value is the plain envelope the widget ' +
       'builds from the `upload` result; form events and submit payloads deep-clone data, which ' +

@@ -2,19 +2,19 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://golemui.com/schemas/gui/components/chart.schema.json",
   "title": "Chart Widget",
-  "description": "A bar, line or area chart of rows written in the definition or read from the form data, in a box of fixed proportions with a caption. The host draws it with its own charts library, through `dependencies.charts`.",
+  "description": "A bar, line, area or pie chart of rows written in the definition or read from the form data, in a box of fixed proportions with a caption. The host draws it with its own charts library, through `dependencies.charts`.",
   "type": "object",
   "$defs": {
     "chartTypeProp": {
       "anyOf": [
         {
-          "enum": ["bar", "line", "area"]
+          "enum": ["bar", "line", "area", "pie"]
         },
         {
           "$ref": "../core/common.schema.json#/$defs/oneTemplate"
         }
       ],
-      "description": "The kind of chart: `bar`, `line` or `area`."
+      "description": "The kind of chart: `bar`, `line`, `area` or `pie`. A pie draws a slice per row, sized by the first series, and always shows its legend."
     },
     "captionProp": {
       "$ref": "../core/common.schema.json#/$defs/localizable",
@@ -40,7 +40,7 @@
     "xProp": {
       "type": "string",
       "minLength": 1,
-      "description": "The key of each row that holds its category, shown along the axis."
+      "description": "The key of each row that holds its category, shown along the axis, or as the label of a slice of a pie."
     },
     "seriesProp": {
       "anyOf": [
@@ -55,7 +55,7 @@
           "$ref": "../core/common.schema.json#/$defs/oneTemplate"
         }
       ],
-      "description": "The series, in order. The legend shows when there are two or more."
+      "description": "The series, in order. The legend shows when there are two or more. A pie draws the first series."
     },
     "ratioProp": {
       "anyOf": [

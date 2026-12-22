@@ -1125,6 +1125,25 @@ describe('json_validate_form_definition', () => {
       expect(chartErrors(r)).toEqual([]);
       expect(r.valid).toBe(true);
     });
+
+    it('warns about a pie with more than one series, which still draws', () => {
+      const r = validateFormDefinition(
+        chart({
+          chartType: 'pie',
+          rows: [{ quarter: 'Q1', y2025: 12, y2026: 14 }],
+          series: [
+            { key: 'y2025', name: '2025' },
+            { key: 'y2026', name: '2026' },
+          ],
+        }),
+      );
+
+      expect(r.valid).toBe(true);
+      expect(r.errors).toEqual([]);
+      expect(r.warnings).toEqual([
+        expect.objectContaining({ path: '/form/0/props/series', keyword: 'pieSeries' }),
+      ]);
+    });
   });
 
   describe('boolean validator semantics (the mandatory-checkbox trap)', () => {

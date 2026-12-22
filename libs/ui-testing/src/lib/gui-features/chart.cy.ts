@@ -145,6 +145,54 @@ export const runChartComponentTests = (baseMountFn: MountComponentFn) => {
       cy.wrap(charts).its('mounts').should('have.length', 1);
     });
 
+    it('gives the renderer a pie, and sends the click form event with the slice', () => {
+      const charts = fakeRenderer();
+      const formEvent = cy.stub().as('formEvent');
+      const sales = [
+        { channel: 'Web', sales: 52 },
+        { channel: 'Shops', sales: 31 },
+      ];
+      mountFn({
+        dependencies: { charts },
+        formEvent,
+        formDef: defineForm({
+          form: [
+            chartWidget(
+              {
+                chartType: 'pie',
+                ratio: '1/1',
+                rows: sales,
+                x: 'channel',
+                series: [{ key: 'sales', name: 'Sales' }],
+              },
+              { on: { click: 'pickChannel' } },
+            ),
+          ],
+        }),
+      });
+
+      figure().should('have.class', 'gui-chart--ratio-1-1');
+      figure().find('.fake-chart').should('have.attr', 'data-type', 'pie');
+      cy.wrap(charts).should(({ mounts }) =>
+        expect(mounts[0]?.spec).to.deep.equal({
+          chartType: 'pie',
+          rows: sales,
+          x: 'channel',
+          series: [{ key: 'sales', name: 'Sales' }],
+        }),
+      );
+      figure().find('[data-point="1-sales"]').click();
+      cy.get('@formEvent').should(() => {
+        const events = eventsNamed(formEvent, 'pickChannel');
+        expect(events).to.have.length(1);
+        expect(events[0].detail).to.deep.equal({
+          row: 1,
+          seriesKey: 'sales',
+          value: 31,
+        } satisfies ChartSelectDetail);
+      });
+    });
+
     it('gives the renderer the rows that a `{{ }}` reads from the form data, and again when they change', () => {
       const charts = fakeRenderer();
       mountFn({

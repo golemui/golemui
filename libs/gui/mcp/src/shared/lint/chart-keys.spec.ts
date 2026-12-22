@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lintChartKeys } from './chart-keys';
+import { lintChartKeys, lintPieSeries } from './chart-keys';
 
 // Run: npx vitest run --config libs/gui/mcp/vite.config.ts src/shared/lint/chart-keys.spec.ts
 
@@ -118,5 +118,51 @@ describe('lintChartKeys', () => {
     });
 
     expect(findings.map((finding) => finding.path)).toEqual(['/form/0/children/0/props/x']);
+  });
+});
+
+describe('lintPieSeries', () => {
+  const twoSeries = [
+    { key: 'y2025', name: '2025' },
+    { key: 'y2026', name: '2026' },
+  ];
+
+  it('gives no finding for a pie with one series, or a bar chart with two', () => {
+    expect(lintPieSeries(chartWith({ chartType: 'pie' }))).toEqual([]);
+    expect(lintPieSeries(chartWith({ series: twoSeries }))).toEqual([]);
+  });
+
+  it('reports a pie with more than one series, at its series', () => {
+    const findings = lintPieSeries(chartWith({ chartType: 'pie', series: twoSeries }));
+
+    expect(findings).toEqual([
+      {
+        path: '/form/0/props/series',
+        message:
+          'The chart "revenue" is a pie with 2 series in `series`, but a pie draws the first series only, "y2025": the others are not in the chart.',
+        suggestion: 'Keep one series in `series`, or use a `bar` chart to compare the series.',
+      },
+    ]);
+  });
+
+  it('checks each state with its own chart type and series', () => {
+    const findings = lintPieSeries(
+      chartWith({ 'chartType.shares': 'pie', 'series.compact': twoSeries }),
+    );
+    expect(findings).toEqual([]);
+
+    const inState = lintPieSeries(chartWith({ 'chartType.shares': 'pie', series: twoSeries }));
+    expect(inState).toHaveLength(1);
+    expect(inState[0].path).toBe('/form/0/props/series');
+    expect(inState[0].message).toContain('in the state "shares"');
+  });
+
+  it('skips a chart type or series from the data', () => {
+    expect(lintPieSeries(chartWith({ chartType: '{{ $form.kind }}', series: twoSeries }))).toEqual(
+      [],
+    );
+    expect(lintPieSeries(chartWith({ chartType: 'pie', series: '{{ $form.series }}' }))).toEqual(
+      [],
+    );
   });
 });

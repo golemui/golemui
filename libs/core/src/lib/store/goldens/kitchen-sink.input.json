@@ -2120,6 +2120,40 @@
                 }
               },
               {
+                "uid": "channelsChart",
+                "kind": "display",
+                "type": "chart",
+                "on": {
+                  "click": "chartPointPicked"
+                },
+                "props": {
+                  "chartType": "pie",
+                  "caption": "Sales by channel, in percent",
+                  "ratio": "4/3",
+                  "rows": [
+                    {
+                      "channel": "Web",
+                      "sales": 52
+                    },
+                    {
+                      "channel": "Shops",
+                      "sales": 31
+                    },
+                    {
+                      "channel": "Phone",
+                      "sales": 17
+                    }
+                  ],
+                  "x": "channel",
+                  "series": [
+                    {
+                      "key": "sales",
+                      "name": "Sales"
+                    }
+                  ]
+                }
+              },
+              {
                 "kind": "layout",
                 "type": "grid",
                 "props": {
