@@ -5,7 +5,9 @@ import {
   type Diagnostic,
   type FormWidgetJson,
   type JsonSchema,
+  type Localizable,
   type Preset,
+  type Rule,
 } from './types';
 
 /**
@@ -13,7 +15,13 @@ import {
  * objects and tuples, lists for arrays, a choice for enums and one input per scalar type.
  */
 const fakePreset = (overrides: Partial<Preset> = {}): Preset => {
-  const preset: Preset = {
+  const group = (children: FormWidgetJson[], title?: Localizable): FormWidgetJson => ({
+    kind: 'layout',
+    type: 'group',
+    children,
+    props: { title },
+  });
+  return {
     name: 'fake',
     rules: [
       {
@@ -33,13 +41,12 @@ const fakePreset = (overrides: Partial<Preset> = {}): Preset => {
       {
         name: 'object',
         when: (node) => node.type === 'object',
-        build: (node, context) =>
-          preset.group(context.buildChildren(node), { title: context.label(node) }),
+        build: (node, context) => group(context.buildChildren(node), context.label(node)),
       },
       {
         name: 'tuple',
         when: (node) => node.type === 'array' && Array.isArray(node.schema['prefixItems']),
-        build: (node, context) => preset.group(context.buildChildren(node), {}),
+        build: (node, context) => group(context.buildChildren(node)),
       },
       {
         name: 'array',
@@ -84,18 +91,10 @@ const fakePreset = (overrides: Partial<Preset> = {}): Preset => {
       }
       return Object.keys(validator).length > 0 ? validator : undefined;
     },
-    group: (children, options) => ({
-      kind: 'layout',
-      type: 'group',
-      uid: options.uid,
-      children,
-      props: { title: options.title },
-    }),
     root: (children) => [...children, { kind: 'action', type: 'submit' }],
     schemaUrl: 'https://example.com/form.schema.json',
     ...overrides,
   };
-  return preset;
 };
 
 const convert = (schema: JsonSchema | boolean, options: Partial<ConvertOptions> = {}) =>
@@ -442,6 +441,14 @@ describe('fromJsonSchema: rules', () => {
     ]);
   });
 
+  it('names a schema without a type "untyped" when no rule builds it', () => {
+    const result = convert(objectOf({ nothing: { description: 'Anything' } }));
+
+    expect(result.diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
+      'No rule can build this untyped schema, so it is not rendered.',
+    ]);
+  });
+
   it('lets a user rule build the root, never a preset rule', () => {
     const form = formOf(schema, {
       rules: [
@@ -570,6 +577,66 @@ describe('fromJsonSchema: diagnostics', () => {
     ]);
   });
 
+  describe('with a list rule that needs an item', () => {
+    const rules = fakePreset().rules.flatMap((rule): Rule[] => {
+      switch (rule.name) {
+        case 'array':
+          return [
+            {
+              ...rule,
+              build: (node, context) =>
+                context.item(node) === undefined ? undefined : rule.build(node, context),
+            },
+          ];
+        case 'scalar':
+          return [{ ...rule, when: (node) => node.type === 'string' }];
+        default:
+          return [rule];
+      }
+    });
+    const convertList = (schema: JsonSchema) => convert(schema, { preset: fakePreset({ rules }) });
+    const problemsOf = (schema: JsonSchema) =>
+      convertList(schema).diagnostics.map(
+        ({ severity, code, path }) => `${severity} ${code} at ${path}`,
+      );
+
+    it('gives a recursive list only the warning about the recursion', () => {
+      const schema = {
+        $ref: '#/$defs/Category',
+        $defs: {
+          Category: objectOf({
+            name: { type: 'string' },
+            children: { type: 'array', items: { $ref: '#/$defs/Category' } },
+          }),
+        },
+      };
+
+      expect(problemsOf(schema)).toEqual([
+        'warning recursive-ref at children.items.children.items',
+      ]);
+      expect(convertList(schema).formDefinition.form[1]).toMatchObject({
+        path: 'children',
+        props: { template: { children: [{ path: 'children.items.name' }] } },
+      });
+    });
+
+    it('gives a list only the error about the schema of its item', () => {
+      expect(
+        problemsOf(objectOf({ lines: { type: 'array', items: { $ref: '#/$defs/Missing' } } })),
+      ).toEqual(['error unresolved-ref at lines.items']);
+      expect(problemsOf(objectOf({ lines: { type: 'array', items: 5 } }))).toEqual([
+        'error invalid-schema at lines.items',
+      ]);
+    });
+
+    it.each([
+      ['no items', { type: 'array' }],
+      ['items that are `false`', { type: 'array', items: false }],
+    ])('reports a list with %s', (_case, lines) => {
+      expect(problemsOf(objectOf({ lines }))).toEqual(['error unsupported-shape at lines']);
+    });
+  });
+
   it.each([
     ['not', { type: 'string', not: { const: 'x' } }],
     ['contains', { type: 'array', items: { type: 'string' }, contains: { const: 'x' } }],
@@ -591,6 +658,15 @@ describe('fromJsonSchema: diagnostics', () => {
       }),
     );
   });
+
+  it.each([[{}], [true], [false]])(
+    'gives no warning about free-form keys for `additionalProperties: %j`',
+    (additionalProperties) => {
+      const field = objectOf({ name: { type: 'string' } }, { additionalProperties });
+
+      expect(convert(objectOf({ field })).diagnostics).toEqual([]);
+    },
+  );
 
   it('leaves out a property whose name has a dot, and warns about a numeric one', () => {
     const result = convert(objectOf({ 'a.b': { type: 'string' }, '0': { type: 'string' } }));
