@@ -72,8 +72,15 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     strict: false,
     tokens: true,
   });
-  // `--help=true` and `-hf` ask for the help too.
-  if (tokens.some((token) => token.kind === 'option' && token.name === 'help')) {
+  // `--help=true` and `-hf` ask for the help too. `-schema` does not: Node reads each of its
+  // letters as a flag, and the `h` is not the first one.
+  const asksForHelp = tokens.some(
+    (token) =>
+      token.kind === 'option' &&
+      token.name === 'help' &&
+      (token.rawName === '--help' || argv[token.index].startsWith('-h')),
+  );
+  if (asksForHelp) {
     return { command: undefined, positionals: [], flags: { help: true } };
   }
   const [command, ...positionals] = tokens.flatMap((token) =>

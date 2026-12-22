@@ -40,7 +40,7 @@ type ConvertConfig = {
 };
 
 /**
- * Runs `convert`. Flags take precedence over the config file.
+ * Runs `convert`. Flags win over the config file.
  * @param flags - The flags of the command line.
  * @param positionals - The bare arguments. The first one is the schema file, and without it the
  *   command reads the `input` of the config.

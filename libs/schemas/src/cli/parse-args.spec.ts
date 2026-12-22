@@ -77,7 +77,7 @@ describe('parseArgs', () => {
     expect(parseArgs(['convert', '--output', 'b.json', flag]).flags).toEqual({ help: true });
   });
 
-  it.each([['--help=true'], ['-h=1'], ['-hf']])('asks for the help with %s', (flag) => {
+  it.each([['--help=true'], ['-h=1'], ['-hf'], ['-help']])('asks for the help with %s', (flag) => {
     expect(parseArgs(['convert', 'a.json', flag])).toEqual({
       command: undefined,
       positionals: [],
@@ -89,6 +89,7 @@ describe('parseArgs', () => {
     [['convert', 'a.json', '--output', 'b.json'], 'Unknown flag --output'],
     [['convert', 'a.json', '--output=b.json'], 'Unknown flag --output.'],
     [['convert', 'a.json', '-o', 'b.json'], 'Unknown flag -o'],
+    [['convert', '-schema', 'a.json'], 'Unknown flag -s'],
     [['convert', 'a.json', '--OUT', 'b.json'], 'Unknown flag --OUT'],
     [['convert', 'a.json', '--no-force'], 'Unknown flag --no-force'],
     [['convert', 'a.json', '--toString'], 'Unknown flag --toString'],

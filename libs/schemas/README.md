@@ -248,7 +248,8 @@ ends with exit code 1. There are three ways to go on:
 - For a field that no widget can edit, set `skip: true` in `overrides`, or in `x-golemui` in the
   schema. The converter then leaves the field out on purpose, with no `error`.
 - For an error of the schema itself, such as a `$ref` that points to nothing or a property name with
-  a dot, correct the schema. `skip: true` on that field does not hide the error.
+  a dot, correct the schema. `skip: true` on that field does not hide the error. For `max-nodes`,
+  raise `maxNodes` in the settings below.
 - Pass `--fail-on none`. The command then writes the form as it is and ends with 0.
 
 `--fail-on warning` also fails for each `warning`, for example for a constraint that the form does
@@ -258,8 +259,8 @@ A flag that the command does not have, a flag whose value is missing and a secon
 errors. A value that starts with a hyphen needs an equals sign: `--out=-form.json`.
 
 The settings can also live in `json-schema.config.mjs` (or `.json`) in the current directory,
-or in the file `--config` names. Its paths are relative to the config file, and flags take
-precedence over it. A `.mjs` config can pass predicate rules and the preset itself:
+or in the file `--config` names. Its paths are relative to the config file, and flags win over
+it. A `.mjs` config can pass predicate rules and the preset itself:
 
 ```js
 import { guiPreset } from '@golemui/gui-schemas/json-schema';
