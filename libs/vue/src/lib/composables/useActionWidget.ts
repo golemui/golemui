@@ -1,11 +1,11 @@
-import { type ActionWidget, widgetViewModel$ } from '@golemui/core';
+import { type ActionWidget, type WidgetExtraProps, widgetViewModel$ } from '@golemui/core';
 import { toDomId } from '@golemui/core/internals';
 import { onMounted, onScopeDispose, ref, type Ref } from 'vue';
 import { useVueFormContext } from '../provideFormContext.js';
 import { useLatestWidget } from './latest-widget.js';
 import { applyViewModelToTemplateData, type WithFlattenedProps } from './template-data.js';
 
-export interface UseActionWidgetReturn<ExtraProps extends Record<string, any>> {
+export interface UseActionWidgetReturn<ExtraProps extends WidgetExtraProps<'action'>> {
   uid: Ref<string>;
   /**
    * The form's `formName`. Every DOM id the widget renders starts with it, so two forms on one
@@ -19,8 +19,6 @@ export interface UseActionWidgetReturn<ExtraProps extends Record<string, any>> {
    */
   domId: string;
   templateData: Ref<WithFlattenedProps<ActionWidget<string>, ExtraProps> & { invalid: boolean }>;
-  /** Kept for existing templates. `templateData.invalid` is the portable form the other three use. */
-  invalid: Ref<boolean>;
   onClick: () => void;
   /**
    * Emits `click` with a detail, such as the value of the item picked in a menu. `onClick` takes
@@ -29,9 +27,9 @@ export interface UseActionWidgetReturn<ExtraProps extends Record<string, any>> {
   emitClick: (detail?: unknown) => void;
 }
 
-export function useActionWidget<ExtraProps extends Record<string, any> = Record<string, any>>(
-  widget: ActionWidget<string>,
-): UseActionWidgetReturn<ExtraProps> {
+export function useActionWidget<
+  ExtraProps extends WidgetExtraProps<'action'> = Record<string, any>,
+>(widget: ActionWidget<string>): UseActionWidgetReturn<ExtraProps> {
   const formContext = useVueFormContext();
   // A new definition can give this widget a new object: events use the latest.
   const latestWidget = useLatestWidget(widget);
@@ -39,12 +37,10 @@ export function useActionWidget<ExtraProps extends Record<string, any> = Record<
   const templateData = ref({}) as Ref<
     WithFlattenedProps<ActionWidget<string>, ExtraProps> & { invalid: boolean }
   >;
-  const invalid = ref(false);
 
   const viewModelSub = formContext.store.state$
     .pipe(widgetViewModel$(widget.uid))
     .subscribe((viewModel) => {
-      invalid.value = viewModel.formInvalid;
       applyViewModelToTemplateData(templateData, viewModel, formContext.dependencies, (vm) => ({
         invalid: vm.formInvalid,
       }));
@@ -74,7 +70,6 @@ export function useActionWidget<ExtraProps extends Record<string, any> = Record<
     formName: formContext.formName,
     domId: toDomId(formContext.formName, widget.uid),
     templateData,
-    invalid,
     onClick,
     emitClick,
   };

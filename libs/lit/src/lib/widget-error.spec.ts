@@ -90,7 +90,7 @@ const mountForm = async (config: StubConfig) => {
 const inputValue = (uid: string) => form.querySelector<HTMLInputElement>(`input#${uid}`)?.value;
 
 const setFirstNameValue = async (value: string) => {
-  lastAdapter<InputAdapter<string>>('firstName').valueChanged(value);
+  lastAdapter<InputAdapter<string>>('firstName').onValueChanged(value);
   await afterLitRenderSchedule();
 };
 
@@ -268,7 +268,7 @@ describe('a widget that throws in its constructor', () => {
     form.addEventListener('formEvent', (event) =>
       names.push((event as CustomEvent<FormEvent>).detail.name),
     );
-    lastAdapter<InputAdapter<string>>('broken').valueChanged('Ada');
+    lastAdapter<InputAdapter<string>>('broken').onValueChanged('Ada');
 
     expect(form.health).toEqual({ status: 'ok' });
     // The label in the DOM comes from the store, so the test reads the widget of the element.

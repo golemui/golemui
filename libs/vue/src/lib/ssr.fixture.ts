@@ -63,7 +63,7 @@ const StubTextInput = defineComponent({
   setup(props) {
     const widget = props.widget as InputWidget<string, string>;
     const output = useInputWidget<string>(widget);
-    const { uid, value, templateData } = output;
+    const { uid, templateData } = output;
 
     return () => {
       composableOutputs.push({ uid: uid.value, output });
@@ -72,7 +72,7 @@ const StubTextInput = defineComponent({
         id: uid.value,
         name: widget.path,
         'data-label': templateData.value.label,
-        value: value.value ?? '',
+        value: templateData.value.value ?? '',
       });
     };
   },
@@ -83,7 +83,7 @@ const StubFlex = defineComponent({
   props: { widget: { type: Object, required: true } },
   setup(props) {
     const output = useLayoutWidget(props.widget as LayoutWidget);
-    const { uid, children, templateData } = output;
+    const { uid, templateData } = output;
 
     return () => {
       composableOutputs.push({ uid: uid.value, output });
@@ -91,7 +91,9 @@ const StubFlex = defineComponent({
         'div',
         // Reads templateData like a real layout, so a templateData change renders it again.
         { class: 'stub-flex', id: uid.value, 'data-label': templateData.value.label },
-        children.value.map((child) => h(WidgetRenderer, { key: child.uid, widget: child })),
+        templateData.value.children.map((child) =>
+          h(WidgetRenderer, { key: child.uid, widget: child }),
+        ),
       );
     };
   },

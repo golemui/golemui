@@ -39,6 +39,6 @@ export class MarkdownComponent implements OnInit, OnDestroy, WithWidget {
 
   valueChanged(event: Event) {
     const value = (event as CustomEvent).detail.value;
-    this.adapter.valueChanged(value);
+    this.adapter.onValueChanged(value);
   }
 }

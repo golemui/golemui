@@ -78,7 +78,7 @@ export class MultiFileUploadElement extends LitElement implements WithWidget {
 
   valueChanged(event: CustomEvent) {
     const value = event.detail.value as FileItem[];
-    this.adapter.valueChanged(value);
+    this.adapter.onValueChanged(value);
   }
 
   onInputError(event: CustomEvent) {

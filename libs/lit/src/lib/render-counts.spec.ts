@@ -89,7 +89,7 @@ const mountForm = async (config: StubConfig) => {
 };
 
 const typeInto = async (uid: string, value: string) => {
-  lastAdapter<InputAdapter<string>>(uid).valueChanged(value);
+  lastAdapter<InputAdapter<string>>(uid).onValueChanged(value);
   await afterLitRenderSchedule();
 };
 

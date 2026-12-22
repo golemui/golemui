@@ -72,7 +72,7 @@ export class CalendarElement extends LitElement implements WithWidget {
 
   valueChanged(event: InputEvent) {
     const target = event?.target as HTMLInputElement;
-    this.adapter.valueChanged(target.value);
+    this.adapter.onValueChanged(target.value);
   }
 
   override disconnectedCallback() {

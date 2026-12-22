@@ -123,8 +123,8 @@ export class DropdownElement extends LitElement implements WithWidget {
 
   private _onValueChange(e: CustomEvent) {
     const value = e.detail.value;
-    this.adapter.valueChanged(value);
-    this.adapter.filterChanged('');
+    this.adapter.onValueChanged(value);
+    this.adapter.onFilter('');
     this._selectedItem = this._listItems.find((item) => item.value === value);
     this._isFiltering = false;
     this._isListVisible = false;
@@ -144,7 +144,7 @@ export class DropdownElement extends LitElement implements WithWidget {
       case 'Enter':
         if (!this._inputRef.value) {
           // Field is empty and enter pressed, we clear the selection
-          this.adapter.valueChanged(null);
+          this.adapter.onValueChanged(null);
           this._isListVisible = false;
           this._isFiltering = false;
         }
@@ -161,7 +161,7 @@ export class DropdownElement extends LitElement implements WithWidget {
     const templateData = this.adapter.templateData;
     const asyncFiltering = !!this.widget.on?.filter;
 
-    this.adapter.filterChanged(filterValue);
+    this.adapter.onFilter(filterValue);
 
     if (filterValue && !asyncFiltering) {
       this._isFiltering = true;

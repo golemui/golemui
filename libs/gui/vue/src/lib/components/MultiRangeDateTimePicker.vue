@@ -7,17 +7,8 @@ import '@golemui/gui-components/multi-range-date-time-picker';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<DateTimeRange[]>;
-const {
-  uid,
-  formName,
-  errors,
-  value,
-  isTouched,
-  templateData,
-  onValueChanged,
-  onBlur,
-  injectValidationIssues,
-} = useInputWidget<DateTimeRange[], MultiRangeDateTimePickerProps>(widget);
+const { uid, formName, templateData, onValueChanged, onBlur, injectValidationIssues } =
+  useInputWidget<DateTimeRange[], MultiRangeDateTimePickerProps>(widget);
 
 const required = computed(() => (templateData.value.validator as Validator)?.required);
 
@@ -67,12 +58,12 @@ onUnmounted(() => {
       :label="templateData.label"
       :hint="templateData.hint"
       :icon="templateData.icon"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
       :required="required"
       :disabled="templateData.disabled"
       :readOnly="templateData.readonly"
-      :value.prop="value"
+      :value.prop="templateData.value"
       :separator="templateData.separator"
       :removePillAriaLabel="templateData.removePillAriaLabel"
       :startDateTimeAriaLabel="templateData.startDateTimeAriaLabel"

@@ -7,8 +7,10 @@ import '../styles.scss';
 
 export function Otp(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string>;
-  const { uid, formName, errors, value, isTouched, templateData, onValueChanged, onBlur } =
-    useInputWidget<string, OtpProps>(widget);
+  const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<string, OtpProps>(
+    widget,
+  );
+  const { value, errors, touched } = templateData;
 
   const handleInput = useCallback(
     (e: Event) => onValueChanged((e as CustomEvent).detail.value),
@@ -30,7 +32,7 @@ export function Otp(widgetInstance: WithWidget) {
         label={label}
         hint={templateData.hint}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         disabled={isDisabled}
         readOnly={isReadonly}

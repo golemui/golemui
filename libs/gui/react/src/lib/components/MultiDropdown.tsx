@@ -27,18 +27,11 @@ import type { GuiLabel } from '@golemui/gui-components/label';
 export function MultiDropdown(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<OptionValue[]>;
 
-  const {
-    uid,
-    formName,
-    domId,
-    errors,
-    value,
-    isTouched,
-    templateData,
-    onFilter,
-    onValueChanged,
-    onBlur,
-  } = useInputWidget<OptionValue[], MultiDropdownProps<any>>(widget);
+  const { uid, formName, domId, templateData, onFilter, onValueChanged, onBlur } = useInputWidget<
+    OptionValue[],
+    MultiDropdownProps<any>
+  >(widget);
+  const { value, errors, touched } = templateData;
 
   // The options to render, as the list reports them.
   const [visibleItems, setVisibleItems] = useState<GuiVisibleItem<any>[]>([]);
@@ -289,7 +282,7 @@ export function MultiDropdown(widgetInstance: WithWidget) {
   const isDisabled = templateData.disabled as boolean;
   const isReadOnly = templateData.readonly as boolean;
   const asyncFiltering = !!widget.on?.filter;
-  const showErrors = isTouched && errors && errors.length > 0;
+  const showErrors = touched && errors && errors.length > 0;
 
   return (
     <div className="gui-multi-dropdown gui-field">
@@ -300,7 +293,7 @@ export function MultiDropdown(widgetInstance: WithWidget) {
         label={label}
         hint={templateData.hint}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         native={false}
       ></GuiLabelReact>
@@ -317,7 +310,7 @@ export function MultiDropdown(widgetInstance: WithWidget) {
           idPrefix={formName}
           pills={pillItems}
           errors={errors}
-          touched={isTouched}
+          touched={touched}
           required={isRequired}
           disabled={isDisabled}
           readOnly={isReadOnly}
@@ -373,7 +366,7 @@ export function MultiDropdown(widgetInstance: WithWidget) {
             itemHeight={templateData.itemHeight}
             height={templateData.height}
             required={isRequired}
-            touched={isTouched}
+            touched={touched}
             disabled={isDisabled || isReadOnly}
             readOnly={isReadOnly}
             hidden={!isListVisible}
@@ -415,7 +408,7 @@ export function MultiDropdown(widgetInstance: WithWidget) {
               uid={uid}
               idPrefix={formName}
               errors={errors}
-              touched={isTouched}
+              touched={touched}
             ></GuiErrorsReact>
           )}
         </div>
@@ -426,7 +419,7 @@ export function MultiDropdown(widgetInstance: WithWidget) {
           uid={uid}
           idPrefix={formName}
           errors={errors}
-          touched={isTouched}
+          touched={touched}
         ></GuiErrorsReact>
       )}
     </div>

@@ -7,8 +7,11 @@ import '../styles.scss';
 
 export function RadioGroup(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string>;
-  const { uid, formName, errors, value, isTouched, templateData, onValueChanged, onBlur } =
-    useInputWidget<OptionValue, RadiogroupProps>(widget);
+  const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<
+    OptionValue,
+    RadiogroupProps
+  >(widget);
+  const { value, errors, touched } = templateData;
 
   const handleChange = useCallback(
     (e: Event) => onValueChanged((e as CustomEvent).detail.value),
@@ -33,7 +36,7 @@ export function RadioGroup(widgetInstance: WithWidget) {
         idPrefix={formName}
         label={label}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         disabled={isDisabled}
         readOnly={isReadonly}

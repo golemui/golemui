@@ -14,7 +14,7 @@ import { GuiTabsReact } from '../web-components.js';
 
 export function Tabs(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as LayoutWidget;
-  const { domId, children, templateData, onChange } = useLayoutWidget<TabsProps>(widget);
+  const { domId, templateData, onChange } = useLayoutWidget<TabsProps>(widget);
   const tabs = templateData.tabs ?? [];
   const [activeTab, setActiveTab] = useState(templateData.defaultOpen ?? tabs[0]?.uid);
   // Tab uids come from the props without row indexes, the panel children come from the store with
@@ -55,7 +55,9 @@ export function Tabs(widgetInstance: WithWidget) {
         {/* Panels come from the tab list, so a tab and its panel always carry the same uid. A tab
             whose child is hidden by a `when` keeps its header and gets no panel. */}
         {tabs.map((tab) => {
-          const child = children.find((section) => section.uid === `${tab.uid}${rowIndexSuffix}`);
+          const child = templateData.children.find(
+            (section) => section.uid === `${tab.uid}${rowIndexSuffix}`,
+          );
           const isActive = tab.uid === (activeTab ?? tabs[0]?.uid);
           if (!child || (!isActive && templateData.renderMode === 'activeOnly')) return null;
 

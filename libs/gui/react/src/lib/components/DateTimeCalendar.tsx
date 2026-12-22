@@ -7,17 +7,9 @@ import '../styles.scss';
 
 export function DateTimeCalendar(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string>;
-  const {
-    uid,
-    formName,
-    errors,
-    value,
-    isTouched,
-    templateData,
-    onBlur,
-    onValueChanged,
-    injectValidationIssues,
-  } = useInputWidget<string, DateTimeCalendarProps>(widget);
+  const { uid, formName, templateData, onBlur, onValueChanged, injectValidationIssues } =
+    useInputWidget<string, DateTimeCalendarProps>(widget);
+  const { value, errors, touched } = templateData;
 
   const handleChange = useCallback(
     (e: Event) => {
@@ -44,7 +36,7 @@ export function DateTimeCalendar(widgetInstance: WithWidget) {
         label={templateData.label as string}
         hint={templateData.hint}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         disabled={templateData.disabled as boolean}
         readOnly={templateData.readonly as boolean}

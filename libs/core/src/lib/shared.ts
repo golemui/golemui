@@ -1,5 +1,6 @@
 import { type ActionWidget, type FormWidget } from './form-widget.js';
 import { type INJECT_VALIDATION_ISSUES, type OVERRIDE_WIDGET_PROP } from './store/actions.js';
+import { type ENGINE_FIELDS } from './utils/engine-fields.js';
 
 /**
  * The UI state name.
@@ -162,6 +163,23 @@ export const formEventNames = {
 /**
  * Control adapter templateData
  */
+/**
+ * The props type of a custom widget of one kind: any props, except a prop with the name of a field
+ * that the engine writes into the `templateData` of that kind. An input cannot have a prop `value`,
+ * `errors`, `touched` or `rows`, a layout a prop `children`, and an action a prop `invalid`. A
+ * display gets no such field, so its props can use any name.
+ *
+ * The hooks and the adapters of the bindings use it on their `ExtraProps`, so a props type with
+ * such a name does not compile.
+ *
+ * @example
+ * type RatingProps = { maxRating: number }; // accepted on an input
+ * type TableProps = { rows: number }; // refused on an input, accepted on a display
+ */
+export type WidgetExtraProps<Kind extends FormWidget['kind']> = Record<string, any> & {
+  [Name in (typeof ENGINE_FIELDS)[Kind][number]]?: never;
+};
+
 export type ControlTemplateData<T, V = any> = {
   lang?: string;
   deps?: Record<string, unknown>;

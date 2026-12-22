@@ -50,7 +50,7 @@ export class SidebarElement extends LitElement implements WithWidget {
   // A menu inside reports its groups with gui-toggle too: only the drawer's counts.
   private onToggle = (event: CustomEvent<GuiToggleEventDetail>) => {
     if (event.target !== event.currentTarget) return;
-    this.adapter.change({ open: event.detail.open });
+    this.adapter.onChange({ open: event.detail.open });
   };
 
   override render() {

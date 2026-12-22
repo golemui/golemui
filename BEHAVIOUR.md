@@ -886,16 +886,14 @@ an ancestor, for example of an outer page form, must not run for it.
 
 ### 30. A layout hidden at mount has `children: []`
 
-Custom layout widgets in Angular and Lit read `templateData.children`. Its type is an array, so
-it must always be one. A React or Vue layout widget reads the `children` value that
-`useLayoutWidget` returns next to `templateData`.
+A custom layout widget of the four frameworks reads `templateData.children`. Its type is an
+array, so it must always be one.
 
 - Scenario: an app has a custom "card" layout widget that renders `templateData.children.map(...)`.
   A card has an `include.when` that is false when the form starts.
-- Example: a Lit layout that is hidden at mount -> `templateData.children` is `[]`, and a custom
+- Example: a layout that is hidden at mount -> `templateData.children` is `[]`, and a custom
   widget can call `children.map`.
-- Status: follows in Angular. Not yet in Lit, where the key is missing until the layout is first
-  visible. So the custom widget throws.
+- Status: follows in the four frameworks.
 
 ### 31. A submit validates the form once
 
@@ -1482,8 +1480,8 @@ stays until the next validation, which uses the new result.
 ### 44. A display widget sends only `click`, and its event never validates
 
 A display widget keeps `on` with one event name, `click`, also with a state suffix. A custom
-display widget sends it when its component calls the click function of its hook: `onClick()` or
-`emitClick(detail)` in React and Vue, and `click(detail)` of the adapter in Lit and Angular. The
+display widget sends it when its component calls a click function: `onClick()` with no detail, or
+`emitClick(detail)`, of the hook in React and Vue and of the adapter in Lit and Angular. The
 form event names the display as rule 39 says, with no `path`. The event of a display never
 validates the form, also with `validateOn: 'eager'`. The GolemUI display widgets send no event.
 

@@ -7,17 +7,9 @@ import { GuiRangeDatePickerReact } from '../web-components.js';
 
 export function RangeDatePicker(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<CompleteDateRange>;
-  const {
-    uid,
-    formName,
-    errors,
-    value,
-    isTouched,
-    templateData,
-    onValueChanged,
-    onBlur,
-    injectValidationIssues,
-  } = useInputWidget<CompleteDateRange, RangeDatePickerProps>(widget);
+  const { uid, formName, templateData, onValueChanged, onBlur, injectValidationIssues } =
+    useInputWidget<CompleteDateRange, RangeDatePickerProps>(widget);
+  const { value, errors, touched } = templateData;
 
   const handleChange = useCallback(
     (e: Event) => {
@@ -45,7 +37,7 @@ export function RangeDatePicker(widgetInstance: WithWidget) {
         label={templateData.label as string}
         hint={templateData.hint}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         disabled={templateData.disabled as boolean}
         readOnly={templateData.readonly as boolean}

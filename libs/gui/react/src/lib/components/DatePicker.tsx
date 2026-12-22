@@ -7,17 +7,9 @@ import { GuiDatePickerReact } from '../web-components.js';
 
 export function DatePicker(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string>;
-  const {
-    uid,
-    formName,
-    errors,
-    value,
-    isTouched,
-    templateData,
-    onValueChanged,
-    onBlur,
-    injectValidationIssues,
-  } = useInputWidget<string, DatePickerProps>(widget);
+  const { uid, formName, templateData, onValueChanged, onBlur, injectValidationIssues } =
+    useInputWidget<string, DatePickerProps>(widget);
+  const { value, errors, touched } = templateData;
 
   const handleChange = useCallback(
     (e: Event) => {
@@ -44,7 +36,7 @@ export function DatePicker(widgetInstance: WithWidget) {
         label={templateData.label as string}
         hint={templateData.hint}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         disabled={templateData.disabled as boolean}
         readOnly={templateData.readonly as boolean}

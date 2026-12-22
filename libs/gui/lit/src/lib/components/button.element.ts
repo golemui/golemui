@@ -59,7 +59,7 @@ export class ButtonElement extends LitElement implements WithWidget {
         .iconPosition=${this.adapter.templateData.iconPosition}
         .buttonAriaLabel=${(tooltip?.type === 'label' ? tooltip.text : ariaLabel) as string}
         aria-describedby=${tooltip?.type === 'description' ? tooltip.id : nothing}
-        @click=${() => this.adapter.click()}
+        @click=${() => this.adapter.onClick()}
       ></gui-button>
       ${tooltip
         ? html`<gui-tooltip

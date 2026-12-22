@@ -83,7 +83,7 @@ const firstNameValue = () =>
     ?.value;
 
 const setFirstNameValue = (value: string) => {
-  lastAdapter<InputAdapter<string>>('firstName').valueChanged(value);
+  lastAdapter<InputAdapter<string>>('firstName').onValueChanged(value);
 };
 
 beforeAll(async () => {

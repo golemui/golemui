@@ -50,7 +50,7 @@ export class MenuButtonElement extends LitElement implements WithWidget {
   }
 
   private onAction = (event: CustomEvent<GuiActionEventDetail>) => {
-    this.adapter.click({ value: event.detail.value });
+    this.adapter.emitClick({ value: event.detail.value });
   };
 
   override render() {

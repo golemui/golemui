@@ -254,13 +254,13 @@ describe('the widget prop of a layout child', () => {
       widgetLoaders: stubWidgetLoaders,
       data: { a: 'A', b: 'B' },
     });
-    const childrenBefore = lastHookOutput<LayoutHookOutput>('root').children;
+    const childrenBefore = lastHookOutput<LayoutHookOutput>('root').templateData.children;
     startCounting();
 
     await setData({ a: 'A', b: 'B', hide: true });
 
     expect(rendersSinceStart()).toEqual({ root: 1 });
-    const childrenAfter = lastHookOutput<LayoutHookOutput>('root').children;
+    const childrenAfter = lastHookOutput<LayoutHookOutput>('root').templateData.children;
     expect(childrenAfter.map((child) => child.uid)).toEqual(['a', 'b']);
     expect(childrenAfter[0]).toBe(childrenBefore[0]);
     expect(childrenAfter[1]).toBe(childrenBefore[1]);

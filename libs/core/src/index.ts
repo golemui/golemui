@@ -59,6 +59,7 @@ export type {
   UiState,
   ValidateOn,
   Validator,
+  WidgetExtraProps,
 } from './lib/shared.js';
 
 export type { Action } from './lib/store/actions.js';

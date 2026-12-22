@@ -203,13 +203,13 @@ describe('the host outputs after the form is destroyed', () => {
     mountForm(configWithChangeEvent());
     const host = fixture.componentInstance;
     const firstName = lastAdapter<InputAdapter<string>>('firstName');
-    firstName.valueChanged('Grace');
+    firstName.onValueChanged('Grace');
     expect(host.events).toHaveLength(1);
     const event = host.events[0];
     const healthCountBeforeDestroy = host.healths.length;
 
     destroyForm();
-    firstName.valueChanged('Linus');
+    firstName.onValueChanged('Linus');
     event.callback({
       type: 'OVERRIDE_WIDGET_PROP',
       payload: { uid: 'firstName', prop: 'label', value: 'Name' },
@@ -223,12 +223,12 @@ describe('the host outputs after the form is destroyed', () => {
     mountForm(configWithClickEvent());
     const host = fixture.componentInstance;
     const adapter = lastAdapter<DisplayAdapter>('note');
-    adapter.click('before');
+    adapter.emitClick('before');
     expect(host.events).toHaveLength(1);
     expect(host.events[0].name).toBe('noteClicked');
 
     destroyForm();
-    adapter.click('after');
+    adapter.emitClick('after');
 
     expect(host.events).toHaveLength(1);
   });

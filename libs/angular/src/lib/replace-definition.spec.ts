@@ -291,7 +291,7 @@ describe.each([
 
     await replaceDefinition(formOf([textInput('firstName', { on: { change: 'renamed' } })]));
     const events = recordFormEvents(form);
-    adapter.valueChanged('Ada');
+    adapter.onValueChanged('Ada');
 
     expect(events).toEqual(['renamed']);
   });
@@ -302,7 +302,7 @@ describe.each([
 
     await replaceDefinition(formOf([{ ...note, on: { click: 'noteOpened' } }]));
     const events = recordFormEvents(form);
-    adapter.click('detail');
+    adapter.emitClick('detail');
 
     expect(events).toEqual(['noteOpened']);
   });

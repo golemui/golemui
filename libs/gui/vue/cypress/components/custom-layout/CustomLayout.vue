@@ -7,14 +7,12 @@ type OwnWidgetProps = {
 };
 
 const props = defineProps<WithWidget>();
-const { uid, children, templateData } = useLayoutWidget<OwnWidgetProps>(
-  props.widget as LayoutWidget,
-);
+const { uid, templateData } = useLayoutWidget<OwnWidgetProps>(props.widget as LayoutWidget);
 </script>
 
 <template>
   <section :id="uid" data-cy="custom-layout">
     <h4 data-cy="custom-layout-title">{{ templateData.title }}</h4>
-    <WidgetRenderer v-for="child in children" :key="child.uid" :widget="child" />
+    <WidgetRenderer v-for="child in templateData.children" :key="child.uid" :widget="child" />
   </section>
 </template>

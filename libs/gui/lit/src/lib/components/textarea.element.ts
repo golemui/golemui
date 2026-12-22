@@ -65,7 +65,7 @@ export class TextareaElement extends LitElement implements WithWidget {
 
   valueChanged(event: CustomEvent) {
     const value = event.detail.value;
-    this.adapter.valueChanged(value);
+    this.adapter.onValueChanged(value);
   }
 
   override disconnectedCallback() {

@@ -7,17 +7,9 @@ import '../styles.scss';
 
 export function RangeDateTimeCalendar(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<DateTimeRange>;
-  const {
-    uid,
-    formName,
-    errors,
-    value,
-    isTouched,
-    templateData,
-    onBlur,
-    onValueChanged,
-    injectValidationIssues,
-  } = useInputWidget<DateTimeRange, RangeDateTimeCalendarProps>(widget);
+  const { uid, formName, templateData, onBlur, onValueChanged, injectValidationIssues } =
+    useInputWidget<DateTimeRange, RangeDateTimeCalendarProps>(widget);
+  const { value, errors, touched } = templateData;
 
   const handleChange = useCallback(
     (e: Event) => {
@@ -46,7 +38,7 @@ export function RangeDateTimeCalendar(widgetInstance: WithWidget) {
         label={templateData.label as string}
         hint={templateData.hint}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         disabled={templateData.disabled as boolean}
         readOnly={templateData.readonly as boolean}

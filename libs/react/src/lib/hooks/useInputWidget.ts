@@ -1,4 +1,4 @@
-import { type FormWidget, type InputWidget } from '@golemui/core';
+import { type FormWidget, type InputWidget, type WidgetExtraProps } from '@golemui/core';
 import { useCallback, useEffect, useRef } from 'react';
 import { useReactFormContext } from '../ReactFormContext.js';
 import { buildTemplateData, type WithFlattenedProps } from './internal/template-data.js';
@@ -6,17 +6,23 @@ import { useLatestWidget } from './internal/use-latest-widget.js';
 import { useWidgetIds } from './internal/use-widget-ids.js';
 import { useViewModelAccumulator, useWidgetViewModel } from './internal/use-widget-view-model.js';
 
-type InputTemplateData<T, ExtraProps extends Record<string, any>> = WithFlattenedProps<
+type InputTemplateData<T, ExtraProps extends WidgetExtraProps<'input'>> = WithFlattenedProps<
   InputWidget<T, string>,
   ExtraProps
 > & {
+  /** The data at the widget's path. */
+  value?: T;
+  /** The errors to show: empty until the input is touched. */
+  errors: string[];
+  /** Whether the input is touched and may show its errors. */
+  touched?: boolean;
   /**
    * Repeater inputs only: one row layout node per row of the array value, uid and path already indexed
    */
   rows?: FormWidget<string>[];
 };
 
-export function useInputWidget<T, ExtraProps extends Record<string, any>>(
+export function useInputWidget<T, ExtraProps extends WidgetExtraProps<'input'>>(
   widget: InputWidget<T, string>,
 ) {
   const { formContext } = useReactFormContext();
@@ -30,14 +36,16 @@ export function useInputWidget<T, ExtraProps extends Record<string, any>>(
         previous ?? ({} as InputTemplateData<T, ExtraProps>),
         currentViewModel,
         formContext.dependencies,
-        (vm) =>
+        (vm) => ({
+          value: vm.value,
+          // `errors` is shared between widgets while the form is untouched, so never write into it.
+          errors: vm.errors,
+          touched: vm.touched,
           // Keep the last rows while hidden, the view model empties them.
-          vm.widget !== undefined ? { rows: vm.rows } : {},
+          ...(vm.widget !== undefined ? { rows: vm.rows } : {}),
+        }),
       ),
   );
-
-  // `errors` is shared between widgets while the form is untouched, so never write into it.
-  const { value, errors, touched: isTouched } = viewModel;
 
   // The effect runs again for a new `widget` or `formContext` object, which is not a new
   // widget. So emit `load` once per uid and store, not once per widget object identity.
@@ -125,10 +133,7 @@ export function useInputWidget<T, ExtraProps extends Record<string, any>>(
      * its other parts extend (`${domId}_label`, `${domId}-list`).
      */
     domId: ids.domId,
-    value,
     templateData,
-    errors,
-    isTouched,
     onValueChanged,
     onRowRemoved,
     onFilter,
