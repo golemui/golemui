@@ -115,7 +115,7 @@ export class TabsElement extends LitElement implements WithWidget {
     // A tab set nested in a panel fires its own.
     if (event.target !== event.currentTarget) return;
     this.activeTab = event.detail.value;
-    this.adapter.change<TabsEventDetail>(event.detail.value);
+    this.adapter.onChange<TabsEventDetail>(event.detail.value);
   };
 }
 

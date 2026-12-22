@@ -19,8 +19,8 @@ import '../styles.scss';
  */
 export function Sidebar(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as LayoutWidget;
-  const { uid, domId, children, templateData, onChange } = useLayoutWidget<SidebarProps>(widget);
-  const { side, main } = sidebarRegions(widget.uid, widget.children, children);
+  const { uid, domId, templateData, onChange } = useLayoutWidget<SidebarProps>(widget);
+  const { side, main } = sidebarRegions(widget.uid, widget.children, templateData.children);
   const sideId = sidebarSideId(domId);
 
   const host = useRef<HTMLElement>(null);

@@ -101,7 +101,7 @@ const mountForm = (config: StubConfig) => {
 };
 
 const typeInto = (uid: string, value: string) => {
-  lastAdapter<InputAdapter<string>>(uid).valueChanged(value);
+  lastAdapter<InputAdapter<string>>(uid).onValueChanged(value);
   fixture?.detectChanges(false);
 };
 

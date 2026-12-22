@@ -136,10 +136,10 @@ export class MultiDropdownComponent implements OnInit, OnDestroy, WithWidget {
 
     const current = this.currentValues();
     if (current.includes(value)) {
-      this.adapter.valueChanged(current.filter((v) => v !== value));
+      this.adapter.onValueChanged(current.filter((v) => v !== value));
       return;
     }
-    this.adapter.valueChanged([...current, value]);
+    this.adapter.onValueChanged([...current, value]);
   }
 
   protected openPanel() {
@@ -220,7 +220,7 @@ export class MultiDropdownComponent implements OnInit, OnDestroy, WithWidget {
   protected inputValue(filterValue: string) {
     const templateData = this.adapter.templateData();
 
-    this.adapter.filterChanged(filterValue);
+    this.adapter.onFilter(filterValue);
 
     if (filterValue && !this.asyncFiltering()) {
       this.isFiltering.set(true);

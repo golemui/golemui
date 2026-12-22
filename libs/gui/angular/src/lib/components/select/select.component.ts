@@ -39,7 +39,7 @@ export class SelectComponent implements OnInit, OnDestroy, WithWidget {
   valueChanged(event: Event) {
     this.adapter.injectValidationIssues(null);
     const value = (event as CustomEvent).detail.value;
-    this.adapter.valueChanged(value);
+    this.adapter.onValueChanged(value);
   }
 
   onInputError(event: Event) {

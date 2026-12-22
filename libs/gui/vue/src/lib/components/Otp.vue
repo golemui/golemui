@@ -7,8 +7,9 @@ import '@golemui/gui-components/otp';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<string>;
-const { uid, formName, errors, value, isTouched, templateData, onValueChanged, onBlur } =
-  useInputWidget<string, OtpProps>(widget);
+const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<string, OtpProps>(
+  widget,
+);
 
 const handleInput = (e: Event) => onValueChanged((e as CustomEvent).detail.value);
 const required = computed(() => (templateData.value.validator as Validator)?.required);
@@ -24,12 +25,12 @@ const length = computed(() => (templateData.value.validator as Validator)?.exact
       :id-prefix="formName"
       :label="templateData.label"
       :hint="templateData.hint"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
       :required="required"
       :disabled="templateData.disabled"
       :readOnly="templateData.readonly"
-      :value="value"
+      :value="templateData.value"
       :length="length"
       :groups="templateData.groups"
       @gui-input="handleInput"

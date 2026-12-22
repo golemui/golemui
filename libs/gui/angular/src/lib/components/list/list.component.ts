@@ -58,7 +58,7 @@ export class ListComponent implements OnInit, OnDestroy, WithWidget {
   }
 
   protected setValue(value: OptionValue) {
-    this.adapter.valueChanged(value);
+    this.adapter.onValueChanged(value);
   }
 
   protected onVisibleItemsChange(event: Event) {

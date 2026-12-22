@@ -5,8 +5,10 @@ import { computed } from 'vue';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<string>;
-const { uid, errors, value, isTouched, onValueChanged, onBlur, injectValidationIssues } =
-  useInputWidget<string, Record<string, any>>(widget);
+const { uid, templateData, onValueChanged, onBlur, injectValidationIssues } = useInputWidget<
+  string,
+  Record<string, any>
+>(widget);
 
 const injectIssues = (ddmmyyyy: string) => {
   if (ddmmyyyy.length === 0) {
@@ -42,7 +44,9 @@ const handleInput = (e: Event) => {
   injectIssues(next ?? '');
 };
 
-const showErrors = computed(() => isTouched.value && errors.value && errors.value.length > 0);
+const showErrors = computed(
+  () => templateData.value.touched && templateData.value.errors.length > 0,
+);
 </script>
 
 <template>
@@ -52,7 +56,7 @@ const showErrors = computed(() => isTouched.value && errors.value && errors.valu
         type="text"
         :id="uid"
         :data-cy="`${uid}_customdate`"
-        :value="value ?? ''"
+        :value="templateData.value ?? ''"
         placeholder="dd-mm-yyyy"
         @input="handleInput"
         @blur="onBlur"
@@ -65,7 +69,7 @@ const showErrors = computed(() => isTouched.value && errors.value && errors.valu
       :data-cy="`${uid}_validator-errors`"
     >
       <li
-        v-for="(error, index) in errors"
+        v-for="(error, index) in templateData.errors"
         :key="index"
         class="gui-validator__error"
         :data-cy="`${uid}_validator-error`"

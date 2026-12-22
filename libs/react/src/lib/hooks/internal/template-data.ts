@@ -41,7 +41,12 @@ export function buildTemplateData<TemplateData extends Record<string, any>>(
       lang: viewModel.lang,
       deps,
     };
-    assertNoPropCollisions(calculatedWidget.uid, calculatedWidget.props, obj);
+    assertNoPropCollisions(
+      calculatedWidget.uid,
+      calculatedWidget.props,
+      obj,
+      calculatedWidget.kind,
+    );
     next = { ...obj, ...calculatedWidget.props };
   }
   if (extraFields) {

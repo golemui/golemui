@@ -67,7 +67,7 @@ function StubTextInput(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string, string>;
   const output = useInputWidget<string, Record<string, any>>(widget);
   useRecordHookOutput(output.uid, widgetInstance.widget, output);
-  const { uid, value, templateData } = output;
+  const { uid, templateData } = output;
 
   // readOnly only prevents React's controlled-input warning, the specs never type into it.
   return (
@@ -76,7 +76,7 @@ function StubTextInput(widgetInstance: WithWidget) {
       id={uid}
       name={widget.path}
       data-label={templateData.label as string}
-      value={value ?? ''}
+      value={templateData.value ?? ''}
       readOnly
     />
   );
@@ -87,11 +87,11 @@ function StubFlex(widgetInstance: WithWidget) {
     widgetInstance.widget as LayoutWidget<string>,
   );
   useRecordHookOutput(output.uid, widgetInstance.widget, output);
-  const { uid, children } = output;
+  const { uid, templateData } = output;
 
   return (
     <div className="stub-flex" id={uid}>
-      {children.map((child) => (
+      {templateData.children.map((child) => (
         <WidgetRenderer key={child.uid} widget={child} />
       ))}
     </div>

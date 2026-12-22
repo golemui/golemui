@@ -62,7 +62,7 @@ export class AccordionComponent implements OnInit, OnDestroy, WithWidget {
 
     this.activeSections[uid] = detail.open;
     // A copy, because the next toggle writes into `this.activeSections` again.
-    this.adapter.change<AccordionEventDetail>({ ...this.activeSections });
+    this.adapter.onChange<AccordionEventDetail>({ ...this.activeSections });
   }
 
   /**

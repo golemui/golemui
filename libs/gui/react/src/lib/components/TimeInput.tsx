@@ -7,17 +7,9 @@ import '../styles.scss';
 
 export function TimeInput(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string>;
-  const {
-    uid,
-    formName,
-    errors,
-    value,
-    isTouched,
-    templateData,
-    onValueChanged,
-    onBlur,
-    injectValidationIssues,
-  } = useInputWidget<string, TimeInputProps>(widget);
+  const { uid, formName, templateData, onValueChanged, onBlur, injectValidationIssues } =
+    useInputWidget<string, TimeInputProps>(widget);
+  const { value, errors, touched } = templateData;
 
   const handleRef = useCallback(
     (node: HTMLElement | null) => {
@@ -65,7 +57,7 @@ export function TimeInput(widgetInstance: WithWidget) {
         label={label}
         hint={hint}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         disabled={isDisabled}
         readOnly={isReadonly}

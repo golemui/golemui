@@ -206,7 +206,7 @@ describe('a widget that gets a new object of its new type while that type loads'
 
     await replaceDefinition([inputOf('field', 'slowInput', { on: { change: 'slowChanged' } })]);
     await replaceDefinition([inputOf('field', 'slowInput', { on: { change: 'slowRenamed' } })]);
-    lastAdapter<InputAdapter<string>>('field').valueChanged('Ada');
+    lastAdapter<InputAdapter<string>>('field').onValueChanged('Ada');
 
     expect(slowInput).toHaveBeenCalledTimes(1);
     expect(form.querySelector('input#field')).not.toBeNull();
@@ -214,7 +214,7 @@ describe('a widget that gets a new object of its new type while that type loads'
 
     endLoad();
     await rendersAndLoads();
-    lastAdapter<InputAdapter<string>>('field').valueChanged('Grace');
+    lastAdapter<InputAdapter<string>>('field').onValueChanged('Grace');
 
     expect(names).toEqual(['lazyChanged', 'slowRenamed']);
   });
@@ -293,7 +293,7 @@ describe('a root widget loaded on demand whose load ends while it shows the fall
     form.addEventListener('formEvent', (event) =>
       names.push((event as CustomEvent<FormEvent>).detail.name),
     );
-    lastAdapter<LayoutAdapter>('root').change();
+    lastAdapter<LayoutAdapter>('root').onChange();
 
     expect(names).toEqual(['rootChanged']);
   });
@@ -316,7 +316,7 @@ describe('a widget loaded on demand whose form moves in the document', () => {
     form.addEventListener('formEvent', (event) =>
       names.push((event as CustomEvent<FormEvent>).detail.name),
     );
-    lastAdapter<InputAdapter<string>>('field').valueChanged('Ada');
+    lastAdapter<InputAdapter<string>>('field').onValueChanged('Ada');
 
     expect(form.querySelector('#host-paths-field')).toBe(element);
     expect(names).toEqual(['fieldRenamed']);
@@ -349,7 +349,7 @@ describe('a widget of a type loaded on demand that gets a preloaded type and the
     await replaceDefinition([
       inputOf('field', 'lazyInput', { on: { load: 'shown2', change: 'changedB' } }),
     ]);
-    lastAdapter<InputAdapter<string>>('field').valueChanged('Ada');
+    lastAdapter<InputAdapter<string>>('field').onValueChanged('Ada');
 
     const elementAfter = form.querySelector<ShownElement>('#host-paths-field');
     expect(names).toEqual(['shown2', 'changedB']);

@@ -14,7 +14,7 @@ const empty = {};
 
 export function Accordion(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as LayoutWidget;
-  const { domId, children, templateData, onChange } = useLayoutWidget<AccordionProps>(widget);
+  const { domId, templateData, onChange } = useLayoutWidget<AccordionProps>(widget);
   const [activeSections, setActiveSections] =
     useState<NonNullable<AccordionProps['defaultOpen']>>(empty);
   // The sections as of the last toggle. With singleOpen, opening one section makes gui-accordion
@@ -56,7 +56,7 @@ export function Accordion(widgetInstance: WithWidget) {
       <GuiAccordionReact id={domId} multiple={!templateData.singleOpen}>
         {(templateData.sections ?? []).map((section) => {
           const isOpen = !!activeSections[section.uid];
-          const child = children.find(
+          const child = templateData.children.find(
             (candidate) => candidate.uid === `${section.uid}${rowIndexSuffix}`,
           );
 

@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 import {
   type Action,
+  type ActionWidget,
+  type DisplayWidget,
   type FormEvent,
   type FormHealth,
   type FormInitConfig,
   type FormSubmitEvent,
   type FormWidget,
   identityTranslator,
+  type InputWidget,
+  type LayoutWidget,
   type Middleware,
   preloadFormWidgets,
   type State,
@@ -28,7 +32,10 @@ import {
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import FormComponent from './FormComponent.vue';
 import type { FormComponentHandle } from './FormComponent.types';
-import type { UseDisplayWidgetReturn } from './composables/useDisplayWidget';
+import { useActionWidget } from './composables/useActionWidget';
+import { type UseDisplayWidgetReturn, useDisplayWidget } from './composables/useDisplayWidget';
+import { useInputWidget } from './composables/useInputWidget';
+import { useLayoutWidget } from './composables/useLayoutWidget';
 import { VueFormContext } from './VueFormContext';
 import WidgetRenderer from './WidgetRenderer.vue';
 import { provideFormContext } from './provideFormContext';
@@ -181,7 +188,7 @@ const mountWidgetsWithoutLayout = async (
 };
 
 const childUids = (output: LayoutComposableOutput) =>
-  output.children.value.map((child) => child.uid);
+  output.templateData.value.children.map((child) => child.uid);
 
 beforeAll(async () => {
   // Preloaded widgets render in the first render, so no spec waits for a dynamic import.
@@ -209,8 +216,8 @@ describe('useInputWidget', () => {
     );
 
     const output = lastComposableOutput<InputComposableOutput<string>>('firstName');
-    expect(output.errors.value).toEqual([]);
-    expect(output.isTouched.value).toBe(false);
+    expect(output.templateData.value.errors).toEqual([]);
+    expect(output.templateData.value.touched).toBe(false);
   });
 
   it('returns the errors of a required empty input after a submit', async () => {
@@ -222,11 +229,11 @@ describe('useInputWidget', () => {
     await submit();
 
     const output = lastComposableOutput<InputComposableOutput<string>>('firstName');
-    expect(output.errors.value).toEqual(['required']);
-    expect(output.isTouched.value).toBe(true);
+    expect(output.templateData.value.errors).toEqual(['required']);
+    expect(output.templateData.value.touched).toBe(true);
   });
 
-  it('returns value, errors and isTouched next to templateData, not inside it', async () => {
+  it('returns value, errors and touched inside templateData, not next to it', async () => {
     await mountForm({
       formDef: rootLayout([{ ...firstNameInput, label: 'First name' }]),
       widgetLoaders: stubWidgetLoaders,
@@ -236,22 +243,19 @@ describe('useInputWidget', () => {
     const output = lastComposableOutput<InputComposableOutput<string>>('firstName');
     expect(Object.keys(output).sort()).toEqual([
       'domId',
-      'errors',
       'formName',
       'injectValidationIssues',
-      'isTouched',
       'onBlur',
       'onFilter',
       'onRowRemoved',
       'onValueChanged',
       'templateData',
       'uid',
-      'value',
     ]);
     expect(output.uid.value).toBe('firstName');
-    expect(output.value.value).toBe('Ada');
-    expect(output.templateData.value).not.toHaveProperty('value');
-    expect(output.templateData.value).not.toHaveProperty('errors');
+    expect(output.templateData.value.value).toBe('Ada');
+    expect(output.templateData.value.errors).toEqual([]);
+    expect(output.templateData.value.touched).toBe(false);
     expect(output.templateData.value).not.toHaveProperty('isTouched');
   });
 
@@ -314,7 +318,7 @@ describe('useInputWidget', () => {
 
     await setData({ firstName: 'Grace', hideFirstName: true });
 
-    expect(output.value.value).toBe('Grace');
+    expect(output.templateData.value.value).toBe('Grace');
     expect(output.templateData.value.label).toBe('Name: Ada');
   });
 
@@ -359,7 +363,7 @@ describe('useInputWidget for a repeater', () => {
     await setData({ users: [{ name: 'Ada' }], hideUsers: true });
 
     const output = lastComposableOutput<InputComposableOutput<unknown[]>>('users');
-    expect(output.value.value).toEqual([{ name: 'Ada' }]);
+    expect(output.templateData.value.value).toEqual([{ name: 'Ada' }]);
     expect(output.templateData.value.rows?.map((row) => row.uid)).toEqual([
       'userRow[0]',
       'userRow[1]',
@@ -376,12 +380,12 @@ describe('useLayoutWidget', () => {
     });
 
     const secondRow = lastComposableOutput<LayoutComposableOutput>('userRow[1]');
-    expect(secondRow.children.value).toEqual([
+    expect(secondRow.templateData.value.children).toEqual([
       expect.objectContaining({ uid: 'name[1]', path: 'users.1.name' }),
     ]);
-    expect(lastComposableOutput<InputComposableOutput<string>>('name[1]').value.value).toBe(
-      'Linus',
-    );
+    expect(
+      lastComposableOutput<InputComposableOutput<string>>('name[1]').templateData.value.value,
+    ).toBe('Linus');
   });
 
   it('removes a hidden child from children', async () => {
@@ -433,6 +437,61 @@ describe('useLayoutWidget', () => {
 
     expect(childUids(lastComposableOutput('box'))).toEqual(['firstName', 'nickname']);
   });
+
+  it('gives templateData.children [] to a layout hidden at mount', async () => {
+    const formDef = rootLayout([
+      {
+        uid: 'box',
+        kind: 'layout',
+        type: 'flex',
+        exclude: { when: '$form.hideBox === true' },
+        children: [firstNameInput],
+      },
+    ]);
+    const { setData } = await mountWidgetsWithoutLayout(formDef, { hideBox: true }, ['box']);
+    expect(lastComposableOutput<LayoutComposableOutput>('box').templateData.value.children).toEqual(
+      [],
+    );
+
+    await setData({ hideBox: false });
+
+    expect(childUids(lastComposableOutput('box'))).toEqual(['firstName']);
+  });
+
+  it('returns children inside templateData, not next to it', async () => {
+    await mountForm({ formDef: rootLayout([firstNameInput]), widgetLoaders: stubWidgetLoaders });
+
+    expect(lastComposableOutput<LayoutComposableOutput>('root')).not.toHaveProperty('children');
+    expect(childUids(lastComposableOutput('root'))).toEqual(['firstName']);
+  });
+});
+
+describe('the props type of a custom widget', () => {
+  // Type tests only: the composables are never called, and the assertions are the
+  // `@ts-expect-error`.
+  const typesOnly = (_check: () => void) => undefined;
+
+  it('refuses a props type with the name of a field of the engine', () => {
+    typesOnly(() => {
+      // @ts-expect-error `rows` is a field of the engine for an input.
+      useInputWidget<string, { rows: number }>({} as InputWidget<string, string>);
+      // @ts-expect-error `children` is a field of the engine for a layout.
+      useLayoutWidget<{ children: string }>({} as LayoutWidget<string>);
+      // @ts-expect-error `invalid` is a field of the engine for an action.
+      useActionWidget<{ invalid: boolean }>({} as ActionWidget<string>);
+    });
+    expect(true).toBe(true);
+  });
+
+  it('accepts other names, any and a display with a prop rows', () => {
+    typesOnly(() => {
+      useInputWidget<string, { maxRating: number }>({} as InputWidget<string, string>);
+      useInputWidget<string, any>({} as InputWidget<string, string>);
+      useInputWidget<string, Record<string, any>>({} as InputWidget<string, string>);
+      useDisplayWidget<{ rows: number; value: number }>({} as DisplayWidget<string>);
+    });
+    expect(true).toBe(true);
+  });
 });
 
 describe('useActionWidget', () => {
@@ -441,19 +500,18 @@ describe('useActionWidget', () => {
     { uid: 'save', kind: 'action', type: 'button', actionType: 'submit', label: 'Save' },
   ]);
 
-  it('sets templateData.invalid and the invalid ref only after a submit of an invalid form', async () => {
+  it('sets templateData.invalid only after a submit of an invalid form', async () => {
     const { submit } = await mountForm(
       { formDef: requiredForm, widgetLoaders: stubWidgetLoaders, data: {} },
       { validators: requiredValidators },
     );
     const output = lastComposableOutput<ActionComposableOutput>('save');
+    expect(output).not.toHaveProperty('invalid');
     expect(output.templateData.value.invalid).toBe(false);
-    expect(output.invalid.value).toBe(false);
 
     await submit();
 
     expect(output.templateData.value.invalid).toBe(true);
-    expect(output.invalid.value).toBe(true);
   });
 });
 
@@ -749,17 +807,17 @@ describe('a new validators object', () => {
     validators.value = noopValidators;
     await nextTick();
 
-    expect(lastComposableOutput<InputComposableOutput<string>>('firstName').value.value).toBe(
-      'Grace',
-    );
+    expect(
+      lastComposableOutput<InputComposableOutput<string>>('firstName').templateData.value.value,
+    ).toBe('Grace');
     expect(initializeActions).toHaveLength(1);
 
     validators.value = otherValidators;
     await nextTick();
 
-    expect(lastComposableOutput<InputComposableOutput<string>>('firstName').value.value).toBe(
-      'Ada',
-    );
+    expect(
+      lastComposableOutput<InputComposableOutput<string>>('firstName').templateData.value.value,
+    ).toBe('Ada');
     expect(initializeActions).toHaveLength(2);
   });
 });

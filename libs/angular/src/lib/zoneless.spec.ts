@@ -38,7 +38,7 @@ import { noopValidators, stubWidgetLoaders } from './ssr.fixture';
     type="text"
     [id]="widget.uid"
     [value]="adapter.templateData().value ?? ''"
-    (input)="adapter.valueChanged($any($event.target).value)"
+    (input)="adapter.onValueChanged($any($event.target).value)"
   />`,
 })
 class EditableTextInputComponent implements OnInit, WithWidget {
@@ -54,7 +54,7 @@ class EditableTextInputComponent implements OnInit, WithWidget {
   standalone: true,
   selector: 'gui-zoneless-button',
   providers: [ActionWidgetAdapter],
-  template: `<button type="button" [id]="widget.uid" (click)="adapter.click()">
+  template: `<button type="button" [id]="widget.uid" (click)="adapter.onClick()">
     {{ adapter.templateData().label }}
   </button>`,
 })

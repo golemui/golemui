@@ -47,6 +47,6 @@ export class BreadcrumbComponent implements OnInit, OnDestroy, WithWidget {
 
   onAction(event: Event) {
     const { detail } = event as CustomEvent<GuiActionEventDetail>;
-    this.adapter.click({ value: detail.value });
+    this.adapter.emitClick({ value: detail.value });
   }
 }

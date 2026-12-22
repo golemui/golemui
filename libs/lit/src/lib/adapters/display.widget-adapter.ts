@@ -1,4 +1,4 @@
-import type { DisplayWidget, DisplayWidgetTemplateData } from '@golemui/core';
+import type { DisplayWidget, DisplayWidgetTemplateData, WidgetExtraProps } from '@golemui/core';
 import { createContext } from '@lit/context';
 import { BaseWidgetAdapter } from './base-widget.adapter.js';
 
@@ -6,7 +6,7 @@ export const displayWidgetContext =
   createContext<DisplayWidgetAdapter<any>>('guiDisplayWidgetAdapter');
 
 export class DisplayWidgetAdapter<
-  ExtraProps extends Record<string, any>,
+  ExtraProps extends WidgetExtraProps<'display'>,
 > extends BaseWidgetAdapter<DisplayWidget> {
   override templateData = {} as DisplayWidgetTemplateData & ExtraProps;
 
@@ -22,12 +22,20 @@ export class DisplayWidgetAdapter<
   }
 
   /**
-   * Emits `click` of the widget.
+   * Emits `click` of the widget, with no detail. It takes no argument, so a DOM event handed to it
+   * never ends up in the form event.
+   */
+  onClick() {
+    this.emitClick();
+  }
+
+  /**
+   * Emits `click` of the widget with a detail.
    *
    * @param detail - The `detail` of the form event, such as the key of the row that the user
    *   clicked.
    */
-  click(detail?: unknown) {
+  emitClick(detail?: unknown) {
     if (!this.belongsToCurrentForm()) {
       return;
     }

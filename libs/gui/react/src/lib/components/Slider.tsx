@@ -8,8 +8,11 @@ import '../styles.scss';
 
 export function Slider(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<number>;
-  const { uid, formName, errors, value, isTouched, templateData, onValueChanged, onBlur } =
-    useInputWidget<number, SliderProps>(widget);
+  const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<
+    number,
+    SliderProps
+  >(widget);
+  const { value, errors, touched } = templateData;
 
   const handleChange = useCallback(
     (e: Event) => onValueChanged((e as CustomEvent).detail.value),
@@ -29,7 +32,7 @@ export function Slider(widgetInstance: WithWidget) {
         label={label}
         hint={templateData.hint}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         disabled={isDisabled}
         readOnly={isReadonly}

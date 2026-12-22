@@ -75,7 +75,7 @@ export class MenuComponent implements OnInit, OnDestroy, WithWidget {
 
   onAction(event: Event) {
     const { detail } = event as CustomEvent<GuiActionEventDetail>;
-    this.adapter.click({ value: detail.value });
+    this.adapter.emitClick({ value: detail.value });
   }
 
   // The element has opened or closed the group already: the state follows it.

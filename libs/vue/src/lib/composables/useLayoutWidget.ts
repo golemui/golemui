@@ -1,11 +1,16 @@
-import { type FormWidget, type LayoutWidget, widgetViewModel$ } from '@golemui/core';
+import {
+  type FormWidget,
+  type LayoutWidget,
+  type WidgetExtraProps,
+  widgetViewModel$,
+} from '@golemui/core';
 import { toDomId } from '@golemui/core/internals';
 import { onScopeDispose, ref, type Ref } from 'vue';
 import { useVueFormContext } from '../provideFormContext.js';
 import { useLatestWidget } from './latest-widget.js';
 import { applyViewModelToTemplateData, type WithFlattenedProps } from './template-data.js';
 
-export interface UseLayoutWidgetReturn<ExtraProps extends Record<string, any>> {
+export interface UseLayoutWidgetReturn<ExtraProps extends WidgetExtraProps<'layout'>> {
   uid: Ref<string>;
   /**
    * The form's `formName`. Every DOM id the widget renders starts with it, so two forms on one
@@ -18,29 +23,33 @@ export interface UseLayoutWidgetReturn<ExtraProps extends Record<string, any>> {
    * up.
    */
   domId: string;
-  children: Ref<FormWidget<string>[]>;
-  templateData: Ref<WithFlattenedProps<LayoutWidget<string>, ExtraProps>>;
+  /**
+   * Its `children` are the visible children computed by the form, with indexed uids and paths.
+   * They are `[]` until the layout is first visible.
+   */
+  templateData: Ref<
+    WithFlattenedProps<LayoutWidget<string, any, any, FormWidget<string>[]>, ExtraProps>
+  >;
   onChange: (detail: any) => void;
 }
 
-export function useLayoutWidget<ExtraProps extends Record<string, any> = Record<string, any>>(
-  widget: LayoutWidget<string>,
-): UseLayoutWidgetReturn<ExtraProps> {
+export function useLayoutWidget<
+  ExtraProps extends WidgetExtraProps<'layout'> = Record<string, any>,
+>(widget: LayoutWidget<string>): UseLayoutWidgetReturn<ExtraProps> {
   const formContext = useVueFormContext();
   // A new definition can give this widget a new object: events use the latest.
   const latestWidget = useLatestWidget(widget);
   const uid = ref(widget.uid);
-  const children = ref<FormWidget<string>[]>([]) as Ref<FormWidget<string>[]>;
-  const templateData = ref({}) as Ref<WithFlattenedProps<LayoutWidget<string>, ExtraProps>>;
+  // A layout hidden at mount renders no child, and `children` is still an array.
+  const templateData = ref({ children: [] }) as UseLayoutWidgetReturn<ExtraProps>['templateData'];
 
   const viewModelSub = formContext.store.state$
     .pipe(widgetViewModel$(widget.uid))
     .subscribe((viewModel) => {
-      // Keep the last children while hidden, otherwise the layout renders empty.
-      if (viewModel.widget !== undefined) {
-        children.value = viewModel.children;
-      }
-      applyViewModelToTemplateData(templateData, viewModel, formContext.dependencies);
+      applyViewModelToTemplateData(templateData, viewModel, formContext.dependencies, (vm) =>
+        // Keep the last children while hidden, otherwise the layout renders empty.
+        vm.widget !== undefined ? { children: vm.children } : {},
+      );
     });
 
   // Same teardown race as `useInputWidget`.
@@ -60,7 +69,6 @@ export function useLayoutWidget<ExtraProps extends Record<string, any> = Record<
     uid,
     formName: formContext.formName,
     domId: toDomId(formContext.formName, widget.uid),
-    children,
     templateData,
     onChange,
   };

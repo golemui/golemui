@@ -60,7 +60,7 @@ export class ChartElement extends LitElement implements WithWidget {
 
   /** Emits `click` with the point that the user picked. */
   private onSelect = (event: CustomEvent<ChartSelectDetail>) => {
-    this.adapter.click(event.detail);
+    this.adapter.emitClick(event.detail);
   };
 
   override disconnectedCallback() {

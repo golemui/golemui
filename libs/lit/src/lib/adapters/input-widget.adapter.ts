@@ -1,4 +1,9 @@
-import { type ControlTemplateData, type InputWidget, type ItemRenderItemData } from '@golemui/core';
+import {
+  type ControlTemplateData,
+  type InputWidget,
+  type ItemRenderItemData,
+  type WidgetExtraProps,
+} from '@golemui/core';
 import { resolveItemRenderer } from '@golemui/core/internals';
 import { createContext } from '@lit/context';
 import { type LitItemRenderer } from '../components/item-renderers/item-renderer.js';
@@ -8,7 +13,7 @@ export const inputContext = createContext<InputWidgetAdapter<any, any>>('guiInpu
 
 export class InputWidgetAdapter<
   T,
-  ExtraProps extends Record<string, any>,
+  ExtraProps extends WidgetExtraProps<'input'>,
 > extends BaseWidgetAdapter<InputWidget<T>> {
   override templateData = {} as ControlTemplateData<T> & ExtraProps;
 
@@ -30,7 +35,7 @@ export class InputWidgetAdapter<
     }
   }
 
-  valueChanged<T>(value: T) {
+  onValueChanged<T>(value: T) {
     if (!this.belongsToCurrentForm()) {
       return;
     }
@@ -45,7 +50,7 @@ export class InputWidgetAdapter<
    * Repeater inputs only: writes the rows after the control removed the row at `index`. The touched
    * state, errors, injected issues and prop overrides of the other rows move with their rows.
    */
-  rowRemoved<T>(rows: T, index: number) {
+  onRowRemoved<T>(rows: T, index: number) {
     if (!this.belongsToCurrentForm()) {
       return;
     }
@@ -56,7 +61,7 @@ export class InputWidgetAdapter<
     this.context.emitEvent('change', this.widget);
   }
 
-  filterChanged<T>(value: T) {
+  onFilter<T>(value: T) {
     if (!this.belongsToCurrentForm()) {
       return;
     }

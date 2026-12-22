@@ -33,12 +33,12 @@ const SwitchingLayout = defineComponent({
   name: 'SwitchingLayout',
   props: { widget: { type: Object, required: true } },
   setup(props) {
-    const { children } = useLayoutWidget(props.widget as LayoutWidget);
+    const { templateData } = useLayoutWidget(props.widget as LayoutWidget);
     return () =>
       h(
         'div',
         { class: 'switching-layout' },
-        children.value.map((child) =>
+        templateData.value.children.map((child) =>
           h(WidgetRenderer, {
             key: child.uid,
             widget:

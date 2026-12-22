@@ -60,6 +60,6 @@ export class SidebarComponent implements OnInit, OnDestroy, WithWidget {
   // A menu inside reports its groups with gui-toggle too: only the drawer's counts.
   onToggle(event: Event) {
     if (event.target !== event.currentTarget) return;
-    this.adapter.change({ open: (event as CustomEvent<GuiToggleEventDetail>).detail.open });
+    this.adapter.onChange({ open: (event as CustomEvent<GuiToggleEventDetail>).detail.open });
   }
 }

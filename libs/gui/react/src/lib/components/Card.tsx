@@ -14,12 +14,12 @@ import {
  */
 export function Card(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as LayoutWidget;
-  const { uid, domId, children, templateData } = useLayoutWidget<CardProps>(widget);
+  const { uid, domId, templateData } = useLayoutWidget<CardProps>(widget);
   const { media, body, footer, problems } = cardRegions(
     widget.uid,
     templateData,
     widget.children,
-    children,
+    templateData.children,
   );
   warnCardProblems(widget.uid, problems);
   const Title = cardHeadingTag(templateData.headingLevel);

@@ -39,7 +39,7 @@ export class FileUploadComponent implements OnInit, OnDestroy, WithWidget {
 
   valueChanged(event: Event) {
     const value = (event as CustomEvent).detail.value as FileItem | null;
-    this.adapter.valueChanged(value);
+    this.adapter.onValueChanged(value);
   }
 
   onInputError(event: Event) {

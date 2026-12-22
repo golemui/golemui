@@ -150,10 +150,10 @@ export class MultiListElement extends LitElement implements WithWidget {
 
     const current = this._currentValues();
     if (current.includes(value)) {
-      this.adapter.valueChanged(current.filter((v) => v !== value));
+      this.adapter.onValueChanged(current.filter((v) => v !== value));
       return;
     }
-    this.adapter.valueChanged([...current, value]);
+    this.adapter.onValueChanged([...current, value]);
   }
 
   private _onVisibleItemsChange(e: CustomEvent<GuiVisibleItem<any>[]>) {
