@@ -26,3 +26,7 @@ export type {
 } from './lib/utils/check-expression.js';
 export { compileExpression } from './lib/utils/justin.js';
 export type { ExpressionEvaluator } from './lib/utils/justin.js';
+// A form compiles the condition of a widget in a repeater row as the text of one row, so that a
+// caller that checks a condition checks that text too.
+export { transformRepeaterItemWhenExpression } from './lib/utils/row-text.js';
+export type { RepeaterRow } from './lib/utils/row-text.js';

@@ -68,6 +68,7 @@ describe('@golemui/core entry points', () => {
       'isI18nParamExpression',
       'parseAndCheckExpression',
       'readsOfExpression',
+      'transformRepeaterItemWhenExpression',
     ]);
   });
 
