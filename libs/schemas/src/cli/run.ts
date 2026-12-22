@@ -13,6 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { generateImplementationSchemas } from '../lib/generator/generate-implementation-schemas.js';
 import type { ImplementationSchemaConfig } from '../lib/manifest.types.js';
 import { runConvert } from './convert.js';
+import { type Flags, parseArgs } from './parse-args.js';
 import { exampleInputWidgetType, starterFiles } from './templates.js';
 
 const CONFIG_FILE = 'schemas.config.mjs';
@@ -40,55 +41,14 @@ Options for convert:
   --force             replace an existing --out file
   --config <file>     json-schema.config.mjs or .json (default: the one in the current directory)
   --pointer <pointer> convert the subschema at this JSON pointer, e.g. /components/schemas/User
-  --fail-on <level>   exit with 1 on an error diagnostic, or with warning on either
+  --fail-on <level>   when the command fails and writes no form:
+                        error    on an error, e.g. a field that no widget can edit (default)
+                        warning  on a warning too, e.g. a constraint that the form does not check
+                        none     never because of a diagnostic
   Diagnostics are written to standard error. The config holds the same settings plus
   rules, overrides and presetOptions, see the @golemui/schemas README.
 
 Every command accepts --help.`;
-
-interface ParsedArgs {
-  readonly command: string | undefined;
-  /** The bare arguments after the command, e.g. the schema file of `convert`. */
-  readonly positionals: readonly string[];
-  readonly flags: ReadonlyMap<string, string | true>;
-}
-
-/** Splits argv into a command, positionals and flags, accepting `--flag value` and `--flag=value`. */
-export function parseArgs(argv: readonly string[]): ParsedArgs {
-  const flags = new Map<string, string | true>();
-  const positionals: string[] = [];
-  let command: string | undefined;
-  for (let index = 0; index < argv.length; index += 1) {
-    const argument = argv[index] as string;
-    if (!argument.startsWith('--')) {
-      if (command === undefined) {
-        command = argument;
-      } else {
-        positionals.push(argument);
-      }
-      continue;
-    }
-    const withoutDashes = argument.slice(2);
-    const equalsIndex = withoutDashes.indexOf('=');
-    if (equalsIndex !== -1) {
-      flags.set(withoutDashes.slice(0, equalsIndex), withoutDashes.slice(equalsIndex + 1));
-      continue;
-    }
-    const next = argv[index + 1];
-    if (next === undefined || next.startsWith('--')) {
-      flags.set(withoutDashes, true);
-    } else {
-      flags.set(withoutDashes, next);
-      index += 1;
-    }
-  }
-  return { command, positionals, flags };
-}
-
-function flagValue(flags: ReadonlyMap<string, string | true>, name: string): string | undefined {
-  const value = flags.get(name);
-  return typeof value === 'string' ? value : undefined;
-}
 
 /** Asks on the terminal, or explains which flag to pass when there is no terminal. */
 async function ask(question: string, fallbackFlag: string, fallback: string): Promise<string> {
@@ -137,24 +97,23 @@ function writeStarterFile(packageRoot: string, relativePath: string, content: st
   console.log(`Wrote ${relativePath}`);
 }
 
-async function runInit(flags: ReadonlyMap<string, string | true>): Promise<void> {
-  const name =
-    flagValue(flags, 'name') ?? (await ask('Implementation name?', 'name', 'my-widgets'));
+async function runInit(flags: Flags): Promise<void> {
+  const name = flags.name ?? (await ask('Implementation name?', 'name', 'my-widgets'));
   assertValidName(name);
   const idBase = normalizeIdBase(
-    flagValue(flags, 'id-base') ??
+    flags['id-base'] ??
       (await ask(
         'Base URL of the published tree?',
         'id-base',
         `https://example.com/schemas/${name}/`,
       )),
   );
-  const directory = flagValue(flags, 'dir') ?? (await ask('Directory?', 'dir', 'schemas'));
+  const directory = flags.dir ?? (await ask('Directory?', 'dir', 'schemas'));
   const packageRoot = resolve(process.cwd(), directory);
 
   const files = starterFiles({ implementation: name, idBase });
   const existing = Object.keys(files).filter((path) => existsSync(join(packageRoot, path)));
-  if (existing.length > 0 && flags.get('force') !== true) {
+  if (existing.length > 0 && flags.force !== true) {
     throw new Error(
       `Refusing to overwrite starter files you may have edited: ${existing.join(', ')}. ` +
         'Pass --force to replace them.',
@@ -229,18 +188,18 @@ async function runGenerateIn(packageRoot: string): Promise<void> {
  * const code = await runCli(['init', '--name', 'kendo', '--dir', 'schemas']);
  */
 export async function runCli(argv: readonly string[]): Promise<number> {
-  const { command, positionals, flags } = parseArgs(argv);
-  if (flags.get('help') === true || command === 'help' || command === undefined) {
-    console.log(HELP);
-    return command === undefined && flags.get('help') !== true ? 1 : 0;
-  }
   try {
+    const { command, positionals, flags } = parseArgs(argv);
+    if (command === undefined || command === 'help') {
+      console.log(HELP);
+      return flags.help === true || command === 'help' ? 0 : 1;
+    }
     switch (command) {
       case 'init':
         await runInit(flags);
         return 0;
       case 'generate':
-        await runGenerateIn(resolve(process.cwd(), flagValue(flags, 'dir') ?? '.'));
+        await runGenerateIn(resolve(process.cwd(), flags.dir ?? '.'));
         return 0;
       case 'convert':
         return await runConvert(flags, positionals);

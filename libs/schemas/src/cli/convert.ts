@@ -18,6 +18,7 @@ import type {
   Rule,
   WidgetPatch,
 } from '../lib/json-schema/types.js';
+import { type Flags } from './parse-args.js';
 
 /** Looked up in the current directory when `--config` is not given. */
 const CONFIG_FILES = ['json-schema.config.mjs', 'json-schema.config.json'];
@@ -38,16 +39,18 @@ type ConvertConfig = {
   transform?: ConvertOptions['transform'];
 };
 
-type Flags = ReadonlyMap<string, string | true>;
-
 /**
  * Runs `convert`. Flags win over the config file.
- * @returns The exit code: 1 when a diagnostic reaches the `--fail-on` level, 0 otherwise.
+ * @param flags - The flags of the command line.
+ * @param positionals - The bare arguments. The first one is the schema file, and without it the
+ *   command reads the `input` of the config.
+ * @returns The exit code: 1 when a diagnostic reaches the `--fail-on` level, 0 otherwise. With 1,
+ *   no form is written.
  */
 export async function runConvert(flags: Flags, positionals: readonly string[]): Promise<number> {
   const cwd = process.cwd();
-  const { config, baseDir } = await loadConfig(flagValue(flags, 'config'), cwd);
-  const failOn = failLevel(flagValue(flags, 'fail-on'));
+  const { config, baseDir } = await loadConfig(flags.config, cwd);
+  const failOn = failLevel(flags['fail-on']);
 
   const inputPath = positionals[0]
     ? resolve(cwd, positionals[0])
@@ -59,25 +62,23 @@ export async function runConvert(flags: Flags, positionals: readonly string[]): 
       'Missing the JSON Schema file. Pass it as `convert <schema.json>`, or set `input` in the config.',
     );
   }
-  const outFlag = flagValue(flags, 'out');
-  const outputPath = outFlag
-    ? resolve(cwd, outFlag)
+  const outputPath = flags.out
+    ? resolve(cwd, flags.out)
     : config.output !== undefined
       ? resolve(baseDir, config.output)
       : undefined;
-  if (outputPath !== undefined && existsSync(outputPath) && flags.get('force') !== true) {
+  if (outputPath !== undefined && existsSync(outputPath) && flags.force !== true) {
     throw new Error(
       `${relative(cwd, outputPath)} exists. A generated form is often edited by hand, so it is only replaced with --force.`,
     );
   }
 
   const document = readJson(inputPath);
-  const pointer = flagValue(flags, 'pointer') ?? config.pointer;
-  const presetFlag = flagValue(flags, 'preset');
+  const pointer = flags.pointer ?? config.pointer;
   const preset = await loadPreset(
-    presetFlag ?? config.preset,
+    flags.preset ?? config.preset,
     config.presetOptions,
-    presetFlag !== undefined ? cwd : baseDir,
+    flags.preset !== undefined ? cwd : baseDir,
   );
 
   const { formDefinition, diagnostics } = fromJsonSchema(
@@ -95,6 +96,20 @@ export async function runConvert(flags: Flags, positionals: readonly string[]): 
     },
   );
 
+  for (const diagnostic of diagnostics) {
+    console.error(formatDiagnostic(diagnostic));
+  }
+  const failing = diagnostics.filter(({ severity }) => failOn.includes(severity)).length;
+  if (failing > 0) {
+    console.error(
+      `No form is written, because ${failing} ${failing === 1 ? 'diagnostic has' : 'diagnostics have'} ` +
+        `the level ${failOn.join(' or ')}. Correct the schema, or set \`skip: true\` for a field that ` +
+        'no widget can edit, in `overrides` or in the schema. To write the form as it is, pass ' +
+        '--fail-on none.',
+    );
+    return 1;
+  }
+
   const text = `${JSON.stringify(formDefinition, null, 2)}\n`;
   if (outputPath === undefined) {
     process.stdout.write(text);
@@ -103,10 +118,7 @@ export async function runConvert(flags: Flags, positionals: readonly string[]): 
     writeFileSync(outputPath, text, 'utf-8');
     console.log(`Wrote ${relative(cwd, outputPath)}`);
   }
-  for (const diagnostic of diagnostics) {
-    console.error(formatDiagnostic(diagnostic));
-  }
-  return diagnostics.some((diagnostic) => failOn.includes(diagnostic.severity)) ? 1 : 0;
+  return 0;
 }
 
 async function loadConfig(
@@ -125,9 +137,17 @@ async function loadConfig(
   }
   const raw = path.endsWith('.json')
     ? readJson(path)
-    : ((await import(/* @vite-ignore */ pathToFileURL(path).href)) as { default?: unknown })
-        .default;
+    : (await importModule<{ default?: unknown }>(path)).default;
   return { config: assertValidConfig(raw, relative(cwd, path)), baseDir: dirname(path) };
+}
+
+/** Imports a module of the user. An error of its syntax names no file, so the message adds it. */
+async function importModule<Module>(path: string): Promise<Module> {
+  try {
+    return (await import(/* @vite-ignore */ pathToFileURL(path).href)) as Module;
+  } catch (error) {
+    throw new Error(`Cannot load ${path}: ${error instanceof Error ? error.message : error}`);
+  }
 }
 
 const CONFIG_FIELDS: Record<keyof ConvertConfig, (value: unknown) => boolean> = {
@@ -183,16 +203,9 @@ async function loadPreset(
   if (typeof preset !== 'string') {
     return preset;
   }
-  let resolved: string;
-  try {
-    resolved = createRequire(join(fromDir, 'noop.js')).resolve(preset);
-  } catch {
-    throw new Error(`Cannot find the preset module "${preset}" from ${fromDir}. Is it installed?`);
-  }
-  const module = (await import(/* @vite-ignore */ pathToFileURL(resolved).href)) as {
-    preset?: unknown;
-    default?: { preset?: unknown };
-  };
+  const module = await importModule<{ preset?: unknown; default?: { preset?: unknown } }>(
+    resolvePreset(preset, fromDir),
+  );
   // A CommonJS module is imported with its exports under `default`.
   const factory = module.preset ?? module.default?.preset;
   if (typeof factory !== 'function') {
@@ -201,6 +214,19 @@ async function loadPreset(
     );
   }
   return factory(options ?? {}) as Preset;
+}
+
+/** The file of a preset module. A name that is no package, e.g. `dist/preset.js`, is a path. */
+function resolvePreset(preset: string, fromDir: string): string {
+  const { resolve: resolveModule } = createRequire(join(fromDir, 'noop.js'));
+  for (const candidate of [preset, `./${preset}`]) {
+    try {
+      return resolveModule(candidate);
+    } catch {
+      // The next candidate, or the error below.
+    }
+  }
+  throw new Error(`Cannot find the preset module "${preset}" from ${fromDir}. Is it installed?`);
 }
 
 function subschemaAt(document: JsonSchema, pointer: string): JsonSchema {
@@ -226,16 +252,16 @@ function readJson(path: string): JsonSchema {
 }
 
 /** The severities that fail the command. */
-function failLevel(value: string | undefined): Diagnostic['severity'][] {
+function failLevel(value = 'error'): Diagnostic['severity'][] {
   switch (value) {
-    case undefined:
+    case 'none':
       return [];
     case 'error':
       return ['error'];
     case 'warning':
       return ['error', 'warning'];
     default:
-      throw new Error(`Invalid --fail-on "${value}". Use error or warning.`);
+      throw new Error(`Invalid --fail-on "${value}". Use error, warning or none.`);
   }
 }
 
@@ -243,11 +269,6 @@ function failLevel(value: string | undefined): Diagnostic['severity'][] {
 function formatDiagnostic(diagnostic: Diagnostic): string {
   const where = `${diagnostic.path === '' ? '(root)' : diagnostic.path} (${diagnostic.pointer || '/'})`;
   return `${diagnostic.severity} ${diagnostic.code} at ${where}: ${diagnostic.message}`;
-}
-
-function flagValue(flags: Flags, name: string): string | undefined {
-  const value = flags.get(name);
-  return typeof value === 'string' ? value : undefined;
 }
 
 function isPreset(value: unknown): value is Preset {

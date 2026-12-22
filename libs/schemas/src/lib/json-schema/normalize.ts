@@ -65,9 +65,11 @@ const RESOLUTION_ONLY_KEYWORDS = [
  * @param raw - The schema as written in the input, a schema object or a boolean.
  * @param pointer - JSON pointer of `raw` in the input document.
  * @param refTrail - The `$ref` values followed from the root down to the parent.
+ * @param parentRefs - How many entries of `refTrail` come from the parent nodes. Only the calls
+ *   for a part of the same node pass it.
  * @returns The normalized node, or `undefined` when the node is not rendered: a `false` schema,
- *   a `$ref` that cannot be resolved or repeats too often, or a value that is not a schema. Each
- *   case except `false` is reported.
+ *   a `$ref` that cannot be resolved, points back to itself or repeats too often, or a value that
+ *   is not a schema. Each case except `false` is reported.
  *
  * @example
  * const node = normalizeNode({ $ref: '#/$defs/Address', title: 'Shipping' }, '/properties/shipping', [], environment);
@@ -79,6 +81,7 @@ export function normalizeNode(
   pointer: string,
   refTrail: readonly string[],
   environment: NormalizeEnvironment,
+  parentRefs = refTrail.length,
 ): NormalizedNode | undefined {
   if (raw === false) {
     return undefined;
@@ -124,7 +127,7 @@ export function normalizeNode(
   const ref = own.schema['$ref'];
   delete own.schema['$ref'];
   if (typeof ref === 'string') {
-    const followed = followRef(ref, pointer, [...refTrail], environment);
+    const followed = followRef(ref, pointer, [...refTrail], environment, parentRefs);
     if (followed === undefined) {
       return undefined;
     }
@@ -137,7 +140,7 @@ export function normalizeNode(
   if (Array.isArray(allOf)) {
     const nodes = allOf.map((branch, index) => {
       const branchPointer = appendPointer(pointer, 'allOf', index);
-      const node = normalizeNode(branch, branchPointer, refTrail, environment);
+      const node = normalizeNode(branch, branchPointer, refTrail, environment, parentRefs);
       if (node !== undefined) {
         addPart(node, branchPointer);
       }
@@ -153,7 +156,7 @@ export function normalizeNode(
   if (pair !== undefined) {
     delete own.schema[pair.keyword];
     const pairPointer = appendPointer(pointer, pair.keyword, pair.index);
-    const node = normalizeNode(pair.branch, pairPointer, refTrail, environment);
+    const node = normalizeNode(pair.branch, pairPointer, refTrail, environment, parentRefs);
     if (node === undefined) {
       return undefined;
     }
@@ -200,7 +203,18 @@ function followRef(
   pointer: string,
   trail: string[],
   environment: NormalizeEnvironment,
+  parentRefs: number,
 ): { node: NormalizedNode; pointer: string } | undefined {
+  // Followed before for this same node, so no property and no item is between the two.
+  if (trail.includes(ref, parentRefs)) {
+    environment.report({
+      severity: 'error',
+      code: 'unresolved-ref',
+      message: `"${ref}" points back to itself, so it has no schema.`,
+      pointer,
+    });
+    return undefined;
+  }
   const repetitions = trail.filter((entry) => entry === ref).length;
   if (repetitions >= environment.maxRefDepth) {
     environment.report({
@@ -226,7 +240,13 @@ function followRef(
       environment.pointers.set(resolved.target, resolved.pointer);
     }
   }
-  const node = normalizeNode(resolved.target, resolved.pointer, [...trail, ref], environment);
+  const node = normalizeNode(
+    resolved.target,
+    resolved.pointer,
+    [...trail, ref],
+    environment,
+    parentRefs,
+  );
   return node === undefined ? undefined : { node, pointer: resolved.pointer };
 }
 

@@ -22,7 +22,7 @@
       "pointer": "/properties/labels"
     },
     {
-      "severity": "warning",
+      "severity": "error",
       "code": "empty-object",
       "message": "The object has no property the form can render, so it is left out.",
       "path": "labels",

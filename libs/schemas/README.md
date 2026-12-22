@@ -239,8 +239,24 @@ npx @golemui/schemas convert schemas/signup.schema.json \
 
 A generated form is often edited by hand, so an existing `--out` file is only replaced with
 `--force`. `--pointer /components/schemas/User` converts one subschema of a larger document,
-such as an OpenAPI file, and resolves its `$ref`s against the whole document. Diagnostics go to
-standard error. `--fail-on error` or `--fail-on warning` makes the command fail on them.
+such as an OpenAPI file, and resolves its `$ref`s against the whole document. The preset can also
+be a file, such as `--preset dist/preset.js`.
+
+Diagnostics go to standard error. When one of them is an `error`, the command writes no form and
+ends with exit code 1. There are three ways to go on:
+
+- For a field that no widget can edit, set `skip: true` in `overrides`, or in `x-golemui` in the
+  schema. The converter then leaves the field out on purpose, with no `error`.
+- For an error of the schema itself, such as a `$ref` that points to nothing or a property name with
+  a dot, correct the schema. `skip: true` on that field does not hide the error. For `max-nodes`,
+  raise `maxNodes` in the settings below.
+- Pass `--fail-on none`. The command then writes the form as it is and ends with 0.
+
+`--fail-on warning` also fails for each `warning`, for example for a constraint that the form does
+not check, or for a recursive schema, where the form stops at a depth.
+
+A flag that the command does not have, a flag whose value is missing and a second schema file are
+errors. A value that starts with a hyphen needs an equals sign: `--out=-form.json`.
 
 The settings can also live in `json-schema.config.mjs` (or `.json`) in the current directory,
 or in the file `--config` names. Its paths are relative to the config file, and flags win over
@@ -268,3 +284,9 @@ The conversion never throws because of the schema shape. What it cannot express 
 listed in `diagnostics`. Each entry has a `severity` (`error`: not rendered, `warning`:
 rendered approximately, `info`: a note), a `code`, the form data `path` and the JSON
 `pointer` into the input.
+
+The diagnostics do not find every lost field or constraint. A condition or a union can lose one
+with only a `warning`, or with no diagnostic: when it stands inside a branch, when two branches
+define one object differently, or when a branch adds to a property that is declared next to it. A
+property that allows an object and another type can lose the fields of the object. Compare the
+form with the schema in these cases.

@@ -14,7 +14,6 @@ export type {
   EnumOption,
   FormDefinitionJson,
   FormWidgetJson,
-  GroupOptions,
   JsonSchema,
   JsonType,
   JsonValue,

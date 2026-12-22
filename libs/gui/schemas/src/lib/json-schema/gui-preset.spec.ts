@@ -365,6 +365,72 @@ describe('guiPreset: arrays and objects', () => {
 
     expect(result.formDefinition.form.map((widget) => widget.path)).toEqual(['name']);
     expect(codesOf(result.diagnostics)).toEqual(['empty-object', 'empty-object', 'empty-repeater']);
+    expect(result.diagnostics.map((diagnostic) => diagnostic.severity)).toEqual([
+      'error',
+      'error',
+      'error',
+    ]);
+  });
+
+  it('reports an object with only forbidden properties as an error', () => {
+    const { diagnostics } = convert(objectOf({ meta: objectOf({ old: false }) }));
+
+    expect(diagnostics).toEqual([
+      expect.objectContaining({ severity: 'error', code: 'empty-object', path: 'meta' }),
+    ]);
+  });
+
+  it.each([
+    ['skipped', { old: false, files: { type: 'array', 'x-golemui': { skip: true } } }],
+    ['below the recursion limit', { again: { $ref: '#' } }],
+  ])('only warns about an object whose properties are all %s', (_case, properties) => {
+    const schema = objectOf({
+      name: { type: 'string' },
+      meta: objectOf(properties),
+      rows: { type: 'array', items: objectOf(properties) },
+    });
+    const { formDefinition, diagnostics } = convert(
+      schema,
+      { submitAction: false },
+      { maxRefDepth: 0 },
+    );
+
+    expect(formDefinition.form.map((widget) => widget.path)).toEqual(['name']);
+    expect(
+      diagnostics
+        .filter(({ code }) => code !== 'recursive-ref')
+        .map(({ severity, code, path }) => `${severity} ${code} at ${path}`),
+    ).toEqual([
+      'warning empty-object at meta',
+      'warning empty-object at rows.items',
+      'warning empty-repeater at rows',
+    ]);
+  });
+
+  it('keeps the error of the property that makes an object empty', () => {
+    const { diagnostics } = convert(objectOf({ meta: objectOf({ files: { type: 'array' } }) }));
+
+    expect(diagnostics.map(({ severity, code }) => `${severity} ${code}`)).toEqual([
+      'error unsupported-shape',
+      'warning empty-object',
+    ]);
+  });
+
+  it('gives a recursive list of objects no error', () => {
+    const result = convert({
+      type: 'object',
+      properties: { category: { $ref: '#/$defs/Category' } },
+      $defs: {
+        Category: objectOf({
+          name: { type: 'string' },
+          children: { type: 'array', items: { $ref: '#/$defs/Category' } },
+        }),
+      },
+    });
+
+    expect(result.diagnostics).toEqual([
+      expect.objectContaining({ severity: 'warning', code: 'recursive-ref' }),
+    ]);
   });
 });
 
@@ -420,6 +486,34 @@ describe('guiPreset: root and named widgets', () => {
       'textarea',
     ]);
     expect(result.formDefinition.form[3].props).toEqual({ autoGrow: true });
+  });
+
+  // The preset alone picks another widget for each of these schemas.
+  const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+  const listOf = (count: number) => ({ type: 'array', items: { enum: letters.slice(0, count) } });
+
+  it.each([
+    ['select', { enum: letters }, { options: { length: 7 } }],
+    ['radiogroup', { enum: letters }, { options: { length: 7 } }],
+    ['dropdown', { enum: ['a', 'b'] }, { items: { length: 2 }, valueField: 'value' }],
+    ['multiList', listOf(7), { items: { length: 7 }, valueField: 'value' }],
+    ['multiDropdown', listOf(2), { items: { length: 2 }, valueField: 'value' }],
+    ['tags', listOf(2), { placeholder: 'Add and press Enter' }],
+    [
+      'repeater',
+      { type: 'array', items: { type: 'string' } },
+      { template: { type: 'grid', children: [{ type: 'textinput', path: 'field.items' }] } },
+    ],
+    ['grid', objectOf({ city: { type: 'string' } }), { columns: 'auto', gap: 'sm' }],
+  ])('builds the props of the named widget %s', (widget, field, props) => {
+    const result = convert(
+      objectOf({ field }),
+      { submitAction: false },
+      { overrides: { field: { widget } } },
+    );
+
+    expect(result.formDefinition.form[0]).toMatchObject({ type: widget, props });
+    expect(codesOf(result.diagnostics)).not.toContain('custom-widget');
   });
 
   it('writes the gui form schema URL', () => {

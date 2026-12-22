@@ -157,6 +157,8 @@ class Conversion {
   private readonly normalizedNodes = new WeakMap<SchemaNode, NormalizedNode>();
   private readonly childrenCache = new WeakMap<SchemaNode, SchemaNode[]>();
   private readonly itemCache = new WeakMap<SchemaNode, SchemaNode | undefined>();
+  // The array nodes with no item node, because of a problem that is already in the diagnostics.
+  private readonly nodesWithReportedItem = new WeakSet<SchemaNode>();
   // Keyed by the normalized schema. `null` means the node has no union of objects.
   private readonly objectUnions = new WeakMap<JsonSchema, ObjectUnion | null>();
   // State expression -> state name. One state per distinct expression.
@@ -291,11 +293,13 @@ class Conversion {
         ? this.buildNamedWidget(namedWidget, node)
         : this.buildWithRules(node, 0, this.allRules);
     if (result === undefined) {
-      this.report(node, {
-        severity: 'error',
-        code: 'unsupported-shape',
-        message: `No rule can build this ${node.type ?? 'untyped'} schema, so it is not rendered.`,
-      });
+      if (!this.nodesWithReportedItem.has(node)) {
+        this.report(node, {
+          severity: 'error',
+          code: 'unsupported-shape',
+          message: `No rule can build this ${node.type ?? 'untyped'} schema, so it is not rendered.`,
+        });
+      }
       return null;
     }
     for (const patch of patches) {
@@ -1084,6 +1088,7 @@ class Conversion {
       return this.itemCache.get(node);
     }
     const items = node.schema['items'];
+    const diagnosticsBefore = this.diagnostics.length;
     const item =
       node.type === 'array' && items !== undefined && items !== false
         ? this.createNode(items, {
@@ -1095,6 +1100,9 @@ class Conversion {
             refTrail: this.refTrailOf(node),
           })
         : undefined;
+    if (item === undefined && this.diagnostics.length > diagnosticsBefore) {
+      this.nodesWithReportedItem.add(node);
+    }
     this.itemCache.set(node, item);
     return item;
   }
@@ -1166,7 +1174,12 @@ class Conversion {
       }
     }
     const additional = node.schema['additionalProperties'];
-    if (additional !== null && typeof additional === 'object') {
+    // An empty schema is the same as `true`, which gives no warning either.
+    if (
+      additional !== null &&
+      typeof additional === 'object' &&
+      Object.keys(additional).length > 0
+    ) {
       this.report(node, {
         severity: 'warning',
         code: 'unsupported-keyword',
@@ -1225,7 +1238,7 @@ class Conversion {
       this.report(node, {
         severity: 'error',
         code: 'max-nodes',
-        message: `The schema has more than ${this.maxNodes} nodes, so the rest is not rendered.`,
+        message: `The schema has more than ${this.maxNodes} nodes, so the rest is not rendered. Raise \`maxNodes\` to render more.`,
       });
     }
     return this.builtNodes <= this.maxNodes;
