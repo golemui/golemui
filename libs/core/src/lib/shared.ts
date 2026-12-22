@@ -173,9 +173,6 @@ export const formEventNames = {
 } as const;
 
 /**
- * Control adapter templateData
- */
-/**
  * The props type of a custom widget of one kind: any props, except a prop with the name of a field
  * that the engine writes into the `templateData` of that kind. An input cannot have a prop `value`,
  * `errors`, `touched` or `rows`, a layout a prop `children`, and an action a prop `invalid`. A
