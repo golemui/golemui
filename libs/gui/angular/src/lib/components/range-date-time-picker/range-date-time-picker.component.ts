@@ -39,7 +39,9 @@ export class RangeDateTimePickerComponent implements OnInit, OnDestroy, WithWidg
   }
 
   protected onInputError(event: Event) {
-    this.adapter.injectValidationIssues([(event as CustomEvent).detail.message]);
+    // An empty message withdraws the error.
+    const message = (event as CustomEvent).detail.message as string;
+    this.adapter.injectValidationIssues(message ? [message] : null);
     this.adapter.onBlur();
   }
 

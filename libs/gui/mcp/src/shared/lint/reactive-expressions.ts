@@ -169,7 +169,7 @@ function checkExpression(
   // Missing root reference. Allowed roots:
   //   $form           — form data
   //   $meta           — user-supplied form metadata (e.g. systemMessage, connectionStatus)
-  //   $errors         - current validation messages, keyed by the input's data path
+  //   $errors         - current validation messages, keyed by the whole data path of the input
   //   $formIsInvalid  — boolean; true when any field currently fails validation
   //   $fn             — host-provided pure functions (from the `functions` init config)
   //   $item / $index  — current repeater item and its position; only inside a repeater `props.template`
@@ -191,7 +191,7 @@ function checkExpression(
       message:
         'Expression does not reference `$form`, `$meta`, `$errors`, `$formIsInvalid`, or `$fn`.',
       suggestion:
-        'GolemUI expressions read form data via `$form.fieldName`, form metadata via `$meta.key`, validation messages via `$errors.fieldPath`, or the built-in `$formIsInvalid` boolean. Host-provided pure functions are callable via `$fn.functionName(...)` when the host passes a `functions` map in the form init config. Inside a repeater `props.template` the current item is available via `$item` and its position via `$index`. Did you forget the prefix?',
+        "GolemUI expressions read form data via `$form.fieldName`, form metadata via `$meta.key`, validation messages via `$errors.fieldName` or `$errors['address.city']` (the key is the whole path of the input), or the built-in `$formIsInvalid` boolean. Host-provided pure functions are callable via `$fn.functionName(...)` when the host passes a `functions` map in the form init config. Inside a repeater `props.template` the current item is available via `$item` and its position via `$index`. Did you forget the prefix?",
     });
   }
 

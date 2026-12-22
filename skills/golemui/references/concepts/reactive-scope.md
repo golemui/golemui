@@ -44,7 +44,7 @@ GolemUI reactive expressions (used in `states`, `include.when`, `exclude.when`, 
 
 ### $errors — validation error messages
 
-`$errors` has the same shape as `$form`: the messages of an input sit at its `path`, not at its `uid`. `$errors.email` is the array of current error messages for the input with `path: "email"`, or `undefined` when that input is valid. A nested path nests the same way: `path: "address.city"` -> `$errors.address?.city`. Use it to display a field's error message inside another widget (e.g. an `alert`). `$errors.email?.[0]` reads the first message.
+`$errors` is a flat object with one key for each input that has a message: its whole `path`, not its `uid`. `$errors.email` is the array of current error messages for the input with `path: "email"`, or `undefined` when that input is valid. A path with dots needs the quotes: `path: "address.city"` -> `$errors['address.city']`. `$errors.address?.city` finds no message. Inside a repeater, the index of the row is a part of the key: `$errors['users.' + $index + '.name']`. The key of the repeater itself has only the messages of the list, not the messages of its rows. In a repeater inside a repeater, `$index` is only the innermost index, so only a `when` condition can read such an input: `$errors['teams.items.devs.items.name']`. An issue that the app injects, or that a widget reports itself (such as an incomplete date), is in the array too, after the messages of the validator. Use `$errors` to display a field's error message inside another widget (e.g. an `alert`). `$errors.email?.[0]` reads the first message.
 
 ```json
 {
@@ -79,7 +79,7 @@ GolemUI reactive expressions (used in `states`, `include.when`, `exclude.when`, 
 
 ### $formIsInvalid — whole-form validity flag
 
-`$formIsInvalid` is a built-in boolean that the runtime maintains automatically. It is `true` when ANY field currently has a RECORDED validation failure; `false` otherwise. CAVEAT: validation never runs at mount, so on a pristine form the flag is `false` even when required fields are empty — it flips only after the first validated interaction. To disable a submit button from the start, combine it with a data check (see `get_concept({ concept: "validation" })` for the full explanation). It is NOT a property of `$form` — use it as a bare identifier. Do NOT chain properties onto it: `$formIsInvalid.something` is invalid.
+`$formIsInvalid` is a built-in boolean that the runtime maintains automatically. It is `true` when ANY field currently has a RECORDED validation failure; `false` otherwise. CAVEAT: validation never runs at mount, so on a pristine form the flag is `false` even when required fields are empty — it flips only after the first validated interaction. An issue that the app injects makes it `true` too, until the app removes the issue. So does an error that a widget reports itself, such as an incomplete date or a `select` value that matches no option, also on a pristine form. To disable a submit button from the start, combine it with a data check (see `get_concept({ concept: "validation" })` for the full explanation). It is NOT a property of `$form` — use it as a bare identifier. Do NOT chain properties onto it: `$formIsInvalid.something` is invalid.
 
 ```json
 {
@@ -194,7 +194,7 @@ GolemUI reactive expressions (used in `states`, `include.when`, `exclude.when`, 
 - Use optional chaining (`?.`) at every intermediate segment of a nested path. `$form.address?.city` is safe; `$form.address.city` throws if `address` is undefined.
 - A widget's `path` value maps directly to a `$form` key path using the same dot segments. `path: "shipping.address.zip"` -> `$form.shipping?.address?.zip`.
 - `$formIsInvalid` is a built-in bare boolean — use it directly: `disabled: { when: "$formIsInvalid" }` or `states: { formValid: "!$formIsInvalid" }`. Never chain: `$formIsInvalid.value` is invalid.
-- `$errors` has the same shape as `$form`: the messages of an input sit at its `path`, not at its `uid`. `path: "address.city"` -> `$errors.address?.city`. Each entry is an array of message strings, and a valid input has no entry.
+- `$errors` does NOT have the shape of `$form`. It has one key for each input that has a message: its whole `path`, not its `uid`. `path: "address.city"` -> `$errors['address.city']`. In a repeater row: `$errors['users.' + $index + '.name']`. Each entry is an array of message strings, and a valid input has no entry.
 - `$meta` keys are arbitrary — they depend entirely on what the host application passes to the form component. Use optional chaining if a key may be absent.
 - Supported operators across all expressions: arithmetic (`+`, `-`, `*`, `/`, `%`), comparison (`===`, `!==`, `<`, `>`, `<=`, `>=`), logical (`&&`, `||`, `!`), ternary (`? :`), optional chaining (`?.`), nullish coalescing (`??`).
 - Use `===` / `!==` for equality. Avoid `==` / `!=` (loose equality causes unexpected coercions with `undefined`).

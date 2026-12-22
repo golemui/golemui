@@ -13,6 +13,7 @@ import { type I18nTranslator, identityTranslator, type TranslationKey } from '..
 import { instancesByUid } from '../instances/instances-by-uid';
 import { forEachInstance, type WidgetFlags } from '../instances/widget-instance';
 import { type ExpressionFunctions } from '../shared';
+import { type ExpressionPolicy } from '../utils/check-expression';
 import { enableDevMode } from '../utils/dev-mode';
 import { pruneHiddenData } from '../utils/form';
 import { type Action } from './actions';
@@ -63,16 +64,19 @@ const makeReducer = ({
   functions = {},
   localization = identityTranslator('en-US'),
   validators = makeValidators(),
+  expressionPolicy = 'warn',
 }: {
   functions?: ExpressionFunctions;
   localization?: I18nTranslator;
   validators?: ValidatorFn<TestValidator>;
+  expressionPolicy?: ExpressionPolicy;
 } = {}) =>
   reducer({
     validators: validators as ValidatorFn<any>,
     validateOn: 'eager',
     localization,
     functions,
+    expressionPolicy,
   });
 
 type Reduce = ReturnType<typeof makeReducer>;
@@ -324,6 +328,60 @@ describe('reducer: REPLACE_DEFINITION', () => {
       expect(shownErrors(after, 'email')).toEqual(['Email is taken']);
       expect(propsOf(after, 'email')['placeholder']).toBe('you@example.com');
       expect(inputOf(after, 'phone').path).toBe('phone');
+    });
+
+    it('drops the entries of a removed input when an injected issue lets the form show a definition that waits', () => {
+      const reduce = makeReducer({ expressionPolicy: 'strict' });
+      const buildsTooMuch = '($form.text + $form.text).length > 0';
+      const waiting = drive(
+        [
+          init({ form: [textInput('name'), textInput('email', required)] }),
+          setData({ name: 'Ada', email: '', text: 'a'.repeat(6_000_000) }),
+          blur('email', 'email'),
+          injectIssues('email', ['Email is taken']),
+          overrideProp('email', 'placeholder', 'you@example.com'),
+          // The state fails while `name` has no message, so the definition waits.
+          replaceWith({
+            states: { taken: `!!$errors.name || ${buildsTooMuch}` },
+            form: [textInput('name')],
+          }),
+        ],
+        reduce,
+      );
+      expect(waitingUidsOf(waiting)).toContain('name');
+
+      const after = reduce(waiting, injectIssues('name', ['Name is taken']));
+
+      expect(after.formHealth).toEqual({ status: 'ok' });
+      expect(waitingUidsOf(after)).toEqual([]);
+      expect(after.injectedValidations).toEqual({ name: ['Name is taken'] });
+      expect(after.touchedControls).toEqual({ name: true });
+      expect(after.validations).toEqual({ name: null });
+      expect(after.widgetPropOverrides).toEqual({});
+    });
+
+    it('computes a definition that waits when the host clears the error of the derive', () => {
+      const waiting = drive(
+        [
+          init({ form: [textInput('name')] }),
+          setData({ text: 'a'.repeat(6_000_000) }),
+          replaceWith({
+            states: { long: '($form.text + $form.text).length > 0' },
+            form: [textInput('email')],
+          }),
+        ],
+        makeReducer({ expressionPolicy: 'strict' }),
+      );
+      expect(waiting.formHealth.status).toBe('errored');
+
+      const after = makeReducer({ expressionPolicy: 'strict' })(
+        waiting,
+        setHealth({ status: 'ok' }),
+      );
+
+      // The definition fails again, so the form does not hide its error.
+      expect(after.formHealth).toEqual(waiting.formHealth);
+      expect(waitingUidsOf(after)).toContain('email');
     });
 
     it('keeps the language, the form name, the touched flag of the form and the submit attempt', () => {

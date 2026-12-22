@@ -18,7 +18,8 @@ export function injectValidationIssues(state: State, action: INJECT_VALIDATION_I
     ...touched,
     injectedValidations: {
       ...state.injectedValidations,
-      [path]: issues,
+      // A copy, because the app can change its array and inject it again.
+      [path]: issues ? [...issues] : issues,
     },
     widgetReportedIssuePaths: updateReportedPaths(
       state.widgetReportedIssuePaths,

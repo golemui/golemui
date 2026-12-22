@@ -103,7 +103,9 @@ export class DateTimePickerElement extends LitElement implements WithWidget {
   }
 
   onInputError(event: CustomEvent) {
-    this.adapter.injectValidationIssues([event.detail.message]);
+    // An empty message withdraws the error.
+    const message = event.detail.message as string;
+    this.adapter.injectValidationIssues(message ? [message] : null);
   }
 
   override disconnectedCallback() {

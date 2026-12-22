@@ -135,16 +135,13 @@ describe('utils.form', () => {
       expect(result.$formIsInvalid).toBe(true);
     });
 
-    it('populates $errors with the dot path of each invalid field', () => {
+    it('gives $errors one key for each invalid field: its whole path', () => {
       const state: State = {
         ...stateWithData(inputsAt('age', 'address.zip'), {}),
         validations: { age: ['Too young'], 'address.zip': ['Invalid zip'] },
       };
       const result = calculateValidationVariables(state);
-      expect(result.$errors).toMatchObject({
-        age: ['Too young'],
-        address: { zip: ['Invalid zip'] },
-      });
+      expect(result.$errors).toEqual({ age: ['Too young'], 'address.zip': ['Invalid zip'] });
     });
 
     it('ignores null entries in $errors', () => {
@@ -153,15 +150,24 @@ describe('utils.form', () => {
         validations: { age: ['Too young'], name: null },
       };
       const result = calculateValidationVariables(state);
-      expect(result.$errors).not.toHaveProperty('name');
-      expect(result.$errors).toMatchObject({ age: ['Too young'] });
+      expect(result.$errors).toEqual({ age: ['Too young'] });
     });
 
-    it('replaces the message of a container with the errors of row 0 when that row has an error', () => {
+    it('ignores an empty list of messages, as isFormValid does', () => {
+      const state: State = {
+        ...stateWithData(inputsAt('age', 'name'), {}),
+        validations: { age: [] },
+        injectedValidations: { name: [] },
+      };
+      const result = calculateValidationVariables(state);
+      expect(result).toEqual({ $formIsInvalid: false, $errors: {} });
+    });
+
+    it('keeps the messages of a repeater next to the messages of its rows', () => {
       const state: State = {
         ...stateWithData(usersRepeater(), { users: [{ name: '' }, { name: 'B' }] }),
         validations: {
-          users: ['min 2'],
+          users: ['min 3'],
           'users.0.name': ['required'],
           'users.1.name': ['too short'],
         },
@@ -169,28 +175,113 @@ describe('utils.form', () => {
       const result = calculateValidationVariables(state);
       expect(result).toEqual({
         $formIsInvalid: true,
-        $errors: { users: [{ name: ['required'] }, { name: ['too short'] }] },
+        $errors: {
+          users: ['min 3'],
+          'users.0.name': ['required'],
+          'users.1.name': ['too short'],
+        },
       });
     });
 
-    it('keeps the message of a container at index 0 when only row 1 has an error', () => {
+    it('gives a repeater no message for an error of its rows', () => {
       const state: State = {
         ...stateWithData(usersRepeater(), { users: [{ name: 'Ann' }, { name: '' }] }),
-        validations: { users: ['min 2'], 'users.0.name': null, 'users.1.name': ['required'] },
+        validations: { users: null, 'users.0.name': null, 'users.1.name': ['required'] },
       };
       const result = calculateValidationVariables(state);
-      expect(result.$errors).toEqual({ users: ['min 2', { name: ['required'] }] });
+      expect(result.$errors).toEqual({ 'users.1.name': ['required'] });
     });
+
+    it('keeps the messages of an input next to the messages of an input below its path', () => {
+      const state: State = {
+        ...stateWithData([...inputsAt('address'), ...inputsAt('address.street')], {}),
+        validations: { address: ['wrong'], 'address.street': ['required'] },
+      };
+      const result = calculateValidationVariables(state);
+      expect(result.$errors).toEqual({ address: ['wrong'], 'address.street': ['required'] });
+    });
+
+    it('has the keys in the order of the inputs in the form', () => {
+      const state: State = {
+        ...stateWithData([...inputsAt('b.c'), ...usersRepeater(), ...inputsAt('a')], {
+          users: [{}, {}],
+        }),
+        validations: { a: ['1'], 'users.1.name': ['2'], 'b.c': ['3'], users: ['4'] },
+        injectedValidations: { 'users.0.name': ['5'] },
+      };
+      const result = calculateValidationVariables(state);
+      expect(Object.keys(result.$errors)).toEqual([
+        'b.c',
+        'users',
+        'users.0.name',
+        'users.1.name',
+        'a',
+      ]);
+    });
+
+    it('counts an injected issue', () => {
+      const state: State = {
+        ...stateWithData(inputsAt('email', 'name'), {}),
+        injectedValidations: { email: ['taken'], name: null },
+      };
+      const result = calculateValidationVariables(state);
+      expect(result).toEqual({ $formIsInvalid: true, $errors: { email: ['taken'] } });
+    });
+
+    it('gives the messages of the validator first, then the injected issues', () => {
+      const state: State = {
+        ...stateWithData(inputsAt('email'), {}),
+        validations: { email: ['too short', 'no @'] },
+        injectedValidations: { email: ['taken'] },
+      };
+      const result = calculateValidationVariables(state);
+      expect(result.$errors).toEqual({ email: ['too short', 'no @', 'taken'] });
+    });
+
+    it('skips the injected issue of a hidden input and of a path that no input owns', () => {
+      const state: State = {
+        ...stateWithData([textInputJson('vat', 'vat', hidden), ...inputsAt('name')], {}),
+        injectedValidations: { vat: ['rejected'], ghost: ['bad'] },
+      };
+      const result = calculateValidationVariables(state);
+      expect(result).toEqual({ $formIsInvalid: false, $errors: {} });
+    });
+
+    it('gives copies of the lists, so a host function cannot change the state', () => {
+      const validations = { email: ['too short'] };
+      const injectedValidations = { name: ['taken'] };
+      const state: State = {
+        ...stateWithData(inputsAt('email', 'name'), {}),
+        validations,
+        injectedValidations,
+      };
+      const { $errors } = calculateValidationVariables(state);
+      $errors['email'].push('added');
+      $errors['name'].push('added');
+      expect(validations).toEqual({ email: ['too short'] });
+      expect(injectedValidations).toEqual({ name: ['taken'] });
+    });
+
+    it.each(['toString', 'hasOwnProperty'])(
+      'reads only the messages of an input with the path %s, which every object has',
+      (path) => {
+        // A uid cannot have such a name.
+        const state = stateWithData([textInputJson('field', path), ...inputsAt('name')], {});
+        const withError = (entry: Record<string, string[]>): State => ({
+          ...state,
+          validations: entry,
+        });
+        expect(calculateValidationVariables(withError({ name: ['required'] })).$errors).toEqual({
+          name: ['required'],
+        });
+
+        const { $errors } = calculateValidationVariables(withError({ [path]: ['wrong'] }));
+        expect(Object.entries($errors)).toEqual([[path, ['wrong']]]);
+      },
+    );
   });
 
   describe('isSameErrors', () => {
-    /** A list of messages with one more key, as the message of a path below the path gives. */
-    const messagesWithKey = (messages: string[], key: string, value: unknown): string[] =>
-      Object.assign([...messages], { [key]: value });
-
-    /** A value that `$errors` cannot have by its type. */
-    const asErrors = (value: unknown) => value as $Errors;
-
     it('is true for the same object', () => {
       const errors: $Errors = { age: ['Too young'] };
       expect(isSameErrors(errors, errors)).toBe(true);
@@ -199,14 +290,18 @@ describe('utils.form', () => {
     it('is true for two objects with the same keys in the same order and the same messages', () => {
       const build = (): $Errors => ({
         age: ['Too young', 'Not a number'],
-        address: { zip: ['Invalid zip'], city: ['required'] },
-        users: asErrors(['min 2', { name: ['required'] }]),
+        users: ['min 2'],
+        'users.0.name': ['required'],
       });
       expect(isSameErrors(build(), build())).toBe(true);
     });
 
     it('is false when a message is another one', () => {
       expect(isSameErrors({ age: ['Too young'] }, { age: ['Too old'] })).toBe(false);
+    });
+
+    it('is false when a path has the same messages in another order', () => {
+      expect(isSameErrors({ a: ['one', 'two'] }, { a: ['two', 'one'] })).toBe(false);
     });
 
     it('is false when a path has one more message', () => {
@@ -233,99 +328,21 @@ describe('utils.form', () => {
       ).toBe(false);
     });
 
-    it('is false when the keys of an object below have another order', () => {
-      expect(
-        isSameErrors(
-          { address: { zip: ['required'], city: ['required'] } },
-          { address: { city: ['required'], zip: ['required'] } },
-        ),
-      ).toBe(false);
-    });
-
     it('is false when a path has another key with the same messages', () => {
       expect(isSameErrors({ a: ['required'] }, { b: ['required'] })).toBe(false);
     });
 
-    it('is false when only one list of messages has the message of a path below', () => {
-      const withKey = asErrors({ a: messagesWithKey(['wrong'], 'b', ['required']) });
-      const withoutKey: $Errors = { a: ['wrong'] };
-      expect(isSameErrors(withoutKey, withKey)).toBe(false);
-      expect(isSameErrors(withKey, withoutKey)).toBe(false);
-    });
-
-    it('is false when the message of a path below is another one', () => {
-      expect(
-        isSameErrors(
-          asErrors({ a: messagesWithKey(['wrong'], 'b', ['required']) }),
-          asErrors({ a: messagesWithKey(['wrong'], 'b', ['too short']) }),
-        ),
-      ).toBe(false);
-    });
-
-    it('is true when two lists of messages have the same message of a path below', () => {
-      expect(
-        isSameErrors(
-          asErrors({ a: messagesWithKey(['wrong'], 'b', ['required']) }),
-          asErrors({ a: messagesWithKey(['wrong'], 'b', ['required']) }),
-        ),
-      ).toBe(true);
-    });
-
-    it('is false when the row of a message is another one', () => {
-      const messageInRow = (rowIndex: number): $Errors => {
-        const rows: unknown[] = [];
-        rows[rowIndex] = { name: ['required'] };
-        return { users: asErrors(rows) };
-      };
-      expect(isSameErrors(messageInRow(1), messageInRow(1))).toBe(true);
-      expect(isSameErrors(messageInRow(1), messageInRow(2))).toBe(false);
-    });
-
-    it('is false for two lists with the same keys and another length', () => {
-      const shortList = ['required'];
-      const longList = ['required'];
-      longList.length = 3;
-      expect(Object.keys(longList)).toEqual(Object.keys(shortList));
-      expect(isSameErrors({ a: shortList }, { a: longList })).toBe(false);
-      expect(isSameErrors({ a: longList }, { a: shortList })).toBe(false);
-    });
-
-    it('is false for a list and a plain object with the same keys', () => {
-      expect(isSameErrors({ a: ['required'] }, asErrors({ a: { 0: 'required' } }))).toBe(false);
-      expect(isSameErrors(asErrors({ a: { 0: 'required' } }), { a: ['required'] })).toBe(false);
-    });
-
-    it('is false for a list and a plain object with the same keys and the same length', () => {
-      const listLike = Object.defineProperty({ 0: 'required' }, 'length', { value: 1 });
-      expect(Object.keys(listLike)).toEqual(Object.keys(['required']));
-      expect(isSameErrors({ a: ['required'] }, asErrors({ a: listLike }))).toBe(false);
-    });
-
-    it('is false for a plain object and a value with the same keys that is no plain object', () => {
-      expect(Object.keys('x')).toEqual(Object.keys({ 0: 'x' }));
-      expect(isSameErrors(asErrors({ a: 'x' }), asErrors({ a: { 0: 'x' } }))).toBe(false);
-      expect(isSameErrors(asErrors({ a: new Date(0) }), asErrors({ a: {} }))).toBe(false);
-    });
-
-    it('compares a value that is no list and no plain object by identity', () => {
-      const day = new Date(0);
-      expect(isSameErrors(asErrors({ a: [day] }), asErrors({ a: [day] }))).toBe(true);
-      expect(isSameErrors(asErrors({ a: [new Date(0)] }), asErrors({ a: [new Date(0)] }))).toBe(
-        false,
-      );
-    });
-
-    it('is false for two messages that hold themselves, and does not throw', () => {
-      // A validator written in JavaScript can give a message that is no text.
-      const messageThatHoldsItself = () => {
+    it('compares by identity a message that is no text, and does not throw', () => {
+      // A validator written in JavaScript can give a message that holds itself.
+      const messageThatHoldsItself = (): string => {
         const message: Record<string, unknown> = { text: 'wrong' };
         message['self'] = message;
-        return message;
+        return message as unknown as string;
       };
-      const first = asErrors({ a: [messageThatHoldsItself()] });
-      const second = asErrors({ a: [messageThatHoldsItself()] });
+      const message = messageThatHoldsItself();
 
-      expect(isSameErrors(first, second)).toBe(false);
+      expect(isSameErrors({ a: [message] }, { a: [message] })).toBe(true);
+      expect(isSameErrors({ a: [message] }, { a: [messageThatHoldsItself()] })).toBe(false);
     });
 
     it('is true for the $errors of two computations of one state', () => {
@@ -343,7 +360,7 @@ describe('utils.form', () => {
       expect(isSameErrors(first, second)).toBe(true);
     });
 
-    it('is false for the $errors of two states whose validations have another order', () => {
+    it('is true for the $errors of two states whose validations have another order', () => {
       const state = stateWithData([textInputJson('a', 'a'), textInputJson('c', 'c')], {});
       const first = calculateValidationVariables({
         ...state,
@@ -354,8 +371,7 @@ describe('utils.form', () => {
         validations: { c: ['required'], a: ['required'] },
       }).$errors;
 
-      expect(first).toEqual(second);
-      expect(isSameErrors(first, second)).toBe(false);
+      expect(isSameErrors(first, second)).toBe(true);
     });
   });
 

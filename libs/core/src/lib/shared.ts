@@ -22,6 +22,9 @@ export type ReactiveExpression = string;
  * reads `$item`, after each language notification of the translator, when the translator has
  * another language, and when the widget is shown again or a new definition changes it.
  *
+ * The function must not change its arguments, for example with `sort` on a list. An argument can be
+ * a part of the data or of the `$errors` that the form keeps.
+ *
  * @example
  * const functions = {
  *   grandTotal: (items: Array<{ price?: number }> = []) =>
@@ -54,22 +57,19 @@ export type Uid = string;
 export type ValidationStatus = null | string[];
 
 /**
- * Represents the hierarchical structure of validation errors.
- * Each `key` is a segment of a DotPath:
- * e.g., in '$error.user.profile.name', the scope is '$errors' segments are 'user', 'profile', 'name'
+ * The messages of the visible inputs that are not valid, as the expressions read them in `$errors`.
+ * The key is the whole path of the input, with the index of each row. An input with no message has
+ * no key, so a read of it gives `undefined`.
  *
  * @example
+ * // `$errors.email` and `$errors['users.0.name']` read the messages of one input.
  * {
- *   something: null,
- *   user: {
- *    email: ["Invalid format"],
- *    address: { street: ["Required"] }
- *   }
+ *   email: ['Invalid format'],
+ *   users: ['At least 2 rows'],
+ *   'users.0.name': ['Required'],
  * }
  */
-export type $Errors = {
-  [key: string]: ValidationStatus | $Errors;
-};
+export type $Errors = Record<DotPath, string[]>;
 
 /**
  * Defines when widget validation should run.

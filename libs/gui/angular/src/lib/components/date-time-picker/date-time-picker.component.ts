@@ -38,7 +38,9 @@ export class DateTimePickerComponent implements OnInit, OnDestroy, WithWidget {
   }
 
   protected onInputError(event: Event) {
-    this.adapter.injectValidationIssues([(event as CustomEvent).detail.message]);
+    // An empty message withdraws the error.
+    const message = (event as CustomEvent).detail.message as string;
+    this.adapter.injectValidationIssues(message ? [message] : null);
   }
 
   ngOnDestroy(): void {

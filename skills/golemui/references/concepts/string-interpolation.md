@@ -6,7 +6,7 @@ GolemUI supports live data binding in text props via `{{expression}}` template s
 
 ### Template slots in display text
 
-Embed `{{expression}}` in any string prop to inject live values. Available scopes: `$form` (all current field values), `$meta` (host-supplied metadata), `$errors` (current validation error messages, an array per input at its `path`), `$formIsInvalid` (boolean — `true` when any field currently fails validation), and `$fn` (host-provided pure functions, called as `$fn.name(...)`). Use optional chaining (`?.`) when accessing nested fields that may not yet exist. Multiple slots can appear in a single string.
+Embed `{{expression}}` in any string prop to inject live values. Available scopes: `$form` (all current field values), `$meta` (host-supplied metadata), `$errors` (current validation error messages, an array per input, and the key is its whole `path`: `$errors.email`, `$errors['address.city']`), `$formIsInvalid` (boolean — `true` when any visible input has a message in `$errors`), and `$fn` (host-provided pure functions, called as `$fn.name(...)`). Use optional chaining (`?.`) when accessing nested fields that may not yet exist. Multiple slots can appear in a single string.
 
 ```json
 {

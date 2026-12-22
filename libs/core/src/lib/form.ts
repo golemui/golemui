@@ -92,9 +92,9 @@ export interface FormInitConfig<ComponentType = unknown> {
    * form evaluates it. In a widget, that widget gets an error with code 50 and the other widgets
    * work. In `states`, the form gets an errored `formHealth`. The form does not evaluate the
    * texts of a hidden widget, or the conditions of a widget below a hidden widget, until that
-   * widget is shown. With `'warn'`, any other issue (a method outside the allowed list, an expression over
-   * the size limits) prints one warning in dev mode and the expression runs. With `'strict'`,
-   * those issues fail too.
+   * widget is shown. With `'warn'`, any other issue (a method outside the allowed list, a read such
+   * as `$errors.address.street`, an expression over the size limits) prints one warning in dev mode
+   * and the expression runs. With `'strict'`, those issues fail too.
    *
    * The policy also says what happens when one evaluation needs too much work. One evaluation
    * may use 1000000 steps, and may build 10000000 characters, list items and object keys. A call

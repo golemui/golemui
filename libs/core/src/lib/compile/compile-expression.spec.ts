@@ -87,7 +87,7 @@ const rowScope = (levels: RowLevel[], rowIndexes: number[]): ExpressionScope => 
   return {
     $form: formData,
     $meta: {},
-    $errors: { users: [{ name: ['required'] }] },
+    $errors: { 'users.0.name': ['required'] },
     $formIsInvalid: true,
     $fn: {},
     $item: item,
@@ -676,8 +676,8 @@ describe('compileRowCondition', () => {
     it('writes the index of the row into the quoted text', () => {
       const compiled = compileRowCondition("'users.items.name'", usersLevels, 'warn');
 
-      expect(compiled.evaluate(rowScope(usersLevels, [0]))).toBe('users[0].name');
-      expect(compiled.evaluate(rowScope(usersLevels, [12]))).toBe('users[12].name');
+      expect(compiled.evaluate(rowScope(usersLevels, [0]))).toBe('users.0.name');
+      expect(compiled.evaluate(rowScope(usersLevels, [12]))).toBe('users.12.name');
     });
 
     it('rejects the text of each row when a row evaluates it', () => {
@@ -703,7 +703,7 @@ describe('compileRowCondition', () => {
       ['the row variables', '$item.active === true && $index < 2'],
       ['a property named items of the row', '$item.items'],
       ['a property named items of another value', '$form.cart.items.length > 0'],
-      ['an error of the row', '$errors.users.items.name'],
+      ['an error of the row', "$errors['users.' + $index + '.name']"],
       ['a name that only starts with the path of the row', '$form.users.itemsCount'],
     ])('gives the result of each row for %s', (_case, condition) => {
       expectSameOutcomeInEveryRow(condition, usersLevels, userRows);

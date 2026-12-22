@@ -306,8 +306,8 @@ describe('createFormStore', () => {
       {
         name: 'INJECT_VALIDATION_ISSUES',
         action: { type: 'INJECT_VALIDATION_ISSUES', payload: { path: 'name', issues: ['taken'] } },
-        kept: allParts.filter((part) => part !== 'touchedControls'),
-        replaced: ['touchedControls'],
+        kept: ['data', 'formDef', 'instances', 'validations'],
+        replaced: ['currentStates', 'touchedControls'],
       },
       {
         name: 'ATTEMPT_VALIDATION',

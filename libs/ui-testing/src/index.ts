@@ -93,6 +93,7 @@ export * from './lib/gui-features/datetimecalendar.cy';
 export * from './lib/gui-features/datetimepicker.cy';
 export * from './lib/gui-features/timepicker.cy';
 export * from './lib/gui-features/validators.cy';
+export * from './lib/gui-features/cleared-input-error.cy';
 
 // Utils
 export * from './lib/mocks/upload-service.mock';

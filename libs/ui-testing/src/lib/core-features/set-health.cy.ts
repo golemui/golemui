@@ -45,6 +45,16 @@ export const runSetHealthTests = (baseMountFn: MountComponentFn) => {
       cy.get('[data-cy="name_textinput"]').should('have.value', 'Ada');
     });
 
+    it('should show the data that setData gave while the form was frozen when the error clears', () => {
+      const handle = mount();
+      cy.then(() => handle().setHealth({ status: 'errored', code: HOST_CODE, message: 'Frozen' }));
+      cy.get('.gui-form-health-error').should('exist');
+      cy.then(() => handle().setData({ name: 'Grace' }));
+      cy.then(() => handle().setHealth({ status: 'ok' }));
+      cy.get('.gui-form-health-error').should('not.exist');
+      cy.get('[data-cy="name_textinput"]').should('have.value', 'Grace');
+    });
+
     it('should clear the error with { status: "ok" }, and the form takes input again', () => {
       const handle = mount();
       cy.then(() => handle().setHealth({ status: 'errored', code: HOST_CODE, message: 'Frozen' }));

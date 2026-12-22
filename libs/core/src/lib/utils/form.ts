@@ -1,8 +1,8 @@
 import { type FormWidget, isInputWidget } from '../form-widget.js';
 import { forEachInstance } from '../instances/widget-instance.js';
-import { type $Errors, type DotPath } from '../shared.js';
+import { type $Errors, type DotPath, type ValidationStatus } from '../shared.js';
 import { type State } from '../store/model.js';
-import { cloneObject, isPlainObject, set, unset } from './object.js';
+import { cloneObject, isPlainObject, unset } from './object.js';
 
 /**
  * The validation variables reactive expressions can read.
@@ -13,55 +13,67 @@ export type ValidationVariables = {
 };
 
 /**
- * Calculates validation variables to be used in reactive expressions
- * e.g. `{ invalidAge: '!!$errors.age' }` or { disabled { when: '$formIsInvalid' } }
- * An error counts only when a visible input owns its path. The entry of a hidden input stays in
- * `state.validations` until the next validation, and counts again if the input is shown before it.
+ * Calculates the validation variables of the reactive expressions, for example
+ * `{ invalidAge: '!!$errors.age' }` or `{ disabled: { when: '$formIsInvalid' } }`.
+ *
+ * A message counts only when a visible input owns its path. The validation result of a hidden
+ * input stays in the state until the next validation, and its injected issue until an action
+ * removes it. Both count again when the input is shown.
+ *
+ * @param state - The form state, with the widget instances and their flags to read.
+ * @returns `$errors` has one key for each visible input with messages, in the order of the inputs
+ *   in the form. A path that is a whole number comes first, as in every object. The value of a key
+ *   has the messages of the validator first, then the injected issues.
+ *   `$formIsInvalid` is true when `$errors` has a key.
+ *
+ * @example
+ * ```ts
+ * calculateValidationVariables(state).$errors;
+ * // { users: ['At least 2 rows'], 'users.0.name': ['Required'] }
+ * ```
  */
 export function calculateValidationVariables(state: State): ValidationVariables {
-  const failing = Object.entries(state.validations).filter(
-    (entry): entry is [DotPath, string[]] => entry[1] !== null,
-  );
-  if (failing.length === 0) {
-    return { $formIsInvalid: false, $errors: {} };
+  const $errors: $Errors = {};
+  let $formIsInvalid = false;
+  // Most forms have no message for most of the time, and then no visit is needed.
+  if (hasMessages(state.validations) || hasMessages(state.injectedValidations)) {
+    forEachInstance(state.instances.root, ({ path, flags }) => {
+      if (path === undefined || flags?.hidden === true) {
+        return;
+      }
+      const messages = messagesOf(state.validations[path]);
+      const injectedMessages = messagesOf(state.injectedValidations[path]);
+      if (messages.length > 0 || injectedMessages.length > 0) {
+        // A new list, because a function of the host can change the list that it gets.
+        $errors[path] = [...messages, ...injectedMessages];
+        $formIsInvalid = true;
+      }
+    });
   }
+  return { $formIsInvalid, $errors };
+}
 
-  const visiblePaths = visibleInputPaths(state);
-  // Shallow paths first, so a container written before its descendants makes the collision below
-  // deterministic instead of dependent on widget order.
-  const byDepth = failing
-    .filter(([dotPath]) => visiblePaths.has(dotPath))
-    .sort(([a], [b]) => a.split('.').length - b.split('.').length);
-  const result = byDepth.reduce(
-    (acc, [dotPath, errors]) => {
-      acc.$formIsInvalid = true;
-      // Copy the array so `set` can't mutate the entry shared with state.validations
-      // when a nested path (e.g. `users.1.firstName`) walks through this one (`users`).
-      // Known limit: when both `users` and `users.1.firstName` have errors, the nested write
-      // replaces element 1 of the container's array. One slot cannot hold both a message and a
-      // child object, so fixing it means changing the public `$errors` shape.
-      set(acc.$errors, dotPath, [...errors]);
-      return acc;
-    },
-    { $formIsInvalid: false, $errors: {} },
-  );
-  return result;
+function hasMessages(statuses: Record<DotPath, ValidationStatus>): boolean {
+  return Object.values(statuses).some((status) => messagesOf(status).length > 0);
+}
+
+const NO_MESSAGES: readonly string[] = [];
+
+function messagesOf(status: ValidationStatus | undefined): readonly string[] {
+  // Without an entry, a path such as `toString` reads a function that every object has.
+  return Array.isArray(status) ? status : NO_MESSAGES;
 }
 
 /**
  * Tells if two `$errors` objects are the same for every expression that reads them: the same
- * keys in the same order, with the same messages.
+ * paths in the same order, with the same messages.
  *
- * The comparison of computed values is not exact enough for a value that expressions read. It
- * ignores the order of the keys, and it reads only the items of a list. The message of a path
- * below a path that has messages too (`a.b` below `a`) is a key of the list of the messages of
- * `a`, not an item.
+ * The comparison of computed values is not exact enough here, because it ignores the order of the
+ * keys.
  *
  * @param previous - The `$errors` of the computation before.
  * @param current - The `$errors` of this computation.
- * @returns True when every list and every plain object of the two values has the same keys in
- *   the same order, and each other value is the same (`===`). False when the comparison throws,
- *   for example for a message that holds itself.
+ * @returns True when the paths, their order and each message (`===`) are the same.
  *
  * @example
  * ```ts
@@ -70,42 +82,35 @@ export function calculateValidationVariables(state: State): ValidationVariables 
  * ```
  */
 export function isSameErrors(previous: $Errors, current: $Errors): boolean {
-  try {
-    return haveSameKeysAndValues(previous, current);
-  } catch {
-    // A validator written in JavaScript can give a message that is no text, for example an
-    // object that holds itself. False is the safe result: every expression that reads `$errors`
-    // is evaluated again.
-    return false;
-  }
+  const previousPaths = Object.keys(previous);
+  const paths = Object.keys(current);
+  return (
+    paths.length === previousPaths.length &&
+    paths.every(
+      (path, position) =>
+        path === previousPaths[position] && hasSameMessages(previous[path], current[path]),
+    )
+  );
 }
 
-function haveSameKeysAndValues(one: unknown, other: unknown): boolean {
-  if (one === other) {
-    return true;
-  }
-  if (Array.isArray(one)) {
-    // Two lists with the same keys can have two lengths, when their last places are empty.
-    if (!Array.isArray(other) || one.length !== other.length) {
-      return false;
-    }
-  } else if (!isPlainObject(one) || !isPlainObject(other)) {
-    return false;
-  }
-  const keys = Object.keys(one);
-  const otherKeys = Object.keys(other as object);
-  if (keys.length !== otherKeys.length) {
-    return false;
-  }
-  const values = one as Record<string, unknown>;
-  const otherValues = other as Record<string, unknown>;
-  for (let position = 0; position < keys.length; position += 1) {
-    const key = keys[position];
-    if (key !== otherKeys[position] || !haveSameKeysAndValues(values[key], otherValues[key])) {
-      return false;
-    }
-  }
-  return true;
+/**
+ * Tells if two validation statuses show the same messages. `null`, no entry and an empty list are
+ * all "no message".
+ *
+ * @param previous - The status before.
+ * @param current - The status now.
+ * @returns True when both have the same messages (`===`) in the same order.
+ */
+export function hasSameMessages(
+  previous: ValidationStatus | undefined,
+  current: ValidationStatus | undefined,
+): boolean {
+  const previousMessages = messagesOf(previous);
+  const messages = messagesOf(current);
+  return (
+    messages.length === previousMessages.length &&
+    messages.every((message, position) => message === previousMessages[position])
+  );
 }
 
 /**
