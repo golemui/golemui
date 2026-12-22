@@ -33,6 +33,11 @@ export type ExpressionFacts = {
    * `undefined` for a tree with no such form.
    */
   compileFault: string | undefined;
+  /**
+   * The first sign with nothing after it, as in `$form.name;` and in `$form.vip ? 'VIP' :`. The
+   * empty part gives `undefined`.
+   */
+  signWithNoPart: ';' | ':' | undefined;
 };
 
 const NO_PARAMETERS: ReadonlySet<string> = new Set();
@@ -57,6 +62,13 @@ const ARITHMETIC_OPERATORS: ReadonlySet<string> = new Set([
 const CHOICE_OPERATORS: ReadonlySet<string> = new Set(['?', '||', '??', '&&']);
 const SEQUENCE_OPERATORS: ReadonlySet<string> = new Set([',', ';']);
 const TEMPLATE_LITERAL = '`';
+/** The parser gives this name for the value `undefined` before a `:`, as in `a ? undefined : 1`. */
+const UNDEFINED_NAME = 'undefined';
+
+/** Says if an operator has no operand at this place, such as after the `;` of `$form.name;`. */
+function isEmptySlot(slot: Slot): slot is null | undefined {
+  return slot === null || slot === undefined;
+}
 
 /**
  * The parser gives `[]` for `undefined`, and an array of two items with no first item for a
@@ -85,7 +97,7 @@ function withoutGroups(node: Slot): Slot {
 
 /** Gives the items of call args, of a list or of an object. An item is empty between two commas. */
 function listItems(list: Slot): readonly Slot[] {
-  if (list === null || list === undefined) {
+  if (isEmptySlot(list)) {
     return [];
   }
   return isOperatorNode(list) && list[0] === ',' ? list.slice(1) : [list];
@@ -131,17 +143,16 @@ function nameThatParameterBinds(parameter: Slot, isLast: boolean): string | unde
 
 function compileFaultOf(node: OperatorNode): string | undefined {
   const [operator] = node;
-  const isEmpty = (slot: Slot) => slot === null || slot === undefined;
-  if (isGroup(node) && isEmpty(node[1])) {
+  if (isGroup(node) && isEmptySlot(node[1])) {
     return 'it has parentheses with nothing between them';
   }
   if (operator === '()' && node.length === 3) {
     const args = node[2];
-    if (isOperatorNode(args) && args[0] === ',' && args.slice(1).some(isEmpty)) {
+    if (isOperatorNode(args) && args[0] === ',' && args.slice(1).some(isEmptySlot)) {
       return 'a call has an empty place between two commas';
     }
   }
-  if (operator === '[]' && node.length === 3 && isEmpty(node[2])) {
+  if (operator === '[]' && node.length === 3 && isEmptySlot(node[2])) {
     return 'a read with brackets has no key';
   }
   return undefined;
@@ -188,7 +199,7 @@ function readChain(
   }
   if (typeof current !== 'string') {
     readNode(current, parameters, facts);
-  } else if (current !== '' && !parameters.has(current)) {
+  } else if (current !== '' && current !== UNDEFINED_NAME && !parameters.has(current)) {
     const keysFromStart = keysFromEnd.reverse();
     const computedIndex = keysFromStart.indexOf(undefined);
     const hasComputedKey = computedIndex !== -1;
@@ -277,6 +288,9 @@ function readNode(node: Slot, parameters: ReadonlySet<string>, facts: Expression
     readObject(node, parameters, facts);
     return;
   }
+  if ((operator === ';' || operator === '?') && isEmptySlot(operands[operands.length - 1])) {
+    facts.signWithNoPart ??= operator === ';' ? ';' : ':';
+  }
   for (const operand of operands) {
     readNode(operand, parameters, facts);
   }
@@ -284,20 +298,25 @@ function readNode(node: Slot, parameters: ReadonlySet<string>, facts: Expression
 
 /**
  * Reads the syntax tree of an expression one time: the names that the expression reads from its
- * scope, each with the keys after it, and a form that the compiler of a form refuses.
+ * scope, each with the keys after it, a form that the compiler of a form refuses, and a `;` or a
+ * `:` with nothing after it.
  *
- * A property name, a plain key of an object and a parameter of an arrow function inside its
- * function are no reads. A parameter that the expression engine does not bind, such as
+ * A property name, a plain key of an object, `undefined` and a parameter of an arrow function
+ * inside its function are no reads. A parameter that the expression engine does not bind, such as
  * `({ a }) => a`, counts as a read of its names.
  *
  * @param tree - The tree that the strict check of a form accepted. That check limits its depth.
- * @returns The reads in the order of the text, and the fault.
+ * @returns The reads in the order of the text, and the two faults.
  * @example
  * factsOfExpression(treeOf("$app.user['name'] + $fn.sumOf($form.lines, 1)")).reads;
  * // $app with the keys user and name, $fn with the key sumOf and two args, $form with lines.
  */
 export function factsOfExpression(tree: ExpressionNode): ExpressionFacts {
-  const facts: ExpressionFacts = { reads: [], compileFault: undefined };
+  const facts: ExpressionFacts = {
+    reads: [],
+    compileFault: undefined,
+    signWithNoPart: undefined,
+  };
   readNode(tree, NO_PARAMETERS, facts);
   return facts;
 }
@@ -306,9 +325,10 @@ export function factsOfExpression(tree: ExpressionNode): ExpressionFacts {
  * Says if an expression can never give `true` or `false`, from the form of its top node.
  *
  * It is so for a written text, number or `null`, for `undefined`, a list, an object, an arrow
- * function and a template text, for arithmetic and `typeof`, and for `a ? b : c`, `a || b`,
- * `a ?? b` and `a && b` when each operand that can be the result is of that kind. A read, a
- * call, a comparison, `!a`, `true` and `false` can give a boolean.
+ * function and a template text, for an empty place, for arithmetic and `typeof`, and for
+ * `a ? b : c`, `a || b`, `a ?? b`, `a && b`, `a, b` and `a; b` when each operand that can be the
+ * result is of that kind. A read, a call, a comparison, `!a`, `true` and `false` can give a
+ * boolean.
  *
  * @param tree - The tree of the expression.
  * @returns `true` when no evaluation gives a boolean.
@@ -318,8 +338,12 @@ export function factsOfExpression(tree: ExpressionNode): ExpressionFacts {
  */
 export function neverGivesBoolean(tree: Slot): boolean {
   const node = withoutGroups(tree);
+  // An operand that is missing gives `undefined`, as after the `:` of `$form.a ? 'x' :`.
+  if (isEmptySlot(node)) {
+    return true;
+  }
   if (!Array.isArray(node)) {
-    return false;
+    return node === UNDEFINED_NAME;
   }
   if (isLiteral(node)) {
     return typeof node[1] !== 'boolean';

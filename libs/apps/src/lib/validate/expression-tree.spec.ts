@@ -95,6 +95,20 @@ describe('factsOfExpression', () => {
     ]);
   });
 
+  it('gives no read for the value `undefined`', () => {
+    // Before the ":" of a condition, the tree has the word as a name, as for a parameter.
+    expect(readsOf('$form.a ? undefined : 1')).toEqual(['$form["a"]']);
+    expect(readsOf('$form.a ? ($form.b ? undefined : 1) : 2')).toEqual([
+      '$form["a"]',
+      '$form["b"]',
+    ]);
+    expect(readsOf('$form.a ? $form.b === undefined : false')).toEqual([
+      '$form["a"]',
+      '$form["b"]',
+    ]);
+    expect(readsOf('undefined')).toEqual([]);
+  });
+
   it('gives no read for a property name and for a plain key of an object', () => {
     expect(readsOf('{ name: $form.name, other: 1 }.name')).toEqual(['$form["name"]']);
   });
@@ -125,6 +139,47 @@ describe('factsOfExpression', () => {
   ])('gives no fault for %s', (expression) => {
     expect(factsOfExpression(treeOf(expression)).compileFault).toBeUndefined();
     expect(() => compileExpression(expression, 'strict')).not.toThrow();
+  });
+
+  it.each([
+    '$form.a;',
+    '$form.a; $form.b;',
+    '$form.a;;',
+    ';',
+    // At each depth, the part after the last ";" gives the value.
+    '($form.a;)',
+    '$form.a.map((line) => (line;))',
+    '$fn.sum(1;)',
+    '[$form.a;]',
+    '$form.a ? (1;) : 2',
+  ])('finds the ";" of %s with nothing after it', (expression) => {
+    expect(factsOfExpression(treeOf(expression)).signWithNoPart).toBe(';');
+  });
+
+  it.each([
+    "$form.vip ? 'VIP' :",
+    "($form.vip ? 'VIP' :)",
+    "$form.vip ? $form.name ? 'a' : 'b' :",
+    "$form.a.map((line) => line.vip ? 'VIP' :)",
+    "'Name: ' + ($form.vip ? 'VIP' : )",
+  ])('finds the ":" of %s with nothing after it', (expression) => {
+    expect(factsOfExpression(treeOf(expression)).signWithNoPart).toBe(':');
+  });
+
+  it.each([
+    '$form.a',
+    '$form.a; $form.b',
+    '; $form.a',
+    '$form.a;; $form.b',
+    "'a;'",
+    '$form.a // ;',
+    // The parser of a form leaves out one comma at the end, so the value is the value before it.
+    '$form.a, ',
+    "$form.vip ? 'VIP' : ''",
+    "$form.vip ? 'a:' : 'b:'",
+    '({ a: $form.a, })',
+  ])('finds no sign with nothing after it in %s', (expression) => {
+    expect(factsOfExpression(treeOf(expression)).signWithNoPart).toBeUndefined();
   });
 });
 
@@ -159,7 +214,16 @@ describe('neverGivesBoolean', () => {
     '1 ?? 2',
     "'a' && 2",
     '($form.a, 1)',
+    // The result of a sequence with nothing after its last sign is `undefined`.
+    '$form.a === 1;',
+    '($form.a === 1;)',
+    '$form.a;;',
+    '$form.a, ,',
+    ';',
     "(('yes'))",
+    "$form.a ? undefined : 'x'",
+    // With nothing after the ":", the value is `undefined`.
+    "$form.a ? 'x' :",
   ])('says that %s never gives a boolean', (expression) => {
     expect(neverGivesBoolean(treeOf(expression))).toBe(true);
   });
@@ -180,7 +244,12 @@ describe('neverGivesBoolean', () => {
     "$form.a && 'b' && 2",
     '$form.a ?? 1',
     '(1, $form.a)',
+    '; $form.a',
+    // The parser leaves out one comma at the end.
+    '$form.a,',
     "'x'; $form.a",
+    '$form.a ? undefined : true',
+    '$form.a ? true :',
   ])('says that %s can give a boolean', (expression) => {
     expect(neverGivesBoolean(treeOf(expression))).toBe(false);
   });
@@ -309,7 +378,8 @@ describe('factsOfExpression, compared with the expression engine of a form', () 
     // Also for a tree that the check refuses, such as one with a parameter that is not bound.
     const differences = parsed.flatMap(({ expression, tree }) => {
       const names = [...new Set(factsOfExpression(tree).reads.map((read) => read.name))];
-      const namesOfEngine = readsOfExpression(tree);
+      // The engine also looks for `undefined`, which no scope has.
+      const namesOfEngine = readsOfExpression(tree).filter((name) => name !== 'undefined');
       const isEqual = JSON.stringify(names.sort()) === JSON.stringify([...namesOfEngine].sort());
       return isEqual ? [] : [{ expression, names, namesOfEngine }];
     });
