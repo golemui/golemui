@@ -6,25 +6,17 @@ which is stronger than any text reference.
 
 ## CLI verification (no MCP install)
 
-<!-- skillunit:start mcp-cli-command -->
 The same terminal check runs as a plain shell command, with no MCP connector and no configuration (Node 18+):
 
 ```bash
 npx -y @golemui/gui-mcp validate-json <file.json> # validates a JSON definition
 ```
-<!-- skillunit:end mcp-cli-command -->
 
-<!-- skillunit:start mcp-validate-result -->
 Output is a single JSON result on stdout (`{ valid, errors, warnings, expressionWarnings, interpolationWarnings }`).
-<!-- skillunit:end mcp-validate-result -->
 
-<!-- skillunit:start mcp-cli-exit-codes -->
 Exit codes: 0 = pass, 1 = problems found (fix and re-run), 2 = usage or file error.
-<!-- skillunit:end mcp-cli-exit-codes -->
 
-<!-- skillunit:start mcp-bundled-schemas -->
 The package bundles the schemas, so the command works even before GolemUI is installed in the project.
-<!-- skillunit:end mcp-bundled-schemas -->
 
 **Corporate / restricted environments**: where MCP connectors need IT approval or the
 agent's shell cannot reach the public registry, add the package as a devDependency —
@@ -33,9 +25,10 @@ agent's shell cannot reach the public registry, add the package as a devDependen
 command resolves the project-local bin with zero network at run time. It ships under the
 same `@golemui/*` scope the library itself requires, so no new allowlist entry is needed.
 
-## Install (offer this to the user when the MCP is absent)
+## Install
 
-<!-- skillunit:start mcp-install -->
+Offer this to the user when the MCP is absent:
+
 ```bash
 claude mcp add golemui -- npx -y @golemui/gui-mcp
 ```
@@ -52,24 +45,19 @@ or in `.mcp.json` / IDE MCP config (Cursor, Windsurf, …):
   }
 }
 ```
-<!-- skillunit:end mcp-install -->
 
 ## Tools and when to call them
 
 Form tools:
 
-<!-- skillunit:start mcp-form-tools -->
 - `json_generate_from_schema({ jsonSchema, ... })` — JSON Schema → validated form definition.
 - `json_generate_from_openapi({ document | documentUrl, operation, ... })` — OpenAPI 3.x operation → validated form definition. Both return `diagnostics` and an `unmapped` list (its errors and warnings) - surface them. Both take optional `rules` and `overrides` to choose other widgets, e.g. `overrides: { "address.street": { "widget": "textarea" } }`.
 - `json_get_widget_spec({ widgetType })` — one widget's JSON shape, example, and notes.
 - `json_validate_form_definition({ formDefinition })` — **the terminal check**: fix `errors` and re-validate until `valid: true`; `warnings`/`expressionWarnings` are advisory.
-<!-- skillunit:end mcp-form-tools -->
 
 Concepts:
 
-<!-- skillunit:start mcp-get-concept -->
-- `get_concept({ concept })` — deep guides for `states`, `string-interpolation`, `reactive-scope`, `validation`, `icons`, `host-services`, `custom-widgets`.
-<!-- skillunit:end mcp-get-concept -->
+- `get_concept({ concept })` — deep guides for `states`, `string-interpolation`, `reactive-scope`, `validation`, `icons`, `host-services`, `custom-widgets` (served directly from `references/concepts/<concept>.md`).
 
 Docs: https://golemui.com/json/mcp/overview.md, setup https://golemui.com/json/mcp/setup.md,
 tools https://golemui.com/json/mcp/tools-reference.md, schema generation walkthrough

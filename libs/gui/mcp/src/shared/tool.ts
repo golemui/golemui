@@ -44,7 +44,12 @@ export function defineTool<Input, Output>(
 /** Wrap a successful tool result in the MCP text-content envelope. */
 export function ok(payload: unknown) {
   return {
-    content: [{ type: 'text' as const, text: JSON.stringify(payload, null, 2) }],
+    content: [
+      {
+        type: 'text' as const,
+        text: typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2),
+      },
+    ],
   };
 }
 

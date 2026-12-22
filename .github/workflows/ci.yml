@@ -73,9 +73,9 @@ jobs:
       - name: Typecheck affected
         run: npx nx affected --target=typecheck --exclude=skillunit-tests
 
-      # The passages of the skill between `skillunit:start` and `skillunit:end` are built from the
-      # code by the tests in test/skillunit. This fails when one no longer says what the code does;
-      # `npx skillunit proof --write` updates them.
+      # The sections of the skill targeted by tests in test/skillunit are verified against the code.
+      # This fails when a section drifts from what the code does; `npx skillunit proof --write`
+      # updates them.
       - name: Check the skill against the code
         run: npx skillunit proof --reporter github
 

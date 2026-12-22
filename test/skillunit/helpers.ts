@@ -625,6 +625,21 @@ export function runSource(
   return { code: result.status, out: result.stdout, err: result.stderr };
 }
 
+/** Path to the Vite-built CLI of `@golemui/gui-mcp` (bundles `?raw` shared Markdown guides). */
+export const BUILT_GUI_MCP_CLI = join(REPO_ROOT, 'dist/libs/gui/mcp/cli.js');
+
+/** Runs the built CLI of `@golemui/gui-mcp` and returns its exit code and stdout/stderr. */
+export function runBuiltGuiMcp(
+  argv: string[],
+  cwd = REPO_ROOT,
+): { code: number | null; out: string; err: string } {
+  const result = spawnSync(process.execPath, [BUILT_GUI_MCP_CLI, ...argv], {
+    cwd,
+    encoding: 'utf8',
+  });
+  return { code: result.status, out: result.stdout, err: result.stderr };
+}
+
 /** Starts a form in the core, as the form component of each framework does. */
 export function startForm(
   formDef: unknown,

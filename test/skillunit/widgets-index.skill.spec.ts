@@ -11,11 +11,6 @@ import {
 const TARGET = './skills/golemui/references/widgets-index.md';
 const REFERENCE = 'https://golemui.com/json/widgets-reference';
 
-/**
- * The page of each built-in widget under its category folder. The docs site is not in this repo,
- * so the page names are written here. The type makes the list follow the widgets of the code: a
- * new widget type without a page, or a page of a removed type, fails the type-check.
- */
 const PAGE = {
   calendar: 'calendar',
   checkbox: 'checkbox',
@@ -33,7 +28,6 @@ const PAGE = {
   multiDropdown: 'multi-dropdown',
   multiFileUpload: 'multi-file-upload',
   multiList: 'multi-list',
-  // A multi range widget has the page of its range widget.
   multiRangeCalendar: 'range-calendar',
   multiRangeDateInput: 'range-date-input',
   multiRangeDatePicker: 'range-date-picker',
@@ -86,18 +80,14 @@ const PAGE = {
   tabs: 'tabs',
 } satisfies Record<GolemWidget, string>;
 
-/**
- * The lines of one section: one per widget type of the list, sorted by name, then the overview of
- * the category.
- */
-function sectionLines(types: readonly GolemWidget[], folder: string): string {
+function sectionItems(types: readonly GolemWidget[], folder: string): string[] {
   const sorted = [...types].sort((a, b) => a.localeCompare(b));
-  const lines = sorted.map((type) => `- \`${type}\` - ${REFERENCE}/${folder}/${PAGE[type]}.md`);
-  lines.push(`- Category overview - ${REFERENCE}/${folder}/overview.md`);
-  return lines.join('\n');
+  return [
+    ...sorted.map((type) => `\`${type}\` - ${REFERENCE}/${folder}/${PAGE[type]}.md`),
+    `Category overview - ${REFERENCE}/${folder}/overview.md`,
+  ];
 }
 
-/** Each type of the code is in one list, and has a page. */
 function checkSection(types: readonly GolemWidget[], others: readonly GolemWidget[][]) {
   expect(types.length).toBeGreaterThan(0);
   for (const type of types) {
@@ -106,22 +96,22 @@ function checkSection(types: readonly GolemWidget[], others: readonly GolemWidge
   }
 }
 
-unit('widgets-index-input', { target: TARGET }, (u) => {
+unit('widgets-index-input', { target: `${TARGET}#input-widgets` }, (u) => {
   checkSection(inputWidgets, [[...actionWidgets], [...displayWidgets], [...layoutWidgets]]);
-  u.markdown(sectionLines(inputWidgets, 'input-fields'));
+  u.syncList(sectionItems(inputWidgets, 'input-fields'));
 });
 
-unit('widgets-index-action', { target: TARGET }, (u) => {
+unit('widgets-index-action', { target: `${TARGET}#action-widgets` }, (u) => {
   checkSection(actionWidgets, [[...inputWidgets], [...displayWidgets], [...layoutWidgets]]);
-  u.markdown(sectionLines(actionWidgets, 'interactive-fields'));
+  u.syncList(sectionItems(actionWidgets, 'interactive-fields'));
 });
 
-unit('widgets-index-display', { target: TARGET }, (u) => {
+unit('widgets-index-display', { target: `${TARGET}#display-widgets` }, (u) => {
   checkSection(displayWidgets, [[...inputWidgets], [...actionWidgets], [...layoutWidgets]]);
-  u.markdown(sectionLines(displayWidgets, 'display-fields'));
+  u.syncList(sectionItems(displayWidgets, 'display-fields'));
 });
 
-unit('widgets-index-layout', { target: TARGET }, (u) => {
+unit('widgets-index-layout', { target: `${TARGET}#layout-widgets` }, (u) => {
   checkSection(layoutWidgets, [[...inputWidgets], [...actionWidgets], [...displayWidgets]]);
-  u.markdown(sectionLines(layoutWidgets, 'layout-fields'));
+  u.syncList(sectionItems(layoutWidgets, 'layout-fields'));
 });
