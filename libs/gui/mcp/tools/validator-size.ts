@@ -84,7 +84,7 @@ function sizeOf(file: OutputFile): { minifiedBytes: number; gzipBytes: number } 
   return { minifiedBytes: file.contents.byteLength, gzipBytes: gzipSync(file.contents).byteLength };
 }
 
-const BROWSER_BUILD = {
+const BROWSER_BUILD: BuildOptions = {
   bundle: true,
   minify: true,
   platform: 'browser',
@@ -95,7 +95,25 @@ const BROWSER_BUILD = {
   // No externals: a Node built-in in the graph fails the build.
   tsconfig: join(PROJECT_ROOT, 'tsconfig.lib.json'),
   logLevel: 'silent',
-} as const;
+  loader: { '.md': 'text' },
+  plugins: [
+    {
+      name: 'raw-md',
+      setup(pluginBuild) {
+        const conceptsDir = join(PROJECT_ROOT, '../../../skills/golemui/references/concepts');
+        pluginBuild.onResolve({ filter: /^@golemui\/skill-concepts\/.+\.md\?raw$/ }, (args) => ({
+          path: join(
+            conceptsDir,
+            args.path.replace(/^@golemui\/skill-concepts\//, '').replace(/\?raw$/, ''),
+          ),
+        }));
+        pluginBuild.onResolve({ filter: /\.md\?raw$/ }, (args) => ({
+          path: join(args.resolveDir, args.path.replace(/\?raw$/, '')),
+        }));
+      },
+    },
+  ],
+};
 
 /** Generated module path (relative to the generated directory, no extension) of each need. */
 function neededModulePaths(formDefinition: unknown): string[] {

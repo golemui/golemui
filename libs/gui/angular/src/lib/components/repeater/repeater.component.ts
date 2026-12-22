@@ -82,7 +82,7 @@ export class RepeaterComponent implements OnInit, OnDestroy, WithWidget {
   addItem() {
     if (this.locked) return;
     const newValue = [...(this.adapter.templateData().value ?? []), {}];
-    this.adapter.valueChanged(newValue);
+    this.adapter.onValueChanged(newValue);
   }
 
   removeItem(index: number) {
@@ -90,9 +90,9 @@ export class RepeaterComponent implements OnInit, OnDestroy, WithWidget {
     const items = (this.adapter.templateData().value ?? []).filter((_, i) => index !== i);
     // Make sure we don't keep object references
     if ('structuredClone' in window) {
-      this.adapter.rowRemoved(structuredClone(items), index);
+      this.adapter.onRowRemoved(structuredClone(items), index);
     } else {
-      this.adapter.rowRemoved(JSON.parse(JSON.stringify(items)), index);
+      this.adapter.onRowRemoved(JSON.parse(JSON.stringify(items)), index);
     }
   }
 

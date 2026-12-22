@@ -34,7 +34,7 @@ export class TimePickerComponent implements OnInit, OnDestroy, WithWidget {
 
   protected onChangeTime(event: Event) {
     this.adapter.injectValidationIssues(null);
-    this.adapter.valueChanged((event as CustomEvent).detail.value);
+    this.adapter.onValueChanged((event as CustomEvent).detail.value);
   }
 
   protected onInputError(event: Event) {

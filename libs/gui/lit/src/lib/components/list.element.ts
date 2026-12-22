@@ -144,7 +144,7 @@ export class ListElement extends LitElement implements WithWidget {
 
   private _valueChanged(e: CustomEvent) {
     if (!this.adapter.templateData.readonly) {
-      this.adapter.valueChanged(e.detail.value);
+      this.adapter.onValueChanged(e.detail.value);
     }
   }
 }

@@ -1,4 +1,4 @@
-import { type ActionWidget } from '@golemui/core';
+import { type ActionWidget, type WidgetExtraProps } from '@golemui/core';
 import { useCallback, useEffect, useRef } from 'react';
 import { useReactFormContext } from '../ReactFormContext.js';
 import { buildTemplateData, type WithFlattenedProps } from './internal/template-data.js';
@@ -6,12 +6,12 @@ import { useLatestWidget } from './internal/use-latest-widget.js';
 import { useWidgetIds } from './internal/use-widget-ids.js';
 import { useViewModelAccumulator, useWidgetViewModel } from './internal/use-widget-view-model.js';
 
-type ActionTemplateData<ExtraProps extends Record<string, any>> = WithFlattenedProps<
+type ActionTemplateData<ExtraProps extends WidgetExtraProps<'action'>> = WithFlattenedProps<
   ActionWidget<string>,
   ExtraProps
 > & { invalid?: boolean };
 
-export function useActionWidget<ExtraProps extends Record<string, any>>(
+export function useActionWidget<ExtraProps extends WidgetExtraProps<'action'>>(
   widget: ActionWidget<string>,
 ) {
   const { formContext } = useReactFormContext();

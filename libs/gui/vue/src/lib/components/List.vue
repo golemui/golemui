@@ -16,8 +16,10 @@ interface GuiListElement extends HTMLElement {
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<OptionValue>;
-const { uid, formName, domId, errors, value, isTouched, templateData, onValueChanged, onBlur } =
-  useInputWidget<OptionValue, ListProps<unknown>>(widget);
+const { uid, formName, domId, templateData, onValueChanged, onBlur } = useInputWidget<
+  OptionValue,
+  ListProps<unknown>
+>(widget);
 
 // The options to render, as the list reports them.
 const visibleItems = ref<GuiVisibleItem<any>[]>([]);
@@ -27,7 +29,9 @@ const labelRef = ref<GuiLabel | null>(null);
 const required = computed(() => (templateData.value.validator as Validator)?.required);
 const isDisabled = computed(() => templateData.value.disabled as boolean);
 const isReadOnly = computed(() => templateData.value.readonly as boolean);
-const showErrors = computed(() => isTouched.value && errors.value && errors.value.length > 0);
+const showErrors = computed(
+  () => templateData.value.touched && templateData.value.errors.length > 0,
+);
 
 const handleVisibleItemsChange = (e: Event) => {
   visibleItems.value = (e as CustomEvent<GuiVisibleItem<any>[]>).detail;
@@ -61,8 +65,8 @@ const ItemRenderer = useItemRenderer(
       :id-prefix="formName"
       :label="templateData.label"
       :hint="templateData.hint"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
       :required="required"
       :disabled="isDisabled"
       :readOnly="isReadOnly"
@@ -75,13 +79,13 @@ const ItemRenderer = useItemRenderer(
         :id="domId"
         :uid="uid"
         :id-prefix="formName"
-        :value="value ?? ''"
+        :value="templateData.value ?? ''"
         :valueField="templateData.valueField"
         :items="templateData.items"
         :itemHeight="templateData.itemHeight"
         :height="templateData.height"
         :required="required"
-        :touched="isTouched"
+        :touched="templateData.touched"
         :disabled="isDisabled"
         :readOnly="isReadOnly"
         @gui-blur="handleBlur"
@@ -124,8 +128,8 @@ const ItemRenderer = useItemRenderer(
       v-if="showErrors"
       :uid="uid"
       :id-prefix="formName"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
     ></gui-errors>
   </div>
 </template>

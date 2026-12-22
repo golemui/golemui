@@ -64,10 +64,10 @@ export class MultiListComponent implements OnInit, OnDestroy, WithWidget {
 
     const current = this.currentValues();
     if (current.includes(value)) {
-      this.adapter.valueChanged(current.filter((v) => v !== value));
+      this.adapter.onValueChanged(current.filter((v) => v !== value));
       return;
     }
-    this.adapter.valueChanged([...current, value]);
+    this.adapter.onValueChanged([...current, value]);
   }
 
   protected valueChanged(event: Event) {

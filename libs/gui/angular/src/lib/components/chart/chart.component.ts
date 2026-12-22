@@ -35,6 +35,6 @@ export class ChartComponent implements OnInit, OnDestroy, WithWidget {
 
   /** Emits `click` with the point that the user picked. */
   onSelect(event: Event) {
-    this.adapter.click((event as CustomEvent<ChartSelectDetail>).detail);
+    this.adapter.emitClick((event as CustomEvent<ChartSelectDetail>).detail);
   }
 }

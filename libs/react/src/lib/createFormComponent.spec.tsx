@@ -115,7 +115,7 @@ describe('a widget set form with a new config object', () => {
       <Host config={customerConfig('Grace', newStores)} draft={{ firstName: 'Linus' }} />,
     );
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Linus');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Linus');
     expect(oldStores.actionsByStore[0].slice(oldStoreActionCount)).toEqual([]);
     expect(newStores.actionsByStore).toHaveLength(1);
   });
@@ -172,6 +172,6 @@ describe('getData of a widget set form', () => {
       { firstName: 'Grace' },
       { firstName: 'Linus' },
     ]);
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Linus');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Linus');
   });
 });

@@ -15,18 +15,11 @@ import type { GuiLabel } from '@golemui/gui-components/label';
 export function Dropdown(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string | null>;
 
-  const {
-    uid,
-    formName,
-    domId,
-    errors,
-    value,
-    isTouched,
-    templateData,
-    onFilter,
-    onValueChanged,
-    onBlur,
-  } = useInputWidget<string | number | null, DropdownProps<never>>(widget);
+  const { uid, formName, domId, templateData, onFilter, onValueChanged, onBlur } = useInputWidget<
+    string | number | null,
+    DropdownProps<never>
+  >(widget);
+  const { value, errors, touched } = templateData;
 
   // The options to render, as the list reports them.
   const [visibleItems, setVisibleItems] = useState<GuiVisibleItem<any>[]>([]);
@@ -285,7 +278,7 @@ export function Dropdown(widgetInstance: WithWidget) {
   const isDisabled = templateData.disabled as boolean;
   const isReadOnly = templateData.readonly as boolean;
   const asyncFiltering = !!widget.on?.filter;
-  const showErrors = isTouched && errors && errors.length > 0;
+  const showErrors = touched && errors && errors.length > 0;
 
   return (
     <div className="gui-dropdown gui-field">
@@ -296,7 +289,7 @@ export function Dropdown(widgetInstance: WithWidget) {
         label={label}
         hint={templateData.hint}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         native={false}
       ></GuiLabelReact>
@@ -372,7 +365,7 @@ export function Dropdown(widgetInstance: WithWidget) {
             itemHeight={templateData.itemHeight}
             height={templateData.height}
             required={isRequired}
-            touched={isTouched}
+            touched={touched}
             disabled={isDisabled || isReadOnly}
             readOnly={isReadOnly}
             hidden={!isListVisible}
@@ -414,7 +407,7 @@ export function Dropdown(widgetInstance: WithWidget) {
               uid={uid}
               idPrefix={formName}
               errors={errors}
-              touched={isTouched}
+              touched={touched}
             ></GuiErrorsReact>
           )}
         </div>
@@ -425,7 +418,7 @@ export function Dropdown(widgetInstance: WithWidget) {
           uid={uid}
           idPrefix={formName}
           errors={errors}
-          touched={isTouched}
+          touched={touched}
         ></GuiErrorsReact>
       )}
     </div>

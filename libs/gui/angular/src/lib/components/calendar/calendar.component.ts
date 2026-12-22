@@ -33,7 +33,7 @@ export class CalendarComponent implements OnInit, OnDestroy, WithWidget {
   }
 
   onChangeDate(event: Event) {
-    this.adapter.valueChanged((event as CustomEvent).detail.value);
+    this.adapter.onValueChanged((event as CustomEvent).detail.value);
   }
 
   ngOnDestroy(): void {

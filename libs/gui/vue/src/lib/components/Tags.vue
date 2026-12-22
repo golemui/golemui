@@ -7,8 +7,9 @@ import '@golemui/gui-components/tags';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<string[]>;
-const { uid, formName, errors, value, isTouched, templateData, onValueChanged, onBlur } =
-  useInputWidget<string[], TagsProps>(widget);
+const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<string[], TagsProps>(
+  widget,
+);
 
 const handleChange = (e: Event) => onValueChanged((e as CustomEvent).detail.value as string[]);
 
@@ -22,12 +23,12 @@ const required = computed(() => (templateData.value.validator as Validator)?.req
       :id-prefix="formName"
       :label="templateData.label"
       :hint="templateData.hint"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
       :required="required"
       :disabled="templateData.disabled"
       :readOnly="templateData.readonly"
-      :value="value"
+      :value="templateData.value"
       :placeholder="templateData.placeholder ?? undefined"
       :icon="templateData.icon"
       :separators="templateData.separators"

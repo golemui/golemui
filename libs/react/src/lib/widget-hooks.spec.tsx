@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import {
   type Action,
+  type ActionWidget,
+  type DisplayWidget,
   errorCodes,
   FormContext,
   type FormEvent,
@@ -9,6 +11,8 @@ import {
   type FormSubmitEvent,
   type FormWidget,
   identityTranslator,
+  type InputWidget,
+  type LayoutWidget,
   type Middleware,
   preloadFormWidgets,
   type State,
@@ -31,7 +35,10 @@ import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from '
 import { FormComponent, type FormComponentHandle } from './FormComponent';
 import { ReactFormContextProvider } from './ReactFormContextProvider';
 import WidgetRenderer from './WidgetRenderer';
-import type { useDisplayWidget } from './hooks/useDisplayWidget';
+import { useActionWidget } from './hooks/useActionWidget';
+import { useDisplayWidget } from './hooks/useDisplayWidget';
+import { useInputWidget } from './hooks/useInputWidget';
+import { useLayoutWidget } from './hooks/useLayoutWidget';
 import {
   type ActionHookOutput,
   type DisplayHookOutput,
@@ -169,7 +176,8 @@ const mountWidgetsWithoutLayout = async (
   return { setData };
 };
 
-const childUids = (output: LayoutHookOutput) => output.children.map((child) => child.uid);
+const childUids = (output: LayoutHookOutput) =>
+  output.templateData.children.map((child) => child.uid);
 
 const initializeCount = (actions: Action[]) =>
   actions.filter((action) => action.type === 'INITIALIZE').length;
@@ -242,8 +250,8 @@ describe('useInputWidget', () => {
     );
 
     const output = lastHookOutput<InputHookOutput<string>>('firstName');
-    expect(output.errors).toEqual([]);
-    expect(output.isTouched).toBe(false);
+    expect(output.templateData.errors).toEqual([]);
+    expect(output.templateData.touched).toBe(false);
   });
 
   it('returns the errors of a required empty input after a submit', async () => {
@@ -255,11 +263,11 @@ describe('useInputWidget', () => {
     await act(async () => lastHookOutput<ActionHookOutput>('save').onSubmit());
 
     const output = lastHookOutput<InputHookOutput<string>>('firstName');
-    expect(output.errors).toEqual(['required']);
-    expect(output.isTouched).toBe(true);
+    expect(output.templateData.errors).toEqual(['required']);
+    expect(output.templateData.touched).toBe(true);
   });
 
-  it('returns value, errors and isTouched next to templateData, not inside it', async () => {
+  it('returns value, errors and touched inside templateData, not next to it', async () => {
     await mountForm({
       formDef: rootLayout([{ ...firstNameInput, label: 'First name' }]),
       widgetLoaders: stubWidgetLoaders,
@@ -269,22 +277,19 @@ describe('useInputWidget', () => {
     const output = lastHookOutput<InputHookOutput<string>>('firstName');
     expect(Object.keys(output).sort()).toEqual([
       'domId',
-      'errors',
       'formName',
       'injectValidationIssues',
-      'isTouched',
       'onBlur',
       'onFilter',
       'onRowRemoved',
       'onValueChanged',
       'templateData',
       'uid',
-      'value',
     ]);
     expect(output.uid).toBe('firstName');
-    expect(output.value).toBe('Ada');
-    expect(output.templateData).not.toHaveProperty('value');
-    expect(output.templateData).not.toHaveProperty('errors');
+    expect(output.templateData.value).toBe('Ada');
+    expect(output.templateData.errors).toEqual([]);
+    expect(output.templateData.touched).toBe(false);
     expect(output.templateData).not.toHaveProperty('isTouched');
   });
 
@@ -378,7 +383,7 @@ describe('useInputWidget', () => {
     await setData({ firstName: 'Grace', hideFirstName: true });
 
     const output = lastHookOutput<InputHookOutput<string>>('firstName');
-    expect(output.value).toBe('Grace');
+    expect(output.templateData.value).toBe('Grace');
     expect(output.templateData.label).toBe('Name: Ada');
   });
 
@@ -421,7 +426,7 @@ describe('useInputWidget for a repeater', () => {
     await setData({ users: [{ name: 'Ada' }], hideUsers: true });
 
     const output = lastHookOutput<InputHookOutput<unknown[]>>('users');
-    expect(output.value).toEqual([{ name: 'Ada' }]);
+    expect(output.templateData.value).toEqual([{ name: 'Ada' }]);
     expect(output.templateData.rows?.map((row) => row.uid)).toEqual(['userRow[0]', 'userRow[1]']);
   });
 
@@ -449,7 +454,7 @@ describe('useInputWidget for a repeater', () => {
     await act(async () => onRowRemoved([{ name: 'Ada' }, { name: 'Grace' }], 1));
 
     const movedRow = lastHookOutput<InputHookOutput>('name[1]');
-    expect(movedRow.value).toBe('Grace');
+    expect(movedRow.templateData.value).toBe('Grace');
     expect(movedRow.templateData.hint).toBeUndefined();
   });
 });
@@ -463,10 +468,10 @@ describe('useLayoutWidget', () => {
     });
 
     const secondRow = lastHookOutput<LayoutHookOutput>('userRow[1]');
-    expect(secondRow.children).toEqual([
+    expect(secondRow.templateData.children).toEqual([
       expect.objectContaining({ uid: 'name[1]', path: 'users.1.name' }),
     ]);
-    expect(lastHookOutput<InputHookOutput<string>>('name[1]').value).toBe('Linus');
+    expect(lastHookOutput<InputHookOutput<string>>('name[1]').templateData.value).toBe('Linus');
   });
 
   it('removes a hidden child from children', async () => {
@@ -520,6 +525,58 @@ describe('useLayoutWidget', () => {
 
     expect(boxRenderCount()).toBeGreaterThan(rendersBeforeHiding);
     expect(childUids(lastHookOutput('box'))).toEqual(['firstName', 'nickname']);
+  });
+
+  it('gives templateData.children [] to a layout hidden at mount', async () => {
+    const formDef = rootLayout([
+      {
+        uid: 'box',
+        kind: 'layout',
+        type: 'flex',
+        exclude: { when: '$form.hideBox === true' },
+        children: [firstNameInput],
+      },
+    ]);
+    const { setData } = await mountWidgetsWithoutLayout(formDef, { hideBox: true }, ['box']);
+    expect(lastHookOutput<LayoutHookOutput>('box').templateData.children).toEqual([]);
+
+    await setData({ hideBox: false });
+
+    expect(childUids(lastHookOutput('box'))).toEqual(['firstName']);
+  });
+
+  it('returns children inside templateData, not next to it', async () => {
+    await mountForm({ formDef: rootLayout([firstNameInput]), widgetLoaders: stubWidgetLoaders });
+
+    expect(lastHookOutput<LayoutHookOutput>('root')).not.toHaveProperty('children');
+    expect(childUids(lastHookOutput('root'))).toEqual(['firstName']);
+  });
+});
+
+describe('the props type of a custom widget', () => {
+  // Type tests only: the hooks are never called, and the assertions are the `@ts-expect-error`.
+  const typesOnly = (_check: () => void) => undefined;
+
+  it('refuses a props type with the name of a field of the engine', () => {
+    typesOnly(() => {
+      // @ts-expect-error `rows` is a field of the engine for an input.
+      useInputWidget<string, { rows: number }>(firstNameInput as InputWidget<string, string>);
+      // @ts-expect-error `children` is a field of the engine for a layout.
+      useLayoutWidget<{ children: string }>({} as LayoutWidget<string>);
+      // @ts-expect-error `invalid` is a field of the engine for an action.
+      useActionWidget<{ invalid: boolean }>({} as ActionWidget<string>);
+    });
+    expect(true).toBe(true);
+  });
+
+  it('accepts other names, any and a display with a prop rows', () => {
+    typesOnly(() => {
+      useInputWidget<string, { maxRating: number }>(firstNameInput as InputWidget<string, string>);
+      useInputWidget<string, any>(firstNameInput as InputWidget<string, string>);
+      useInputWidget<string, Record<string, any>>(firstNameInput as InputWidget<string, string>);
+      useDisplayWidget<{ rows: number; value: number }>({} as DisplayWidget<string>);
+    });
+    expect(true).toBe(true);
   });
 });
 
@@ -878,14 +935,14 @@ describe('a new validators object', () => {
       root?.render(<FormComponent ref={formRef} config={config} validators={noopValidators} />),
     );
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Grace');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Grace');
     expect(initializeActions).toHaveLength(1);
 
     await act(async () =>
       root?.render(<FormComponent ref={formRef} config={config} validators={otherValidators} />),
     );
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Ada');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Ada');
     expect(initializeActions).toHaveLength(2);
   });
 
@@ -900,7 +957,7 @@ describe('a new validators object', () => {
       root?.render(<Host config={config} validators={newValidators} onNewConfig={setDraft} />),
     );
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Linus');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Linus');
     expect(stores.actionsByStore).toHaveLength(2);
     expect(stores.actionsByStore[0].slice(oldStoreActionCount)).toEqual([]);
     expect(initializeCount(stores.actionsByStore[1])).toBe(1);
@@ -974,7 +1031,7 @@ describe('a new config object', () => {
 
     await act(async () => root?.render(<Host config={newConfig} onNewConfig={setDraft} />));
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Linus');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Linus');
     expect(oldStores.actionsByStore).toHaveLength(1);
     expect(oldStores.actionsByStore[0].slice(oldStoreActionCount)).toEqual([]);
     expect(newStores.actionsByStore).toHaveLength(1);
@@ -983,7 +1040,7 @@ describe('a new config object', () => {
     // A render with the same config and the same validators keeps the form and the draft.
     await act(async () => root?.render(<Host config={newConfig} />));
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Linus');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Linus');
     expect(newStores.actionsByStore).toHaveLength(1);
   });
 
@@ -1005,7 +1062,7 @@ describe('a new config object', () => {
       ),
     );
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Linus');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Linus');
     const oldStoreActionsAfterNewConfig = oldStores.actionsByStore.map((actions, index) =>
       actions.slice(oldStoreActionCounts[index]),
     );
@@ -1131,7 +1188,7 @@ describe('a new config object', () => {
 
     await act(async () => mounted.querySelector<HTMLButtonElement>('#next-customer')?.click());
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Grace');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Grace');
     expect(oldStores.actionsByStore[0]).toContainEqual({
       type: 'SET_DATA',
       payload: { data: { firstName: 'Linus' } },
@@ -1154,7 +1211,7 @@ describe('a new config object', () => {
     await act(async () => root?.render(<InlineConfigHost firstName="Grace" />));
     await act(async () => root?.render(<InlineConfigHost firstName="Linus" />));
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Linus');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Linus');
     expect(stores.actionsByStore.map(initializeCount)).toEqual([1, 1, 1]);
   });
 
@@ -1194,7 +1251,7 @@ describe('a new config object', () => {
       ),
     );
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Grace');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Grace');
     expect(newStores.actionsByStore.map(initializeCount)).toEqual([1]);
   });
 
@@ -1231,7 +1288,7 @@ describe('a new config object', () => {
       }),
     );
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Ada');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Ada');
     expect(newStores.actionsByStore).toEqual([]);
 
     await act(async () => {
@@ -1239,7 +1296,7 @@ describe('a new config object', () => {
       resolveDetails();
     });
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Linus');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Linus');
     expect(newStores.actionsByStore.map(initializeCount)).toEqual([1]);
     expect(oldStores.actionsByStore[0].slice(oldStoreActionCount)).toEqual([]);
   });
@@ -1264,7 +1321,7 @@ describe('a new config object', () => {
     );
     await act(async () => handleOfEffect?.setData({ firstName: 'Linus' }));
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Linus');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Linus');
     expect(oldStores.actionsByStore[0].slice(oldStoreActionCount)).toEqual([]);
   });
 
@@ -1315,7 +1372,7 @@ describe('a new config object', () => {
     );
     await act(async () => handleOfOldForm?.setData({ firstName: 'Linus' }));
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Grace');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Grace');
     expect(oldStores.actionsByStore[0]).toContainEqual(lateDraft);
     expect(newStores.actionsByStore[0]).not.toContainEqual(lateDraft);
   });
@@ -1339,7 +1396,7 @@ describe('a new config object', () => {
       root?.render(<ResettingHost config={customerConfig('Grace', newStores.middleware)} />),
     );
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Grace');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Grace');
     expect(oldStores.actionsByStore[0]).toContainEqual(emptyData);
     expect(newStores.actionsByStore[0]).not.toContainEqual(emptyData);
   });
@@ -1368,7 +1425,7 @@ describe('a new config object', () => {
       ),
     );
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Linus');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe('Linus');
     expect(newStores.actionsByStore[0]).toContainEqual({
       type: 'SET_DATA',
       payload: { data: { firstName: 'Linus' } },
@@ -1391,7 +1448,9 @@ describe('a new config object', () => {
       ),
     );
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Margaret');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe(
+      'Margaret',
+    );
     const dataOfSetDataActions = newStores.actionsByStore[0].flatMap((action) =>
       action.type === 'SET_DATA' ? [action.payload.data] : [],
     );
@@ -1446,7 +1505,9 @@ describe('a new config object', () => {
       ),
     );
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Margaret');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe(
+      'Margaret',
+    );
   });
 
   it('does not give a call that a host effect made for one config to the form of the next config', async () => {
@@ -1471,7 +1532,9 @@ describe('a new config object', () => {
 
     await act(async () => root?.render(<ReplacingHost config={newConfig} />));
 
-    expect(lastHookOutput<InputHookOutput<string>>('firstName').value).toBe('Margaret');
+    expect(lastHookOutput<InputHookOutput<string>>('firstName').templateData.value).toBe(
+      'Margaret',
+    );
     expect(storesOfNextConfig.actionsByStore.map(initializeCount)).toEqual([1]);
     expect(storesOfNextConfig.actionsByStore[0]).not.toContainEqual({
       type: 'SET_DATA',

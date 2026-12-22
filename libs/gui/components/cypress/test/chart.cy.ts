@@ -143,9 +143,15 @@ describe('gui-chart', () => {
       cy.wrap(fake).should(({ last }) => {
         const { theme } = last('mount')?.context ?? ({} as ChartContext);
         const page = getComputedStyle(document.documentElement);
-        expect(theme.colors).to.have.length(6);
+        expect(theme.colors).to.have.length(12);
         expect(theme.colors[0]).to.equal(page.getPropertyValue('--gui-intent-primary').trim());
         expect(theme.colors[1]).to.equal('#123456');
+        // Seven to twelve are shades of one to six, resolved to colors every library reads: Chrome
+        // gives `rgb()`, Firefox `#rrggbb`. Never the `color-mix()` of the stylesheet.
+        for (const color of theme.colors.slice(6)) {
+          expect(color).to.match(/^(#[\da-f]{6}|rgb\(\d+, \d+, \d+\))$/);
+        }
+        expect(new Set(theme.colors)).to.have.property('size', 12);
         expect(theme.text).to.equal(page.getPropertyValue('--gui-text-secondary').trim());
         expect(theme.grid).to.equal(page.getPropertyValue('--gui-border-subtle').trim());
         expect(theme.fontFamily).to.equal(
@@ -187,10 +193,65 @@ describe('gui-chart', () => {
       cy.document().then(({ documentElement }) => documentElement.removeAttribute('dir'));
     });
 
-    it('draws a bar chart for an unknown chart type', () => {
-      const fake = mountChart(fakeRenderer(), { chartType: 'pie' as GuiChart['chartType'] });
+    it('takes the shades from their overrides too', () => {
+      cy.document().then(({ documentElement }) =>
+        documentElement.style.setProperty('--gui-chart-color-8', '#abcdef'),
+      );
+      const fake = mountChart();
+
+      cy.wrap(fake).should(({ last }) =>
+        expect(last('mount')?.context.theme.colors[7]).to.equal('#abcdef'),
+      );
+      cy.document().then(({ documentElement }) =>
+        documentElement.style.removeProperty('--gui-chart-color-8'),
+      );
+    });
+
+    it('passes a pie to the renderer', () => {
+      const fake = mountChart(fakeRenderer(), { chartType: 'pie', series: [series[0]] });
+
+      cy.wrap(fake).should(({ last }) =>
+        expect(last('mount')?.spec).to.deep.equal({
+          chartType: 'pie',
+          rows,
+          x: 'quarter',
+          series: [series[0]],
+        }),
+      );
+    });
+
+    it('draws a bar chart for an unknown chart type, and warns in development', () => {
+      cy.stub(console, 'warn').as('warn');
+      const fake = mountChart(fakeRenderer(), { chartType: 'donut' as GuiChart['chartType'] });
 
       cy.wrap(fake).should(({ last }) => expect(last('mount')?.spec.chartType).to.equal('bar'));
+      cy.get('@warn').should(
+        'have.been.calledWithMatch',
+        'has the chart type "donut", which is not bar, line, area or pie. It draws a bar chart.',
+      );
+    });
+
+    it('passes every series of a pie, and warns in development that it draws the first', () => {
+      cy.stub(console, 'warn').as('warn');
+      const fake = mountChart(fakeRenderer(), { chartType: 'pie' });
+
+      cy.wrap(fake).should(({ last }) => expect(last('mount')?.spec.series).to.deep.equal(series));
+      cy.get('@warn').should(
+        'have.been.calledWithMatch',
+        'is a pie with more than one series. A pie draws the first series only',
+      );
+    });
+
+    it('does not warn about the series of a pie with one, or of a bar chart with two', () => {
+      cy.stub(console, 'warn').as('warn');
+      const fake = mountChart(fakeRenderer(), { chartType: 'pie', series: [series[0]] });
+      cy.wrap(fake).its('calls').should('have.length.at.least', 1);
+
+      chart().invoke('prop', 'chartType', 'bar');
+      chart().invoke('prop', 'series', series);
+
+      cy.wrap(fake).should(({ last }) => expect(last('update')?.spec.series).to.equal(series));
+      cy.get('@warn').should('not.have.been.calledWithMatch', /is a pie/);
     });
   });
 

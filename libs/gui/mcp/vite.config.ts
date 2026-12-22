@@ -7,6 +7,11 @@ import dts from 'vite-plugin-dts';
 export default defineConfig(() => ({
   root: __dirname,
   cacheDir: '../../../node_modules/.vite/libs/gui/mcp',
+  resolve: {
+    alias: {
+      '@golemui/skill-concepts': join(__dirname, '../../../skills/golemui/references/concepts'),
+    },
+  },
   plugins: [
     nxViteTsPaths(),
     nxCopyAssetsPlugin(['*.md']),

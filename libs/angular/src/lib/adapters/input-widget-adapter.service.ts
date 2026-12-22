@@ -1,5 +1,10 @@
 import { Injectable, signal } from '@angular/core';
-import { type ControlTemplateData, type InputWidget, type ItemRenderItemData } from '@golemui/core';
+import {
+  type ControlTemplateData,
+  type InputWidget,
+  type ItemRenderItemData,
+  type WidgetExtraProps,
+} from '@golemui/core';
 import { resolveItemRenderer } from '@golemui/core/internals';
 import { type AngularItemRenderer } from '../components/item-renderers/item-renderer';
 import { BaseWidgetAdapter } from './base-widget.adapter';
@@ -7,7 +12,7 @@ import { BaseWidgetAdapter } from './base-widget.adapter';
 @Injectable()
 export class InputWidgetAdapter<
   T,
-  ExtraProps extends Record<string, any>,
+  ExtraProps extends WidgetExtraProps<'input'>,
 > extends BaseWidgetAdapter<InputWidget<T>> {
   templateData = signal<ControlTemplateData<T> & ExtraProps>(
     {} as ControlTemplateData<T> & ExtraProps,
@@ -29,7 +34,7 @@ export class InputWidgetAdapter<
     }
   }
 
-  valueChanged<T>(value: T) {
+  onValueChanged<T>(value: T) {
     if (!this.belongsToCurrentForm()) {
       return;
     }
@@ -44,7 +49,7 @@ export class InputWidgetAdapter<
    * Repeater inputs only: writes the rows after the control removed the row at `index`. The touched
    * state, errors, injected issues and prop overrides of the other rows move with their rows.
    */
-  rowRemoved<T>(rows: T, index: number) {
+  onRowRemoved<T>(rows: T, index: number) {
     if (!this.belongsToCurrentForm()) {
       return;
     }
@@ -55,7 +60,7 @@ export class InputWidgetAdapter<
     this.context.emitEvent('change', this.widget);
   }
 
-  filterChanged<T>(value: T) {
+  onFilter<T>(value: T) {
     if (!this.belongsToCurrentForm()) {
       return;
     }

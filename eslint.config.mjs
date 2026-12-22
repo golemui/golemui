@@ -62,7 +62,12 @@ export default [
         'error',
         {
           enforceBuildableLibDependency: true,
-          allow: ['^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$'],
+          // `@golemui/skill-concepts/*.md?raw` resolves to `skills/golemui/references/concepts/*.md`,
+          // which Vite bundles inline into `gui-mcp` as single-source-of-truth concept docs.
+          allow: [
+            '^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$',
+            '^@golemui/skill-concepts/.+\\.md\\?raw$',
+          ],
           // The rule checks per project. The server-only ssr entry does not load the element entries that pages import lazily.
           // The playgrounds load a demo chart renderer of apps-shared lazily, and its entry does not load the renderers.
           checkDynamicDependenciesExceptions: [

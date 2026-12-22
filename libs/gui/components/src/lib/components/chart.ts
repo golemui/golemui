@@ -21,11 +21,13 @@ import { message } from '../utils/messages.js';
 /** The proportions of a chart's box, width to height. */
 export type GuiChartRatio = '1/1' | '4/3' | '3/2' | '16/9' | '21/9';
 
-const CHART_TYPES: readonly ChartType[] = ['bar', 'line', 'area'];
+const CHART_TYPES: readonly ChartType[] = ['bar', 'line', 'area', 'pie'];
 const RATIOS: readonly GuiChartRatio[] = ['1/1', '4/3', '3/2', '16/9', '21/9'];
 const DEFAULT_RATIO: GuiChartRatio = '16/9';
-/** The series colors the theme gives: `--gui-chart-color-1` to `-6`. */
-const PALETTE_SIZE = 6;
+/** The colors the theme gives: `--gui-chart-color-1` to `-12`. */
+const PALETTE_SIZE = 12;
+/** The first color that is a shade of another, mixed by CSS: the element resolves it. */
+const FIRST_SHADE = 7;
 
 /** The props whose change draws the chart again. */
 const DATA_PROPS = ['chartType', 'rows', 'x', 'series', 'localeId'] as const;
@@ -38,8 +40,9 @@ export const GuiChartEvents = {
 };
 
 /**
- * A bar, line or area chart, drawn by the charts library the host chooses. The element owns the
- * box, the caption and the data; a `ChartRenderer` the host writes draws the chart inside the box.
+ * A bar, line, area or pie chart, drawn by the charts library the host chooses. The element owns
+ * the box, the caption and the data; a `ChartRenderer` the host writes draws the chart inside the
+ * box. A pie draws the first series only: it warns in development when it gets more.
  *
  * ```html
  * <gui-chart
@@ -59,20 +62,23 @@ export const GuiChartEvents = {
  * chart. The renderer runs on the client only, after the first render. The box shows a message
  * instead of a chart when there is no renderer, no rows, or the renderer throws.
  *
- * Colors come from `--gui-chart-color-1` to `--gui-chart-color-6` (by default the theme's primary,
- * amber, success, error, info and secondary text colors, each 3:1 against the page),
- * the text from `--gui-chart-text-color`, the grid from `--gui-chart-grid-color` and the size of
- * the text from `--gui-chart-font-size`. The element reads them when it mounts the chart and before
- * every update.
+ * Colors come from `--gui-chart-color-1` to `--gui-chart-color-12`. The first six default to the
+ * theme's primary, amber, success, error, info and secondary text colors, each 3:1 against the
+ * page. The next six default to shades of them, for a pie with more slices or a chart with more
+ * series: each mixed half and half with the text color, so darker on a light page and lighter on
+ * a dark one. The text comes from `--gui-chart-text-color`, the grid from `--gui-chart-grid-color`
+ * and the size of the text from `--gui-chart-font-size`. The element reads them when it mounts the
+ * chart and before every update.
  *
  * @fires gui-select - The user picked a point of the chart: `{ row, seriesKey, value }`.
- * @cssprop --gui-chart-color-1 - The color of the first series. `-2` to `-6` color the next ones.
+ * @cssprop --gui-chart-color-1 - The color of the first series or slice. `-2` to `-12` color the
+ * next ones.
  * @cssprop --gui-chart-text-color - The color of the axis labels and the legend.
  * @cssprop --gui-chart-grid-color - The color of the grid lines.
  * @cssprop --gui-chart-font-size - The size of the chart's text.
  */
 export class GuiChart extends GuiElement {
-  /** The kind of chart: `bar`, `line` or `area`. */
+  /** The kind of chart: `bar`, `line`, `area` or `pie`. */
   @property({ type: String, attribute: 'chart-type' }) chartType: ChartType | undefined = 'bar';
   /** The data: one object per category, with the category under `x` and each series' value. */
   @property({ type: Array }) rows: readonly ChartRow[] | undefined = undefined;
@@ -209,7 +215,13 @@ export class GuiChart extends GuiElement {
     if (this.chartType && !CHART_TYPES.includes(this.chartType)) {
       warnInDevelopment(
         this,
-        `has the chart type ${JSON.stringify(this.chartType)}, which is not bar, line or area. It draws a bar chart.`,
+        `has the chart type ${JSON.stringify(this.chartType)}, which is not bar, line, area or pie. It draws a bar chart.`,
+      );
+    }
+    if (this.chartType === 'pie' && this.seriesList.length > 1) {
+      warnInDevelopment(
+        this,
+        'is a pie with more than one series. A pie draws the first series only: remove the others.',
       );
     }
   }
@@ -327,7 +339,8 @@ export class GuiChart extends GuiElement {
     const read = (name: string) => style.getPropertyValue(name).trim();
     const colors: string[] = [];
     for (let index = 1; index <= PALETTE_SIZE; index++) {
-      const color = read(`--_chart-color-${index}`);
+      const value = read(`--_chart-color-${index}`);
+      const color = value && index >= FIRST_SHADE ? resolveColor(value) : value;
       if (color) colors.push(color);
     }
     return {
@@ -343,6 +356,40 @@ export class GuiChart extends GuiElement {
       onSelect: (detail) => dispatch<ChartSelectDetail>(this, 'gui-select', detail),
     };
   }
+}
+
+/** A canvas context, kept to resolve colors. `null` where the browser gives none. */
+let colorProbe: CanvasRenderingContext2D | null | undefined;
+
+/**
+ * Resolves a CSS color, such as the `color-mix()` of a shade, into one every charts library reads:
+ * `#rrggbb`, `rgb()` or `rgba()`. A color outside sRGB, such as an `oklch()` override, stays as the
+ * browser gives it. A color the browser rejects gives `undefined`, and the palette leaves it out.
+ */
+function resolveColor(value: string): string | undefined {
+  colorProbe ??= document.createElement('canvas').getContext('2d');
+  if (!colorProbe) return undefined;
+  // A rejected color leaves the last one, so two different ones before it tell.
+  colorProbe.fillStyle = '#000000';
+  colorProbe.fillStyle = value;
+  const color = String(colorProbe.fillStyle);
+  colorProbe.fillStyle = '#ffffff';
+  colorProbe.fillStyle = value;
+  if (String(colorProbe.fillStyle) !== color) return undefined;
+  return fromColorFunction(color) ?? color;
+}
+
+/** Turns `color(srgb r g b / a)`, how a browser gives a mixed color, into `rgb()` or `rgba()`. */
+function fromColorFunction(color: string): string | undefined {
+  const match = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.e-]+))?\)$/.exec(color);
+  if (!match) return undefined;
+  const [red, green, blue] = match
+    .slice(1, 4)
+    .map((part) => Math.round(Math.min(1, Math.max(0, Number(part))) * 255));
+  const alpha = match[4] === undefined ? 1 : Number(match[4]);
+  return alpha >= 1
+    ? `rgb(${red}, ${green}, ${blue})`
+    : `rgba(${red}, ${green}, ${blue}, ${alpha})`;
 }
 
 declare global {

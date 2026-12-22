@@ -7,14 +7,15 @@ import '@golemui/gui-components/slider';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<number>;
-const { uid, formName, errors, value, isTouched, templateData, onValueChanged, onBlur } =
-  useInputWidget<number, SliderProps>(widget);
+const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<number, SliderProps>(
+  widget,
+);
 
 const handleInput = (e: Event) => onValueChanged((e as CustomEvent).detail.value);
 const required = computed(() => (templateData.value.validator as Validator)?.required);
 // Vue writes 0 into a custom element property that currently holds a number when the bound
 // value is undefined. gui-slider reads NaN as "no value", and the bounds get their defaults here.
-const elementValue = computed(() => value.value ?? Number.NaN);
+const elementValue = computed(() => templateData.value.value ?? Number.NaN);
 </script>
 
 <template>
@@ -24,8 +25,8 @@ const elementValue = computed(() => value.value ?? Number.NaN);
       :id-prefix="formName"
       :label="templateData.label"
       :hint="templateData.hint"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
       :required="required"
       :disabled="templateData.disabled"
       :readOnly="templateData.readonly"

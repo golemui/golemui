@@ -78,7 +78,7 @@ export class FileUploadElement extends LitElement implements WithWidget {
 
   valueChanged(event: CustomEvent) {
     const value = event.detail.value as FileItem | null;
-    this.adapter.valueChanged(value);
+    this.adapter.onValueChanged(value);
   }
 
   onInputError(event: CustomEvent) {

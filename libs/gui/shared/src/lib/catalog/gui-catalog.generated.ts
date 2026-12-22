@@ -1223,7 +1223,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
     kind: 'display',
     events: ['click'],
     props: {
-      chartType: { enum: ['bar', 'line', 'area'] },
+      chartType: { enum: ['bar', 'line', 'area', 'pie'] },
       caption: localizable,
       rows: rowsProp,
       x: { type: 'string', minLength: 1 },

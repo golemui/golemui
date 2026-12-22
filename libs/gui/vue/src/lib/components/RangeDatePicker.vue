@@ -7,17 +7,8 @@ import '@golemui/gui-components/range-date-picker';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<CompleteDateRange>;
-const {
-  uid,
-  formName,
-  errors,
-  value,
-  isTouched,
-  templateData,
-  onValueChanged,
-  onBlur,
-  injectValidationIssues,
-} = useInputWidget<CompleteDateRange, RangeDatePickerProps>(widget);
+const { uid, formName, templateData, onValueChanged, onBlur, injectValidationIssues } =
+  useInputWidget<CompleteDateRange, RangeDatePickerProps>(widget);
 
 const required = computed(() => (templateData.value.validator as Validator)?.required);
 const dayFormat = computed(() => templateData.value.dayFormat || 'numeric');
@@ -65,12 +56,12 @@ onUnmounted(() => {
       :id-prefix="formName"
       :label="templateData.label"
       :hint="templateData.hint"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
       :required="required"
       :disabled="templateData.disabled"
       :readOnly="templateData.readonly"
-      :value.prop="value"
+      :value.prop="templateData.value"
       :icon="templateData.icon"
       :localeId="templateData.lang"
       :toggleAriaLabel="templateData.toggleAriaLabel"

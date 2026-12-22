@@ -7,8 +7,11 @@ import '../styles.scss';
 
 export function CheckboxGroup(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<OptionValue[]>;
-  const { uid, formName, errors, value, isTouched, templateData, onValueChanged, onBlur } =
-    useInputWidget<OptionValue[], CheckboxGroupProps>(widget);
+  const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<
+    OptionValue[],
+    CheckboxGroupProps
+  >(widget);
+  const { value, errors, touched } = templateData;
 
   const handleChange = useCallback(
     (e: Event) => onValueChanged((e as CustomEvent).detail.value),
@@ -32,7 +35,7 @@ export function CheckboxGroup(widgetInstance: WithWidget) {
         idPrefix={formName}
         label={label}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         disabled={isDisabled}
         readOnly={isReadonly}

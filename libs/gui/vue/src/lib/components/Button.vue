@@ -8,8 +8,7 @@ import '@golemui/gui-components/tooltip';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as ActionWidget;
-const { uid, domId, formName, templateData, invalid, onClick } =
-  useActionWidget<ButtonProps>(widget);
+const { uid, domId, formName, templateData, onClick } = useActionWidget<ButtonProps>(widget);
 
 // Mirror the Lit element's class-field defaults so Vue never sends '' or undefined
 // to an enum prop (which Lit's String converter would coerce to '', overriding the default).
@@ -31,7 +30,7 @@ const ariaLabel = computed(() =>
 <template>
   <div
     class="gui-button gui-field"
-    :class="{ 'gui-button--invalid': invalid && templateData.actionType === 'submit' }"
+    :class="{ 'gui-button--invalid': templateData.invalid && templateData.actionType === 'submit' }"
   >
     <gui-button
       :uid="uid"

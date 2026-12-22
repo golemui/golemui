@@ -7,17 +7,9 @@ import '../styles.scss';
 
 export function MultiFileUpload(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<FileItem[]>;
-  const {
-    uid,
-    formName,
-    errors,
-    value,
-    isTouched,
-    templateData,
-    onValueChanged,
-    onBlur,
-    injectValidationIssues,
-  } = useInputWidget<FileItem[], MultiFileUploadProps>(widget);
+  const { uid, formName, templateData, onValueChanged, onBlur, injectValidationIssues } =
+    useInputWidget<FileItem[], MultiFileUploadProps>(widget);
+  const { value, errors, touched } = templateData;
 
   const handleChange = useCallback(
     (e: Event) => onValueChanged((e as CustomEvent).detail.value as FileItem[]),
@@ -46,7 +38,7 @@ export function MultiFileUpload(widgetInstance: WithWidget) {
         label={label}
         hint={templateData.hint}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         disabled={isDisabled}
         readOnly={isReadonly}

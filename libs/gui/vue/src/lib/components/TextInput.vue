@@ -7,8 +7,10 @@ import '@golemui/gui-components/textinput';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<string>;
-const { uid, formName, errors, value, isTouched, templateData, onValueChanged, onBlur } =
-  useInputWidget<string, TextinputProps>(widget);
+const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<
+  string,
+  TextinputProps
+>(widget);
 
 const handleInput = (e: Event) => onValueChanged((e as CustomEvent).detail.value);
 
@@ -22,12 +24,12 @@ const required = computed(() => (templateData.value.validator as Validator)?.req
       :id-prefix="formName"
       :label="templateData.label"
       :hint="templateData.hint"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
       :required="required"
       :disabled="templateData.disabled"
       :readOnly="templateData.readonly"
-      :value="value"
+      :value="templateData.value"
       :icon="templateData.icon"
       :placeholder="templateData.placeholder ?? undefined"
       :autocomplete="templateData.autocomplete ?? undefined"

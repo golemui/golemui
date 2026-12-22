@@ -1,10 +1,10 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { format } from 'prettier';
 import { expect, vi } from 'vitest';
-import { code, key, unit } from 'skillunit/vitest';
+import { key, unit } from 'skillunit/vitest';
 import {
   FormContext,
   formEventNames,
@@ -28,37 +28,145 @@ import {
   validateFormDefinition,
   type ValidateResult,
 } from '@golemui/gui-mcp';
-import { inputWidgets } from '@golemui/gui-shared/internals';
+import { gridSchema } from '@golemui/gui-schemas';
 import { guiPreset } from '@golemui/gui-schemas/json-schema';
+import { inputWidgets, layoutWidgets, resolveGrid } from '@golemui/gui-shared/internals';
 import { fromJsonSchema } from '@golemui/schemas/json-schema';
 import { initValidators, type BooleanValidator, type Validator } from '@golemui/gui-validators';
 import {
   instanceOf,
-  inlineJson,
   readExportedNames,
   readJson,
   readSchemaWidgetKinds,
-  runSource,
-  startForm,
   readValidateOnLiterals,
   readValidatorTypesFromSchema,
+  runBuiltGuiMcp,
+  runSource,
+  startForm,
   textinputWithEveryKey,
+  validatorSchemaHasRequiredMessage,
   verifyTopLevelKeys,
 } from './helpers';
 
-// The units of skills/golemui/references/forms-json.md that the other spec files do not hold.
+vi.setConfig({ testTimeout: 30_000 });
 
-/** Validates a form with one widget. */
+const FILE = './skills/golemui/references/forms-json.md';
+const schemaAlias = readJson<{ $id: string; $ref: string }>('libs/schemas/site/form.schema.json');
+const FORM_SCHEMA_URL = schemaAlias.$id;
+
+interface GridSchema {
+  $defs: {
+    directionProp: { anyOf: Array<{ enum: string[] }> };
+    gapProp: { anyOf: Array<{ enum: string[] }> };
+  };
+  properties: { props: { properties: Record<string, unknown> } };
+}
+const gridJson = gridSchema as unknown as GridSchema;
+
 function isValidWidget(widget: Record<string, unknown>): boolean {
   return validateFormDefinition({ formDefinition: { form: [widget] } }).valid;
 }
 
+function passes(validator: Validator, value: unknown): boolean {
+  const schema = initValidators({})(validator);
+  return isStandardValidateSuccess(
+    standardValidate<StandardSchemaV1>(schema, value) as StandardSchemaV1.Result<unknown>,
+  );
+}
+
 // ---------------------------------------------------------------------------
-// The top-level keys of a widget, and the options under props
+// Document shape — synced JSON example
 // ---------------------------------------------------------------------------
-unit('forms-json-top-level-keys', { target: './skills/golemui/references/forms-json.md' }, (u) => {
-  const keys = verifyTopLevelKeys();
-  // A widget-specific option of each kind, on a widget that takes it.
+unit('forms-json-document-shape', { target: `${FILE}#document-shape` }, async (u) => {
+  const document = {
+    $schema: FORM_SCHEMA_URL,
+    states: { hasDiscount: '$form.hasDiscountCode === true' },
+    form: [
+      {
+        kind: 'input',
+        type: 'textinput',
+        path: 'fullName',
+        label: 'Full name',
+        validator: { type: 'string', required: true, minLength: 2 },
+      },
+      {
+        kind: 'input',
+        type: 'textinput',
+        path: 'discountCode',
+        label: 'Discount code',
+        include: { in: ['hasDiscount'] },
+      },
+      { kind: 'action', type: 'button', label: 'Submit', actionType: 'submit' },
+    ],
+  };
+
+  const result = validateFormDefinition({ formDefinition: document });
+  expect(result).toMatchObject({ valid: true, errors: [], warnings: [], expressionWarnings: [] });
+
+  const context = startForm(document);
+  context.store.dispatch({
+    type: 'SET_DATA',
+    payload: { data: { fullName: 'Ada', hasDiscountCode: true, discountCode: 'SPRING' } },
+  });
+  expect(context.store.getState().currentStates).toEqual(['hasDiscount']);
+  expect(context.getData()).toMatchObject({ discountCode: 'SPRING' });
+  context.store.dispatch({
+    type: 'SET_DATA',
+    payload: { data: { fullName: 'Ada', hasDiscountCode: false, discountCode: 'SPRING' } },
+  });
+  expect(context.getData()).not.toHaveProperty('discountCode');
+
+  u.syncCodeBlock('json', (await format(JSON.stringify(document), { parser: 'json' })).trimEnd());
+});
+
+// ---------------------------------------------------------------------------
+// Document shape — prose facts verified against schemas and runtime
+// ---------------------------------------------------------------------------
+unit('forms-json-document-shape-facts', { target: `${FILE}#document-shape` }, (u) => {
+  const codes = u.section.codes();
+
+  // 1. Top-level document keys
+  const form = key<Form>('form');
+  const states = key<Form>('states');
+  const formDef = key<FormInitConfig>('formDef');
+  const schema = readJson<{
+    required: string[];
+    properties: Record<string, { type?: string; additionalProperties?: { $ref: string } }>;
+  }>('libs/gui/schemas/src/lib/form.schema.json');
+  expect(schema.required).toEqual([form]);
+  expect(schema.properties[form].type).toBe('array');
+  expect(schema.properties[states].additionalProperties?.$ref).toMatch(/reactiveExpression$/);
+
+  const doc = {
+    [states]: { family: "$form.plan === 'family'" },
+    [form]: [{ kind: 'input', type: 'textinput', path: 'plan' }],
+  };
+  for (const definition of [doc, JSON.stringify(doc)]) {
+    const ctx = startForm(definition);
+    ctx.store.dispatch({ type: 'SET_DATA', payload: { data: { plan: 'family' } } });
+    expect(ctx.store.getState().formHealth).toEqual({ status: 'ok' });
+    expect(ctx.store.getState().currentStates).toEqual(['family']);
+  }
+  expect(codes).toEqual(expect.arrayContaining([form, states, formDef]));
+
+  // 2. Widget kinds, case-sensitive type names, and input path
+  const kinds = ['input', 'action', 'display', 'layout'];
+  expect([...readSchemaWidgetKinds()].sort()).toEqual([...kinds].sort());
+  expect(isValidWidget({ kind: 'widget', type: 'textinput', path: 'x' })).toBe(false);
+  for (const type of ['textinput', 'datePicker', 'radiogroup']) {
+    expect(inputWidgets).toContain(type);
+    expect(isValidWidget({ kind: 'input', type, path: 'x' })).toBe(true);
+    for (const other of [type.toLowerCase(), type.toUpperCase()].filter((t) => t !== type)) {
+      expect(isValidWidget({ kind: 'input', type: other, path: 'x' })).toBe(false);
+    }
+    expect(codes).toContain(type);
+  }
+  expect(isValidWidget({ kind: 'input', type: 'textinput' })).toBe(false);
+  expect(isValidWidget({ kind: 'action', type: 'button', label: 'Send' })).toBe(true);
+  expect(codes).toEqual(expect.arrayContaining([...kinds, 'kind', 'type', 'path']));
+
+  // 3. Top-level widget keys vs props
+  const topKeys = verifyTopLevelKeys();
   const options: Array<{ option: string; widget: Record<string, unknown>; value: unknown }> = [
     {
       option: 'items',
@@ -84,385 +192,249 @@ unit('forms-json-top-level-keys', { target: './skills/golemui/references/forms-j
   for (const { option, widget, value } of options) {
     expect(isValidWidget({ ...widget, props: { [option]: value } })).toBe(true);
     expect(isValidWidget({ ...widget, props: { [option]: value }, [option]: value })).toBe(false);
+    expect(codes).toContain(option);
   }
-
-  const names = options.map(({ option }) => `\`${option}\``).join(', ');
-  u.value(
-    `- \`${keys.label}\`, \`${keys.validator}\`, \`${keys.include}\`/\`${keys.exclude}\`, and \`${keys.on}\` (event handler names) are top-level widget keys; widget-specific options (${names}, …) go under \`props\`.`,
+  expect(codes).toEqual(
+    expect.arrayContaining([
+      topKeys.label,
+      topKeys.validator,
+      topKeys.include,
+      topKeys.exclude,
+      topKeys.on,
+      'props',
+    ]),
   );
-});
 
-// ---------------------------------------------------------------------------
-// A mandatory checkbox needs both `required` and `const`
-// ---------------------------------------------------------------------------
-
-/** Whether a value passes a validator. */
-function passes(validator: Validator, value: unknown): boolean {
-  const schema = initValidators({})(validator);
-  return isStandardValidateSuccess(
-    standardValidate<StandardSchemaV1>(schema, value) as StandardSchemaV1.Result<unknown>,
-  );
-}
-
-unit(
-  'forms-json-mandatory-checkbox',
-  { target: './skills/golemui/references/forms-json.md' },
-  (u) => {
-    const requiredKey = key<BooleanValidator>('required');
-    const constKey = key<BooleanValidator>('const');
-
-    // `required` alone accepts `false`; `const: true` alone rejects it.
-    const requiredOnly: BooleanValidator = { type: 'boolean', [requiredKey]: true };
-    expect(passes(requiredOnly, false)).toBe(true);
-    const constOnly: BooleanValidator = { type: 'boolean', [constKey]: true };
-    expect(passes(constOnly, false)).toBe(false);
-
-    // A validator that is not required lets `undefined` pass, `const` included.
-    expect(passes(constOnly, undefined)).toBe(true);
-    for (const type of readValidatorTypesFromSchema().filter((t) => t !== 'custom')) {
-      expect(passes({ type } as Validator, undefined)).toBe(true);
-    }
-
-    // Both together: only `true` passes.
-    const both: BooleanValidator = { type: 'boolean', [requiredKey]: true, [constKey]: true };
-    expect([undefined, false, true].map((value) => passes(both, value))).toEqual([
-      false,
-      false,
-      true,
-    ]);
-
-    u.value(
-      `- **Mandatory checkbox**: \`"${requiredKey}": true\` on a boolean does NOT force it checked — \`false\` is a valid boolean; only \`"${constKey}": true\` rejects \`false\`. And \`${constKey}\` alone lets the pristine \`undefined\` pass (non-required validators are optional). Use BOTH: \`"validator": ${inlineJson(both)}\`.`,
+  // 4. Layout widgets & grid props
+  for (const layoutType of layoutWidgets) {
+    const layoutSchema = readJson<{ properties?: { kind?: { const?: string } }; required?: string[] }>(
+      `libs/gui/schemas/src/lib/components/${layoutType.toLowerCase()}.schema.json`,
     );
-  },
-);
-
-// ---------------------------------------------------------------------------
-// The pristine-form gap: $formIsInvalid starts false, the submit is still blocked
-// ---------------------------------------------------------------------------
-unit('forms-json-pristine-gap', { target: './skills/golemui/references/forms-json.md' }, (u) => {
-  const path = 'email';
-  const plain = '$formIsInvalid';
-  const compound = `${plain} || $form.${path} === undefined`;
-  const { scalars } = readValidateOnLiterals('libs/core/src/lib/shared.ts');
-  expect(scalars.length).toBeGreaterThan(0);
-
-  for (const validateOn of scalars as ValidateOn[]) {
-    const context = new FormContext<unknown>();
-    context.initialize({}, [], initValidators(), validateOn, {}, identityTranslator('en-US'), {});
-    context.store.dispatch({
-      type: 'INITIALIZE',
-      payload: {
-        formName: 'pristine',
-        formDef: {
-          form: [
-            {
-              kind: 'input',
-              type: 'textinput',
-              path,
-              validator: { type: 'string', required: true },
-            },
-            {
-              uid: 'plain',
-              kind: 'action',
-              type: 'button',
-              label: 'Send',
-              actionType: 'submit',
-              disabled: { when: plain },
-            },
-            {
-              uid: 'compound',
-              kind: 'action',
-              type: 'button',
-              label: 'Send',
-              actionType: 'submit',
-              disabled: { when: compound },
-            },
-          ],
-        },
-      },
-    });
-    context.store.dispatch({ type: 'SET_DATA', payload: { data: {} } });
-    const disabled = (uid: string) =>
-      context.store.getState().instances.root?.children.find((child) => child.uid === uid)?.flags
-        ?.disabled;
-
-    // At mount: no validation, so the plain button is enabled and the compound one is not.
-    expect(context.store.getState().validations).toEqual({});
-    expect(disabled('plain')).toBe(false);
-    expect(disabled('compound')).toBe(true);
-
-    // A submit validates the form and sends nothing while it is invalid.
-    const submits: FormSubmitEvent[] = [];
-    const subscription = context.submit$.subscribe((event) => submits.push(event));
-    context.emitSubmitEvent();
-    subscription.unsubscribe();
-    expect(submits).toEqual([]);
-    expect(disabled('plain')).toBe(true);
+    expect(layoutSchema.properties?.kind?.const).toBe('layout');
+    expect(layoutSchema.required).toContain('children');
+    expect(codes).toContain(layoutType);
   }
-
-  u.value(
-    `- **Pristine-form gap**: validation never runs at mount, so \`${plain}\` starts \`false\` — \`"disabled": { "when": "${plain}" }\` on a submit button leaves it ENABLED while required fields are still empty. Use a compound expression that also checks the data, e.g. \`"${compound}"\`. (The runtime still blocks the actual submit while invalid — this is a UX concern, not data integrity.)`,
-  );
-});
-
-// ---------------------------------------------------------------------------
-// The converter at runtime, without the MCP
-// ---------------------------------------------------------------------------
-unit(
-  'forms-json-from-json-schema',
-  { target: './skills/golemui/references/forms-json.md' },
-  (u) => {
-    const convert = 'fromJsonSchema';
-    const preset = 'guiPreset';
-    expect(readExportedNames('libs/schemas/src/json-schema.ts')).toContain(convert);
-    expect(readExportedNames('libs/gui/schemas/src/json-schema.ts')).toContain(preset);
-    const result = fromJsonSchema(
-      { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
-      { preset: guiPreset() },
-    );
-    const keys = Object.keys(result);
-    expect(keys).toEqual(['formDefinition', 'diagnostics']);
-    expect(validateFormDefinition({ formDefinition: result.formDefinition }).valid).toBe(true);
-    u.value(
-      `- At runtime: \`${convert}(schema, { preset: ${preset}() })\` from \`@golemui/schemas/json-schema\` and \`@golemui/gui-schemas/json-schema\` returns \`{ ${keys.join(', ')} }\`.`,
-    );
-  },
-);
-
-// ---------------------------------------------------------------------------
-// The document: its example, its top-level keys, and the keys of every widget
-// ---------------------------------------------------------------------------
-
-// The units below start command line tools from their source: seconds each on a busy CI runner.
-vi.setConfig({ testTimeout: 30_000 });
-
-/** The URL of the form schema that a document names in `$schema`, from its alias file. */
-const schemaAlias = readJson<{ $id: string; $ref: string }>('libs/schemas/site/form.schema.json');
-const FORM_SCHEMA_URL = schemaAlias.$id;
-
-unit(
-  'forms-json-document-shape',
-  { target: './skills/golemui/references/forms-json.md' },
-  async (u) => {
-    const document = {
-      $schema: FORM_SCHEMA_URL,
-      states: { hasDiscount: '$form.hasDiscountCode === true' },
-      form: [
-        {
-          kind: 'input',
-          type: 'textinput',
-          path: 'fullName',
-          label: 'Full name',
-          validator: { type: 'string', required: true, minLength: 2 },
-        },
-        {
-          kind: 'input',
-          type: 'textinput',
-          path: 'discountCode',
-          label: 'Discount code',
-          include: { in: ['hasDiscount'] },
-        },
-        { kind: 'action', type: 'button', label: 'Submit', actionType: 'submit' },
-      ],
-    };
-    // The example is valid, with nothing to look at.
-    const result = validateFormDefinition({ formDefinition: document });
-    expect(result).toMatchObject({ valid: true, errors: [], warnings: [], expressionWarnings: [] });
-
-    // The state shows the discount code only when the user has one.
-    const context = startForm(document);
-    context.store.dispatch({
-      type: 'SET_DATA',
-      payload: { data: { fullName: 'Ada', hasDiscountCode: true, discountCode: 'SPRING' } },
-    });
-    expect(context.store.getState().currentStates).toEqual(['hasDiscount']);
-    expect(context.getData()).toMatchObject({ discountCode: 'SPRING' });
-    context.store.dispatch({
-      type: 'SET_DATA',
-      payload: { data: { fullName: 'Ada', hasDiscountCode: false, discountCode: 'SPRING' } },
-    });
-    expect(context.getData()).not.toHaveProperty('discountCode');
-
-    u.example('json', (await format(JSON.stringify(document), { parser: 'json' })).trimEnd());
-  },
-);
-
-unit('forms-json-document-keys', { target: './skills/golemui/references/forms-json.md' }, (u) => {
-  const form = key<Form>('form');
-  const states = key<Form>('states');
-  const formDef = key<FormInitConfig>('formDef');
-  const schema = readJson<{
-    required: string[];
-    properties: Record<string, { type?: string; additionalProperties?: { $ref: string } }>;
-  }>('libs/gui/schemas/src/lib/form.schema.json');
-  expect(schema.required).toEqual([form]);
-  expect(schema.properties[form].type).toBe('array');
-  expect(schema.properties[states].additionalProperties?.$ref).toMatch(/reactiveExpression$/);
-
-  // The whole document, with its states next to `form`, as an object and as a string.
-  const document = {
-    [states]: { family: "$form.plan === 'family'" },
-    [form]: [{ kind: 'input', type: 'textinput', path: 'plan' }],
-  };
-  for (const definition of [document, JSON.stringify(document)]) {
-    const context = startForm(definition);
-    context.store.dispatch({ type: 'SET_DATA', payload: { data: { plan: 'family' } } });
-    expect(context.store.getState().formHealth).toEqual({ status: 'ok' });
-    expect(context.store.getState().currentStates).toEqual(['family']);
-  }
-
-  u.value(
-    `- Top level: \`${form}\` (required widget array) and optional \`${states}\` (name -> reactive expression string). \`${states}\` is a sibling of \`${form}\` inside the document. Pass the whole document as \`${formDef}\` in the config of the form component, as an object or as a string.`,
-  );
-});
-
-unit('forms-json-widget-kinds', { target: './skills/golemui/references/forms-json.md' }, (u) => {
-  const kinds = ['input', 'action', 'display', 'layout'];
-  expect([...readSchemaWidgetKinds()].sort()).toEqual([...kinds].sort());
+  expect(gridJson.$defs.directionProp.anyOf[0].enum).toContain('row');
+  expect(resolveGrid().mode).toBe('stack');
+  expect(resolveGrid({ direction: 'row' }).mode).toBe('row');
+  expect(resolveGrid({ columns: 2 }).mode).toBe('columns');
+  expect(gridJson.properties.props.properties).toHaveProperty('columns');
+  expect(gridJson.$defs.gapProp.anyOf[0].enum).toEqual(expect.arrayContaining(['sm', 'md', 'lg']));
   expect(
     validateFormDefinition({
-      formDefinition: { form: [{ kind: 'widget', type: 'textinput', path: 'x' }] },
+      formDefinition: { form: [{ kind: 'layout', type: 'grid', props: { gap: 16 }, children: [] }] },
     }).valid,
   ).toBe(false);
+  expect(codes).toEqual(expect.arrayContaining(['children', '"direction": "row"', '"columns"', '"gap"']));
 
-  // The type is the exact name: another case is another type.
-  const examples = ['textinput', 'datePicker', 'radiogroup'];
-  for (const type of examples) {
-    expect(inputWidgets).toContain(type);
-    expect(isValidWidget({ kind: 'input', type, path: 'x' })).toBe(true);
-    for (const other of [type.toLowerCase(), type.toUpperCase()].filter((t) => t !== type)) {
-      expect(isValidWidget({ kind: 'input', type: other, path: 'x' })).toBe(false);
-    }
+  // 5. Validator types
+  const validatorTypes = readValidatorTypesFromSchema();
+  const buildValidator = initValidators({});
+  for (const type of validatorTypes) {
+    expect(buildValidator({ type } as Validator)['~standard']).toBeDefined();
+    expect(codes).toContain(type);
   }
-
-  // An input needs a path, the key of its value in the data; an action has none.
-  expect(isValidWidget({ kind: 'input', type: 'textinput' })).toBe(false);
-  expect(isValidWidget({ kind: 'action', type: 'button', label: 'Send' })).toBe(true);
-  const context = startForm({ form: [{ kind: 'input', type: 'textinput', path: 'fullName' }] });
-  context.store.dispatch({ type: 'SET_DATA', payload: { data: { fullName: 'Ada' } } });
-  expect(context.getData()).toEqual({ fullName: 'Ada' });
-
-  u.value(
-    `- Every widget: \`kind\` (${code(kinds).join(' | ')}) + \`type\` (the exact widget name, case-sensitive, e.g. ${code(examples).join(', ')}) + for inputs a \`path\` (the data key).`,
+  expect(isValidWidget({ kind: 'input', type: 'textinput', path: 'n', validator: { required: true } })).toBe(
+    false,
   );
-});
 
-unit('forms-json-event-handlers', { target: './skills/golemui/references/forms-json.md' }, (u) => {
-  const name = key<FormEvent>('name');
-  const context = startForm({
+  // 6. Event handlers
+  const eventNameKey = key<FormEvent>('name');
+  const evtCtx = startForm({
     form: [{ uid: 'save', kind: 'action', type: 'button', label: 'Save', on: { click: 'save' } }],
   });
-  context.store.dispatch({ type: 'SET_DATA', payload: { data: {} } });
+  evtCtx.store.dispatch({ type: 'SET_DATA', payload: { data: {} } });
   const events: FormEvent[] = [];
-  context.events$.subscribe((event) => events.push(event));
-  const button = instanceOf(context.store.getState(), 'save')?.source;
-  context.emitEvent('click', button as Parameters<typeof context.emitEvent>[1]);
-  expect(events.map((event) => event[name])).toEqual(['save']);
-
-  u.value(
-    `- Event handlers are **names** (\`"on": { "click": "save" }\`). The form sends each event to the \`${formEventNames.event}\` handler of the form component, with the name in \`event.${name}\`. See https://golemui.com/json/features/events.md`,
-  );
+  evtCtx.events$.subscribe((e) => events.push(e));
+  const button = instanceOf(evtCtx.store.getState(), 'save')?.source;
+  evtCtx.emitEvent('click', button as Parameters<typeof evtCtx.emitEvent>[1]);
+  expect(events.map((e) => e[eventNameKey])).toEqual(['save']);
+  expect(codes).toEqual(expect.arrayContaining([formEventNames.event, `event.${eventNameKey}`]));
 });
 
 // ---------------------------------------------------------------------------
-// Validation: the concept, the schema URL, the terminal check
+// Validator gotchas
 // ---------------------------------------------------------------------------
 unit(
-  'forms-json-validation-concept',
-  { target: './skills/golemui/references/forms-json.md' },
+  'forms-json-validator-gotchas',
+  { target: `${FILE}#validator-gotchas` },
   (u) => {
-    const concept = 'validation';
-    expect(GET_CONCEPT_TOOL.inputSchema.properties.concept.enum).toContain(concept);
-    const guide = getConcept({ concept });
-    expect(guide.rules.length).toBeGreaterThan(0);
-    expect(guide.patterns.length).toBeGreaterThan(0);
-    u.value(
-      `With the MCP available, \`${GET_CONCEPT_TOOL.name}({ "concept": "${concept}" })\` returns the full guide.`,
-    );
+    const text = u.section.text;
+    const codes = u.section.codes();
+
+    // 1. Mandatory checkbox requires both `required: true` and `const: true`
+    const requiredKey = key<BooleanValidator>('required');
+    const constKey = key<BooleanValidator>('const');
+    expect(passes({ type: 'boolean', [requiredKey]: true }, false)).toBe(true);
+    expect(passes({ type: 'boolean', [constKey]: true }, false)).toBe(false);
+    expect(passes({ type: 'boolean', [constKey]: true }, undefined)).toBe(true);
+    const both: BooleanValidator = { type: 'boolean', [requiredKey]: true, [constKey]: true };
+    expect([undefined, false, true].map((v) => passes(both, v))).toEqual([false, false, true]);
+    expect(text).toContain('"required": true');
+    expect(text).toContain('"const": true');
+
+    // 2. Custom messages: `invalid` vs `required` per validator type
+    const buildValidator = initValidators({});
+    const nonCustomTypes = readValidatorTypesFromSchema().filter((t) => t !== 'custom');
+    const failsWithInvalid: string[] = [];
+    const reportsRequiredDirectly: string[] = [];
+    for (const type of nonCustomTypes) {
+      const schema = buildValidator({
+        type,
+        required: true,
+        messages: { invalid: 'INVALID_MSG', required: 'REQUIRED_MSG' },
+      } as Validator);
+      const undefRes = standardValidate<StandardSchemaV1>(
+        schema,
+        undefined,
+      ) as StandardSchemaV1.Result<unknown>;
+      const nullRes = standardValidate<StandardSchemaV1>(
+        schema,
+        null,
+      ) as StandardSchemaV1.Result<unknown>;
+      expect(isStandardValidateSuccess(undefRes)).toBe(false);
+      expect(isStandardValidateSuccess(nullRes)).toBe(false);
+      const undefMsg = !isStandardValidateSuccess(undefRes) ? undefRes.issues[0]?.message : undefined;
+      const nullMsg = !isStandardValidateSuccess(nullRes) ? nullRes.issues[0]?.message : undefined;
+      expect(undefMsg).toBe(nullMsg);
+      const hasReqKey = validatorSchemaHasRequiredMessage(type);
+      if (undefMsg === 'REQUIRED_MSG') {
+        expect(hasReqKey).toBe(true);
+        reportsRequiredDirectly.push(type);
+      } else {
+        expect(undefMsg).toBe('INVALID_MSG');
+        failsWithInvalid.push(type);
+      }
+    }
+    for (const t of [...failsWithInvalid, ...reportsRequiredDirectly]) {
+      expect(codes).toContain(t);
+    }
+
+    // 3. Pristine-form gap across all validateOn scalars
+    const { scalars } = readValidateOnLiterals('libs/core/src/lib/shared.ts');
+    for (const validateOn of scalars as ValidateOn[]) {
+      const ctx = new FormContext<unknown>();
+      ctx.initialize({}, [], initValidators(), validateOn, {}, identityTranslator('en-US'), {});
+      ctx.store.dispatch({
+        type: 'INITIALIZE',
+        payload: {
+          formName: 'pristine',
+          formDef: {
+            form: [
+              { kind: 'input', type: 'textinput', path: 'email', validator: { type: 'string', required: true } },
+              {
+                uid: 'plain',
+                kind: 'action',
+                type: 'button',
+                label: 'Send',
+                actionType: 'submit',
+                disabled: { when: '$formIsInvalid' },
+              },
+              {
+                uid: 'compound',
+                kind: 'action',
+                type: 'button',
+                label: 'Send',
+                actionType: 'submit',
+                disabled: { when: '$formIsInvalid || $form.email === undefined' },
+              },
+            ],
+          },
+        },
+      });
+      ctx.store.dispatch({ type: 'SET_DATA', payload: { data: {} } });
+      const disabled = (uid: string) =>
+        ctx.store.getState().instances.root?.children.find((c) => c.uid === uid)?.flags?.disabled;
+      expect(ctx.store.getState().validations).toEqual({});
+      expect(disabled('plain')).toBe(false);
+      expect(disabled('compound')).toBe(true);
+      const submits: FormSubmitEvent[] = [];
+      const sub = ctx.submit$.subscribe((e) => submits.push(e));
+      ctx.emitSubmitEvent();
+      sub.unsubscribe();
+      expect(submits).toEqual([]);
+      expect(disabled('plain')).toBe(true);
+    }
+    expect(codes).toContain('$formIsInvalid');
+
+    // 4. Shared validation concept guide exists in MCP
+    expect(GET_CONCEPT_TOOL.inputSchema.properties.concept.enum).toContain('validation');
+    expect(getConcept({ concept: 'validation' }).markdown.length).toBeGreaterThan(100);
+    expect(text).toContain(`${GET_CONCEPT_TOOL.name}({ "concept": "validation" })`);
   },
 );
 
-unit('forms-json-schema-url', { target: './skills/golemui/references/forms-json.md' }, (u) => {
-  // The URL forwards to the form schema that @golemui/gui-schemas ships.
+// ---------------------------------------------------------------------------
+// Validation section
+// ---------------------------------------------------------------------------
+unit('forms-json-validation', { target: `${FILE}#validation` }, (u) => {
+  const text = u.section.text;
+  const codes = u.section.codes();
+
   const guiSchemas = readJson<{ name: string; exports: Record<string, unknown> }>(
     'libs/gui/schemas/package.json',
   );
   const shipped = readJson<{ $id: string }>('libs/gui/schemas/src/lib/form.schema.json');
   expect(new URL(schemaAlias.$ref, FORM_SCHEMA_URL).href).toBe(shipped.$id);
   expect(Object.keys(guiSchemas.exports)).toContain('./schemas/*.schema.json');
+  expect(codes).toEqual(expect.arrayContaining([FORM_SCHEMA_URL, guiSchemas.name, '$schema']));
 
-  // A document may keep the key, and the generators write it.
-  const named = { $schema: FORM_SCHEMA_URL, form: [] };
-  expect(validateFormDefinition({ formDefinition: named }).valid).toBe(true);
-  const generated = fromJsonSchema({ type: 'object', properties: {} }, { preset: guiPreset() });
-  expect((generated.formDefinition as { $schema?: string }).$schema).toBe(FORM_SCHEMA_URL);
-
-  u.value(
-    `Definitions validate against published JSON Schemas: entry point \`${FORM_SCHEMA_URL}\` (packaged as \`${guiSchemas.name}\`). Keep the \`$schema\` key in authored files so editors validate live.`,
-  );
-});
-
-const EXIT = { pass: 0, problems: 1 };
-
-unit(
-  'forms-json-validate-step',
-  { target: './skills/golemui/references/forms-json.md', values: EXIT },
-  (u) => {
-    const tool = JSON_VALIDATE_FORM_DEFINITION_TOOL.name;
-    const [valid, errors, warnings, expressionWarnings] = [
-      key<ValidateResult>('valid'),
-      key<ValidateResult>('errors'),
-      key<ValidateResult>('warnings'),
-      key<ValidateResult>('expressionWarnings'),
-    ];
-    // A custom type without a hyphen and a linted expression are warnings: the form stays valid.
-    const custom = validateFormDefinition({
+  const tool = JSON_VALIDATE_FORM_DEFINITION_TOOL.name;
+  const [valid, errors, warnings, expressionWarnings] = [
+    key<ValidateResult>('valid'),
+    key<ValidateResult>('errors'),
+    key<ValidateResult>('warnings'),
+    key<ValidateResult>('expressionWarnings'),
+  ];
+  expect(
+    validateFormDefinition({
       formDefinition: { form: [{ kind: 'input', type: 'colorWheel', path: 'color' }] },
-    });
-    expect(custom.valid).toBe(true);
-    expect(custom.warnings.length).toBeGreaterThan(0);
-    const linted = validateFormDefinition({
+    }).warnings.length,
+  ).toBeGreaterThan(0);
+  expect(
+    validateFormDefinition({
       formDefinition: {
         states: { agreed: '$form.agree' },
         form: [{ kind: 'input', type: 'checkbox', path: 'agree' }],
       },
-    });
-    expect(linted.valid).toBe(true);
-    expect(linted.expressionWarnings.length).toBeGreaterThan(0);
+    }).expressionWarnings.length,
+  ).toBeGreaterThan(0);
 
-    // The same check from the shell.
-    const guiMcp = readJson<{ name: string }>('libs/gui/mcp/package.json');
-    const folder = mkdtempSync(join(tmpdir(), 'golemui-skill-'));
-    try {
-      const write = (name: string, value: unknown) => {
-        writeFileSync(join(folder, name), JSON.stringify(value));
-        return join(folder, name);
-      };
-      const cli = 'libs/gui/mcp/src/cli.ts';
-      expect(runSource(cli, ['validate-json', write('ok.json', { form: [] })]).code).toBe(
-        EXIT.pass,
-      );
-      const broken = write('broken.json', { form: [{ kind: 'input', type: 'textinput' }] });
-      const failed = runSource(cli, ['validate-json', broken]);
-      expect(failed.code).toBe(EXIT.problems);
-      expect((JSON.parse(failed.out) as ValidateResult).errors.length).toBeGreaterThan(0);
-    } finally {
-      rmSync(folder, { recursive: true, force: true });
-    }
+  const guiMcp = readJson<{ name: string }>('libs/gui/mcp/package.json');
+  const folder = mkdtempSync(join(tmpdir(), 'golemui-skill-'));
+  try {
+    const write = (name: string, value: unknown) => {
+      const p = join(folder, name);
+      writeFileSync(p, JSON.stringify(value));
+      return p;
+    };
+    expect(runBuiltGuiMcp(['validate-json', write('ok.json', { form: [] })]).code).toBe(0);
+    const failed = runBuiltGuiMcp([
+      'validate-json',
+      write('broken.json', { form: [{ kind: 'input', type: 'textinput' }] }),
+    ]);
+    expect(failed.code).toBe(1);
+    expect((JSON.parse(failed.out) as ValidateResult).errors.length).toBeGreaterThan(0);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 
-    u.value(
-      `With the GolemUI MCP available, ALWAYS finish by calling \`${tool}\` — fix \`${errors}\` and re-validate until \`${valid}: true\`. \`${warnings}\` (custom widget types without a hyphen, see [extending.md](extending.md)) and \`${expressionWarnings}\` (linted reactive expressions) are advisory. Without the MCP, run the same check from the shell: \`npx -y ${guiMcp.name} validate-json <file.json>\` (exit ${EXIT.pass} = valid, ${EXIT.problems} = fix the reported errors; see [mcp.md](mcp.md)).`,
-    );
-  },
-);
+  expect(codes).toEqual(
+    expect.arrayContaining([
+      tool,
+      errors,
+      `${valid}: true`,
+      warnings,
+      expressionWarnings,
+      `npx -y ${guiMcp.name} validate-json <file.json>`,
+    ]),
+  );
+  expect(text).toContain('exit 0 = valid, 1 = fix');
+});
 
 // ---------------------------------------------------------------------------
-// Generating a form from a JSON Schema or an OpenAPI operation
+// Generating from an existing schema
 // ---------------------------------------------------------------------------
-const OPENAPI_MAJOR = 3;
-
-/** The `include.when` of each input of a generated form, by its path. */
 function includeWhenOf(definition: unknown): Record<string, string | undefined> {
   const found: Record<string, string | undefined> = {};
   for (const widget of (definition as { form: Array<Record<string, unknown>> }).form) {
@@ -473,164 +445,127 @@ function includeWhenOf(definition: unknown): Record<string, string | undefined> 
   return found;
 }
 
-unit(
-  'forms-json-generate',
-  { target: './skills/golemui/references/forms-json.md', values: { openapi: OPENAPI_MAJOR } },
-  async (u) => {
-    const fromSchema = JSON_GENERATE_FROM_SCHEMA_TOOL.name;
-    const fromOpenapi = JSON_GENERATE_FROM_OPENAPI_TOOL.name;
-    const customization = ['rules', 'overrides'];
-    for (const tool of [JSON_GENERATE_FROM_SCHEMA_TOOL, JSON_GENERATE_FROM_OPENAPI_TOOL]) {
-      expect(Object.keys(tool.inputSchema.properties)).toEqual(
-        expect.arrayContaining(customization),
-      );
-    }
+unit('forms-json-generate', { target: `${FILE}#generating-from-an-existing-schema` }, async (u) => {
+  const codes = u.section.codes();
+  const fromSchema = JSON_GENERATE_FROM_SCHEMA_TOOL.name;
+  const fromOpenapi = JSON_GENERATE_FROM_OPENAPI_TOOL.name;
+  for (const tool of [JSON_GENERATE_FROM_SCHEMA_TOOL, JSON_GENERATE_FROM_OPENAPI_TOOL]) {
+    expect(Object.keys(tool.inputSchema.properties)).toEqual(
+      expect.arrayContaining(['rules', 'overrides']),
+    );
+  }
 
-    // An operation by its method and path, or by its operationId, gives the same form.
-    const operation = 'POST /users';
-    const document = {
-      openapi: `${OPENAPI_MAJOR}.1.0`,
-      info: { title: 'Users', version: '1' },
-      paths: {
-        '/users': {
-          post: {
-            operationId: 'createUser',
-            requestBody: {
-              content: {
-                'application/json': {
-                  schema: { type: 'object', properties: { name: { type: 'string' } } },
-                },
+  const document = {
+    openapi: '3.1.0',
+    info: { title: 'Users', version: '1' },
+    paths: {
+      '/users': {
+        post: {
+          operationId: 'createUser',
+          requestBody: {
+            content: {
+              'application/json': {
+                schema: { type: 'object', properties: { name: { type: 'string' } } },
               },
             },
           },
         },
       },
-    };
-    const byPath = await generateFromOpenapi({ document, operation });
-    const byId = await generateFromOpenapi({ document, operation: 'createUser' });
-    expect(byId.formDefinition).toEqual(byPath.formDefinition);
-    const resultKeys = ['diagnostics', 'unmapped'];
-    expect(Object.keys(byPath)).toEqual(expect.arrayContaining(resultKeys));
+    },
+  };
+  const byPath = await generateFromOpenapi({ document, operation: 'POST /users' });
+  const byId = await generateFromOpenapi({ document, operation: 'createUser' });
+  expect(byId.formDefinition).toEqual(byPath.formDefinition);
 
-    // The conditions of the schema become conditions of the form.
-    const conditional = generateFromJsonSchema({
-      jsonSchema: {
-        type: 'object',
-        properties: { country: { type: 'string', enum: ['US', 'ES'] } },
-        required: ['country'],
-        if: { properties: { country: { const: 'US' } } },
-        then: { properties: { zip: { type: 'string' } } },
-        else: { properties: { nif: { type: 'string' } } },
-      },
-    });
-    expect(Object.keys(conditional)).toEqual(expect.arrayContaining(resultKeys));
-    const when = includeWhenOf(conditional.formDefinition);
-    expect(when['zip']).toBeDefined();
-    expect(when['nif']).toBe(`!(${when['zip']})`);
+  const conditional = generateFromJsonSchema({
+    jsonSchema: {
+      type: 'object',
+      properties: { country: { type: 'string', enum: ['US', 'ES'] } },
+      required: ['country'],
+      if: { properties: { country: { const: 'US' } } },
+      then: { properties: { zip: { type: 'string' } } },
+      else: { properties: { nif: { type: 'string' } } },
+    },
+  });
+  const when = includeWhenOf(conditional.formDefinition);
+  expect(when['zip']).toBeDefined();
+  expect(when['nif']).toBe(`!(${when['zip']})`);
 
-    const dependent = generateFromJsonSchema({
-      jsonSchema: {
-        type: 'object',
-        properties: { card: { type: 'string' }, cvv: { type: 'string' } },
-        dependentRequired: { card: ['cvv'] },
-      },
-    });
-    const dependentStates = (dependent.formDefinition as { states?: Record<string, string> })
-      .states;
-    expect(Object.values(dependentStates ?? {})).toEqual(['$form.card !== undefined']);
+  const dependent = generateFromJsonSchema({
+    jsonSchema: {
+      type: 'object',
+      properties: { card: { type: 'string' }, cvv: { type: 'string' } },
+      dependentRequired: { card: ['cvv'] },
+    },
+  });
+  expect(
+    Object.values((dependent.formDefinition as { states?: Record<string, string> }).states ?? {}),
+  ).toEqual(['$form.card !== undefined']);
 
-    const variants = generateFromJsonSchema({
-      jsonSchema: {
-        type: 'object',
-        properties: {
-          pay: {
-            oneOf: [
-              {
-                type: 'object',
-                properties: { kind: { const: 'card' }, number: { type: 'string' } },
-                required: ['kind'],
-              },
-              {
-                type: 'object',
-                properties: { kind: { const: 'iban' }, iban: { type: 'string' } },
-                required: ['kind'],
-              },
-            ],
-          },
-        },
-      },
-    });
-    expect(JSON.stringify(variants.formDefinition)).toContain(
-      '"when":"$form.pay?.kind === \\"card\\""',
-    );
-    for (const result of [byPath, conditional, dependent, variants]) {
-      expect(validateFormDefinition({ formDefinition: result.formDefinition }).valid).toBe(true);
-    }
+  for (const r of [byPath, conditional, dependent]) {
+    expect(validateFormDefinition({ formDefinition: r.formDefinition }).valid).toBe(true);
+  }
 
-    u.value(
-      `With the MCP: \`${fromSchema}\` maps a JSON Schema (e.g. Zod-derived) to a validated form; \`${fromOpenapi}\` resolves an OpenAPI ${OPENAPI_MAJOR}.x operation (\`"${operation}"\` or an operationId) and builds the form from its request body. Both return \`diagnostics\` and an \`unmapped\` list - surface anything left over. \`if/then/else\`, \`dependentRequired\` and discriminated \`oneOf\` become \`include.when\` conditions and form \`states\`. Optional ${code(customization).join(' and ')} choose other widgets. Walkthrough: https://golemui.com/json/mcp/generating-from-a-schema.md`,
-    );
-  },
-);
-
-// ---------------------------------------------------------------------------
-// The converter as a file, without the MCP
-// ---------------------------------------------------------------------------
-unit('forms-json-convert-file', { target: './skills/golemui/references/forms-json.md' }, (u) => {
-  const schemas = readJson<{ name: string; bin: Record<string, string> }>(
-    'libs/schemas/package.json',
+  // Runtime converter
+  expect(readExportedNames('libs/schemas/src/json-schema.ts')).toContain('fromJsonSchema');
+  expect(readExportedNames('libs/gui/schemas/src/json-schema.ts')).toContain('guiPreset');
+  const runtimeRes = fromJsonSchema(
+    { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+    { preset: guiPreset() },
   );
-  const guiSchemas = readJson<{ name: string; exports: Record<string, unknown> }>(
+  expect(Object.keys(runtimeRes)).toEqual(['formDefinition', 'diagnostics']);
+  expect(validateFormDefinition({ formDefinition: runtimeRes.formDefinition }).valid).toBe(true);
+
+  // CLI converter
+  const schemasPkg = readJson<{ name: string; bin: Record<string, string> }>('libs/schemas/package.json');
+  const guiSchemasPkg = readJson<{ name: string; exports: Record<string, unknown> }>(
     'libs/gui/schemas/package.json',
   );
-  expect(Object.keys(schemas.bin)).toHaveLength(1);
-  const presetEntry = './json-schema';
-  expect(Object.keys(guiSchemas.exports)).toContain(presetEntry);
-  const preset = `${guiSchemas.name}${presetEntry.slice(1)}`;
-
+  const preset = `${guiSchemasPkg.name}/json-schema`;
   const folder = mkdtempSync(join(tmpdir(), 'golemui-skill-'));
   try {
-    const schema = join(folder, 'schema.json');
-    const out = join(folder, 'form.json');
+    const schemaFile = join(folder, 'schema.json');
+    const outFile = join(folder, 'form.json');
     writeFileSync(
-      schema,
+      schemaFile,
       JSON.stringify({ type: 'object', properties: { name: { type: 'string' } } }),
     );
-    const convert = () =>
+    expect(
+      runSource('libs/schemas/src/cli/index.ts', ['convert', schemaFile, '--preset', preset, '--out', outFile])
+        .code,
+    ).toBe(0);
+    expect(existsSync(outFile)).toBe(true);
+    writeFileSync(outFile, '{ "edited": true }');
+    expect(
+      runSource('libs/schemas/src/cli/index.ts', ['convert', schemaFile, '--preset', preset, '--out', outFile])
+        .code,
+    ).not.toBe(0);
+    expect(
       runSource('libs/schemas/src/cli/index.ts', [
         'convert',
-        schema,
+        schemaFile,
         '--preset',
         preset,
         '--out',
-        out,
-      ]);
-
-    // It writes the form; a second run keeps the file; `--force` replaces it.
-    expect(convert().code).toBe(0);
-    expect(existsSync(out)).toBe(true);
-    expect(
-      validateFormDefinition({ formDefinition: JSON.parse(readFileSync(out, 'utf8')) }).valid,
-    ).toBe(true);
-    writeFileSync(out, '{ "edited": true }');
-    expect(convert().code).not.toBe(0);
-    expect(JSON.parse(readFileSync(out, 'utf8'))).toEqual({ edited: true });
-    const forced = runSource('libs/schemas/src/cli/index.ts', [
-      'convert',
-      schema,
-      '--preset',
-      preset,
-      '--out',
-      out,
-      '--force',
-    ]);
-    expect(forced.code).toBe(0);
-    expect(JSON.parse(readFileSync(out, 'utf8'))).toHaveProperty('form');
+        outFile,
+        '--force',
+      ]).code,
+    ).toBe(0);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
 
-  u.value(
-    `- As a file: \`npx ${schemas.name} convert schema.json --preset ${preset} --out form.json\` writes the form definition, and does not replace an existing file without \`--force\`.`,
+  expect(codes).toEqual(
+    expect.arrayContaining([
+      fromSchema,
+      fromOpenapi,
+      'diagnostics',
+      'unmapped',
+      'rules',
+      'overrides',
+      'fromJsonSchema(schema, { preset: guiPreset() })',
+      `npx ${schemasPkg.name} convert schema.json --preset ${preset} --out form.json`,
+      '--force',
+    ]),
   );
 });

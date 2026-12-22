@@ -25,8 +25,76 @@ const toNumber = (cell: unknown): number | null => {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 };
 
-/** The Chart.js config of a chart: `area` is a line filled down to zero. */
-function toConfig(spec: ChartSpec, context: ChartContext): ChartConfiguration<'bar' | 'line'> {
+/** The slices of a pie: the rows whose value in the first series is a positive number. */
+function toSlices(spec: ChartSpec): { row: number; label: string; value: number }[] {
+  const key = spec.series[0]?.key ?? '';
+  return spec.rows.flatMap((row, index) => {
+    const value = row[key];
+    return typeof value === 'number' && Number.isFinite(value) && value > 0
+      ? [{ row: index, label: String(row[spec.x] ?? ''), value }]
+      : [];
+  });
+}
+
+/** The Chart.js config of a chart. */
+function toConfig(
+  spec: ChartSpec,
+  context: ChartContext,
+): ChartConfiguration<'bar' | 'line'> | ChartConfiguration<'pie'> {
+  return spec.chartType === 'pie' ? toPieConfig(spec, context) : toCartesianConfig(spec, context);
+}
+
+/** A pie: a slice for each row, with a color each, its legend, and no axes. */
+function toPieConfig(spec: ChartSpec, context: ChartContext): ChartConfiguration<'pie'> {
+  const { colors, text, grid, fontFamily, fontSize } = context.theme;
+  const rtl = context.dir === 'rtl';
+  const font = { family: fontFamily, size: fontSize };
+  const numbers = new Intl.NumberFormat(context.locale);
+  const slices = toSlices(spec);
+
+  return {
+    type: 'pie',
+    data: {
+      labels: slices.map((slice) => slice.label),
+      datasets: [
+        {
+          label: spec.series[0]?.name,
+          data: slices.map((slice) => slice.value),
+          // The color of the row, so a slice keeps its color when one before it draws nothing.
+          backgroundColor: slices.map((slice) => colors[slice.row % colors.length] ?? text),
+          // A thin line of the grid's color between the slices, in a light or a dark page.
+          borderColor: grid,
+          borderWidth: 1,
+        },
+      ],
+    },
+    options: {
+      responsive: false,
+      maintainAspectRatio: false,
+      locale: context.locale,
+      color: text,
+      font,
+      plugins: {
+        // A pie has no axis to name its slices: its legend always shows.
+        legend: { display: true, rtl, labels: { color: text, font } },
+        tooltip: {
+          rtl,
+          titleFont: font,
+          bodyFont: font,
+          callbacks: {
+            label: (item) => `${item.dataset.label ?? ''}: ${numbers.format(item.parsed)}`,
+          },
+        },
+      },
+    },
+  };
+}
+
+/** A bar, line or area chart: `area` is a line filled down to zero. */
+function toCartesianConfig(
+  spec: ChartSpec,
+  context: ChartContext,
+): ChartConfiguration<'bar' | 'line'> {
   const { colors, text, grid, fontFamily, fontSize } = context.theme;
   const rtl = context.dir === 'rtl';
   const font = { family: fontFamily, size: fontSize };
@@ -89,6 +157,26 @@ function toConfig(spec: ChartSpec, context: ChartContext): ChartConfiguration<'b
   };
 }
 
+/** The row and the series of the point, bar or slice under the pointer. */
+function pick(event: unknown, chart: Chart, spec: ChartSpec) {
+  // One point, the nearest, even on a line where the pointer is not on it. A pie and a bar need
+  // the pointer on them.
+  const [picked] = chart.getElementsAtEventForMode(
+    event as Event,
+    'nearest',
+    { intersect: spec.chartType === 'bar' || spec.chartType === 'pie' },
+    true,
+  );
+  if (!picked) return undefined;
+  if (spec.chartType === 'pie') {
+    const slice = toSlices(spec)[picked.index];
+    const series = spec.series[0];
+    return slice && series ? { row: slice.row, series } : undefined;
+  }
+  const series = spec.series[picked.datasetIndex];
+  return series ? { row: picked.index, series } : undefined;
+}
+
 export const chartJsRenderer: ChartRenderer = {
   mount(element, spec, context): ChartHandle {
     const canvas = document.createElement('canvas');
@@ -97,39 +185,45 @@ export const chartJsRenderer: ChartRenderer = {
     element.append(canvas);
 
     let current = { spec, context };
-    const config = toConfig(spec, context);
-    const chart = new Chart(canvas, {
-      ...config,
-      options: {
-        ...config.options,
-        onClick: (event, _elements, chart) => {
-          // One point, the nearest, even on a line where the pointer is not on it.
-          const [picked] = chart.getElementsAtEventForMode(
-            event as unknown as Event,
-            'nearest',
-            { intersect: current.spec.chartType === 'bar' },
-            true,
-          );
-          const series = picked && current.spec.series[picked.datasetIndex];
-          if (!picked || !series) return;
-          current.context.onSelect({
-            row: picked.index,
-            seriesKey: series.key,
-            value: current.spec.rows[picked.index]?.[series.key],
-          });
+    const create = () => {
+      const config = toConfig(current.spec, current.context);
+      const created = new Chart(canvas, {
+        ...config,
+        options: {
+          ...config.options,
+          onClick: (event, _elements, chart) => {
+            const picked = pick(event, chart, current.spec);
+            if (!picked) return;
+            current.context.onSelect({
+              row: picked.row,
+              seriesKey: picked.series.key,
+              value: current.spec.rows[picked.row]?.[picked.series.key],
+            });
+          },
         },
-      },
-    });
-    chart.resize(element.clientWidth, element.clientHeight);
+      } as ChartConfiguration);
+      created.resize(element.clientWidth, element.clientHeight);
+      return created;
+    };
+    let chart = create();
 
     return {
       update(nextSpec, nextContext) {
+        const wasPie = current.spec.chartType === 'pie';
         current = { spec: nextSpec, context: nextContext };
+        // The scales of a bar or a line chart do not apply to a pie: a new chart, at the same size.
+        if (wasPie !== (nextSpec.chartType === 'pie')) {
+          const { width, height } = chart;
+          chart.destroy();
+          chart = create();
+          chart.resize(width, height);
+          return;
+        }
         const next = toConfig(nextSpec, nextContext);
         // Chart.js changes the type of a chart in place, but its types only read it.
         (chart.config as { type: string }).type = next.type;
-        chart.data = next.data;
-        chart.options = { ...next.options, onClick: chart.options.onClick };
+        chart.data = next.data as Chart['data'];
+        chart.options = { ...next.options, onClick: chart.options.onClick } as Chart['options'];
         chart.update();
       },
       resize(width, height) {

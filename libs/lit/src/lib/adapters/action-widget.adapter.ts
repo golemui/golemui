@@ -1,11 +1,11 @@
-import type { ActionWidget, ActionWidgetTemplateData } from '@golemui/core';
+import type { ActionWidget, ActionWidgetTemplateData, WidgetExtraProps } from '@golemui/core';
 import { createContext } from '@lit/context';
 import { BaseWidgetAdapter } from './base-widget.adapter.js';
 
 export const actionContext = createContext<ActionWidgetAdapter<any>>('guiActionWidgetAdapter');
 
 export class ActionWidgetAdapter<
-  ExtraProps extends Record<string, any>,
+  ExtraProps extends WidgetExtraProps<'action'>,
 > extends BaseWidgetAdapter<ActionWidget> {
   override templateData = {} as ActionWidgetTemplateData & ExtraProps;
 
@@ -28,8 +28,16 @@ export class ActionWidgetAdapter<
     }
   }
 
+  /**
+   * Emits `click` of the widget, with no detail. It takes no argument, so a DOM event handed to it
+   * never ends up in the form event.
+   */
+  onClick() {
+    this.emitClick();
+  }
+
   /** Emits `click`, with a detail such as the value of the item picked in a menu. */
-  click(detail?: unknown) {
+  emitClick(detail?: unknown) {
     if (!this.belongsToCurrentForm()) {
       return;
     }

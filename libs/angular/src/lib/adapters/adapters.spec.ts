@@ -27,7 +27,10 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { FormCoreComponent } from '../components/form/form.component';
 import { AngularFormContext } from '../context/form.context';
 import { WidgetDirective } from '../directives/widget.directive';
+import { ActionWidgetAdapter } from './action-widget-adapter.service';
+import { DisplayWidgetAdapter } from './display-widget-adapter.service';
 import { InputWidgetAdapter } from './input-widget-adapter.service';
+import { LayoutWidgetAdapter } from './layout-widget-adapter.service';
 import {
   type ActionAdapter,
   type DisplayAdapter,
@@ -547,7 +550,7 @@ describe('DisplayWidgetAdapter', () => {
     on: { click: 'openCustomer' },
   };
 
-  it('sends the click event of a display with the detail of click', () => {
+  it('sends the click event of a display with the detail of emitClick', () => {
     const { fixture } = mountForm({
       formDef: rootLayout([customers]),
       widgetLoaders: stubWidgetLoaders,
@@ -556,7 +559,7 @@ describe('DisplayWidgetAdapter', () => {
     const { formEvents } = fixture.componentInstance;
     formEvents.length = 0;
 
-    lastAdapter<DisplayAdapter>('customers').click({ key: '42' });
+    lastAdapter<DisplayAdapter>('customers').emitClick({ key: '42' });
 
     expect(formEvents).toHaveLength(1);
     expect(formEvents[0].name).toBe('openCustomer');
@@ -566,7 +569,7 @@ describe('DisplayWidgetAdapter', () => {
     expect(formEvents[0]).not.toHaveProperty('row');
   });
 
-  it('sends the click event with an undefined detail when click gets no argument', () => {
+  it('sends the click event with an undefined detail from onClick', () => {
     const { fixture } = mountForm({
       formDef: rootLayout([customers]),
       widgetLoaders: stubWidgetLoaders,
@@ -575,11 +578,27 @@ describe('DisplayWidgetAdapter', () => {
     const { formEvents } = fixture.componentInstance;
     formEvents.length = 0;
 
-    lastAdapter<DisplayAdapter>('customers').click();
+    lastAdapter<DisplayAdapter>('customers').onClick();
 
     expect(formEvents).toHaveLength(1);
     expect(formEvents[0].name).toBe('openCustomer');
     expect('detail' in formEvents[0]).toBe(true);
+    expect(formEvents[0].detail).toBeUndefined();
+  });
+
+  it('drops a DOM event that a template hands to onClick', () => {
+    const { fixture } = mountForm({
+      formDef: rootLayout([customers]),
+      widgetLoaders: stubWidgetLoaders,
+      data: {},
+    });
+    const { formEvents } = fixture.componentInstance;
+    formEvents.length = 0;
+    const adapter = lastAdapter<DisplayAdapter>('customers');
+
+    (adapter.onClick as (event: Event) => void).call(adapter, new Event('click'));
+
+    expect(formEvents).toHaveLength(1);
     expect(formEvents[0].detail).toBeUndefined();
   });
 });
@@ -850,25 +869,27 @@ describe('a call of a widget of the old form after a new config', () => {
 
   const adapterCalls: { method: string; call: (adapters: FormAdapters) => void }[] = [
     {
-      method: 'InputWidgetAdapter.valueChanged',
-      call: ({ firstName }) => firstName.valueChanged('Grace'),
+      method: 'InputWidgetAdapter.onValueChanged',
+      call: ({ firstName }) => firstName.onValueChanged('Grace'),
     },
     {
-      method: 'InputWidgetAdapter.rowRemoved',
-      call: ({ users }) => users.rowRemoved([{ name: 'Linus' }], 0),
+      method: 'InputWidgetAdapter.onRowRemoved',
+      call: ({ users }) => users.onRowRemoved([{ name: 'Linus' }], 0),
     },
     {
-      method: 'InputWidgetAdapter.filterChanged',
-      call: ({ firstName }) => firstName.filterChanged('Gr'),
+      method: 'InputWidgetAdapter.onFilter',
+      call: ({ firstName }) => firstName.onFilter('Gr'),
     },
     {
       method: 'InputWidgetAdapter.injectValidationIssues',
       call: ({ firstName }) => firstName.injectValidationIssues(['taken']),
     },
     { method: 'InputWidgetAdapter.onBlur', call: ({ firstName }) => firstName.onBlur() },
-    { method: 'ActionWidgetAdapter.click', call: ({ save }) => save.click() },
-    { method: 'LayoutWidgetAdapter.change', call: ({ root }) => root.change('second') },
-    { method: 'DisplayWidgetAdapter.click', call: ({ note }) => note.click() },
+    { method: 'ActionWidgetAdapter.onClick', call: ({ save }) => save.onClick() },
+    { method: 'ActionWidgetAdapter.emitClick', call: ({ save }) => save.emitClick('menu') },
+    { method: 'LayoutWidgetAdapter.onChange', call: ({ root }) => root.onChange('second') },
+    { method: 'DisplayWidgetAdapter.onClick', call: ({ note }) => note.onClick() },
+    { method: 'DisplayWidgetAdapter.emitClick', call: ({ note }) => note.emitClick({ key: '42' }) },
   ];
 
   it.each(adapterCalls)(
@@ -904,7 +925,9 @@ describe('a call of a widget of the old form after a new config', () => {
       'firstNameFiltered',
       'firstNameBlurred',
       'saveClicked',
+      'saveClicked',
       'rootChanged',
+      'noteClicked',
       'noteClicked',
     ]);
   });
@@ -949,7 +972,7 @@ describe('an input adapter whose init does not call setWidget', () => {
     adapter.init(decodedWidgetOf(context.store.getState(), 'firstName') as InputWidget<string>);
     actions.length = 0;
 
-    adapter.valueChanged('Grace');
+    adapter.onValueChanged('Grace');
     adapter.onBlur();
 
     expect(actions.map((action) => action.type)).toEqual([
@@ -958,5 +981,32 @@ describe('an input adapter whose init does not call setWidget', () => {
       'ATTEMPT_VALIDATION',
     ]);
     expect(formEventNames).toEqual(['firstNameChanged', 'firstNameBlurred']);
+  });
+});
+
+describe('the props type of a custom widget', () => {
+  // Type tests only: the adapters are never built, and the assertions are the `@ts-expect-error`.
+  const typesOnly = (_check: () => void) => undefined;
+
+  it('refuses a props type with the name of a field of the engine', () => {
+    typesOnly(() => {
+      // @ts-expect-error `rows` is a field of the engine for an input.
+      new InputWidgetAdapter<string, { rows: number }>();
+      // @ts-expect-error `children` is a field of the engine for a layout.
+      new LayoutWidgetAdapter<{ children: string }>();
+      // @ts-expect-error `invalid` is a field of the engine for an action.
+      new ActionWidgetAdapter<{ invalid: boolean }>();
+    });
+    expect(true).toBe(true);
+  });
+
+  it('accepts other names, any and a display with a prop rows', () => {
+    typesOnly(() => {
+      new InputWidgetAdapter<string, { maxRating: number }>();
+      new InputWidgetAdapter<string, any>();
+      new InputWidgetAdapter<string, Record<string, any>>();
+      new DisplayWidgetAdapter<{ rows: number; value: number }>();
+    });
+    expect(true).toBe(true);
   });
 });

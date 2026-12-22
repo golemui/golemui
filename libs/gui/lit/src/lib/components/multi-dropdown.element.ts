@@ -138,10 +138,10 @@ export class MultiDropdownElement extends LitElement implements WithWidget {
 
     const current = this._currentValues();
     if (current.includes(value)) {
-      this.adapter.valueChanged(current.filter((v) => v !== value));
+      this.adapter.onValueChanged(current.filter((v) => v !== value));
       return;
     }
-    this.adapter.valueChanged([...current, value]);
+    this.adapter.onValueChanged([...current, value]);
   }
 
   private async _openPanel() {
@@ -197,7 +197,7 @@ export class MultiDropdownElement extends LitElement implements WithWidget {
     const templateData = this.adapter.templateData;
     const asyncFiltering = !!this.widget.on?.filter;
 
-    this.adapter.filterChanged(filterValue);
+    this.adapter.onFilter(filterValue);
 
     if (filterValue && !asyncFiltering) {
       this._isFiltering = true;

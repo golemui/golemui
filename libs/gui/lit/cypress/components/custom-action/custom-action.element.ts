@@ -34,7 +34,7 @@ export class CustomActionElement extends LitElement implements WithWidget {
       id=${this.widget.uid}
       type="button"
       data-cy="custom-action"
-      @click=${() => this.adapter.click()}
+      @click=${() => this.adapter.onClick()}
     >
       ${this.adapter.templateData.label}
     </button>`;

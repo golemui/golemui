@@ -9,9 +9,10 @@ import { widgetLoaders } from './widget.loaders';
 
 /** A custom input under a type with a hyphen, as the rule of custom widget types asks. */
 function MapPicker({ widget }: WithWidget) {
-  const { uid, value, onValueChanged } = useInputWidget<string, Record<string, never>>(
+  const { uid, templateData, onValueChanged } = useInputWidget<string, Record<string, never>>(
     widget as InputWidget<string, string>,
   );
+  const { value } = templateData;
   return (
     <button
       type="button"

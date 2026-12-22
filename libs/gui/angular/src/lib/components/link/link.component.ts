@@ -57,6 +57,6 @@ export class LinkComponent implements OnInit, OnDestroy, WithWidget {
   onClick() {
     const { disabled, href } = this.adapter.templateData();
     if (disabled === true) return;
-    this.adapter.click({ href: safeHref(href) });
+    this.adapter.emitClick({ href: safeHref(href) });
   }
 }

@@ -13,6 +13,11 @@
   "targets": {
     "build": {
       "executor": "@nx/vite:build",
+      "inputs": [
+        "production",
+        "^production",
+        "{workspaceRoot}/skills/golemui/references/concepts/*.md"
+      ],
       "outputs": ["{options.outputPath}"],
       "options": {
         "outputPath": "dist/libs/gui/mcp",
@@ -39,6 +44,11 @@
       }
     },
     "vite:test": {
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/skills/golemui/references/concepts/*.md"
+      ],
       "dependsOn": ["^build", "generate-validators"]
     },
     "nx-release-publish": {
