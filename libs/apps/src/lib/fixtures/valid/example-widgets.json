@@ -26,13 +26,13 @@
       {
         "effect": "set",
         "path": "app.opened",
-        "value": "{{ $event.detail.row.name }}"
+        "value": "{{ $sources.products.data?.find((product) => product.id === $event.detail.value)?.name ?? '' }}"
       },
       {
         "effect": "navigate",
         "page": "pages.product",
         "params": {
-          "id": "{{ $event.detail.key }}"
+          "id": "{{ $event.detail.value }}"
         }
       }
     ]
@@ -44,16 +44,16 @@
       "body": [
         {
           "kind": "display",
-          "type": "heading",
+          "type": "typography",
           "uid": "title",
           "props": {
             "text": "Products",
-            "level": 1
+            "variant": "h1"
           }
         },
         {
           "kind": "display",
-          "type": "text",
+          "type": "typography",
           "uid": "opened",
           "include": {
             "when": "$app.opened !== ''"
@@ -63,30 +63,39 @@
           }
         },
         {
+          "kind": "action",
+          "type": "menu",
+          "uid": "open",
+          "label": "Open a product",
+          "on": {
+            "click": "handlers.openProduct"
+          },
+          "props": {
+            "items": "{{ $sources.products.data?.map((product) => ({ label: product.name, value: product.id })) ?? [] }}"
+          }
+        },
+        {
           "kind": "display",
           "type": "table",
           "uid": "list",
-          "on": {
-            "rowClick": "handlers.openProduct"
-          },
           "props": {
-            "label": "Products",
-            "rowKey": "id",
-            "rows": "{{ $sources.products.data ?? [] }}",
+            "caption": "Products",
             "columns": [
               {
-                "field": "name",
+                "key": "name",
                 "label": "Name"
               },
               {
-                "field": "category",
+                "key": "category",
                 "label": "Category"
               },
               {
-                "field": "stock",
-                "label": "Stock"
+                "key": "stock",
+                "label": "Stock",
+                "type": "number"
               }
-            ]
+            ],
+            "rows": "{{ $sources.products.data ?? [] }}"
           }
         }
       ]
@@ -99,54 +108,48 @@
           "kind": "layout",
           "type": "card",
           "uid": "details",
+          "props": {
+            "title": "{{ $sources.product.data?.name ?? '' }}",
+            "media": "photo",
+            "body": "stock",
+            "footer": "self"
+          },
           "children": [
-            {
-              "kind": "display",
-              "type": "heading",
-              "uid": "name",
-              "props": {
-                "text": "{{ $sources.product.data?.name ?? '' }}",
-                "level": 1
-              }
-            },
-            {
-              "kind": "display",
-              "type": "text",
-              "uid": "stock",
-              "props": {
-                "text": "In stock: {{ $sources.product.data?.stock ?? '' }}"
-              }
-            },
             {
               "kind": "display",
               "type": "image",
               "uid": "photo",
               "props": {
                 "src": "/favicon.ico",
-                "alt": "",
-                "width": 32,
-                "height": 32
+                "alt": ""
               }
             },
             {
               "kind": "display",
+              "type": "typography",
+              "uid": "stock",
+              "props": {
+                "text": "In stock: {{ $sources.product.data?.stock ?? '' }}"
+              }
+            },
+            {
+              "kind": "action",
               "type": "link",
               "uid": "self",
+              "label": "Link to this product",
               "props": {
-                "text": "Link to this product",
-                "page": "pages.product",
-                "params": "{{ ({ id: $route.params.id }) }}"
+                "href": "/products/{{ $route.params.id }}"
               }
             }
           ]
         },
         {
-          "kind": "display",
+          "kind": "action",
           "type": "link",
           "uid": "back",
+          "label": "All products",
           "props": {
-            "text": "All products",
-            "page": "pages.products"
+            "href": "/products"
           }
         }
       ]

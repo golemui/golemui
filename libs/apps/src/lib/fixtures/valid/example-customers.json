@@ -22,9 +22,10 @@
     "openCustomer": [
       {
         "effect": "navigate",
+        "when": "!!$event.data.customer",
         "page": "pages.customer",
         "params": {
-          "id": "{{ $event.detail.key }}"
+          "id": "{{ $event.data.customer }}"
         }
       }
     ],
@@ -122,11 +123,11 @@
       "body": [
         {
           "kind": "display",
-          "type": "heading",
+          "type": "typography",
           "uid": "title",
           "props": {
             "text": "Customers",
-            "level": 1
+            "variant": "h1"
           }
         },
         {
@@ -154,29 +155,40 @@
           }
         },
         {
+          "kind": "input",
+          "type": "dropdown",
+          "path": "customer",
+          "label": "Open a customer",
+          "on": {
+            "change": "handlers.openCustomer"
+          },
+          "props": {
+            "items": "{{ $sources.customers.data ?? [] }}",
+            "labelField": "name",
+            "valueField": "id"
+          }
+        },
+        {
           "kind": "display",
           "type": "table",
           "uid": "list",
-          "on": {
-            "rowClick": "handlers.openCustomer"
-          },
           "props": {
-            "rowKey": "id",
-            "rows": "{{ $sources.customers.data ?? [] }}",
+            "caption": "Customers",
             "columns": [
               {
-                "field": "name",
+                "key": "name",
                 "label": "Name"
               },
               {
-                "field": "email",
+                "key": "email",
                 "label": "Email"
               },
               {
-                "field": "type",
+                "key": "type",
                 "label": "Type"
               }
-            ]
+            ],
+            "rows": "{{ $sources.customers.data ?? [] }}"
           }
         }
       ]
@@ -196,11 +208,11 @@
       "body": [
         {
           "kind": "display",
-          "type": "heading",
+          "type": "typography",
           "uid": "title",
           "props": {
             "text": "Customer {{ $sources.customer.data?.name ?? '' }}",
-            "level": 1
+            "variant": "h1"
           }
         },
         {
@@ -311,7 +323,7 @@
       "body": [
         {
           "kind": "display",
-          "type": "text",
+          "type": "typography",
           "uid": "text",
           "props": {
             "text": "Delete {{ $dialog.name }}? This cannot be undone."

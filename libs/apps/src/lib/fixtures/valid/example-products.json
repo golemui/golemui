@@ -33,7 +33,7 @@
         "effect": "navigate",
         "page": "pages.product",
         "params": {
-          "id": "{{ $event.detail.key }}"
+          "id": "{{ $event.data.product }}"
         }
       }
     ],
@@ -134,11 +134,11 @@
       "body": [
         {
           "kind": "display",
-          "type": "heading",
+          "type": "typography",
           "uid": "title",
           "props": {
             "text": "Products",
-            "level": 1
+            "variant": "h1"
           }
         },
         {
@@ -196,33 +196,46 @@
           }
         },
         {
+          "kind": "input",
+          "type": "list",
+          "path": "product",
+          "label": "Open a product",
+          "on": {
+            "change": "handlers.openProduct"
+          },
+          "props": {
+            "items": "{{ $sources.products.data ?? [] }}",
+            "labelField": "name",
+            "valueField": "id"
+          }
+        },
+        {
           "kind": "display",
           "type": "table",
           "uid": "list",
-          "on": {
-            "rowClick": "handlers.openProduct"
-          },
           "props": {
-            "rowKey": "id",
-            "rows": "{{ $sources.products.data ?? [] }}",
+            "caption": "Products",
             "columns": [
               {
-                "field": "name",
+                "key": "name",
                 "label": "Name"
               },
               {
-                "field": "sku",
+                "key": "sku",
                 "label": "SKU"
               },
               {
-                "field": "price",
-                "label": "Price"
+                "key": "price",
+                "label": "Price",
+                "type": "number"
               },
               {
-                "field": "stock",
-                "label": "Stock"
+                "key": "stock",
+                "label": "Stock",
+                "type": "number"
               }
-            ]
+            ],
+            "rows": "{{ $sources.products.data ?? [] }}"
           }
         }
       ]
@@ -242,11 +255,11 @@
       "body": [
         {
           "kind": "display",
-          "type": "heading",
+          "type": "typography",
           "uid": "title",
           "props": {
             "text": "Product {{ $sources.product.data?.name ?? '' }}",
-            "level": 1
+            "variant": "h1"
           }
         },
         {
@@ -396,7 +409,7 @@
       "body": [
         {
           "kind": "display",
-          "type": "text",
+          "type": "typography",
           "uid": "intro",
           "props": {
             "text": "Adjust the stock of {{ $dialog.name }}."
