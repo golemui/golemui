@@ -496,9 +496,7 @@ describe('reducer: the computed widgets of the widget instances', () => {
       expect(currentOf(failed, 'name')['label']).toBe('es:name');
     });
 
-    it('gives an errored health and no exception when the validation variables fail', () => {
-      // The validation variables put the messages of `dims.length` into the message list of
-      // `dims`, and a list cannot take a list as its length.
+    it('keeps the messages of an input whose path ends with the name of a property of a list', () => {
       const rejectAll: ValidatorFn<unknown> = (): StandardSchemaV1 => ({
         '~standard': {
           version: 1,
@@ -526,11 +524,8 @@ describe('reducer: the computed widgets of the widget instances', () => {
 
       const changed = drive([setLanguage('es')], validated, reduceWith);
 
-      expect(changed.formHealth).toEqual({
-        status: 'errored',
-        message: '[12] Invalid array length',
-        code: errorCodes.calculateWidgetPropsError,
-      });
+      expect(changed.formHealth).toEqual({ status: 'ok' });
+      expect(changed.expressionScopeErrors).toEqual({ dims: ['wrong'], 'dims.length': ['wrong'] });
       expect(changed.lang).toBe('es');
     });
 

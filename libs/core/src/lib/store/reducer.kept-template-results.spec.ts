@@ -1152,12 +1152,11 @@ describe('reducer: the kept result of a value that is exactly one {{ }}', () => 
     });
 
     it('is another object when a message changes at a path below a path that has a message', () => {
-      // The message of `a.b` is the key `b` of the list of the messages of `a`.
       const { state, reduce } = start({
         form: [
           textInput('a', { validator: { fails: 'wrong' } }),
           textInput('a.b', required),
-          list({ below: '{{ $errors.a?.b }}', text: 'Below: {{ $errors.a?.b }}' }),
+          list({ below: "{{ $errors['a.b'] }}", text: "Below: {{ $errors['a.b'] }}" }),
         ],
         data: { a: { b: 'x' } },
       });

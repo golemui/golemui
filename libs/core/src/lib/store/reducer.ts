@@ -15,8 +15,9 @@ import { assertNever } from '../utils/assert-never.js';
 import { type ExpressionPolicy } from '../utils/check-expression.js';
 import {
   calculateValidationVariables,
+  hasSameMessages,
   inputPath,
-  type ValidationVariables,
+  isSameErrors,
   visibleInputPaths,
 } from '../utils/form.js';
 import { isDevMode } from '../utils/dev-mode.js';
@@ -25,6 +26,7 @@ import { isInputWidget } from '../form-widget.js';
 import {
   type Action,
   type ATTEMPT_VALIDATION,
+  type INJECT_VALIDATION_ISSUES,
   type OVERRIDE_WIDGET_PROP,
   type REPLACE_DEFINITION,
 } from './actions.js';
@@ -84,15 +86,19 @@ export const reducer = ({
     expressionPolicy,
     scopeNames,
   );
+  const deriveAndKeepEntries = (state: State): State => derive(state, false);
   // Every action that changes the inputs goes through this wrapper. SET_LANGUAGE does not use it.
-  const deriveAndValidateAppearingInputs = (state: State): State => {
+  const deriveAndValidateAppearingInputs = (
+    state: State,
+    deriveState: (state: State) => State = derive,
+  ): State => {
     if (state.pendingRowInstances === undefined) {
-      return validateInputsAppearingAfterSubmit(state, derive, validate);
+      return validateInputsAppearingAfterSubmit(state, deriveState, validate);
     }
     const { pendingRowInstances, ...rest } = state;
     const next = validateInputsAppearingAfterSubmit(
       { ...rest, instances: pendingRowInstances },
-      derive,
+      deriveState,
       validate,
     );
     // Keep the published tree on a whole-form failure. The rebased history is still needed
@@ -221,8 +227,16 @@ export const reducer = ({
         return deriveAndValidateAppearingInputs(validate(touched));
       }
 
-      case 'INJECT_VALIDATION_ISSUES':
-        return calculateIsFormValid(injectValidationIssues(state, action));
+      case 'INJECT_VALIDATION_ISSUES': {
+        const injected = injectValidationIssues(state, action);
+        if (!changesMessagesOfVisibleInput(state, action)) {
+          // The date and select widgets send `null` at each change of their value. That must not
+          // add a derive to the change, and the validity of the form is the same.
+          return injected;
+        }
+        // The app can inject the issues of a row before it adds the row, so the derive keeps them.
+        return deriveAndValidateAppearingInputs(injected, deriveAndKeepEntries);
+      }
 
       default:
         return assertNever(action);
@@ -256,9 +270,6 @@ const deriveOwnedErrorCodes = new Set<number>([
  * result it started from, and the input does not appear and disappear on each derive.
  */
 const MAX_STATES_AND_FLAGS_PASSES = 6;
-
-const sameValidationVariables = (a: ValidationVariables, b: ValidationVariables): boolean =>
-  a.$formIsInvalid === b.$formIsInvalid && JSON.stringify(a.$errors) === JSON.stringify(b.$errors);
 
 const erroredOutsideDerive = (state: State): boolean =>
   state.formHealth.status === 'errored' && !deriveOwnedErrorCodes.has(state.formHealth.code);
@@ -304,7 +315,10 @@ function makeDerive(
     metaScopeRoots,
   );
 
-  return function derive(state: State): State {
+  /**
+   * @param dropsEntries - False keeps the entries of the paths and the uids that no widget has.
+   */
+  return function derive(state: State, dropsEntries = true): State {
     if (erroredOutsideDerive(state)) {
       return state;
     }
@@ -316,7 +330,9 @@ function makeDerive(
       let next: State =
         state.formHealth.status === 'ok' ? state : { ...state, formHealth: { status: 'ok' } };
       next = applyDefaultValues(next);
-      next = dropRemovedWidgetEntries(next);
+      if (dropsEntries) {
+        next = dropRemovedWidgetEntries(next);
+      }
       // The flags read the validation variables, and the variables count only the visible inputs.
       // So a flag that hides an input can change the variables that other flags read.
       let validationVariables = calculateValidationVariables(next);
@@ -328,7 +344,8 @@ function makeDerive(
         }
         next = applyWidgetFlags(next, validationVariables);
         const variablesAfterPass = calculateValidationVariables(next);
-        variablesChanged = !sameValidationVariables(variablesAfterPass, validationVariables);
+        // `$formIsInvalid` is true when `$errors` has a key, so the comparison covers it too.
+        variablesChanged = !isSameErrors(validationVariables.$errors, variablesAfterPass.$errors);
         validationVariables = variablesAfterPass;
       }
       if (variablesChanged && isDevMode()) {
@@ -671,45 +688,25 @@ function overrideTargetsTouchedInput(state: State, action: OVERRIDE_WIDGET_PROP)
 function sameValidationResults(before: State['validations'], after: State['validations']): boolean {
   const keys = Object.keys(after);
   const previous = Object.keys(before);
-  // validateAll retains each equal message array. Key order is observable in $errors.
+  // validateAll keeps each equal message array.
   return (
     keys.length === previous.length &&
     keys.every((path, index) => previous[index] === path && before[path] === after[path])
   );
 }
 
-// TODO: dedupe this. we already have $formIsInvalid (although it doesnt take into account injected validations)
-function calculateIsFormValid(state: State): State {
-  if (state.definitionHasDuplicateUids || hasWidgetErrorThatBlocksSubmit(state.instances)) {
-    return { ...state, isFormValid: false };
-  }
-
-  // Only a visible input can show an issue. The user cannot correct an issue that is not shown.
-  const visiblePaths = visibleInputPaths(state);
-  const injectedValidationsKeys = Object.keys(state.injectedValidations).filter((key) =>
-    visiblePaths.has(key),
+/** True when the action changes what the expressions read in `$errors` and `$formIsInvalid`. */
+function changesMessagesOfVisibleInput(state: State, action: INJECT_VALIDATION_ISSUES): boolean {
+  const { path, issues } = action.payload;
+  return (
+    !hasSameMessages(state.injectedValidations[path], issues) && visibleInputPaths(state).has(path)
   );
-  const validationsKeys = Object.keys(state.validations).filter((key) => visiblePaths.has(key));
+}
 
-  if (injectedValidationsKeys.length === 0 && validationsKeys.length === 0) {
-    return { ...state, isFormValid: true };
-  }
-
-  let issues = injectedValidationsKeys.find((key) => {
-    const injected = state.injectedValidations[key];
-    return Array.isArray(injected) && injected.length > 0;
-  });
-  if (issues !== undefined) {
-    return { ...state, isFormValid: false };
-  }
-
-  issues = validationsKeys.find((key) => {
-    const validation = state.validations[key];
-    return Array.isArray(validation) && validation.length > 0;
-  });
-  if (issues !== undefined) {
-    return { ...state, isFormValid: false };
-  }
-
-  return { ...state, isFormValid: true };
+function calculateIsFormValid(state: State): State {
+  const isFormValid =
+    !state.definitionHasDuplicateUids &&
+    !hasWidgetErrorThatBlocksSubmit(state.instances) &&
+    !calculateValidationVariables(state).$formIsInvalid;
+  return { ...state, isFormValid };
 }

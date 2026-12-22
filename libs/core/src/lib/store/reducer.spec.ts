@@ -1304,7 +1304,7 @@ describe('reducer end-to-end', () => {
   // ---------------------------------------------------------------------------
 
   describe('INJECT_VALIDATION_ISSUES', () => {
-    it('updates injectedValidations and runs no derive', () => {
+    it('updates injectedValidations, and keeps the widgets that read no error', () => {
       const before = drive([init(makeBaseFormDef()), setData({ firstName: 'Joan', users: [{}] })]);
 
       const reduce = makeReducer();
@@ -1314,10 +1314,7 @@ describe('reducer end-to-end', () => {
       });
 
       expect(after.injectedValidations['firstName']).toEqual(['taken']);
-
-      // No derive ran: each derive gives a new list of the states of this form.
-      expect(after.currentStates).toBe(before.currentStates);
-      expect(after.instances).toBe(before.instances);
+      expect(after.instances === before.instances).toBe(true);
       expect(after.validations).toBe(before.validations);
     });
 
@@ -1570,27 +1567,166 @@ describe('reducer end-to-end', () => {
       expect(state.touched).toBe(false);
     });
 
-    it('counts injected issues in isFormValid but not in $errors / $formIsInvalid', () => {
-      const injected = drive([
+    it('counts injected issues in states, flags and values at once, as isFormValid does', () => {
+      const initial = drive([init(makeValidationDrivenFormDef()), setData({ firstName: 'Joan' })]);
+      const reduce = makeReducer();
+      const injected = reduce(initial, {
+        type: 'INJECT_VALIDATION_ISSUES',
+        payload: { path: 'firstName', issues: ['taken'] },
+      });
+
+      expect(injected.isFormValid).toBe(false);
+      expect(injected.expressionScopeErrors).toEqual({ firstName: ['taken'] });
+      expect(injected.currentStates).toEqual(['broken']);
+      expect(flagsOf(injected, 'nameHint')).toEqual({ hidden: false });
+      expect(flagsOf(injected, 'submit')).toEqual({ disabled: true });
+
+      // The schema validators pass, so the injected issue is still the only failure.
+      const validated = reduce(injected, validateAllAction);
+      expect(validated.validations).toEqual({ firstName: null });
+      expect(validated.isFormValid).toBe(false);
+      expect(flagsOf(validated, 'submit')).toEqual({ disabled: true });
+
+      const cleared = reduce(validated, {
+        type: 'INJECT_VALIDATION_ISSUES',
+        payload: { path: 'firstName', issues: null },
+      });
+      expect(cleared.isFormValid).toBe(true);
+      expect(cleared.expressionScopeErrors).toEqual({});
+      expect(cleared.currentStates).toEqual([]);
+      expect(flagsOf(cleared, 'nameHint')).toEqual({ hidden: true });
+      expect(flagsOf(cleared, 'submit')).toEqual({ disabled: false });
+    });
+
+    it('keeps the injected issue in the expressions after an edit of the input', () => {
+      const state = drive([
         init(makeValidationDrivenFormDef()),
         setData({ firstName: 'Joan' }),
         { type: 'INJECT_VALIDATION_ISSUES', payload: { path: 'firstName', issues: ['taken'] } },
+        setWidgetData('firstName', 'Ada'),
       ]);
 
-      // The action computes isFormValid and runs no derive.
-      expect(injected.isFormValid).toBe(false);
-      expect(flagsOf(injected, 'submit')).toEqual({ disabled: false });
-
-      const reduce = makeReducer();
-      const state = reduce(injected, validateAllAction);
-
-      // The schema validators pass, so the only failure is the injected one: isFormValid sees it,
-      // the expression variables do not (they are built from `validations` only).
-      expect(state.validations).toEqual({ firstName: null });
       expect(state.isFormValid).toBe(false);
-      expect(state.currentStates).toEqual([]);
-      expect(flagsOf(state, 'nameHint')).toEqual({ hidden: true });
+      expect(flagsOf(state, 'submit')).toEqual({ disabled: true });
+    });
+
+    it('validates an input that an injected issue makes visible after a submit attempt', () => {
+      const state = drive([
+        init(makeSubmitRevealFormDef()),
+        setData({ firstName: 'Joan' }),
+        validateAllAction,
+        { type: 'INJECT_VALIDATION_ISSUES', payload: { path: 'firstName', issues: ['taken'] } },
+      ]);
+
+      expect(flagsOf(state, 'afterSubmitOnly')).toEqual({ hidden: false });
+      expect(state.validations['afterSubmitOnly']).toEqual(['required']);
+    });
+
+    it.each([
+      ['an empty list', []],
+      ['a missing entry', undefined],
+    ])('gives $formIsInvalid and isFormValid the same result for %s of issues', (_name, issues) => {
+      const state = drive([
+        init(makeValidationDrivenFormDef()),
+        setData({ firstName: 'Joan' }),
+        {
+          type: 'INJECT_VALIDATION_ISSUES',
+          payload: { path: 'firstName', issues: issues as unknown as string[] },
+        },
+        validateAllAction,
+      ]);
+
+      expect(state.isFormValid).toBe(true);
       expect(flagsOf(state, 'submit')).toEqual({ disabled: false });
+    });
+  });
+
+  describe('injected issues and the derive', () => {
+    const inject = (path: string, issues: string[] | null): Action => ({
+      type: 'INJECT_VALIDATION_ISSUES',
+      payload: { path, issues },
+    });
+    const validData = { firstName: 'Joan', users: [] };
+
+    // Each derive gives a form with states a new list of the active states. So the same list means
+    // that no derive ran.
+    it.each([
+      ['null for an input with no issue', 'firstName', null],
+      ['an empty list for an input with no issue', 'firstName', []],
+      ['an issue for a path that no input owns', 'ghost', ['bad']],
+    ])('runs no derive for %s', (_name, path, issues) => {
+      const reduce = makeReducer();
+      const before = drive([init(makeBaseFormDef()), setData(validData)]);
+
+      const after = reduce(before, inject(path, issues));
+
+      expect(after.currentStates === before.currentStates).toBe(true);
+      expect(after.injectedValidations[path]).toEqual(issues);
+    });
+
+    it('runs a derive for a new issue of a visible input, and for its removal', () => {
+      const reduce = makeReducer();
+      const before = drive([init(makeBaseFormDef()), setData(validData)]);
+
+      const injected = reduce(before, inject('firstName', ['taken']));
+      const cleared = reduce(injected, inject('firstName', null));
+
+      expect(injected.currentStates === before.currentStates).toBe(false);
+      expect(cleared.currentStates === injected.currentStates).toBe(false);
+    });
+
+    it('runs no derive for the issue that the input has already', () => {
+      const reduce = makeReducer();
+      const before = drive([
+        init(makeBaseFormDef()),
+        setData(validData),
+        inject('firstName', ['taken']),
+      ]);
+
+      const after = reduce(before, inject('firstName', ['taken']));
+
+      expect(after.currentStates === before.currentStates).toBe(true);
+    });
+
+    it('runs no derive for an issue of a hidden input', () => {
+      const reduce = makeReducer();
+      const before = drive([init(makeHiddenVatFormDef()), setData({ isCompany: false })]);
+
+      const after = reduce(before, inject('vatNumber', ['rejected']));
+
+      expect(after.currentStates === before.currentStates).toBe(true);
+    });
+
+    it('keeps the issue of a row that the app adds after it injects the other issues', () => {
+      const state = drive([
+        init(makeBaseFormDef()),
+        setData(validData),
+        inject('users.0.name', ['taken']),
+        inject('firstName', ['taken']),
+        setData({ firstName: 'Joan', users: [{ name: 'Ada' }] }),
+      ]);
+
+      expect(state.injectedValidations).toEqual({
+        'users.0.name': ['taken'],
+        firstName: ['taken'],
+      });
+      expect(state.expressionScopeErrors).toEqual({
+        firstName: ['taken'],
+        'users.0.name': ['taken'],
+      });
+    });
+
+    it('keeps a health that only the host can clear', () => {
+      const hostHealth = { status: 'errored', code: 60, message: 'The host set this' } as const;
+      const state = drive([
+        init(makeBaseFormDef()),
+        setData(validData),
+        { type: 'SET_FORM_HEALTH', payload: { formHealth: hostHealth } },
+        inject('firstName', ['taken']),
+      ]);
+
+      expect(state.formHealth).toEqual(hostHealth);
+      expect(state.isFormValid).toBe(false);
     });
   });
 

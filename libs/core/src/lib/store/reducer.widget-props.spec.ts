@@ -879,15 +879,12 @@ describe('reducer: widget props', () => {
       );
     });
 
-    it('resolves $errors.path', () => {
-      // Without an error `$errors.user` does not exist, and a read of `$errors.user.age` throws.
-      // So the widget is included only while the form has an error.
+    it('resolves the messages of an input by its path', () => {
       const source = {
         kind: 'display',
         uid: 'd',
         type: 'heading',
-        include: { when: '$formIsInvalid' },
-        props: { text: 'Err: {{$errors.user.age}}' },
+        props: { text: "Err: {{$errors['user.age']}}" },
       } satisfies DisplayWidget<string>;
       const { state, reduce } = start({ form: [source, requiredInput('user.age')] });
       expect(state.formHealth).toEqual({ status: 'ok' });
@@ -895,7 +892,7 @@ describe('reducer: widget props', () => {
       const next = reduce(state, validateAllAction);
 
       const text = (calculatedOf(next, 'd').current as DisplayWidget<string>).props?.['text'];
-      // The value of `$errors.user.age` is the list of messages, and the template writes it as text.
+      // The value is the list of messages, and the template writes it as text.
       expect(text).toBe('Err: required');
     });
   });

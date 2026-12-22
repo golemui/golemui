@@ -109,18 +109,17 @@ describe('justin', () => {
     const $errors = {
       name: ['Required'],
       email: ['Invalid format', 'Already taken'],
-      address: {
-        street: ['Required'],
-        city: null,
-      },
+      'address.street': ['Required'],
     };
 
     it('detects a field with errors', () => {
-      expect(conditionIsTrue('$errors.name !== null', {}, {}, $errors, false)).toBe(true);
+      expect(conditionIsTrue('$errors.name !== undefined', {}, {}, $errors, false)).toBe(true);
     });
 
-    it('detects a field with no errors (null)', () => {
-      expect(conditionIsTrue('$errors.address.city === null', {}, {}, $errors, false)).toBe(true);
+    it('detects a field with no errors (undefined)', () => {
+      expect(conditionIsTrue("$errors['address.city'] === undefined", {}, {}, $errors, false)).toBe(
+        true,
+      );
     });
 
     it('checks the number of errors on a field', () => {
@@ -128,11 +127,11 @@ describe('justin', () => {
     });
 
     it('returns false when a field has no errors but expression expects errors', () => {
-      expect(conditionIsTrue('$errors.address.city !== null', {}, {}, $errors, false)).toBe(false);
+      expect(conditionIsTrue("!!$errors['address.city']", {}, {}, $errors, false)).toBe(false);
     });
 
-    it('accesses nested field errors', () => {
-      expect(conditionIsTrue('$errors.address.street !== null', {}, {}, $errors, false)).toBe(true);
+    it('reads the errors of a nested field with its whole path', () => {
+      expect(conditionIsTrue("!!$errors['address.street']", {}, {}, $errors, false)).toBe(true);
     });
   });
 

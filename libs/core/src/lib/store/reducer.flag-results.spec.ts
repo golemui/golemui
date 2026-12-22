@@ -652,32 +652,13 @@ describe('reducer: the results of the flag conditions', () => {
         ...rowWidgets,
       ]);
 
-    it('does not replace a reference to the row that follows $errors.', () => {
-      // `$errors.users.0.name` holds the error of row 0. A replaced reference would read it.
+    it.each([
+      ['a text and $index', "!!$errors['users.' + $index + '.name']"],
+      ['a template literal and $index', '!!$errors[`users.${$index}.name`]'],
+      ['the reference to the row in the quoted path', "!!$errors['users.items.name']"],
+    ])('reads the error of its own row with %s', (_way, when) => {
       const formDef = {
-        form: [
-          usersWithRequiredName(
-            heading('note', { include: { when: '$errors.users?.items?.name === undefined' } }),
-          ),
-        ],
-      };
-
-      const state = drive(formDef, [setData({ users: [{}] }), validateAllAction]);
-
-      expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(state.validations['users.0.name']).toEqual(['required']);
-      expect(flagsOf(state, 'note[0]')).toEqual({ hidden: false });
-    });
-
-    it('reads the error of its own row with $errors.users?.[$index]?.name', () => {
-      const formDef = {
-        form: [
-          usersWithRequiredName(
-            heading('errorNote', {
-              include: { when: '$errors.users?.[$index]?.name !== undefined' },
-            }),
-          ),
-        ],
+        form: [usersWithRequiredName(heading('errorNote', { include: { when } }))],
       };
 
       const state = drive(formDef, [setData({ users: [{ name: 'Ada' }, {}] }), validateAllAction]);
@@ -687,13 +668,12 @@ describe('reducer: the results of the flag conditions', () => {
       expect(flagsOf(state, 'errorNote[1]')).toEqual({ hidden: false });
     });
 
-    it('leaves an empty place in $errors for a row without an error before a row with an error', () => {
+    it('has a key only for the row with an error', () => {
       const formDef = {
         form: [
           usersWithRequiredName(),
-          // `?.`, because `$errors` has no `users` before the validation.
-          heading('gap', {
-            include: { when: '$errors.users?.length === 2 && !(0 in $errors.users)' },
+          heading('onlySecondRow', {
+            include: { when: "'users.1.name' in $errors && !('users.0.name' in $errors)" },
           }),
         ],
       };
@@ -701,7 +681,33 @@ describe('reducer: the results of the flag conditions', () => {
       const state = drive(formDef, [setData({ users: [{ name: 'a' }, {}] }), validateAllAction]);
 
       expect(state.formHealth).toEqual({ status: 'ok' });
-      expect(flagsOf(state, 'gap')).toEqual({ hidden: false });
+      expect(flagsOf(state, 'onlySecondRow')).toEqual({ hidden: false });
+    });
+
+    it('shows the error of the list and the error of a row at the same time', () => {
+      const formDef = {
+        form: [
+          usersWithRequiredName(),
+          heading('listNote', { include: { when: "$errors.users?.[0] === 'at least 2 rows'" } }),
+          heading('rowNote', { include: { when: "!!$errors['users.0.name']" } }),
+        ],
+      };
+
+      const state = drive(formDef, [
+        setData({ users: [{}] }),
+        validateAllAction,
+        {
+          type: 'INJECT_VALIDATION_ISSUES',
+          payload: { path: 'users', issues: ['at least 2 rows'] },
+        },
+      ]);
+
+      expect(state.expressionScopeErrors).toEqual({
+        users: ['at least 2 rows'],
+        'users.0.name': ['required'],
+      });
+      expect(flagsOf(state, 'listNote')).toEqual({ hidden: false });
+      expect(flagsOf(state, 'rowNote')).toEqual({ hidden: false });
     });
   });
 
