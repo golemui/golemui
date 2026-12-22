@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseArgs, runCli } from './run';
+import { runCli } from './run';
 
 // A preset module the way a widget set ships one: it exports `preset(options)`.
 const PRESET_MODULE = `
@@ -21,7 +21,6 @@ export function preset(options = {}) {
     ],
     widgets: {},
     validator: () => undefined,
-    group: (children) => ({ kind: 'layout', type: 'group', children }),
     root: (children) => children,
   };
 }
@@ -32,14 +31,11 @@ const SCHEMA = {
   properties: { name: { type: 'string' }, code: { type: 'string', not: { const: '' } } },
 };
 
-describe('parseArgs', () => {
-  it('collects the bare arguments after the command as positionals', () => {
-    const { command, positionals, flags } = parseArgs(['convert', 'a.json', '--out', 'b.json']);
-    expect(command).toBe('convert');
-    expect(positionals).toEqual(['a.json']);
-    expect(flags.get('out')).toBe('b.json');
-  });
-});
+// No rule of the preset builds `files`, so the form does not have it.
+const SCHEMA_WITH_LOST_FIELD = {
+  type: 'object',
+  properties: { name: { type: 'string' }, files: { type: 'array' } },
+};
 
 describe('runCli convert', () => {
   let directory: string;
@@ -107,7 +103,7 @@ describe('runCli convert', () => {
     expect(errored.join('\n')).toContain('only replaced with --force');
     expect(readFileSync(out, 'utf-8')).toBe('{"edited": true}');
 
-    expect(await convert(schema, '--preset', preset, '--out', out, '--force')).toBe(0);
+    expect(await convert('--force', schema, '--preset', preset, '--out', out)).toBe(0);
     expect(JSON.parse(readFileSync(out, 'utf-8')).form).toHaveLength(2);
   });
 
@@ -182,12 +178,141 @@ describe('runCli convert', () => {
     expect(JSON.parse(written)).toEqual({ form: [{ kind: 'input', type: 'text', path: 'name' }] });
   });
 
-  it('fails on the diagnostics of the --fail-on level', async () => {
-    const schema = file('schema.json', SCHEMA);
-    const preset = join(directory, 'preset.mjs');
+  it('reads the pointer of the config, and uses --pointer when both are given', async () => {
+    file('openapi.json', {
+      User: { type: 'object', properties: { name: { type: 'string' } } },
+      Order: { type: 'object', properties: { code: { type: 'string' } } },
+    });
+    const config = file('json-schema.config.json', {
+      input: 'openapi.json',
+      preset: './preset.mjs',
+      pointer: '/User',
+    });
 
-    expect(await convert(schema, '--preset', preset, '--fail-on', 'error')).toBe(0);
-    expect(await convert(schema, '--preset', preset, '--fail-on', 'warning')).toBe(1);
+    expect(await convert('--config', config)).toBe(0);
+    expect(JSON.parse(written).form[0].path).toBe('name');
+
+    written = '';
+    expect(await convert('--config', config, '--pointer', '/Order')).toBe(0);
+    expect(JSON.parse(written).form[0].path).toBe('code');
+  });
+
+  it('reads --preset from the working directory, not from the folder of the config', async () => {
+    vi.spyOn(process, 'cwd').mockReturnValue(directory);
+    file('project/schema.json', SCHEMA);
+    file('project/json-schema.config.json', { input: 'schema.json' });
+
+    const exitCode = await convert(
+      '--config',
+      'project/json-schema.config.json',
+      '--preset',
+      'preset.mjs',
+    );
+
+    expect(errored.filter((line) => line.startsWith('Cannot'))).toEqual([]);
+    expect(exitCode).toBe(0);
+  });
+
+  describe('with a field that the form does not have', () => {
+    const lostField =
+      'error unsupported-shape at files (/properties/files): No rule can build this array schema, so it is not rendered.';
+    let schema: string;
+    let preset: string;
+    let out: string;
+
+    beforeEach(() => {
+      schema = file('schema.json', SCHEMA_WITH_LOST_FIELD);
+      preset = join(directory, 'preset.mjs');
+      out = join(directory, 'forms', 'form.json');
+    });
+
+    it('fails, and prints no form', async () => {
+      expect(await convert(schema, '--preset', preset)).toBe(1);
+      expect(written).toBe('');
+      expect(errored).toEqual([
+        lostField,
+        'No form is written, because 1 diagnostic has the level error. Correct the schema, or set ' +
+          '`skip: true` for a field that no widget can edit, in `overrides` or in the schema. To ' +
+          'write the form as it is, pass --fail-on none.',
+      ]);
+    });
+
+    it('fails, and writes no --out file', async () => {
+      expect(await convert(schema, '--preset', preset, '--out', out)).toBe(1);
+      expect(existsSync(join(directory, 'forms'))).toBe(false);
+      expect(logged).toEqual([]);
+    });
+
+    it('does not change an existing --out file, also with --force', async () => {
+      const existing = file('forms/form.json', '{"edited": true}');
+
+      expect(await convert(schema, '--preset', preset, '--out', out, '--force')).toBe(1);
+      expect(readFileSync(existing, 'utf-8')).toBe('{"edited": true}');
+    });
+
+    it('writes the form with --fail-on none, and still prints the diagnostics', async () => {
+      expect(await convert(schema, '--preset', preset, '--out', out, '--fail-on', 'none')).toBe(0);
+      expect(JSON.parse(readFileSync(out, 'utf-8')).form).toEqual([
+        { kind: 'input', type: 'text', path: 'name' },
+      ]);
+      expect(errored).toEqual([lostField]);
+    });
+
+    it('succeeds when an override skips the field', async () => {
+      const config = file('json-schema.config.json', { overrides: { files: { skip: true } } });
+
+      expect(await convert(schema, '--preset', preset, '--config', config)).toBe(0);
+      expect(JSON.parse(written).form).toHaveLength(1);
+      expect(errored).toEqual([]);
+    });
+  });
+
+  it.each([
+    [[], 0],
+    [['--fail-on', 'error'], 0],
+    [['--fail-on', 'warning'], 1],
+    [['--fail-on', 'none'], 0],
+  ])('with a warning and the flags %j, ends with %i', async (flags, exitCode) => {
+    const schema = file('schema.json', SCHEMA);
+
+    expect(await convert(schema, '--preset', join(directory, 'preset.mjs'), ...flags)).toBe(
+      exitCode,
+    );
+    expect(written === '').toBe(exitCode === 1);
+  });
+
+  it('counts the errors and the warnings with --fail-on warning', async () => {
+    const schema = file('schema.json', {
+      type: 'object',
+      properties: { ...SCHEMA.properties, ...SCHEMA_WITH_LOST_FIELD.properties },
+    });
+
+    await convert(schema, '--preset', join(directory, 'preset.mjs'), '--fail-on', 'warning');
+
+    expect(errored.at(-1)).toContain('because 2 diagnostics have the level error or warning.');
+  });
+
+  it('finds a preset module by a relative path without ./', async () => {
+    file('project/presets/preset.mjs', PRESET_MODULE);
+    file('project/schema.json', SCHEMA);
+    const config = file('project/json-schema.config.json', {
+      input: 'schema.json',
+      preset: 'presets/preset.mjs',
+    });
+
+    expect(await convert('--config', config)).toBe(0);
+    expect(JSON.parse(written).form).toHaveLength(2);
+  });
+
+  it('names the config file or the preset module that cannot be loaded', async () => {
+    const broken = 'export default {';
+    const config = file('json-schema.config.mjs', broken);
+    expect(await convert('--config', config)).toBe(1);
+    expect(errored.at(-1)).toMatch(/^Cannot load .*json-schema\.config\.mjs: ./);
+
+    const preset = file('broken-preset.mjs', broken);
+    expect(await convert(file('schema.json', SCHEMA), '--preset', preset)).toBe(1);
+    expect(errored.at(-1)).toMatch(/^Cannot load .*broken-preset\.mjs: ./);
   });
 
   it.each([
@@ -196,6 +321,7 @@ describe('runCli convert', () => {
     [['schema.json', '--preset', 'missing-preset-module'], 'Cannot find the preset module'],
     [['schema.json', '--preset', 'no-export.mjs'], 'has no `preset` export'],
     [['schema.json', '--preset', 'preset.mjs', '--fail-on', 'info'], 'Invalid --fail-on'],
+    [['schema.json', '--preset', 'preset.mjs', '--output', 'x'], 'Unknown flag --output'],
     [['schema.json', '--preset', 'preset.mjs', '--pointer', '/nothing'], 'points to nothing'],
     [['missing.json', '--preset', 'preset.mjs'], 'not found'],
   ])('explains the problem with %j', async (args, message) => {
