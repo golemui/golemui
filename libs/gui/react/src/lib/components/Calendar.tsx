@@ -7,8 +7,11 @@ import '../styles.scss';
 
 export function Calendar(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string>;
-  const { uid, formName, errors, value, isTouched, templateData, onBlur, onValueChanged } =
-    useInputWidget<string, CalendarProps>(widget);
+  const { uid, formName, templateData, onBlur, onValueChanged } = useInputWidget<
+    string,
+    CalendarProps
+  >(widget);
+  const { value, errors, touched } = templateData;
 
   const handleRef = useCallback(
     (node: HTMLElement | null) => {
@@ -59,7 +62,7 @@ export function Calendar(widgetInstance: WithWidget) {
         label={label}
         hint={hint}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         disabled={isDisabled}
         readOnly={isReadonly}

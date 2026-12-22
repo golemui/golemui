@@ -56,7 +56,7 @@ export class CustomdateElement extends LitElement implements WithWidget {
 
   valueChanged(event: Event | undefined) {
     const target = event?.target as HTMLInputElement;
-    this.adapter.valueChanged(target.value);
+    this.adapter.onValueChanged(target.value);
     this.injectValidationIssues(target.value ?? '');
   }
 

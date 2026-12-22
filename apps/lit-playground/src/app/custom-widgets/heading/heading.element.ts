@@ -67,7 +67,7 @@ export class HeadingElement extends LitElement implements WithWidget {
         break;
     }
 
-    return html`<div class="gui-widget" @click=${() => this.adapter.click()}>${heading}</div>`;
+    return html`<div class="gui-widget" @click=${() => this.adapter.onClick()}>${heading}</div>`;
   }
 
   disconnectedCallback() {

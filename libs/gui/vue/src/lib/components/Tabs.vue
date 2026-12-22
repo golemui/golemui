@@ -15,7 +15,7 @@ import '@golemui/gui-components/tabs';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as LayoutWidget;
-const { domId, children, templateData, onChange } = useLayoutWidget<TabsProps>(widget);
+const { domId, templateData, onChange } = useLayoutWidget<TabsProps>(widget);
 
 const activeTab = ref<string | undefined>(templateData.value.defaultOpen);
 // Tab uids come from the props without row indexes, the panel children come from the store with
@@ -34,7 +34,7 @@ watch(
 const panels = computed(() => {
   const tabs = templateData.value.tabs ?? [];
   const active = activeTab.value ?? tabs[0]?.uid;
-  const sections = children.value;
+  const sections = templateData.value.children;
 
   return tabs
     .map((tab) => ({

@@ -65,7 +65,7 @@ export class TagsElement extends LitElement implements WithWidget {
 
   valueChanged(event: CustomEvent) {
     const value = event.detail.value as string[];
-    this.adapter.valueChanged(value);
+    this.adapter.onValueChanged(value);
   }
 
   override disconnectedCallback() {

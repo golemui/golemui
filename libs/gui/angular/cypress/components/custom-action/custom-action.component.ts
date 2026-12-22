@@ -25,6 +25,6 @@ export class CustomActionComponent implements OnInit, OnDestroy, WithWidget {
   }
 
   onClick() {
-    this.adapter.click();
+    this.adapter.onClick();
   }
 }

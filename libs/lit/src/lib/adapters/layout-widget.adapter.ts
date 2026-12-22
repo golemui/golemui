@@ -1,19 +1,22 @@
-import { type LayoutTemplateData, type LayoutWidget } from '@golemui/core';
+import { type LayoutTemplateData, type LayoutWidget, type WidgetExtraProps } from '@golemui/core';
 import { createContext } from '@lit/context';
 import { BaseWidgetAdapter } from './base-widget.adapter.js';
 
 export const layoutContext = createContext<LayoutWidgetAdapter<any>>('guiLayoutWidgetAdapter');
 
 export class LayoutWidgetAdapter<
-  ExtraProps extends Record<string, any>,
+  ExtraProps extends WidgetExtraProps<'layout'>,
 > extends BaseWidgetAdapter<LayoutWidget> {
-  override templateData = {} as LayoutTemplateData & ExtraProps;
+  // `children` is a field of the engine, never a prop.
+  override templateData = {} as LayoutTemplateData & Omit<ExtraProps, 'children'>;
 
   init(widget: LayoutWidget) {
     this.setWidget(widget);
 
     // Raw props seed: a widget hidden at init renders these until its first visible emission.
+    // `children` is an array from the start, so a layout hidden at mount can map it.
     this.setTemplateData({
+      children: [],
       ...this.widget.props,
     });
 
@@ -23,7 +26,7 @@ export class LayoutWidgetAdapter<
     );
   }
 
-  change<T>(detail?: T) {
+  onChange<T>(detail?: T) {
     if (!this.belongsToCurrentForm()) {
       return;
     }

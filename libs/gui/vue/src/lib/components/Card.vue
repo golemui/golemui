@@ -14,10 +14,10 @@ import { computed, watchEffect } from 'vue';
 // `footer` names in its region, and the title and subtitle in the header.
 const props = defineProps<WithWidget>();
 const widget = props.widget as LayoutWidget;
-const { uid, domId, children, templateData } = useLayoutWidget<CardProps>(widget);
+const { uid, domId, templateData } = useLayoutWidget<CardProps>(widget);
 
 const regions = computed(() =>
-  cardRegions(widget.uid, templateData.value, widget.children, children.value),
+  cardRegions(widget.uid, templateData.value, widget.children, templateData.value.children),
 );
 watchEffect(() => warnCardProblems(widget.uid, regions.value.problems));
 const titleTag = computed(() => cardHeadingTag(templateData.value.headingLevel));

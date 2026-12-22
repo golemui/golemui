@@ -12,7 +12,8 @@
 // ```
 //
 // The element reads the chart's colors and font from the resolved `--_chart-*` properties below,
-// with `getComputedStyle`. Overrides: `--gui-chart-color-1` to `--gui-chart-color-6` (the series),
+// with `getComputedStyle`. Overrides: `--gui-chart-color-1` to `--gui-chart-color-12` (the series,
+// or the slices of a pie),
 // `--gui-chart-text-color`, `--gui-chart-grid-color` and `--gui-chart-font-size`.
 gui-chart {
   display: block;
@@ -27,6 +28,15 @@ gui-chart {
   --_chart-color-4: var(--gui-chart-color-4, var(--gui-intent-error));
   --_chart-color-5: var(--gui-chart-color-5, var(--gui-intent-info));
   --_chart-color-6: var(--gui-chart-color-6, var(--gui-text-secondary));
+  // Seven to twelve are shades of one to six, for a pie with more slices or a chart with more
+  // series: each mixed half and half with the text, so darker on a light page and lighter on a
+  // dark one. Each keeps 3:1 against the page, and stands apart from the color it comes from.
+  @for $index from 7 through 12 {
+    --_chart-color-#{$index}: var(
+      --gui-chart-color-#{$index},
+      color-mix(in srgb, var(--_chart-color-#{$index - 6}), var(--gui-text-default))
+    );
+  }
   --_chart-text: var(--gui-chart-text-color, var(--gui-text-secondary));
   --_chart-grid: var(--gui-chart-grid-color, var(--gui-border-subtle));
 

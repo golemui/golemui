@@ -13,7 +13,7 @@ import '@golemui/gui-components/accordion';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as LayoutWidget;
-const { domId, children, templateData, onChange } = useLayoutWidget<AccordionProps>(widget);
+const { domId, templateData, onChange } = useLayoutWidget<AccordionProps>(widget);
 
 const activeSections = ref<NonNullable<AccordionProps['defaultOpen']>>({});
 let initialized = false;
@@ -62,7 +62,7 @@ const onToggle = (event: CustomEvent<GuiToggleEventDetail>, sectionUid: string) 
 // them, so the lookup adds this accordion's own suffix. Undefined when the child is hidden.
 const rowIndexSuffix = repeaterIndexSuffix(widget.uid);
 const sectionForUid = (sectionUid: string) =>
-  children.value.find((s) => s.uid === `${sectionUid}${rowIndexSuffix}`);
+  templateData.value.children.find((s) => s.uid === `${sectionUid}${rowIndexSuffix}`);
 
 const isOpen = (sectionUid: string) => Boolean(activeSections.value[sectionUid]);
 

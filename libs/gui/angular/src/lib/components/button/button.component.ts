@@ -51,6 +51,6 @@ export class ButtonComponent implements OnInit, OnDestroy, WithWidget {
   });
 
   onClick() {
-    this.adapter.click();
+    this.adapter.onClick();
   }
 }

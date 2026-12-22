@@ -7,17 +7,9 @@ import '../styles.scss';
 
 export function MultiRangeDateTimePicker(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<DateTimeRange[]>;
-  const {
-    uid,
-    formName,
-    errors,
-    value,
-    isTouched,
-    templateData,
-    onBlur,
-    onValueChanged,
-    injectValidationIssues,
-  } = useInputWidget<DateTimeRange[], MultiRangeDateTimePickerProps>(widget);
+  const { uid, formName, templateData, onBlur, onValueChanged, injectValidationIssues } =
+    useInputWidget<DateTimeRange[], MultiRangeDateTimePickerProps>(widget);
+  const { value, errors, touched } = templateData;
 
   const handleChange = useCallback(
     (e: Event) => {
@@ -47,7 +39,7 @@ export function MultiRangeDateTimePicker(widgetInstance: WithWidget) {
         hint={templateData.hint}
         icon={templateData.icon}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         disabled={templateData.disabled as boolean}
         readOnly={templateData.readonly as boolean}

@@ -7,8 +7,10 @@ import '@golemui/gui-components/range-slider';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<SliderRange>;
-const { uid, formName, errors, value, isTouched, templateData, onValueChanged, onBlur } =
-  useInputWidget<SliderRange, RangeSliderProps>(widget);
+const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<
+  SliderRange,
+  RangeSliderProps
+>(widget);
 
 const handleInput = (e: Event) => onValueChanged((e as CustomEvent).detail.value);
 const required = computed(() => (templateData.value.validator as Validator)?.required);
@@ -22,12 +24,12 @@ const required = computed(() => (templateData.value.validator as Validator)?.req
       :id-prefix="formName"
       :label="templateData.label"
       :hint="templateData.hint"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
       :required="required"
       :disabled="templateData.disabled"
       :readOnly="templateData.readonly"
-      :value="value"
+      :value="templateData.value"
       :minimum="templateData.minimum ?? 0"
       :maximum="templateData.maximum ?? 100"
       :step="templateData.step ?? 1"

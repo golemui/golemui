@@ -17,10 +17,10 @@ import '@golemui/gui-components/sidebar';
 // the side child is rendered once and keeps its state.
 const props = defineProps<WithWidget>();
 const widget = props.widget as LayoutWidget;
-const { uid, domId, children, templateData, onChange } = useLayoutWidget<SidebarProps>(widget);
+const { uid, domId, templateData, onChange } = useLayoutWidget<SidebarProps>(widget);
 
 const regions = computed(() =>
-  sidebarRegions(widget.uid, (props.widget as LayoutWidget).children, children.value),
+  sidebarRegions(widget.uid, (props.widget as LayoutWidget).children, templateData.value.children),
 );
 const sideId = computed(() => sidebarSideId(domId));
 

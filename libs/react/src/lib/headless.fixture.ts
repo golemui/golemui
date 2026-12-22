@@ -23,13 +23,11 @@ import { useLayoutWidget } from './hooks/useLayoutWidget.js';
 /** Its `onType` prop replaces the value, like a user typing. */
 function StubTextInput(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string, string>;
-  const { value, templateData, onValueChanged } = useInputWidget<string, Record<string, any>>(
-    widget,
-  );
+  const { templateData, onValueChanged } = useInputWidget<string, Record<string, any>>(widget);
 
   return createElement('stub-input', {
     label: templateData.label,
-    value: value ?? '',
+    value: templateData.value ?? '',
     onType: (text: string) => onValueChanged(text),
   });
 }
@@ -49,14 +47,16 @@ function StubButton(widgetInstance: WithWidget) {
 }
 
 function StubGrid(widgetInstance: WithWidget) {
-  const { children } = useLayoutWidget<Record<string, any>>(
+  const { templateData } = useLayoutWidget<Record<string, any>>(
     widgetInstance.widget as LayoutWidget<string>,
   );
 
   return createElement(
     'stub-grid',
     null,
-    children.map((child) => createElement(WidgetRenderer, { key: child.uid, widget: child })),
+    templateData.children.map((child) =>
+      createElement(WidgetRenderer, { key: child.uid, widget: child }),
+    ),
   );
 }
 

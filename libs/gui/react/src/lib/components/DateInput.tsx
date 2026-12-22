@@ -7,17 +7,9 @@ import '../styles.scss';
 
 export function DateInput(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string>;
-  const {
-    uid,
-    formName,
-    errors,
-    value,
-    isTouched,
-    templateData,
-    onValueChanged,
-    onBlur,
-    injectValidationIssues,
-  } = useInputWidget<string, DatePickerProps>(widget);
+  const { uid, formName, templateData, onValueChanged, onBlur, injectValidationIssues } =
+    useInputWidget<string, DatePickerProps>(widget);
+  const { value, errors, touched } = templateData;
 
   const handleRef = useCallback(
     (node: HTMLElement | null) => {
@@ -62,7 +54,7 @@ export function DateInput(widgetInstance: WithWidget) {
         label={label}
         hint={hint}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         disabled={isDisabled}
         readOnly={isReadonly}

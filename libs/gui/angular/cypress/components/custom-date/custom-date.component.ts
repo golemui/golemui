@@ -27,7 +27,7 @@ export class CustomdateComponent implements OnInit, OnDestroy, WithWidget {
 
   valueChanged(event: Event) {
     const target = event.target as HTMLInputElement;
-    this.adapter.valueChanged(target.value);
+    this.adapter.onValueChanged(target.value);
     this.injectValidationIssues(target.value ?? '');
   }
 

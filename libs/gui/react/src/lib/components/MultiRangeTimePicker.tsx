@@ -7,17 +7,9 @@ import { GuiMultiRangeTimePickerReact } from '../web-components.js';
 
 export function MultiRangeTimePicker(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<TimeRange[]>;
-  const {
-    uid,
-    formName,
-    errors,
-    value,
-    isTouched,
-    templateData,
-    onValueChanged,
-    onBlur,
-    injectValidationIssues,
-  } = useInputWidget<TimeRange[], MultiRangeTimePickerProps>(widget);
+  const { uid, formName, templateData, onValueChanged, onBlur, injectValidationIssues } =
+    useInputWidget<TimeRange[], MultiRangeTimePickerProps>(widget);
+  const { value, errors, touched } = templateData;
 
   const handleChange = useCallback(
     (e: Event) => {
@@ -44,7 +36,7 @@ export function MultiRangeTimePicker(widgetInstance: WithWidget) {
         label={templateData.label as string}
         hint={templateData.hint}
         errors={errors}
-        touched={isTouched}
+        touched={touched}
         required={isRequired}
         disabled={templateData.disabled as boolean}
         readOnly={templateData.readonly as boolean}

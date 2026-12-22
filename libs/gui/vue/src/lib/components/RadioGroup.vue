@@ -7,8 +7,10 @@ import '@golemui/gui-components/radiogroup';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<string>;
-const { uid, formName, errors, value, isTouched, templateData, onValueChanged, onBlur } =
-  useInputWidget<OptionValue, RadiogroupProps>(widget);
+const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<
+  OptionValue,
+  RadiogroupProps
+>(widget);
 
 const handleChange = (e: Event) => onValueChanged((e as CustomEvent).detail.value);
 const required = computed(() => (templateData.value.validator as Validator)?.required);
@@ -23,12 +25,12 @@ const appearance = computed(() => templateData.value.appearance || 'default');
       :uid="uid"
       :id-prefix="formName"
       :label="templateData.label"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
       :required="required"
       :disabled="templateData.disabled"
       :readOnly="templateData.readonly"
-      :value="value"
+      :value="templateData.value"
       :hint="templateData.hint"
       :options="templateData.options"
       :labelField="templateData.labelField"

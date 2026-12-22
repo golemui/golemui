@@ -5,7 +5,7 @@
 // contract between the element and that object.
 
 /** The kinds of chart `gui-chart` can show. */
-export type ChartType = 'bar' | 'line' | 'area';
+export type ChartType = 'bar' | 'line' | 'area' | 'pie';
 
 /** A value of a row: what a cell of a table would show. */
 export type ChartCell = string | number | boolean | null;
@@ -28,13 +28,24 @@ export type ChartSeries = {
  * The element owns the objects: read them, never change them.
  */
 export type ChartSpec = {
-  /** `bar` draws a bar per series and category, `line` a line per series, `area` a filled line. */
+  /**
+   * `bar` draws a bar per series and category, `line` a line per series, `area` a filled line.
+   * `pie` draws a slice per row, sized by its value in the first series: a value that is not a
+   * positive number, such as `null`, text, `0` or a negative number, draws no slice.
+   */
   chartType: ChartType;
   /** The data, one row per category, in the order they show. Never empty: the element mounts no renderer without rows. */
   rows: readonly ChartRow[];
-  /** The key of each row that holds its category: the labels of the category axis. */
+  /**
+   * The key of each row that holds its category: the labels of the category axis, or of the
+   * slices of a pie.
+   */
   x: string;
-  /** The series, at least one, in the order they show. Show a legend when there are two or more. */
+  /**
+   * The series, at least one, in the order they show. Show a legend when there are two or more.
+   * A pie draws the first series only, and always shows its legend, with an item for each slice:
+   * it has no axis to name them.
+   */
   series: readonly ChartSeries[];
 };
 
@@ -45,7 +56,10 @@ export type ChartContext = {
    * them again before every `update()`.
    */
   theme: {
-    /** The series colors, in order, as CSS colors. Use the first for the first series, and so on. */
+    /**
+     * The colors of the series, or of the slices of a pie, in order, as CSS colors: up to twelve.
+     * Use the first for the first series or slice, and so on, and start again after the last.
+     */
     colors: string[];
     /** The color of the text: axis labels, the legend. */
     text: string;
@@ -58,11 +72,15 @@ export type ChartContext = {
   };
   /** BCP 47 tag, such as `en-US`, to format numbers with `Intl.NumberFormat`. */
   locale: string;
-  /** The direction of the page around the chart. In `rtl`, the category axis runs right to left. */
+  /**
+   * The direction of the page around the chart. In `rtl`, the category axis runs right to left,
+   * and the legend of a pie is mirrored.
+   */
   dir: 'ltr' | 'rtl';
   /**
-   * Call it when the user picks a point, a bar or a segment: the element fires `gui-select` with
-   * this detail. `row` is the index of the row in `spec.rows`.
+   * Call it when the user picks a point, a bar, a segment or a slice: the element fires
+   * `gui-select` with this detail. `row` is the index of the row in `spec.rows`. A slice of a pie
+   * gives the key of the first series.
    */
   onSelect(detail: ChartSelectDetail): void;
 };

@@ -60,7 +60,7 @@ export class OtpElement extends LitElement implements WithWidget {
   }
 
   valueChanged(event: CustomEvent) {
-    this.adapter.valueChanged(event.detail.value);
+    this.adapter.onValueChanged(event.detail.value);
   }
 
   override disconnectedCallback() {

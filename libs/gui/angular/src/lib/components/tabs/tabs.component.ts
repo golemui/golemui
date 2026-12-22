@@ -87,7 +87,7 @@ export class TabsComponent implements OnInit, OnDestroy, WithWidget {
     // A tab set nested in a panel fires its own.
     if (event.target !== event.currentTarget) return;
     this.activeTab.set(detail.value);
-    this.adapter.change<TabsEventDetail>(detail.value);
+    this.adapter.onChange<TabsEventDetail>(detail.value);
   }
 
   ngOnDestroy(): void {

@@ -70,7 +70,7 @@ export class AccordionElement extends LitElement implements WithWidget {
 
     this.activeSections[uid] = open;
     // A copy, because the next toggle writes into `this.activeSections` again.
-    this.adapter.change<AccordionEventDetail>({ ...this.activeSections });
+    this.adapter.onChange<AccordionEventDetail>({ ...this.activeSections });
     this.requestUpdate();
   }
 

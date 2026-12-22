@@ -1,4 +1,4 @@
-import { type DisplayWidget, widgetViewModel$ } from '@golemui/core';
+import { type DisplayWidget, type WidgetExtraProps, widgetViewModel$ } from '@golemui/core';
 import { toDomId } from '@golemui/core/internals';
 import { onScopeDispose, ref, type Ref } from 'vue';
 import { useVueFormContext } from '../provideFormContext.js';
@@ -9,7 +9,7 @@ import { applyViewModelToTemplateData, type WithFlattenedProps } from './templat
 // `emitClick`.
 type DisplayTemplateWidget = Omit<DisplayWidget<string>, 'on'>;
 
-export interface UseDisplayWidgetReturn<ExtraProps extends Record<string, any>> {
+export interface UseDisplayWidgetReturn<ExtraProps extends WidgetExtraProps<'display'>> {
   uid: Ref<string>;
   /**
    * The form's `formName`. Every DOM id the widget renders starts with it, so two forms on one
@@ -32,9 +32,9 @@ export interface UseDisplayWidgetReturn<ExtraProps extends Record<string, any>> 
   emitClick: (detail?: unknown) => void;
 }
 
-export function useDisplayWidget<ExtraProps extends Record<string, any> = Record<string, any>>(
-  widget: DisplayWidget<string>,
-): UseDisplayWidgetReturn<ExtraProps> {
+export function useDisplayWidget<
+  ExtraProps extends WidgetExtraProps<'display'> = Record<string, any>,
+>(widget: DisplayWidget<string>): UseDisplayWidgetReturn<ExtraProps> {
   const formContext = useVueFormContext();
   // A new definition can give this widget a new object: events use the latest.
   const latestWidget = useLatestWidget(widget);

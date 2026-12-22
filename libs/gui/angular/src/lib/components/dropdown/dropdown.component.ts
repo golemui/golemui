@@ -173,7 +173,7 @@ export class DropdownComponent implements OnInit, OnDestroy, WithWidget {
       case 'Enter':
         if (!this.inputRef().nativeElement.value) {
           // Field is empty and enter pressed, we clear the selection
-          this.adapter.valueChanged(null);
+          this.adapter.onValueChanged(null);
           this.isListVisible.set(false);
           this.isFiltering.set(false);
         }
@@ -189,7 +189,7 @@ export class DropdownComponent implements OnInit, OnDestroy, WithWidget {
   protected inputValue(filterValue: string) {
     const templateData = this.adapter.templateData();
 
-    this.adapter.filterChanged(filterValue);
+    this.adapter.onFilter(filterValue);
 
     if (filterValue && !this.asyncFiltering()) {
       this.isFiltering.set(true);
@@ -238,8 +238,8 @@ export class DropdownComponent implements OnInit, OnDestroy, WithWidget {
 
   protected onValueChange(event: Event) {
     const value = (event as CustomEvent).detail.value;
-    this.adapter.valueChanged(value);
-    this.adapter.filterChanged('');
+    this.adapter.onValueChanged(value);
+    this.adapter.onFilter('');
     this.selectedItem.set(this.listItems().find((item) => item.value === value));
     this.isListVisible.set(false);
     this.isFiltering.set(false);

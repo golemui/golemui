@@ -941,7 +941,8 @@
       "cards.products-repeater": "input repeater cards.products",
       "tabChart": "layout grid",
       "revenueChart": "display chart",
-      "#0.1.15.1": "layout grid",
+      "channelsChart": "display chart",
+      "#0.1.15.2": "layout grid",
       "charts.march-number": "input number charts.march",
       "signupsChart": "display chart",
       "visitsChart": "display chart",
@@ -3738,7 +3739,8 @@
         "kind": "layout",
         "children": [
           "revenueChart",
-          "#0.1.15.1",
+          "channelsChart",
+          "#0.1.15.2",
           "visitsChart",
           "statsCard",
           "emptyChart"
@@ -3788,8 +3790,40 @@
         },
         "keysWithUndefined": "size include exclude"
       },
-      "#0.1.15.1": {
-        "uid": "#0.1.15.1",
+      "channelsChart": {
+        "uid": "channelsChart",
+        "type": "chart",
+        "kind": "display",
+        "props": {
+          "chartType": "pie",
+          "caption": "Sales by channel, in percent",
+          "ratio": "4/3",
+          "rows": [
+            {
+              "channel": "Web",
+              "sales": 52
+            },
+            {
+              "channel": "Shops",
+              "sales": 31
+            },
+            {
+              "channel": "Phone",
+              "sales": 17
+            }
+          ],
+          "x": "channel",
+          "series": [
+            {
+              "key": "sales",
+              "name": "Sales"
+            }
+          ]
+        },
+        "keysWithUndefined": "size include exclude"
+      },
+      "#0.1.15.2": {
+        "uid": "#0.1.15.2",
         "type": "grid",
         "kind": "layout",
         "props": {
@@ -12548,7 +12582,8 @@
         "productBuy[2]",
         "tabChart",
         "revenueChart",
-        "#0.1.15.1",
+        "channelsChart",
+        "#0.1.15.2",
         "charts.march-number",
         "signupsChart",
         "visitsChart",

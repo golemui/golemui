@@ -35,7 +35,7 @@ export class MultiRangeCalendarComponent implements OnInit, OnDestroy, WithWidge
 
   onChangeDate(event: Event) {
     this.adapter.injectValidationIssues(null);
-    this.adapter.valueChanged((event as CustomEvent).detail.value);
+    this.adapter.onValueChanged((event as CustomEvent).detail.value);
   }
 
   onInputError(event: Event) {

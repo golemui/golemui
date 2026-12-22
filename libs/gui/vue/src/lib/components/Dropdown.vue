@@ -21,18 +21,10 @@ interface GuiLabelElement extends HTMLElement {
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<string | null>;
-const {
-  uid,
-  formName,
-  domId,
-  errors,
-  value,
-  isTouched,
-  templateData,
-  onFilter,
-  onValueChanged,
-  onBlur,
-} = useInputWidget<string | number | null, DropdownProps<never>>(widget);
+const { uid, formName, domId, templateData, onFilter, onValueChanged, onBlur } = useInputWidget<
+  string | number | null,
+  DropdownProps<never>
+>(widget);
 
 // The options to render, as the list reports them.
 const visibleItems = ref<GuiVisibleItem<any>[]>([]);
@@ -54,7 +46,9 @@ const required = computed(() => (templateData.value.validator as Validator)?.req
 const isDisabled = computed(() => templateData.value.disabled as boolean);
 const isReadOnly = computed(() => templateData.value.readonly as boolean);
 const asyncFiltering = computed(() => !!(props.widget as InputWidget<unknown>).on?.filter);
-const showErrors = computed(() => isTouched.value && errors.value && errors.value.length > 0);
+const showErrors = computed(
+  () => templateData.value.touched && templateData.value.errors.length > 0,
+);
 
 const closeList = () => {
   onBlur();
@@ -91,8 +85,8 @@ const handleVisibleItemsChange = (e: Event) => {
 const handleUpdateItems = (e: Event) => {
   const items = (e as CustomEvent).detail;
   listItems.value = items ? [...items] : [];
-  if (!selectedItem.value && value.value != null && items) {
-    const match = items.find((item: ListItem<never>) => item.value === value.value);
+  if (!selectedItem.value && templateData.value.value != null && items) {
+    const match = items.find((item: ListItem<never>) => item.value === templateData.value.value);
     if (match) selectedItem.value = match;
   }
 };
@@ -126,7 +120,7 @@ onMounted(() => {
     labelRef.value.targetElement = [inputRef.value, listRef.value];
   }
   if (inputRef.value) {
-    inputRef.value.value = String(value.value ?? '');
+    inputRef.value.value = String(templateData.value.value ?? '');
   }
 });
 
@@ -240,8 +234,8 @@ const ItemRenderer = useItemRenderer(
       :id-prefix="formName"
       :label="templateData.label"
       :hint="templateData.hint"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
       :required="required"
       :native="false"
     ></gui-label>
@@ -307,13 +301,13 @@ const ItemRenderer = useItemRenderer(
           :id="`${domId}-list`"
           :uid="uid"
           :id-prefix="formName"
-          :value="value ?? ''"
+          :value="templateData.value ?? ''"
           :valueField="templateData.valueField"
           :items="isFiltering && !asyncFiltering ? filteredItems : templateData.items"
           :itemHeight="templateData.itemHeight"
           :height="templateData.height"
           :required="required"
-          :touched="isTouched"
+          :touched="templateData.touched"
           :disabled="isDisabled || isReadOnly"
           :readOnly="isReadOnly"
           :hidden="!isListVisible"
@@ -356,8 +350,8 @@ const ItemRenderer = useItemRenderer(
           :panel.prop="true"
           :uid="uid"
           :id-prefix="formName"
-          :errors="errors"
-          :touched="isTouched"
+          :errors="templateData.errors"
+          :touched="templateData.touched"
         ></gui-errors>
       </div>
     </div>
@@ -366,8 +360,8 @@ const ItemRenderer = useItemRenderer(
       v-if="showErrors"
       :uid="uid"
       :id-prefix="formName"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
     ></gui-errors>
   </div>
 </template>

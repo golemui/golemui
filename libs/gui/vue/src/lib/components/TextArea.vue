@@ -7,8 +7,10 @@ import '@golemui/gui-components/textarea';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<string>;
-const { uid, formName, errors, value, isTouched, templateData, onValueChanged, onBlur } =
-  useInputWidget<string, TextareaProps>(widget);
+const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<
+  string,
+  TextareaProps
+>(widget);
 
 const handleInput = (e: Event) => onValueChanged((e as CustomEvent).detail.value);
 const required = computed(() => (templateData.value.validator as Validator)?.required);
@@ -25,12 +27,12 @@ const minimumHeight = computed(() => templateData.value.minimumHeight ?? 120);
       :uid="uid"
       :id-prefix="formName"
       :label="templateData.label"
-      :errors="errors"
-      :touched="isTouched"
+      :errors="templateData.errors"
+      :touched="templateData.touched"
       :required="required"
       :disabled="templateData.disabled"
       :readOnly="templateData.readonly"
-      :value="value"
+      :value="templateData.value"
       :hint="templateData.hint"
       :placeholder="templateData.placeholder"
       :autocomplete="templateData.autocomplete ?? undefined"
