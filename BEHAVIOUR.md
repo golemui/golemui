@@ -350,7 +350,8 @@ method `injectValidationIssues`) counts as a message of a validator does: in `is
 A widget with an error and no computed values (rule 49) is an exception: `isFormValid` is
 false while such a widget is an input or has a visible input below it, but `$formIsInvalid` and
 `$errors` do not see it. They come from the messages of the visible inputs, and an
-input without computed values is not validated, so it has no message. So a submit button with
+input without computed values is not validated, so it has no message of a validator. An issue
+injected on such an input counts. So without an injected issue, a submit button with
 `disabled: { when: '$formIsInvalid' }` stays enabled, and a press on it sends no submit event.
 
 ### 11. A hidden input never makes the form invalid
@@ -406,6 +407,14 @@ input, a validation and a language change keep it. So an app with a submit butto
 `disabled: { when: '$formIsInvalid' }` removes the issue when the user changes the input. It
 cannot remove it in the click event of that button, because a disabled button sends no event.
 
+The select and the date and time widgets inject their own errors, such as an incomplete date, and
+they send `issues: null` at each change of the user. So an edit of such an input also removes the
+issue of the app. `setData` removes an error that a widget injected when the new data has another
+value for that input. It keeps an issue of the app.
+
+Each action with a new message for a visible input computes the form one time. So the issues of
+200 inputs need 200 computations.
+
 - Scenario: the server rejects a sign-up because the email is already registered. The app shows
   the error on the email input.
 - Example:
@@ -432,8 +441,12 @@ cannot remove it in the click event of that button, because a disabled button se
 - Example: the app injects the issue `This email is already registered`, and the validator of the
   input fails too -> `$errors.email` and the input have the message of the validator first, then
   the issue of the app.
+- Example: the user types only the day in a date input, and the widget injects an error. Then the
+  app calls `setData` with a record that has a date for that input -> the error is gone, and
+  `isFormValid` is true.
 
-- Status: follows.
+- Status: follows. Not yet for an error of a date or time widget whose input is hidden and shown
+  again: the input shows its value, and the old error stays until the user edits it.
 
 ### 13. A language change translates the shown validation messages at once
 
@@ -962,9 +975,9 @@ shows the error like one of its own.
 
   -> the form sends `formHealth` with the error, shows the `formHealthBoundary` and stops
   updating: a `setData` call does not change the inputs. `{ status: 'ok' }` hides the boundary,
-  sends `formHealth` again, and the user can type again. Data written with `setData` while the
-  form was frozen shows with the next change. A definition that `replaceDefinition` gave while
-  the form was frozen shows at `{ status: 'ok' }` (rule 35). Codes below 1000 belong to the core.
+  sends `formHealth` again, and the user can type again. It also shows what came while the form
+  was frozen: the data of `setData`, the injected issues (rule 12) and the definition of
+  `replaceDefinition` (rule 35). Codes below 1000 belong to the core.
 
 - Status: follows.
 
@@ -1440,6 +1453,8 @@ change at the next computation, so two values of one widget can differ in that t
 
 So a function of the host (`$fn`) must give the same result for the same arguments. A function
 that reads the time, a random number or a variable of the app gives a result that the form keeps.
+The function must not change its arguments, for example with `sort` on a list. An argument can be
+a part of the data or of the `$errors` that the form keeps.
 
 A text with other characters around the `{{ }}`, the `label` of an input or of an action and a
 param of a translation config are evaluated at each computation. Every condition is evaluated at
@@ -1696,8 +1711,8 @@ object of its computed values. For an error of a value these are the values of i
 computation without an error (rule 46). For an error of a condition they are the current values
 (rule 47).
 
-`$formIsInvalid` and `$errors` do not see a widget that blocks the submit (see the section
-"Validation").
+`$formIsInvalid` and `$errors` do not see the error of a widget that blocks the submit (see the
+section "Validation").
 
 - Scenario: the required amount input of an order form has a `disabled` rule that reads a record
   of the server, and the record did not come.
@@ -1824,12 +1839,17 @@ later version of GolemUI adds, and the validator never takes it for a typo of a 
 
 `$errors` is a flat object. The key is the `path` of a visible input that has a message, with the
 index of each row, and the value is the list of the messages. The messages of the validator come
-first, then the injected issues. The keys are in the order of the inputs in the form. An input
-with no message has no key, so a read of it gives `undefined`.
+first, then the injected issues. The keys are in the order of the inputs in the form, but a path
+that is a whole number comes first, as in every JavaScript object. An input with no message has
+no key, so a read of it gives `undefined`. A path with the name of a method of every object, such
+as `toString`, gives that method.
 
 A path with one name has the short form `$errors.email`. Every other path needs the quotes:
 `$errors['address.street']`. In the row of a repeater, the index is a part of the key:
-`$errors['users.' + $index + '.firstName']`.
+`$errors['users.' + $index + '.firstName']`. A row condition can also have `items` in place of
+the index: `$errors['users.items.firstName']` (rule 56). In a repeater inside a repeater, `$index`
+is the index of the innermost row. So a row condition can read the input of such a row with
+`$errors['teams.items.devs.items.name']`, and a `{{ }}` text cannot read it.
 
 A repeater has a key only for the messages of the list itself, such as "At least 2 rows". The
 messages of its rows are in the keys of the inputs of the rows.
@@ -1837,9 +1857,10 @@ messages of its rows are in the keys of the inputs of the rows.
 A read that goes from one part of the path to the next, such as `$errors.address.street`, finds
 no message. The expression check reports it, with the correct read in the message: with
 `expressionPolicy: 'strict'` the expression fails, and with `warn` it gives a warning in dev mode.
-The check does not report a read whose next part is a name that a list has, such as
-`$errors.cart.length`, or an index at the end, such as `$errors.users[0]`. These can be correct
-reads of the messages.
+The check does not report `length`, such as `$errors.cart.length`, the method of a call, such as
+`$errors.cart.join(', ')`, or an index at the end, such as `$errors.users[0]`. These can be correct
+reads of the messages. It also does not find a read through an operator, such as
+`($errors.address ?? {}).street`.
 
 - Scenario: a form needs at least two contacts, and each contact needs a name. The user adds one
   contact and leaves its name empty. An alert at the top shows the message of the list, and an

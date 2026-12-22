@@ -3,7 +3,8 @@ const NUMERIC_INDEX = /(\?\.|\.)(\d+)/g;
 /**
  * Converts the numeric dot indexes of an expression to bracket indexes, because the expression
  * parser reads only those. A decimal number, the text in quotes, the text of a template literal
- * and a comment stay as written.
+ * and a comment stay as written. A `?.` before a digit is always an index, so a ternary needs the
+ * zero of the decimal: `$form.member ? 0.5 : 1`.
  *
  * @param expression - The expression as written.
  * @returns The expression with bracket indexes.

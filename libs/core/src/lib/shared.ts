@@ -22,6 +22,9 @@ export type ReactiveExpression = string;
  * reads `$item`, after each language notification of the translator, when the translator has
  * another language, and when the widget is shown again or a new definition changes it.
  *
+ * The function must not change its arguments, for example with `sort` on a list. An argument can be
+ * a part of the data or of the `$errors` that the form keeps.
+ *
  * @example
  * const functions = {
  *   grandTotal: (items: Array<{ price?: number }> = []) =>

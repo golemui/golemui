@@ -16,12 +16,14 @@ export type ValidationVariables = {
  * Calculates the validation variables of the reactive expressions, for example
  * `{ invalidAge: '!!$errors.age' }` or `{ disabled: { when: '$formIsInvalid' } }`.
  *
- * A message counts only when a visible input owns its path. The entry of a hidden input stays in
- * the state until the next validation, and counts again if the input is shown before it.
+ * A message counts only when a visible input owns its path. The validation result of a hidden
+ * input stays in the state until the next validation, and its injected issue until an action
+ * removes it. Both count again when the input is shown.
  *
  * @param state - The form state, with the widget instances and their flags to read.
  * @returns `$errors` has one key for each visible input with messages, in the order of the inputs
- *   in the form. Its value has the messages of the validator first, then the injected issues.
+ *   in the form. A path that is a whole number comes first, as in every object. The value of a key
+ *   has the messages of the validator first, then the injected issues.
  *   `$formIsInvalid` is true when `$errors` has a key.
  *
  * @example
