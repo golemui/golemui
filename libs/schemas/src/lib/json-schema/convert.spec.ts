@@ -629,6 +629,21 @@ describe('fromJsonSchema: diagnostics', () => {
       ]);
     });
 
+    it('gives an error for a field and for a list whose ref only points to itself', () => {
+      const schema = objectOf(
+        {
+          field: { $ref: '#/$defs/Loop' },
+          list: { type: 'array', items: { $ref: '#/$defs/Loop' } },
+        },
+        { $defs: { Loop: { $ref: '#/$defs/Loop' } } },
+      );
+
+      expect(problemsOf(schema)).toEqual([
+        'error unresolved-ref at field',
+        'error unresolved-ref at list.items',
+      ]);
+    });
+
     it.each([
       ['no items', { type: 'array' }],
       ['items that are `false`', { type: 'array', items: false }],
@@ -732,7 +747,12 @@ describe('fromJsonSchema: diagnostics', () => {
 
     expect(result.formDefinition.form.map((widget) => widget.path)).toEqual(['a', 'b', undefined]);
     expect(result.diagnostics).toEqual([
-      expect.objectContaining({ severity: 'error', code: 'max-nodes', path: 'c' }),
+      expect.objectContaining({
+        severity: 'error',
+        code: 'max-nodes',
+        message: expect.stringContaining('Raise `maxNodes`'),
+        path: 'c',
+      }),
     ]);
   });
 });

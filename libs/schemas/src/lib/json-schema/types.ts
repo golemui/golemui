@@ -184,7 +184,8 @@ export type EnumOption = { label: Localizable; value: string | number | boolean 
 /**
  * Builds one widget type for a node. When it gives `undefined`, a rule that names the widget lets
  * the next matching rule build the node. A hint or an override that names it does not: the node is
- * left out with the diagnostic `unsupported-shape`, or with the diagnostic of its list item.
+ * left out with the diagnostic `unsupported-shape`, or with the diagnostic of its list item. The
+ * root is never left out: its properties are rendered.
  */
 export type WidgetBuilder = (node: SchemaNode, context: BuildContext) => BuildResult;
 

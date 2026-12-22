@@ -402,7 +402,7 @@ class Conversion {
    * Compiles the conditionals of an object (`if/then/else`, `dependentRequired`,
    * `dependentSchemas`) into its widgets:
    * - a property only a branch defines is built once, visible for the branches that define it,
-   *   and placed after the last property the condition reads.
+   *   and placed after the last property the condition reads;
    * - a declared property that a branch constrains gets a `validator.<state>` for that branch.
    */
   private applyConditionals(
@@ -1238,7 +1238,7 @@ class Conversion {
       this.report(node, {
         severity: 'error',
         code: 'max-nodes',
-        message: `The schema has more than ${this.maxNodes} nodes, so the rest is not rendered.`,
+        message: `The schema has more than ${this.maxNodes} nodes, so the rest is not rendered. Raise \`maxNodes\` to render more.`,
       });
     }
     return this.builtNodes <= this.maxNodes;

@@ -195,6 +195,46 @@ describe('normalizeNode: $ref', () => {
     ]);
   });
 
+  it.each([
+    ['itself', { Loop: { $ref: '#/$defs/Loop' } }, '/$defs/Loop'],
+    [
+      'itself through another ref',
+      { Loop: { $ref: '#/$defs/B' }, B: { $ref: '#/$defs/Loop' } },
+      '/$defs/B',
+    ],
+    [
+      'itself through allOf',
+      { Loop: { allOf: [{ $ref: '#/$defs/Loop' }] } },
+      '/$defs/Loop/allOf/0',
+    ],
+    [
+      'itself through a nullable pair',
+      { Loop: { anyOf: [{ $ref: '#/$defs/Loop' }, { type: 'null' }] } },
+      '/$defs/Loop/anyOf/0',
+    ],
+  ])('reports a ref that only points to %s as an error', (_case, $defs, pointer) => {
+    const { problems } = normalize({ $defs }, { raw: { $ref: '#/$defs/Loop' } });
+
+    expect(problems).toEqual([
+      expect.objectContaining({
+        severity: 'error',
+        code: 'unresolved-ref',
+        message: '"#/$defs/Loop" points back to itself, so it has no schema.',
+        pointer,
+      }),
+    ]);
+  });
+
+  it('reads a ref again that a parent node already followed', () => {
+    const { node, problems } = normalize(
+      { $defs: { Address: { type: 'object' } } },
+      { raw: { $ref: '#/$defs/Address' }, refTrail: ['#/$defs/Address'] },
+    );
+
+    expect(problems).toEqual([]);
+    expect(node?.type).toBe('object');
+  });
+
   it('does not count the same ref in sibling allOf parts as recursion', () => {
     const { node, problems } = normalize(
       { $defs: { Named: { properties: { name: { type: 'string' } } } } },
