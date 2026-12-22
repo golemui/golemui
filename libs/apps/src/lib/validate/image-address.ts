@@ -1,7 +1,7 @@
 import { quoteText } from '../decode/describe-value.js';
 
-/** A browser skips white space and control characters at the start of an address. */
-const SKIPPED_START = /^[\p{Cc}\s]+/u;
+/** A browser skips each character up to this one at the start and at the end of an address. */
+const LAST_SKIPPED_CODE = ' '.charCodeAt(0);
 /** A browser removes each tab and each line end, also inside the name of a server. */
 const REMOVED_CHARACTERS = /[\t\n\r]/g;
 const SCHEME = /^([a-z][a-z0-9+.-]*):/i;
@@ -11,23 +11,58 @@ const IMAGE_TYPE = /^image\//i;
 /** Each of these characters ends the type of a `data:` address. */
 const END_OF_DATA_TYPE = /[,;]/;
 /**
- * An origin that the list can have: a name or an IPv6 address in brackets, and then a port. `*` is
- * no wildcard for the rule, so no name has it.
+ * An origin that the list can have: a name or an IPv6 address in brackets, and then a port. A name
+ * has no capital letter, because the rule compares only A to Z without their case.
  */
-const ORIGIN = /^https?:\/\/(?:\[[\da-f:.]+\]|[^\s*%'"<>|^`{}[\]:@\p{Cc}]+)(?::\d+)?$/u;
+const ORIGIN =
+  /^https?:\/\/(?:\[[\da-f:.]+\]|[\p{Ll}\p{Lm}\p{Lo}\p{M}\p{Nd}._-]+)(?::([1-9]\d*))?$/u;
+const LARGEST_PORT = 65_535;
+/** The length of an origin with the longest server name, 253 characters, and a port. */
+const LONGEST_ORIGIN = 267;
 /** A server with no scheme and no slashes before it. It can have a port and a path. */
 const SERVER_ALONE = /^[^/\\:?#]+(?::\d+)?(?:[/\\?#]|$)/;
 const TEMPLATE_START = '{{';
 
+function withoutSkippedStart(text: string): string {
+  let start = 0;
+  while (start < text.length && text.charCodeAt(start) <= LAST_SKIPPED_CODE) {
+    start += 1;
+  }
+  return text.slice(start);
+}
+
+function withoutSkippedEnd(text: string): string {
+  let end = text.length;
+  while (end > 0 && text.charCodeAt(end - 1) <= LAST_SKIPPED_CODE) {
+    end -= 1;
+  }
+  return text.slice(0, end);
+}
+
 /**
- * Gives the origin in the form that the rule compares: in lower case, with no user name and with
- * no default port. A server with another spelling, such as one with a `%`, is equal to no origin
- * of the list, so the rule refuses it.
+ * Gives the origin in the form that the rule compares: the letters A to Z in lower case, no user
+ * name and no default port. A server with another spelling, such as one with a `%`, is equal to no
+ * origin of the list, so the rule refuses it.
  */
 function originOf(scheme: string, server: string): string {
-  const host = server.slice(server.lastIndexOf('@') + 1).trimEnd();
+  // `toLowerCase` alone can give two different servers one name: it changes a capital sigma at the
+  // end of a word into another letter than a browser does.
+  const host = server
+    .slice(server.lastIndexOf('@') + 1)
+    .replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
   const defaultPort = scheme === 'https' ? /:(?:443)?$/ : /:(?:80)?$/;
-  return `${scheme}://${host.toLowerCase().replace(defaultPort, '')}`;
+  return `${scheme}://${host.replace(defaultPort, '')}`;
+}
+
+/** The end of a server name decides who gets the request, so a message has the whole name. */
+function quoteOrigin(origin: string): string {
+  return origin.length <= LONGEST_ORIGIN ? JSON.stringify(origin) : quoteText(origin);
+}
+
+function hasOriginWithScheme(origins: ReadonlySet<string>, schemes: readonly string[]): boolean {
+  return [...origins].some((origin) => {
+    return schemes.some((scheme) => origin.startsWith(`${scheme}:`));
+  });
 }
 
 function faultOfData(dataAddress: string, isWhole: boolean): string | undefined {
@@ -39,22 +74,17 @@ function faultOfData(dataAddress: string, isWhole: boolean): string | undefined 
 /**
  * Says why the host does not allow the address of an image.
  *
- * An address of the page itself, such as `/photo.png`, is allowed, and so is a `data:` address of
- * an image. An address with a server is allowed when the list has its origin. An address with no
- * scheme, such as `//cdn.example.com/x.png`, is allowed when the list has its server with `https`
- * or with `http`, because the page decides its scheme.
+ * An address with a `{{ }}` gets a fault only when no result of the expression can make it right.
+ * An address with no scheme, such as `//cdn.example.com/x.png`, needs its server with `https` or
+ * with `http`, because the page decides its scheme.
  *
- * For an address with a `{{ }}`, the function reads the text before the first `{{`. It gives a
- * fault only when no result of the expression can change that fault.
- *
- * The package runs where no global `URL` exists, so the function reads the address with a few
- * rules of its own. In doubt it gives a fault: a browser repairs `https:/a.example.com`, and the
- * function does not.
+ * The package runs where no global `URL` exists, so the function has rules of its own. In doubt it
+ * gives a fault: a browser repairs `https:/a.example.com`, and the function does not.
  *
  * @param address - The address, as the document writes it.
  * @param allowedOrigins - The origins, each one in the form of {@link canonicalOriginOf}.
  * @returns The words for the fault, such as `it has the scheme "blob:"`. `undefined` for an
- * allowed address, and for one that depends on an expression.
+ * allowed address, and for one that an expression can make right.
  * @example
  * const origins = new Set(['https://cdn.example.com']);
  * faultOfImageAddress('https://cdn.example.com/x.png', origins); // undefined
@@ -67,9 +97,8 @@ export function faultOfImageAddress(
 ): string | undefined {
   const templateStart = address.indexOf(TEMPLATE_START);
   const isWhole = templateStart === -1;
-  const written = (isWhole ? address : address.slice(0, templateStart))
-    .replace(SKIPPED_START, '')
-    .replace(REMOVED_CHARACTERS, '');
+  const start = isWhole ? withoutSkippedEnd(address) : address.slice(0, templateStart);
+  const written = withoutSkippedStart(start).replace(REMOVED_CHARACTERS, '');
   const scheme = SCHEME.exec(written)?.[1].toLowerCase();
   const afterScheme = scheme === undefined ? written : written.slice(scheme.length + 1);
   if (scheme === 'data') {
@@ -79,36 +108,45 @@ export function faultOfImageAddress(
     return `it has the scheme ${quoteText(`${scheme}:`)}`;
   }
   const serverMatch = SERVER.exec(afterScheme);
-  if (serverMatch === null) {
-    // With at most one slash after the scheme, an expression can still write the server.
-    const isOpen = !isWhole && /^[/\\]?$/.test(afterScheme);
-    return scheme === undefined || isOpen ? undefined : `it has no "//" after "${scheme}:"`;
-  }
-  const [, server, characterAfterServer] = serverMatch;
-  if (!isWhole && characterAfterServer === undefined) {
+  if (scheme === undefined && serverMatch === null) {
     return undefined;
   }
+  const schemes = scheme === undefined ? ['https', 'http'] : [scheme];
+  // With at most one slash, an expression can still write the server.
+  const hasOpenServer =
+    serverMatch === null ? /^[/\\]?$/.test(afterScheme) : serverMatch[2] === undefined;
+  if (!isWhole && hasOpenServer) {
+    return hasOriginWithScheme(allowedOrigins, schemes)
+      ? undefined
+      : `it starts with "${scheme === undefined ? '//' : `${scheme}:`}"`;
+  }
+  if (serverMatch === null) {
+    return `it has no "//" after "${scheme}:"`;
+  }
+  const server = serverMatch[1];
   if (server === '') {
     return 'it names no server';
   }
-  const schemes = scheme === undefined ? ['https', 'http'] : [scheme];
   const origins = schemes.map((possibleScheme) => originOf(possibleScheme, server));
   return origins.some((origin) => allowedOrigins.has(origin))
     ? undefined
-    : `it has the origin ${quoteText(origins[0])}`;
+    : `it has the origin ${quoteOrigin(origins[0])}`;
 }
 
 /**
  * Gives the origin that a text names, in the form that {@link faultOfImageAddress} compares.
  *
  * @param text - An origin, an address of that origin, or a server with no scheme.
- * @returns For example `https://cdn.example.com`. `undefined` for a text that names no server of
- * the schemes `https` and `http`, and for one with a wildcard.
+ * @returns For example `https://cdn.example.com`. A server with no scheme gets `https`. `undefined`
+ * for a text that names no server of the schemes `https` and `http`, and for one with a wildcard.
  */
 export function canonicalOriginOf(text: string): string | undefined {
-  const written = SERVER_ALONE.test(text) ? `https://${text}` : text;
+  const trimmedText = withoutSkippedStart(withoutSkippedEnd(text));
+  const written = SERVER_ALONE.test(trimmedText) ? `https://${trimmedText}` : trimmedText;
   const scheme = SCHEME.exec(written)?.[1].toLowerCase() ?? 'https';
   const server = SERVER.exec(written.replace(SCHEME, ''))?.[1] ?? '';
   const origin = originOf(scheme, server);
-  return ORIGIN.test(origin) ? origin : undefined;
+  const originMatch = ORIGIN.exec(origin);
+  const isRight = originMatch !== null && Number(originMatch[1] ?? 0) <= LARGEST_PORT;
+  return isRight ? origin : undefined;
 }

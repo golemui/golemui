@@ -7,6 +7,7 @@ const ORIGINS: ReadonlySet<string> = new Set([
   'https://img.example.org:8443',
 ]);
 const NO_ORIGINS: ReadonlySet<string> = new Set();
+const ONLY_HTTPS: ReadonlySet<string> = new Set(['https://cdn.example.com']);
 
 function originFault(origin: string): string {
   return `it has the origin "${origin}"`;
@@ -23,6 +24,8 @@ describe('faultOfImageAddress', () => {
     ['an empty text', ''],
     ['an image in the text', 'data:image/png;base64,AAAA'],
     ['an SVG image in the text, with capital letters', 'DATA:Image/svg+xml,%3Csvg/%3E'],
+    // A browser skips only the characters up to the space, so this is a path of the page.
+    ['a path that starts with a no-break space', '\u00a0//evil.example.com/x.png'],
   ])('allows %s when the list has no origin', (_name, address) => {
     expect(faultOfImageAddress(address, NO_ORIGINS)).toBeUndefined();
   });
@@ -37,6 +40,7 @@ describe('faultOfImageAddress', () => {
     ['a listed origin with a port', 'https://img.example.org:8443/x.png'],
     ['a listed origin with a user name', 'https://eva@cdn.example.com/x.png'],
     ['a listed origin with white space around it', ' \n https://cdn.example.com \n'],
+    ['a listed origin with control characters around it', '\u0001https://cdn.example.com\u0001'],
     ['a server with no scheme', '//cdn.example.com/x.png'],
     ['a server with no scheme that is listed with http', '//localhost:4200/x.png'],
   ])('allows %s', (_name, address) => {
@@ -102,9 +106,19 @@ describe('faultOfImageAddress', () => {
       originFault('https://evil.example.com'),
     ],
     [
+      'a server after two tabs between its slashes',
+      '/\t\t/evil.example.com/x.png',
+      originFault('https://evil.example.com'),
+    ],
+    [
       'a server after a control character',
       '\u0001https://evil.example.com/x.png',
       originFault('https://evil.example.com'),
+    ],
+    [
+      'a listed server with a no-break space at its end',
+      'https://cdn.example.com\u00a0/x.png',
+      originFault('https://cdn.example.com\u00a0'),
     ],
     ['a scheme with no slashes', 'https:evil.example.com/x.png', 'it has no "//" after "https:"'],
     ['a scheme with one slash', 'http:/evil.example.com/x.png', 'it has no "//" after "http:"'],
@@ -122,6 +136,29 @@ describe('faultOfImageAddress', () => {
     ['data with no type', 'data:,x', 'its data: type is no image'],
   ])('refuses %s', (_name, address, fault) => {
     expect(faultOfImageAddress(address, ORIGINS)).toBe(fault);
+  });
+
+  it('compares only the letters A to Z without their case, as a browser does', () => {
+    // The small letter of a sigma at the end of a word has another form, and it is another server.
+    const written = 'https://\u03bf\u03b4\u03bf\u03a3-shop.example.com';
+    const origins = new Set(['https://\u03bf\u03b4\u03bf\u03c2-shop.example.com']);
+
+    expect(faultOfImageAddress(`${written}/x.png`, origins)).toBe(originFault(written));
+  });
+
+  it('writes the origin of a long server name in full, and only the start of a longer text', () => {
+    const name = `${'a'.repeat(60)}.`.repeat(4);
+    // 253 characters are the limit for the name of a server.
+    const longestOrigin = `https://${`${'a'.repeat(63)}.`.repeat(3)}${'a'.repeat(61)}:65535`;
+    const longText = 'a'.repeat(1_000);
+
+    expect(faultOfImageAddress(`https://${name}example.com/x.png`, ORIGINS)).toBe(
+      originFault(`https://${name}example.com`),
+    );
+    expect(faultOfImageAddress(`${longestOrigin}/x.png`, ORIGINS)).toBe(originFault(longestOrigin));
+    expect(faultOfImageAddress(`https://${longText}/x.png`, ORIGINS)).toBe(
+      originFault(`https://${'a'.repeat(32)}...`),
+    );
   });
 
   describe('with an expression', () => {
@@ -145,8 +182,43 @@ describe('faultOfImageAddress', () => {
       'data:{{ $form.data }}',
       'data:ima{{ $form.data }}',
       'data:image/png;base64,{{ $form.data }}',
-    ])('allows %s, because the text before it names no server', (address) => {
+    ])('allows %s, because a result of the expression can make the address right', (address) => {
+      expect(faultOfImageAddress(address, ORIGINS)).toBeUndefined();
+    });
+
+    it.each([
+      '{{ $form.photo }}',
+      '{{ $form.scheme }}://evil.example.com/x.png',
+      'https{{ $form.rest }}',
+      '/{{ $form.path }}',
+      'img/{{ $form.id }}.png',
+      'data:{{ $form.data }}',
+      'data:image/png;base64,{{ $form.data }}',
+    ])('allows %s when the list has no origin', (address) => {
       expect(faultOfImageAddress(address, NO_ORIGINS)).toBeUndefined();
+    });
+
+    it.each([
+      ['https:{{ $form.rest }}', 'it starts with "https:"'],
+      ['https:/{{ $form.rest }}', 'it starts with "https:"'],
+      ['https://{{ $form.host }}/x.png', 'it starts with "https:"'],
+      ['https://evil{{ $form.rest }}', 'it starts with "https:"'],
+      ['HTTPS://evil.example.com{{ $form.path }}', 'it starts with "https:"'],
+      ['http://evil.example.com{{ $form.path }}', 'it starts with "http:"'],
+      ['//{{ $form.host }}/x.png', 'it starts with "//"'],
+      ['//evil.example.com{{ $form.path }}', 'it starts with "//"'],
+    ])('refuses %s when the list has no origin', (address, fault) => {
+      expect(faultOfImageAddress(address, NO_ORIGINS)).toBe(fault);
+    });
+
+    it('compares the scheme with the schemes of the list', () => {
+      const addressWith = (start: string) => `${start}cdn.example.com{{ $form.path }}`;
+
+      expect(faultOfImageAddress(addressWith('http://'), ONLY_HTTPS)).toBe(
+        'it starts with "http:"',
+      );
+      expect(faultOfImageAddress(addressWith('https://'), ONLY_HTTPS)).toBeUndefined();
+      expect(faultOfImageAddress(addressWith('//'), ONLY_HTTPS)).toBeUndefined();
     });
 
     it.each([
@@ -179,11 +251,14 @@ describe('faultOfImageAddress, against the reader of addresses of a browser', ()
   ]; // prettier-ignore
   const PAGES = ['https://page.example.net/a/b', 'http://page.example.net/a/b'];
 
-  /** A generator of numbers from 0 to 1 that gives the same numbers in each run. */
+  /**
+   * A generator of numbers from 0 to 1 that gives the same numbers in each run. `Math.imul` keeps
+   * the product exact, so the numbers do not repeat after a short time.
+   */
   function randomOf(seed: number): () => number {
     let state = seed;
     return () => {
-      state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+      state = (Math.imul(state, 1_103_515_245) + 12_345) & 0x7fffffff;
       return state / 2_147_483_648;
     };
   }
@@ -214,43 +289,50 @@ describe('faultOfImageAddress, against the reader of addresses of a browser', ()
 
   it('allows only addresses that a browser loads from an allowed place', () => {
     const random = randomOf(1);
-    let allowedCount = 0;
+    const allowedAddresses = new Set<string>();
     for (let index = 0; index < 20_000; index += 1) {
       const address = randomText(random, 6);
       if (faultOfImageAddress(address, ORIGINS) === undefined) {
-        allowedCount += 1;
+        allowedAddresses.add(address);
         const wrongPages = PAGES.filter((page) => !isRightInBrowser(address, page));
         expect({ address, wrongPages }).toEqual({ address, wrongPages: [] });
       }
     }
-    expect(allowedCount).toBeGreaterThan(5_000);
+    expect(allowedAddresses.size).toBeGreaterThan(3_000);
   });
 
-  it('refuses an address with an expression only when no result of it is right', () => {
-    const random = randomOf(2);
-    const results = [
-      '',
-      'x',
-      '/x',
-      '//cdn.example.com/',
-      '@cdn.example.com/',
-      '://cdn.example.com/',
-    ];
-    results.push('cdn.example.com/', '.example.com/', 'ge/png,', 'image/png,');
-    let refusedCount = 0;
-    for (let index = 0; index < 20_000; index += 1) {
-      const start = randomText(random, 4);
-      if (faultOfImageAddress(`${start}{{ $form.a }}`, ORIGINS) !== undefined) {
-        refusedCount += 1;
-        // The rule also refuses an address with a wrong form, which a browser can repair.
-        const rightResults = results.filter((result) => {
-          return faultOfImageAddress(`${start}${result}`, ORIGINS) === undefined;
-        });
-        expect({ start, rightResults }).toEqual({ start, rightResults: [] });
+  it.each([
+    ['two schemes', ORIGINS],
+    ['one scheme', ONLY_HTTPS],
+    ['no origin', NO_ORIGINS],
+  ])(
+    'refuses an address with an expression only when no result of it is right, for a list with %s',
+    (_name, origins) => {
+      const random = randomOf(2);
+      const results = [
+        '',
+        'x',
+        '/x',
+        '//cdn.example.com/',
+        '@cdn.example.com/',
+        '://cdn.example.com/',
+      ];
+      results.push('cdn.example.com/', '.example.com/', 'ge/png,', 'image/png,');
+      const refusedStarts = new Set<string>();
+      for (let index = 0; index < 10_000; index += 1) {
+        const start = randomText(random, 4);
+        if (faultOfImageAddress(`${start}{{ $form.a }}`, origins) !== undefined) {
+          refusedStarts.add(start);
+          // The rule also refuses an address with a wrong form, which a browser can repair.
+          const rightResults = results.filter((result) => {
+            return faultOfImageAddress(`${start}${result}`, origins) === undefined;
+          });
+          expect({ start, rightResults }).toEqual({ start, rightResults: [] });
+        }
       }
-    }
-    expect(refusedCount).toBeGreaterThan(3_000);
-  });
+      expect(refusedStarts.size).toBeGreaterThan(1_000);
+    },
+  );
 });
 
 describe('canonicalOriginOf', () => {
@@ -268,6 +350,11 @@ describe('canonicalOriginOf', () => {
     ['cdn.example.com/img', 'https://cdn.example.com'],
     ['localhost:4200', 'https://localhost:4200'],
     ['//cdn.example.com', 'https://cdn.example.com'],
+    [' https://cdn.example.com ', 'https://cdn.example.com'],
+    ['https://cdn.example.com:65535', 'https://cdn.example.com:65535'],
+    ['https://my_cdn-1.example.com', 'https://my_cdn-1.example.com'],
+    ['https://b\u00fccher.example.com', 'https://b\u00fccher.example.com'],
+    ['https://\u4f8b.example.com', 'https://\u4f8b.example.com'],
   ])('reads %s as %s', (text, origin) => {
     expect(canonicalOriginOf(text)).toBe(origin);
   });
@@ -288,6 +375,15 @@ describe('canonicalOriginOf', () => {
     'https://[::1',
     'https://::1',
     'https://eva@',
+    'https://a.example.com,https://b.example.com',
+    'https://a.example.com;',
+    'https://cdn\u200b.example.com',
+    'https://cdn.example.com:0443',
+    'https://cdn.example.com:0',
+    'https://cdn.example.com:65536',
+    'https://cdn.example.com:443000',
+    // A list with a capital letter outside A to Z would be equal to no address.
+    'https://B\u00dcCHER.example.com',
   ])('gives no origin for %j', (text) => {
     expect(canonicalOriginOf(text)).toBeUndefined();
   });
