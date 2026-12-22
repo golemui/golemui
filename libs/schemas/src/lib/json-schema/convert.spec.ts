@@ -84,7 +84,7 @@ const fakePreset = (overrides: Partial<Preset> = {}): Preset => {
     },
     validator: (node) => {
       const validator: Record<string, unknown> = node.required ? { required: true } : {};
-      for (const keyword of ['pattern', 'maxLength']) {
+      for (const keyword of ['pattern', 'minLength', 'maxLength']) {
         if (keyword in node.schema) {
           validator[keyword] = node.schema[keyword];
         }
@@ -1097,23 +1097,126 @@ describe('fromJsonSchema: conditionals', () => {
     expect(result.formDefinition.form[2]['validator.required01']).toEqual({ required: true });
   });
 
-  it('applies only the first condition when two add constraints to one field', () => {
-    const result = convert(
+  describe('several conditions that constrain one field', () => {
+    /** The schema of `code`, with a text `a`, `b` and `c` for the conditions. */
+    const withConditions = (allOf: unknown[], code: Record<string, unknown> = {}) =>
       objectOf(
-        { a: { type: 'string' }, b: { type: 'string' }, code: { type: 'string' } },
         {
-          allOf: [
+          a: { type: 'string' },
+          b: { type: 'string' },
+          c: { type: 'string' },
+          code: { type: 'string', ...code },
+        },
+        { allOf },
+      );
+
+    it('writes one state and one validator for each condition, each with the rules of the field', () => {
+      const result = convert(
+        withConditions(
+          [
             { if: { required: ['a'] }, then: { properties: { code: { pattern: '^a' } } } },
             { if: { required: ['b'] }, then: { properties: { code: { maxLength: 3 } } } },
           ],
-        },
+          { minLength: 1 },
+        ),
+      );
+
+      expect(result.formDefinition.states).toEqual({
+        if01: '$form.a !== undefined',
+        if02: '$form.b !== undefined',
+      });
+      expect(result.formDefinition.form[3]).toEqual(
+        input('code', {
+          label: 'Code',
+          validator: { minLength: 1 },
+          'validator.if01': { minLength: 1, pattern: '^a' },
+          'validator.if02': { minLength: 1, maxLength: 3 },
+        }),
+      );
+      expect(result.diagnostics).toEqual([]);
+    });
+
+    it('joins the constraints of two conditionals with the same condition into one validator', () => {
+      const result = convert(
+        withConditions([
+          { if: { required: ['a'] }, then: { properties: { code: { minLength: 2 } } } },
+          { if: { required: ['a'] }, then: { properties: { code: { maxLength: 3 } } } },
+          { if: { required: ['a'] }, then: { required: ['code'] } },
+        ]),
+      );
+
+      expect(result.formDefinition.states).toEqual({ if01: '$form.a !== undefined' });
+      expect(result.formDefinition.form[3]).toEqual(
+        input('code', {
+          label: 'Code',
+          'validator.if01': { required: true, minLength: 2, maxLength: 3 },
+        }),
+      );
+      expect(result.diagnostics).toEqual([]);
+    });
+
+    it('joins only the conditions that add nothing but required', () => {
+      const result = convert(
+        withConditions([
+          { if: { required: ['a'] }, then: { required: ['code'] } },
+          { if: { required: ['b'] }, then: { properties: { code: { maxLength: 3 } } } },
+          { if: { required: ['c'] }, then: { required: ['code'] } },
+        ]),
+      );
+
+      expect(result.formDefinition.states).toEqual({
+        required01: '($form.a !== undefined) || ($form.c !== undefined)',
+        if01: '$form.b !== undefined',
+      });
+      expect(result.formDefinition.form[3]).toEqual(
+        input('code', {
+          label: 'Code',
+          'validator.required01': { required: true },
+          'validator.if01': { maxLength: 3 },
+        }),
+      );
+      expect(result.diagnostics).toEqual([]);
+    });
+
+    it('applies every branch of two conditionals with then and else', () => {
+      const result = convert(
+        withConditions([
+          {
+            if: { required: ['a'] },
+            then: { properties: { code: { minLength: 1 } } },
+            else: { properties: { code: { minLength: 2 } } },
+          },
+          {
+            if: { required: ['b'] },
+            then: { properties: { code: { maxLength: 8 } } },
+            else: { properties: { code: { maxLength: 9 } } },
+          },
+        ]),
+      );
+
+      expect(result.formDefinition.form[3]).toEqual(
+        input('code', {
+          label: 'Code',
+          'validator.if01': { minLength: 1 },
+          'validator.if02': { minLength: 2 },
+          'validator.if03': { maxLength: 8 },
+          'validator.if04': { maxLength: 9 },
+        }),
+      );
+      expect(result.diagnostics).toEqual([]);
+    });
+  });
+
+  it('reports the constraints of a field that is not built as one input', () => {
+    const result = convert(
+      objectOf(
+        { a: { type: 'string' }, address: objectOf({ city: { type: 'string' } }) },
+        { if: { required: ['a'] }, then: { required: ['address'] } },
       ),
     );
 
-    expect(Object.keys(result.formDefinition.form[2])).toContain('validator.if01');
-    expect(Object.keys(result.formDefinition.form[2])).not.toContain('validator.if02');
     expect(result.diagnostics).toEqual([
-      expect.objectContaining({ severity: 'warning', code: 'overlay-limit', path: 'code' }),
+      expect.objectContaining({ severity: 'warning', code: 'overlay-limit', path: 'address' }),
     ]);
   });
 

@@ -125,6 +125,15 @@ type ConditionalBranch = {
 /** A branch that adds constraints to a declared property. `raw` is undefined for `required` only. */
 type Overlay = { branch: ConditionalBranch; raw: unknown; required: boolean };
 
+/** What all the branches with one condition add to a property. It becomes one state validator. */
+type ConditionOverlay = {
+  condition: string;
+  /** The constraints of the branches. Empty when they only make the property required. */
+  raws: unknown[];
+  required: boolean;
+  statePrefix: string;
+};
+
 /** A property that only a conditional branch defines. */
 type BranchDefinition = {
   branch: ConditionalBranch;
@@ -541,10 +550,10 @@ class Conversion {
   }
 
   /**
-   * Adds `validator.<state>` to the widget of each declared property a branch constrains. One
-   * state applies per field at a time, so only these combinations are expressible: required
-   * from any number of conditions (one state that ORs them), or the branches of one conditional
-   * (they never hold together). Anything else keeps the first conditional and warns.
+   * Adds `validator.<state>` to the widget of each declared property a branch constrains. The form
+   * checks a value with the validators of all the active states, as JSON Schema applies every
+   * branch whose condition holds. A validator of a state replaces the one of the property, so each
+   * one also has the constraints of the property.
    */
   private applyOverlays(
     owner: SchemaNode,
@@ -569,10 +578,10 @@ class Conversion {
       }
 
       const validators: Record<string, unknown> = {};
-      for (const selected of this.selectOverlays(child, compiled)) {
-        const state = this.stateFor(selected.prefix, selected.condition);
+      for (const overlay of overlaysByCondition(compiled)) {
+        const state = this.stateFor(overlay.statePrefix, overlay.condition);
         const validator = this.preset.validator(
-          this.derivedNode(child, selected.raw, selected.required || child.required),
+          this.derivedNode(child, overlay.raws, overlay.required || child.required),
         );
         if (validator !== undefined) {
           validators[`validator.${state}`] = validator;
@@ -595,48 +604,13 @@ class Conversion {
     return updated;
   }
 
-  private selectOverlays(
-    child: SchemaNode,
-    overlays: Overlay[],
-  ): { condition: string; raw: unknown; required: boolean; prefix: string }[] {
-    if (overlays.every((overlay) => overlay.raw === undefined)) {
-      // Only `required`, from one or several conditions: one state that holds when any does.
-      const conditions = [
-        ...new Set(overlays.map((overlay) => overlay.branch.condition as string)),
-      ];
-      return [
-        {
-          condition: orConditions(conditions),
-          raw: undefined,
-          required: true,
-          prefix: conditions.length === 1 ? overlays[0].branch.statePrefix : 'required',
-        },
-      ];
-    }
-    const firstGroup = overlays[0].branch.group;
-    const inFirstGroup = overlays.filter((overlay) => overlay.branch.group === firstGroup);
-    if (inFirstGroup.length < overlays.length) {
-      this.report(child, {
-        severity: 'warning',
-        code: 'overlay-limit',
-        message: `\`${child.name}\` gets constraints from several conditions. Only the first condition is applied.`,
-      });
-    }
-    return inFirstGroup.map((overlay) => ({
-      condition: overlay.branch.condition as string,
-      raw: overlay.raw,
-      required: overlay.required,
-      prefix: overlay.branch.statePrefix,
-    }));
-  }
-
-  /** The node with the constraints of a branch merged in, for the validator of that branch. */
-  private derivedNode(node: SchemaNode, raw: unknown, required: boolean): SchemaNode {
-    if (raw === undefined) {
+  /** The node with the constraints of its branches merged in, for the validator of one state. */
+  private derivedNode(node: SchemaNode, raws: unknown[], required: boolean): SchemaNode {
+    if (raws.length === 0) {
       return { ...node, required };
     }
     const merged = normalizeNode(
-      { allOf: [node.schema, raw] },
+      { allOf: [node.schema, ...raws] },
       node.pointer,
       this.refTrailOf(node),
       this.environmentFor(node.path),
@@ -1256,6 +1230,46 @@ function labelOf(node: SchemaNode): Localizable | undefined {
     return title;
   }
   return node.name !== undefined ? humanize(node.name) : undefined;
+}
+
+/**
+ * Joins the branches that have one condition, because one state can have only one validator. The
+ * conditions that only make the property required share one state too, which holds when any of
+ * them does.
+ *
+ * @param overlays - What each branch adds to one property. Every branch has a condition.
+ */
+function overlaysByCondition(overlays: Overlay[]): ConditionOverlay[] {
+  const byCondition = new Map<string, ConditionOverlay>();
+  for (const { branch, raw, required } of overlays) {
+    const condition = branch.condition as string;
+    const joined = byCondition.get(condition) ?? {
+      condition,
+      raws: [],
+      required: false,
+      statePrefix: branch.statePrefix,
+    };
+    if (raw !== undefined) {
+      joined.raws.push(raw);
+    }
+    joined.required = joined.required || required;
+    byCondition.set(condition, joined);
+  }
+
+  const all = [...byCondition.values()];
+  const onlyRequired = all.filter((overlay) => overlay.raws.length === 0);
+  if (onlyRequired.length < 2) {
+    return all;
+  }
+  const [first, ...others] = onlyRequired;
+  const requiredWhenAnyHolds: ConditionOverlay = {
+    ...first,
+    condition: orConditions(onlyRequired.map((overlay) => overlay.condition)),
+    statePrefix: 'required',
+  };
+  return all
+    .filter((overlay) => !others.includes(overlay))
+    .map((overlay) => (overlay === first ? requiredWhenAnyHolds : overlay));
 }
 
 /** A condition that holds when any of `conditions` holds. */

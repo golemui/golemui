@@ -214,9 +214,10 @@ object are compiled too:
   after the last property the condition reads.
 - A declared property that a branch constrains gets a state validator: the branch condition
   becomes a form state (`if01`, `dep01`, ...) and the constraints a `validator.<state>` entry.
-  One state validator applies per field at a time. So a field can become required under any
-  number of conditions (one state joins them with `||`), or take its constraints from the
-  branches of one `if`. Constraints from a second condition give an `overlay-limit` warning.
+  A field that several conditions constrain gets one state validator for each condition, and the
+  form checks the value with those of all the active states. The conditions that only make the
+  field required share one state, which joins them with `||`. A property that is not built as
+  one input, such as an object, gives an `overlay-limit` warning.
 - Inside an array, a condition can show and hide widgets through `$item`, but states cannot
   read the row, so conditional constraints there give a `conditional-validator-in-repeater`
   warning.
