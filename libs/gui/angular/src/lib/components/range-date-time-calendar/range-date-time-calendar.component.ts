@@ -39,7 +39,9 @@ export class RangeDateTimeCalendarComponent implements OnInit, OnDestroy, WithWi
   }
 
   protected onInputError(event: Event) {
-    this.adapter.injectValidationIssues([(event as CustomEvent).detail.message]);
+    // An empty message withdraws the error.
+    const message = (event as CustomEvent).detail.message as string;
+    this.adapter.injectValidationIssues(message ? [message] : null);
     // Surface the error immediately on a completed selection.
     this.adapter.onBlur();
   }

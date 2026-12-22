@@ -19,9 +19,11 @@ export function RangeDateTimePicker(widgetInstance: WithWidget) {
     [injectValidationIssues, onValueChanged],
   );
 
+  // An empty message withdraws the error.
   const handleInputError = useCallback(
     (e: Event) => {
-      injectValidationIssues([(e as CustomEvent).detail.message]);
+      const message = (e as CustomEvent).detail.message as string;
+      injectValidationIssues(message ? [message] : null);
       // Surface the error immediately on a completed selection.
       onBlur();
     },

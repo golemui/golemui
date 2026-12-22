@@ -90,7 +90,9 @@ export class RangeDateTimeCalendarElement extends LitElement implements WithWidg
   }
 
   onInputError(event: CustomEvent) {
-    this.adapter.injectValidationIssues([event.detail.message]);
+    // An empty message withdraws the error.
+    const message = event.detail.message as string;
+    this.adapter.injectValidationIssues(message ? [message] : null);
     // Surface the error immediately on a completed selection, without waiting
     // for a click-outside blur.
     this.adapter.onBlur();
