@@ -240,7 +240,8 @@ export type LayoutWidget<
  * @typeParam FormType - The shape of the form data. No field reads it. It stays so that
  *   `Validator` keeps its position.
  * @typeParam Validator - The validator type of an input widget of this union. An input inside
- *   the `children` of a layout has the default type.
+ *   the `children` of a layout has the default type. The default is `any`, because only the
+ *   validators of the widget set know which values they accept.
  */
 // ⚠️ When updating, update LayoutWidget['children'] too!
 export type FormWidget<

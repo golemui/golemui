@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/vue';
 import type { TimeRange, RangeTimeInputProps } from '@golemui/gui-shared/internals';
 import { computed, onUnmounted, ref, watch } from 'vue';
@@ -10,7 +10,7 @@ const widget = props.widget as InputWidget<TimeRange>;
 const { uid, formName, templateData, onValueChanged, onBlur, injectValidationIssues } =
   useInputWidget<TimeRange, RangeTimeInputProps>(widget);
 
-const required = computed(() => (templateData.value.validator as Validator)?.required);
+const required = computed(() => templateData.value.validator?.required);
 
 const elRef = ref<HTMLElement | null>(null);
 const changeHandler = (e: Event) => {

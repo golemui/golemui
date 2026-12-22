@@ -1,4 +1,5 @@
 import type { InputWidget, WithWidget } from '@golemui/core';
+import type { StringValidator } from '@golemui/gui-validators';
 import { InputWidgetAdapter, type LitFormContext, formContext, inputContext } from '@golemui/lit';
 import type { TextareaProps } from '@golemui/gui-shared/internals';
 import '@golemui/gui-components/textarea';
@@ -17,7 +18,7 @@ export class TextareaElement extends LitElement implements WithWidget {
   formContext!: LitFormContext<any>;
 
   @provide({ context: inputContext })
-  adapter = new InputWidgetAdapter<string, TextareaProps>();
+  adapter = new InputWidgetAdapter<string, TextareaProps, StringValidator>();
 
   subscriptions: Subscription[] = [];
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FormWidget, InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { FormWidget, InputWidget, WithWidget } from '@golemui/core';
 import {
   findRepeaterRowFocus,
   focusAfterRowRemoval,
@@ -18,7 +18,7 @@ const { uid, formName, domId, onValueChanged, onRowRemoved, templateData, onBlur
   RepeaterProps<FormWidget<string>>
 >(widget);
 
-const required = computed(() => (templateData.value.validator as Validator)?.required);
+const required = computed(() => templateData.value.validator?.required);
 const showErrors = computed(
   () => templateData.value.touched && templateData.value.errors.length > 0,
 );

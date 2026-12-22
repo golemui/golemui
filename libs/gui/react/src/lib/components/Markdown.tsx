@@ -1,4 +1,5 @@
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
+import type { StringValidator } from '@golemui/gui-validators';
 import { useInputWidget } from '@golemui/react';
 import type { MarkdownProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
@@ -9,7 +10,8 @@ export function Markdown(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string>;
   const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<
     string,
-    MarkdownProps
+    MarkdownProps,
+    StringValidator
   >(widget);
   const { value, errors, touched } = templateData;
 
@@ -22,7 +24,7 @@ export function Markdown(widgetInstance: WithWidget) {
   const hint = templateData.hint;
   const placeholder = templateData.placeholder;
   const autocomplete = templateData.autocomplete;
-  const maxLength = (templateData.validator as Validator)?.maxLength;
+  const maxLength = templateData.validator?.maxLength;
   const counterMode = templateData.counterMode;
   const autoGrow = templateData.autoGrow;
   const minimumHeight = templateData.minimumHeight;
@@ -40,7 +42,7 @@ export function Markdown(widgetInstance: WithWidget) {
   const toolbarAriaLabel = templateData.toolbarAriaLabel;
   const isDisabled = templateData.disabled as boolean;
   const isReadonly = templateData.readonly as boolean;
-  const isRequired = (templateData.validator as Validator)?.required;
+  const isRequired = templateData.validator?.required;
 
   return (
     <div className="gui-markdown gui-field">

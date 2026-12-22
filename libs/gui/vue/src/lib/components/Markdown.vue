@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
+import type { StringValidator } from '@golemui/gui-validators';
 import { useInputWidget } from '@golemui/vue';
 import type { MarkdownProps } from '@golemui/gui-shared/internals';
 import { computed } from 'vue';
@@ -9,12 +10,13 @@ const props = defineProps<WithWidget>();
 const widget = props.widget as InputWidget<string>;
 const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<
   string,
-  MarkdownProps
+  MarkdownProps,
+  StringValidator
 >(widget);
 
 const handleInput = (e: Event) => onValueChanged((e as CustomEvent).detail.value);
-const required = computed(() => (templateData.value.validator as Validator)?.required);
-const maxLength = computed(() => (templateData.value.validator as Validator)?.maxLength);
+const required = computed(() => templateData.value.validator?.required);
+const maxLength = computed(() => templateData.value.validator?.maxLength);
 // Mirror Lit element's internal `?? 'remaining'` / `?? 120` fallbacks so an
 // empty string from Vue→Lit attribute coercion can't slip past the `??` operator.
 const counterMode = computed(() => templateData.value.counterMode || 'remaining');

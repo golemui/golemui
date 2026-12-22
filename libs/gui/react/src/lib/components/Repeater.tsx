@@ -1,5 +1,5 @@
 import { GuiErrorsReact, GuiLabelReact } from '../web-components.js';
-import type { FormWidget, InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { FormWidget, InputWidget, WithWidget } from '@golemui/core';
 import {
   findRepeaterRowFocus,
   focusAfterRowRemoval,
@@ -122,7 +122,7 @@ export function Repeater(widgetInstance: WithWidget) {
     ));
   }, [templateData, value, removeItem, readonly, disabled]);
 
-  const isRequired = (templateData.validator as Validator)?.required;
+  const isRequired = templateData.validator?.required;
   const showErrors = touched && errors && errors.length > 0;
 
   return (

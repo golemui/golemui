@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { InputWidgetAdapter } from '@golemui/angular';
 import type { InputWidget, WithWidget } from '@golemui/core';
+import type { StringValidator } from '@golemui/gui-validators';
 import type { TextareaProps } from '@golemui/gui-shared/internals';
 import '@golemui/gui-components/textarea';
 import { deferHydrationAttr } from '../../utils/defer-hydration';
@@ -26,7 +27,8 @@ import { deferHydrationAttr } from '../../utils/defer-hydration';
 export class TextareaComponent implements OnInit, OnDestroy, WithWidget {
   widget!: InputWidget<string>;
 
-  protected adapter: InputWidgetAdapter<string, TextareaProps> = inject(InputWidgetAdapter);
+  protected adapter: InputWidgetAdapter<string, TextareaProps, StringValidator> =
+    inject(InputWidgetAdapter);
   protected readonly deferHydration = deferHydrationAttr();
 
   ngOnInit(): void {

@@ -87,10 +87,22 @@ export type $Errors = {
 export type ValidateOn = 'eager' | 'change' | 'blur' | 'submit' | ('change' | 'blur' | 'submit')[];
 
 /**
- * // TODO: should this be removed?
- * The bare minimum validation required for ny validation implementation
+ * The validator that an input widget reads from its `templateData`. It names only the rule that
+ * each input shows. The other rules depend on the validators of the widget set, so a widget that
+ * reads one of them gives the type of its validator to its hook or adapter.
+ *
+ * It is not the type of `validator` in a form definition, which accepts each value that the
+ * validators of the widget set accept.
+ *
+ * @example
+ * type CodeValidator = { required?: boolean; exactLength?: number };
+ * const { templateData } = useInputWidget<string, CodeProps, CodeValidator>(widget);
+ * const length = templateData.validator?.exactLength;
  */
-export type Validator<V = any> = V;
+export type Validator = {
+  /** Whether the field must have a value. */
+  required?: boolean;
+};
 
 /**
  * Represents a form event payload.
@@ -161,9 +173,6 @@ export const formEventNames = {
 } as const;
 
 /**
- * Control adapter templateData
- */
-/**
  * The props type of a custom widget of one kind: any props, except a prop with the name of a field
  * that the engine writes into the `templateData` of that kind. An input cannot have a prop `value`,
  * `errors`, `touched` or `rows`, a layout a prop `children`, and an action a prop `invalid`. A
@@ -180,7 +189,13 @@ export type WidgetExtraProps<Kind extends FormWidget['kind']> = Record<string, a
   [Name in (typeof ENGINE_FIELDS)[Kind][number]]?: never;
 };
 
-export type ControlTemplateData<T, V = any> = {
+/**
+ * The `templateData` of an input widget.
+ *
+ * @typeParam T - The type of the value of the widget.
+ * @typeParam V - The type of the validator that the widget reads.
+ */
+export type ControlTemplateData<T, V = Validator> = {
   lang?: string;
   deps?: Record<string, unknown>;
   label?: string;

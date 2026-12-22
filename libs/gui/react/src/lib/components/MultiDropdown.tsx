@@ -4,7 +4,7 @@ import {
   GuiMultiListReact,
   GuiMultiSelectTriggerReact,
 } from '../web-components.js';
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useDebounceCallback, useInputWidget, useItemRenderer } from '@golemui/react';
 import type {
   ListItem,
@@ -165,7 +165,7 @@ export function MultiDropdown(widgetInstance: WithWidget) {
     (filterValue: string) => {
       const asyncFiltering = !!widget.on?.filter;
 
-      onFilter(filterValue as unknown as OptionValue[]);
+      onFilter(filterValue);
 
       if (filterValue && !asyncFiltering) {
         setIsFiltering(true);
@@ -278,7 +278,7 @@ export function MultiDropdown(widgetInstance: WithWidget) {
     DefaultMultiListItemRenderer,
   ) as React.ComponentType<ListItemRendererProps<any>>;
   const label = templateData.label as string;
-  const isRequired = (templateData.validator as Validator)?.required;
+  const isRequired = templateData.validator?.required;
   const isDisabled = templateData.disabled as boolean;
   const isReadOnly = templateData.readonly as boolean;
   const asyncFiltering = !!widget.on?.filter;

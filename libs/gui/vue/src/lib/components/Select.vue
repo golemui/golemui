@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/vue';
 import type { OptionValue, SelectProps } from '@golemui/gui-shared/internals';
 import { computed, onUnmounted, ref, watch } from 'vue';
@@ -14,7 +14,7 @@ const handleChange = (e: Event) => {
   injectValidationIssues(null);
   onValueChanged((e as CustomEvent).detail.value);
 };
-const required = computed(() => (templateData.value.validator as Validator)?.required);
+const required = computed(() => templateData.value.validator?.required);
 
 const selectRef = ref<HTMLElement | null>(null);
 let currentEl: HTMLElement | null = null;

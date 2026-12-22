@@ -65,6 +65,11 @@ export default defineConfig(() => ({
     // The runtime part of the React 18 version lock, see react18Alias above.
     setupFiles: process.env.REACT18 ? ['./react18-test-setup.ts'] : [],
     include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
+    typecheck: {
+      enabled: true,
+      include: ['src/**/*.types.spec.ts'],
+      tsconfig: 'tsconfig.public-types.json',
+    },
     reporters: ['default'],
     coverage: {
       reportsDirectory: '../../coverage/libs/react',

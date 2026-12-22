@@ -3,19 +3,28 @@ import {
   type ControlTemplateData,
   type InputWidget,
   type ItemRenderItemData,
+  type Validator,
   type WidgetExtraProps,
 } from '@golemui/core';
 import { resolveItemRenderer } from '@golemui/core/internals';
 import { type AngularItemRenderer } from '../components/item-renderers/item-renderer';
 import { BaseWidgetAdapter } from './base-widget.adapter';
 
+/**
+ * Connects an input widget to its form.
+ *
+ * @typeParam T - The type of the value of the widget.
+ * @typeParam ExtraProps - The props of the widget.
+ * @typeParam V - The type of the validator, for a widget that reads a rule other than `required`.
+ */
 @Injectable()
 export class InputWidgetAdapter<
   T,
   ExtraProps extends WidgetExtraProps<'input'>,
+  V = Validator,
 > extends BaseWidgetAdapter<InputWidget<T>> {
-  templateData = signal<ControlTemplateData<T> & ExtraProps>(
-    {} as ControlTemplateData<T> & ExtraProps,
+  templateData = signal<ControlTemplateData<T, V> & ExtraProps>(
+    {} as ControlTemplateData<T, V> & ExtraProps,
   );
 
   init(widget: InputWidget<T>) {
@@ -60,11 +69,12 @@ export class InputWidgetAdapter<
     this.context.emitEvent('change', this.widget);
   }
 
-  onFilter<T>(value: T) {
+  /** Sends the `filter` event with the text that the user typed. */
+  onFilter(filterText: string) {
     if (!this.belongsToCurrentForm()) {
       return;
     }
-    this.context.emitEvent('filter', this.widget, value);
+    this.context.emitEvent('filter', this.widget, filterText);
   }
 
   injectValidationIssues(issues: string[] | null) {

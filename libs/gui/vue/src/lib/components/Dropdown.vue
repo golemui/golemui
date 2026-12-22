@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { GuiVisibleItem } from '@golemui/gui-components';
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useDebounceCallback, useInputWidget, useItemRenderer } from '@golemui/vue';
 import type { DropdownProps, ListItem, OptionValue } from '@golemui/gui-shared/internals';
 import { searchItems, type ItemFields } from '@golemui/gui-components/internals';
@@ -42,7 +42,7 @@ const widgetRef = ref<HTMLDivElement | null>(null);
 // The panel shows in the top layer while the list is visible, under the field.
 useFloatingPanel(panelRef, widgetRef, isListVisible);
 
-const required = computed(() => (templateData.value.validator as Validator)?.required);
+const required = computed(() => templateData.value.validator?.required);
 const isDisabled = computed(() => templateData.value.disabled as boolean);
 const isReadOnly = computed(() => templateData.value.readonly as boolean);
 const asyncFiltering = computed(() => !!(props.widget as InputWidget<unknown>).on?.filter);
@@ -94,7 +94,7 @@ const handleUpdateItems = (e: Event) => {
 const handleListChange = (e: Event) => {
   const val = (e as CustomEvent).detail.value;
   handleValueChange(val);
-  onFilter('' as never);
+  onFilter('');
   selectedItem.value = listItems.value.find((item) => item.value === val);
   isFiltering.value = false;
   isListVisible.value = false;
@@ -154,7 +154,7 @@ const handleInputKeyDown = (event: KeyboardEvent) => {
 
 const filterItems = (filterValue: string) => {
   const async = !!(props.widget as InputWidget<unknown>).on?.filter;
-  onFilter(filterValue as never);
+  onFilter(filterValue);
 
   if (filterValue && !async) {
     isFiltering.value = true;

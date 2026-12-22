@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/vue';
 import type { CalendarProps } from '@golemui/gui-shared/internals';
 import { computed, onUnmounted, ref, watch } from 'vue';
@@ -12,7 +12,7 @@ const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<
   CalendarProps
 >(widget);
 
-const required = computed(() => (templateData.value.validator as Validator)?.required);
+const required = computed(() => templateData.value.validator?.required);
 
 // Default to the same values as the Lit element's class-field initializers so
 // we never pass undefined or '' (which Intl.DateTimeFormat rejects with a RangeError).

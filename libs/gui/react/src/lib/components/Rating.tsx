@@ -1,4 +1,4 @@
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import type { NumberValidator } from '@golemui/gui-validators';
 import { useInputWidget } from '@golemui/react';
 import type { RatingProps } from '@golemui/gui-shared/internals';
@@ -10,7 +10,8 @@ export function Rating(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<number>;
   const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<
     number,
-    RatingProps
+    RatingProps,
+    NumberValidator
   >(widget);
   const { value, errors, touched } = templateData;
 
@@ -22,10 +23,10 @@ export function Rating(widgetInstance: WithWidget) {
   const label = templateData.label as string;
   const hint = templateData.hint;
   // The number of stars is the integer validator's maximum.
-  const max = (templateData.validator as NumberValidator | undefined)?.maximum;
+  const max = templateData.validator?.maximum;
   const isDisabled = templateData.disabled as boolean;
   const isReadonly = templateData.readonly as boolean;
-  const isRequired = (templateData.validator as Validator)?.required;
+  const isRequired = templateData.validator?.required;
 
   return (
     <div className="gui-rating gui-field">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { GuiVisibleItem } from '@golemui/gui-components';
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useInputWidget, useItemRenderer } from '@golemui/vue';
 import type { ListProps, OptionValue } from '@golemui/gui-shared/internals';
 import { computed, ref, watch, type Component } from 'vue';
@@ -26,7 +26,7 @@ const visibleItems = ref<GuiVisibleItem<any>[]>([]);
 const listRef = ref<GuiListElement | null>(null);
 const labelRef = ref<GuiLabel | null>(null);
 
-const required = computed(() => (templateData.value.validator as Validator)?.required);
+const required = computed(() => templateData.value.validator?.required);
 const isDisabled = computed(() => templateData.value.disabled as boolean);
 const isReadOnly = computed(() => templateData.value.readonly as boolean);
 const showErrors = computed(

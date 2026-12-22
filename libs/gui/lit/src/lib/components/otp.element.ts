@@ -1,4 +1,5 @@
 import type { InputWidget, WithWidget } from '@golemui/core';
+import type { StringValidator } from '@golemui/gui-validators';
 import { InputWidgetAdapter, type LitFormContext, formContext, inputContext } from '@golemui/lit';
 import type { OtpProps } from '@golemui/gui-shared/internals';
 import '@golemui/gui-components/otp';
@@ -17,7 +18,7 @@ export class OtpElement extends LitElement implements WithWidget {
   formContext!: LitFormContext<any>;
 
   @provide({ context: inputContext })
-  adapter = new InputWidgetAdapter<string, OtpProps>();
+  adapter = new InputWidgetAdapter<string, OtpProps, StringValidator>();
 
   subscriptions: Subscription[] = [];
 

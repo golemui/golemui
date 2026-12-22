@@ -3,8 +3,12 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   formEventNames,
   widgetErrors,
+  type ControlTemplateData,
+  type FormWidget,
+  type InputWidget,
   type State,
   type Uid,
+  type Validator,
   type WidgetError,
   type WidgetErrors,
   type WidgetViewModel,
@@ -112,5 +116,45 @@ describe('the types of the errors of the widgets', () => {
     expectTypeOf(createWidgetErrorLogger).returns.toEqualTypeOf<(errors: WidgetErrors) => void>();
 
     expect(noWidgetErrorSource.get('title')).toBeUndefined();
+  });
+});
+
+describe('the type of the validator that a widget reads', () => {
+  type LengthValidator = { required?: boolean; maxLength?: number };
+
+  it('names only the rule `required`', () => {
+    expectTypeOf<Validator>().toEqualTypeOf<{ required?: boolean }>();
+    expectTypeOf<ControlTemplateData<string>['validator']>().toEqualTypeOf<Validator | undefined>();
+
+    const templateData: ControlTemplateData<string> = { validator: { required: true } };
+    expect(templateData.validator?.required).toBe(true);
+    // @ts-expect-error the name of the rule is wrong
+    expect(templateData.validator?.requried).toBeUndefined();
+  });
+
+  it('can be the type of another set of validators', () => {
+    expectTypeOf<ControlTemplateData<string, LengthValidator>['validator']>().toEqualTypeOf<
+      LengthValidator | undefined
+    >();
+  });
+
+  it('does not limit the validator of a form definition', () => {
+    const isIban = (value: unknown) => typeof value === 'string';
+    const withOtherRules: InputWidget<string> = {
+      uid: 'iban',
+      kind: 'input',
+      type: 'textinput',
+      path: 'iban',
+      validator: { rule: 'iban', check: isIban },
+    };
+    const inLayout: FormWidget = {
+      uid: 'group',
+      kind: 'layout',
+      type: 'grid',
+      children: [withOtherRules],
+    };
+
+    expectTypeOf<InputWidget<string>['validator']>().toBeAny();
+    expect(inLayout.children).toEqual([withOtherRules]);
   });
 });

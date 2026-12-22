@@ -1,4 +1,5 @@
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
+import type { StringValidator } from '@golemui/gui-validators';
 import { useInputWidget } from '@golemui/react';
 import type { OtpProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
@@ -7,9 +8,11 @@ import '../styles.scss';
 
 export function Otp(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string>;
-  const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<string, OtpProps>(
-    widget,
-  );
+  const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<
+    string,
+    OtpProps,
+    StringValidator
+  >(widget);
   const { value, errors, touched } = templateData;
 
   const handleInput = useCallback(
@@ -20,9 +23,9 @@ export function Otp(widgetInstance: WithWidget) {
   const label = templateData.label as string;
   const isDisabled = templateData.disabled as boolean;
   const isReadonly = templateData.readonly as boolean;
-  const isRequired = (templateData.validator as Validator)?.required;
+  const isRequired = templateData.validator?.required;
   // The code is as long as the validator's exactLength, which makes a partial code invalid.
-  const length = (templateData.validator as Validator)?.exactLength;
+  const length = templateData.validator?.exactLength;
 
   return (
     <div className="gui-otp gui-field">

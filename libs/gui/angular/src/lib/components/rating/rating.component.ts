@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { InputWidgetAdapter } from '@golemui/angular';
 import type { InputWidget, WithWidget } from '@golemui/core';
+import type { NumberValidator } from '@golemui/gui-validators';
 import type { RatingProps } from '@golemui/gui-shared/internals';
 import '@golemui/gui-components/rating';
 import { deferHydrationAttr } from '../../utils/defer-hydration';
@@ -25,7 +26,8 @@ import { deferHydrationAttr } from '../../utils/defer-hydration';
 })
 export class RatingComponent implements OnInit, OnDestroy, WithWidget {
   widget!: InputWidget<number>;
-  protected adapter: InputWidgetAdapter<number, RatingProps> = inject(InputWidgetAdapter);
+  protected adapter: InputWidgetAdapter<number, RatingProps, NumberValidator> =
+    inject(InputWidgetAdapter);
   protected readonly deferHydration = deferHydrationAttr();
 
   ngOnInit(): void {

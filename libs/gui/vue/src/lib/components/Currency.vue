@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/vue';
 import type { CurrencyProps } from '@golemui/gui-shared/internals';
 import { computed } from 'vue';
@@ -13,7 +13,7 @@ const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<
 >(widget);
 
 const handleInput = (e: Event) => onValueChanged((e as CustomEvent).detail.value);
-const required = computed(() => (templateData.value.validator as Validator)?.required);
+const required = computed(() => templateData.value.validator?.required);
 // Vue writes 0 into a custom element property that currently holds a number when the bound
 // value is undefined. gui-currency reads NaN as "no value", so pass that instead.
 const elementValue = computed(() => templateData.value.value ?? Number.NaN);
