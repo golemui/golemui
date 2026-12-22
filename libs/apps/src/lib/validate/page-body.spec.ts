@@ -160,6 +160,28 @@ describe('widgetsOf', () => {
     ]);
   });
 
+  it('gives each widget in the row of a repeater the first row of each repeater around it', () => {
+    const { pageBody } = decode(PAGE_BODY);
+    const widgets = pageBody === undefined ? [] : widgetsOf(pageBody);
+    const row = { declaredItemPath: 'lines.items', itemPath: 'lines.0', index: 0 };
+    const innerRow = {
+      declaredItemPath: 'lines.items.taxes.items',
+      itemPath: 'lines.0.taxes.0',
+      index: 0,
+    };
+    expect(widgets.map((placed) => placed.rows)).toStrictEqual([
+      [],
+      [],
+      [],
+      [],
+      [row],
+      [row],
+      [row],
+      [row, innerRow],
+      [],
+    ]);
+  });
+
   it.each(['lines..all', '', '{{ $form.key }}', 'lines.__proto__'])(
     'gives no start of the paths for the row of a repeater with the path "%s"',
     (path) => {
@@ -169,6 +191,7 @@ describe('widgetsOf', () => {
       });
       const widgets = pageBody === undefined ? [] : widgetsOf(pageBody);
       expect(widgets.map((placed) => placed.rowPathStart)).toStrictEqual([undefined, undefined]);
+      expect(widgets.map((placed) => placed.rows)).toStrictEqual([[], []]);
     },
   );
 
@@ -186,6 +209,38 @@ describe('widgetsOf', () => {
       'lines.items.',
       undefined,
     ]);
+  });
+
+  it('gives only the rows around a repeater whose path has a fault', () => {
+    const repeaterWith = (path: string, children: unknown[]) => {
+      const template = { kind: 'layout', type: 'grid', children };
+      return { kind: 'input', type: 'repeater', path, props: { template } };
+    };
+    const innermost = repeaterWith('lines.items..taxes.items.parts', []);
+    const { pageBody } = decode({
+      body: [repeaterWith('lines', [repeaterWith('lines.items..taxes', [innermost])])],
+    });
+    const widgets = pageBody === undefined ? [] : widgetsOf(pageBody);
+    const rowOfLines = { declaredItemPath: 'lines.items', itemPath: 'lines.0', index: 0 };
+    expect(widgets.map((placed) => placed.rows)).toStrictEqual([
+      [],
+      [rowOfLines],
+      [rowOfLines],
+      [rowOfLines],
+      [rowOfLines],
+      [rowOfLines],
+    ]);
+  });
+
+  it('gives no row for a repeater in the row of a repeater whose path has a fault', () => {
+    const template = { kind: 'layout', type: 'grid', children: [] };
+    const inner = { kind: 'input', type: 'repeater', path: 'taxes', props: { template } };
+    const rowTemplate = { kind: 'layout', type: 'grid', children: [inner] };
+    const { pageBody } = decode({
+      body: [{ kind: 'input', type: 'repeater', path: '', props: { template: rowTemplate } }],
+    });
+    const widgets = pageBody === undefined ? [] : widgetsOf(pageBody);
+    expect(widgets.map((placed) => placed.rows)).toStrictEqual([[], [], [], []]);
   });
 
   it('starts each pointer at the base pointer', () => {

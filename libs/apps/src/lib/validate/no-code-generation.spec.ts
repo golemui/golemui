@@ -61,10 +61,12 @@ describe('the entry @golemui/apps/validator without runtime code generation', ()
       expect(validResult).toEqual({ ok: true, value: report.pageBodies[0], issues: [] });
       expect(wrongResult.ok).toBe(false);
       expect(wrongResult.issues.map((issue) => [issue.code, issue.path])).toEqual([
+        ['ROOT_NOT_ALLOWED', '/states/late'],
         ['INVALID_VALUE', '/body/0/props/min'],
         ['INVALID_VALUE', '/body/0/props/size'],
         ['INVALID_VALUE', '/body/0/props/step'],
         ['INVALID_VALUE', '/body/0/props/presets/0/time'],
+        ['INVALID_EXPRESSION', '/body/0/label'],
       ]);
       // The child process gives the same results as a process that allows code generation.
       expect(report.results).toEqual(
@@ -87,10 +89,12 @@ describe('the entry @golemui/apps/validator without runtime code generation', ()
         ['UNKNOWN_VALIDATOR', '/pages/slots/body/0/validator/before'],
         ['DUPLICATE_ROUTE', '/pages/otherSlot/path'],
         ['INVALID_VALUE', '/pages/week/path'],
+        ['UNKNOWN_FUNCTION', '/pages/week/title'],
         ['INVALID_TYPE', '/handlers/book/0/args/seats'],
         ['INVALID_VALUE', '/handlers/book/0/args/room'],
         ['MISSING_KEY', '/handlers/book/0/args/start'],
         ['UNKNOWN_APP_KEY', '/handlers/book/1/path'],
+        ['ROOT_NOT_ALLOWED', '/handlers/book/1/value'],
         ['MISSING_KEY', '/handlers/book/2/params/id'],
       ]);
       // The child process gives the same results as a process that allows code generation.

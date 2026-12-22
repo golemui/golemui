@@ -36,7 +36,8 @@ export default defineConfig(() => ({
       fileName: (_format, entryName) => `${entryName}.js`,
     },
     rollupOptions: {
-      external: [],
+      // The package imports the expression check of core, and does not hold a copy of it.
+      external: ['@golemui/core', /^@golemui\/core\/.+/],
     },
   },
   test: {

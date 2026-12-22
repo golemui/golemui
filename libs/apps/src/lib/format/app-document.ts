@@ -57,6 +57,7 @@ export type AppPage = {
 
 /** A dialog: a body with no route. A step with the effect `openDialog` opens it. */
 export type AppDialog = {
+  /** The title of the dialog. It can hold `{{ }}` expressions. */
   title?: string;
   /** The sources that the dialog reads as `$sources`. */
   uses?: SourceReference[];
@@ -103,7 +104,10 @@ export type AppDocument = {
   formatVersion: AppFormatVersion;
   /** The page that the app shows when the address matches no page. */
   start: PageReference;
-  /** The state of the app with its first values. Expressions read it as `$app`. */
+  /**
+   * The state of the app with its first values. Expressions read it as `$app`. The values are
+   * data: nothing evaluates a `{{ }}` in them.
+   */
   app?: { [key: string]: JsonValue };
   sources?: { [id: string]: AppSource };
   handlers?: { [id: string]: AppHandler };

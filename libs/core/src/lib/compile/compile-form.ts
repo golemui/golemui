@@ -5,7 +5,8 @@ import { expandStateExpressions } from '../store/reducers/calculate-current-stat
 import { hasWhen } from '../store/reducers/utils.js';
 import { type ExpressionPolicy } from '../utils/check-expression.js';
 import { isPlainObject } from '../utils/object.js';
-import { isRepeaterWidget, ITEMS_TOKEN, type RepeaterTemplateWidget } from '../utils/repeater.js';
+import { isRepeaterWidget, type RepeaterTemplateWidget } from '../utils/repeater.js';
+import { ITEMS_TOKEN } from '../utils/row-text.js';
 import { compileFormExpression, compileRowCondition, type RowLevel } from './compile-expression.js';
 import {
   compileCoreFields,

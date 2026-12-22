@@ -2,6 +2,7 @@ import type { AppCatalog } from '../catalog/app-catalog.js';
 import type { DecodeContext, Decoder, ObjectRules, Place } from '../decode/decoders.js';
 import {
   arrayOf,
+  decodeBoolean,
   decodeKeys,
   decodeString,
   didYouMean,
@@ -11,6 +12,7 @@ import {
   rejectType,
   reportedIssues,
   reportWrongValue,
+  required,
   ROOT_PLACE,
   strictObject,
 } from '../decode/decoders.js';
@@ -20,6 +22,7 @@ import { childPointer } from '../decode/json-pointer.js';
 import type { AppIssue } from '../issues/app-issue.js';
 import type { CompiledPatterns } from './check-shape.js';
 import { decodeCatalog, decodeEventName } from './decode-catalog.js';
+import { FORM_ROOTS } from './expression-scope.js';
 import type { HostEvents, ValidatorTypes } from './validation.js';
 
 /** A catalog that passed its check, with what the validator keeps for it between two calls. */
@@ -37,6 +40,19 @@ export type CheckedCatalog = {
 /** The requests of the host. Each one can have a JSON Schema for its args. */
 export type DeclaredRequests = { readonly [id: string]: { readonly args?: PlainObject } };
 
+/** One arg of a function of the host. */
+export type DeclaredArg = {
+  /** The name of the arg, for a message. */
+  name: string;
+  /** The JSON Schema of the arg. */
+  schema: PlainObject;
+  /** `true` for an arg that a call can leave out. */
+  optional?: boolean;
+};
+
+/** The functions of the host. Each one can declare its args, in the order of a call. */
+export type DeclaredFunctions = { readonly [name: string]: { readonly args?: DeclaredArg[] } };
+
 /** The options that the validator of a page body and the validator of a document share. */
 export type CheckedOptions = {
   checkedCatalog: CheckedCatalog;
@@ -46,6 +62,8 @@ export type CheckedOptions = {
   hostEvents: HostEvents | undefined;
   /** `undefined` when the host gave no list of its validator types. */
   validators: ValidatorTypes | undefined;
+  /** `undefined` when the host gave no list of its functions. */
+  functions: DeclaredFunctions | undefined;
 };
 
 /** The options of both functions, as a caller wrote them. */
@@ -54,7 +72,9 @@ type WrittenOptions = {
   allowedWidgets?: unknown;
   hostEvents?: unknown;
   validators?: unknown;
+  functions?: unknown;
   requests?: unknown;
+  scopeRoots?: unknown;
 };
 
 const FINDER = 'check of the options';
@@ -63,8 +83,15 @@ const ALLOWED_WIDGETS_PLACE: Place = { pointer: '', name: 'option "allowedWidget
 const HOST_EVENTS_PLACE: Place = { pointer: '', name: 'option "hostEvents"' };
 const VALIDATORS_PLACE: Place = { pointer: '', name: 'option "validators"' };
 const REQUESTS_PLACE: Place = { pointer: '', name: 'option "requests"' };
+const FUNCTIONS_PLACE: Place = { pointer: '', name: 'option "functions"' };
+const SCOPE_ROOTS_PLACE: Place = { pointer: '', name: 'option "scopeRoots"' };
+const SCOPE_ROOT_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const SCOPE_ROOT_EXPECTED = 'a name with no "$", such as "meta"';
+const ADDED_ROOT_EXPECTED = 'a name that the host adds to the form';
 /** The keys of the options that both functions take. */
-const SHARED_OPTIONS = ['catalog', 'allowedWidgets', 'hostEvents', 'validators'];
+const SHARED_OPTIONS = ['catalog', 'allowedWidgets', 'hostEvents', 'validators', 'functions'];
+/** Each of these keys is an option of one function. The type of the other one forbids a value. */
+const OPTIONS_OF_ONE_FUNCTION = ['requests', 'scopeRoots'];
 
 // The key is the catalog object of the host, so a catalog that the host drops is not kept.
 const checkedCatalogs = new WeakMap<object, CheckedCatalog>();
@@ -105,6 +132,27 @@ const decodeRequests = mapOf(
   }),
 );
 
+const decodeDeclaredArg = strictObject<DeclaredArg>({
+  expected: 'an object',
+  owner: 'an arg',
+  shape: {
+    name: required(decodeString),
+    schema: required(decodeArgsSchema),
+    optional: optional(decodeBoolean),
+  },
+});
+
+const decodeFunctions = mapOf(
+  'function',
+  strictObject<{ args?: DeclaredArg[] }>({
+    expected: 'an object',
+    owner: 'a function',
+    shape: { args: optional(arrayOf('arg', decodeDeclaredArg)) },
+  }),
+);
+
+const decodeScopeRoots = arrayOf('scope root', decodeString);
+
 function faultOf(subject: string, functionName: string, issues: readonly AppIssue[]): TypeError {
   const faults = issues.map((issue) => `- at "${issue.path}": ${issue.message}`);
   return new TypeError(`Invalid ${subject} of ${functionName}.\n${faults.join('\n')}`);
@@ -120,7 +168,8 @@ function faultOfOption(
 
 /**
  * Checks that the options are an object with no key beside the allowed ones. So a typing
- * mistake in the name of an option gets a message.
+ * mistake in the name of an option gets a message. The option of the other function can have the
+ * value `undefined`.
  *
  * @param options - The options of the call.
  * @param allowedKeys - The keys that the function takes.
@@ -139,7 +188,11 @@ function checkKeysOfOptions(
     const shape = Object.fromEntries(allowedKeys.map((key) => [key, optional(acceptEachValue)]));
     const rules = { shape } as ObjectRules<PlainObject>;
     // An object of a class is also accepted: only the keys that `Object.keys` lists are read.
-    decodeKeys(options as PlainObject, ROOT_PLACE, context, OPTIONS_OWNER, rules);
+    const keys = Object.entries(options).filter(([key, value]) => {
+      // TypeScript accepts `undefined` for a key that a type forbids with `never`.
+      return value !== undefined || !OPTIONS_OF_ONE_FUNCTION.includes(key);
+    });
+    decodeKeys(Object.fromEntries(keys), ROOT_PLACE, context, OPTIONS_OWNER, rules);
   }
   if (context.issueCount > 0) {
     throw faultOf('options', functionName, reportedIssues(context, FINDER));
@@ -286,9 +339,56 @@ function checkedMap<Entry>(
   return entries;
 }
 
+/** A call gives its args by their position, so it cannot leave out an arg before another arg. */
+function reportArgsAfterOptionalArg(functions: DeclaredFunctions, context: DecodeContext): void {
+  for (const [name, { args }] of Object.entries(functions)) {
+    const argsPointer = childPointer(childPointer(FUNCTIONS_PLACE.pointer, name), 'args');
+    let hasOptionalArg = false;
+    (args ?? []).forEach((arg, index) => {
+      if (arg.optional === true) {
+        hasOptionalArg = true;
+        return;
+      }
+      if (hasOptionalArg) {
+        const place = { pointer: childPointer(argsPointer, index), name: `arg at index ${index}` };
+        const hint = ' A call cannot leave out an arg that stands before another arg.';
+        const got = 'an arg that is not optional';
+        const expected = 'an optional arg, because an arg before it is optional';
+        reportWrongValue(context, 'INVALID_VALUE', place, expected, got, hint);
+      }
+    });
+  }
+}
+
+/**
+ * Checks the option `functions`: an object with one object for each function of the host. The
+ * key `args` of a function lists its args in the order of a call. The key `schema` of an arg is
+ * a JSON Schema object, which the function does not copy.
+ *
+ * @param functions - The option.
+ * @param functionName - The name of the function of the validator, for the message.
+ * @returns A copy of the functions, or `undefined` when the host gave none.
+ * @throws A `TypeError` that lists the faults of the option.
+ */
+function checkedFunctions(functions: unknown, functionName: string): DeclaredFunctions | undefined {
+  if (functions === undefined) {
+    return undefined;
+  }
+  const context = newDecodeContext();
+  const declared = decodeFunctions(functions, FUNCTIONS_PLACE, context);
+  if (declared !== undefined) {
+    reportArgsAfterOptionalArg(declared, context);
+  }
+  if (declared === undefined || context.issueCount > 0) {
+    throw faultOfOption('functions', functionName, reportedIssues(context, FINDER));
+  }
+  return declared;
+}
+
 /**
  * Checks the options that the validator of a page body and the validator of a document share:
- * the keys of the options, then `catalog`, `allowedWidgets`, `hostEvents` and `validators`.
+ * the keys of the options, then `catalog`, `allowedWidgets`, `hostEvents`, `validators` and
+ * `functions`.
  *
  * @param options - The options of the call.
  * @param otherKeys - The keys that the function takes beside the shared ones.
@@ -317,7 +417,62 @@ export function checkedOptionsOf(
       'validators',
       functionName,
     ),
+    functions: checkedFunctions(written.functions, functionName),
   };
+}
+
+/** Gives the words for a wrong name of a scope root, or `undefined` for a right one. */
+function faultOfScopeRoot(name: string): { expected: string; hint: string } | undefined {
+  const nameWithNoSign = name.replace(/^\$+/, '');
+  if (FORM_ROOTS.includes(`$${nameWithNoSign}`)) {
+    const hint = ` Each form already has $${nameWithNoSign}, so leave this name out of the list.`;
+    return { expected: ADDED_ROOT_EXPECTED, hint };
+  }
+  if (SCOPE_ROOT_PATTERN.test(name)) {
+    return undefined;
+  }
+  const hint = SCOPE_ROOT_PATTERN.test(nameWithNoSign)
+    ? ` Write ${JSON.stringify(nameWithNoSign)}.`
+    : '';
+  return { expected: SCOPE_ROOT_EXPECTED, hint };
+}
+
+/**
+ * Checks the option `scopeRoots`: a list of the names of the scope roots that the host gives to
+ * a page body, each with no `$`. A name that each form has, such as `form`, is a fault.
+ *
+ * @param scopeRoots - The option.
+ * @param functionName - The name of the function, for the message.
+ * @returns The names, or `undefined` when the host gave no list.
+ * @throws A `TypeError` that lists the faults of the option.
+ * @example
+ * checkedScopeRoots(['meta'], 'validatePageBody'); // ['meta']
+ */
+export function checkedScopeRoots(
+  scopeRoots: unknown,
+  functionName: string,
+): readonly string[] | undefined {
+  if (scopeRoots === undefined) {
+    return undefined;
+  }
+  const context = newDecodeContext();
+  const names = decodeScopeRoots(scopeRoots, SCOPE_ROOTS_PLACE, context);
+  (names ?? []).forEach((name, index) => {
+    const fault = faultOfScopeRoot(name);
+    if (fault === undefined) {
+      return;
+    }
+    const place = {
+      pointer: childPointer(SCOPE_ROOTS_PLACE.pointer, index),
+      name: `scope root at index ${index}`,
+    };
+    const got = describeValue(name);
+    reportWrongValue(context, 'INVALID_VALUE', place, fault.expected, got, fault.hint);
+  });
+  if (names === undefined || context.issueCount > 0) {
+    throw faultOfOption('scopeRoots', functionName, reportedIssues(context, FINDER));
+  }
+  return names;
 }
 
 /**

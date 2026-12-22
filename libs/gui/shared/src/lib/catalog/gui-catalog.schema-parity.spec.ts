@@ -86,10 +86,11 @@ const deepestNamedShape = 2;
 const oneTemplatePattern = /^\{\{(?:[^}]|\}[^}])*\}\}$/;
 
 /**
- * Texts that are exactly one `{{ }}`: the shortest one and a long one too, because a limit for the
- * length of a text can reject only some of them.
+ * Texts that are exactly one `{{ }}`: a short one and a long one too, because a limit for the
+ * length of a text can reject only some of them. Each one holds an expression that a form
+ * accepts, so the long one is below the 400 characters of one expression.
  */
-const oneTemplateTexts = ['{{}}', '{{ $form.value }}', `{{ ${'$form.value + '.repeat(100)}1 }}`];
+const oneTemplateTexts = ['{{1}}', '{{ $form.value }}', `{{ '${'x'.repeat(390)}' }}`];
 
 /**
  * A row template of a repeater that the schema files accept. The path of its input is below

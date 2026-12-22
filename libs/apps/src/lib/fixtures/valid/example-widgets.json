@@ -135,9 +135,7 @@
               "props": {
                 "text": "Link to this product",
                 "page": "pages.product",
-                "params": {
-                  "id": "{{ $route.params.id }}"
-                }
+                "params": "{{ ({ id: $route.params.id }) }}"
               }
             }
           ]

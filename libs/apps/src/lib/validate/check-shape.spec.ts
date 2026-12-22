@@ -2,7 +2,7 @@ import Ajv2020 from 'ajv/dist/2020';
 import { describe, expect, it } from 'vitest';
 import type { AppPropShape } from '../catalog/app-catalog';
 import type { NamedShapes, ShapeProblem } from './check-shape';
-import { fitsShape, reportShapeProblems } from './check-shape';
+import { allowsSomeText, fitsShape, reportShapeProblems } from './check-shape';
 
 const MENU_ITEM: AppPropShape = {
   type: 'object',
@@ -1266,6 +1266,36 @@ const PARITY_VALUES: readonly unknown[] = [
   { label: 'a', child: 'b' },
 ];
 
+describe('allowsSomeText', () => {
+  const namedShapes: NamedShapes = { name: { type: 'string' }, size: { type: 'integer' } };
+
+  it.each<[AppPropShape]>([
+    [{}],
+    [{ type: 'string', pattern: '^[0-9]+$', maxLength: 2 }],
+    [{ type: ['number', 'string'] }],
+    [{ enum: [1, 'auto'] }],
+    [{ const: 'auto' }],
+    [{ anyOf: [{ type: 'number' }, { enum: ['auto'] }] }],
+    [{ $ref: '#/$defs/name' }],
+    [{ anyOf: [{ $ref: '#/$defs/size' }, { $ref: '#/$defs/name' }] }],
+  ])('says yes for %j', (shape) => {
+    expect(allowsSomeText(shape, namedShapes)).toBe(true);
+  });
+
+  it.each<[AppPropShape]>([
+    [{ type: 'number' }],
+    [{ type: ['array', 'object', 'null'] }],
+    [{ enum: [1, null] }],
+    [{ const: true }],
+    [{ type: 'string', enum: [1] }],
+    [{ anyOf: [{ type: 'number' }, { type: 'boolean' }] }],
+    [{ $ref: '#/$defs/size' }],
+    [{ type: 'string', $ref: '#/$defs/size' }],
+  ])('says no for %j', (shape) => {
+    expect(allowsSomeText(shape, namedShapes)).toBe(false);
+  });
+});
+
 describe('the shape checker and a JSON Schema validator', () => {
   // `ownProperties` makes Ajv read only the own keys of a value, as JSON Schema says. The two
   // strict rules that are off refuse a shape with a keyword for a type and no `type`, and a
@@ -1290,6 +1320,18 @@ describe('the shape checker and a JSON Schema validator', () => {
       }
     },
   );
+
+  it('allow some text for each shape that a text fits', () => {
+    const texts = PARITY_VALUES.filter((value) => typeof value === 'string');
+    const shapesOfTexts = PARITY_SHAPES.filter((shape) => {
+      return texts.some((text) => fitsShape(text, shape, NAMED_SHAPES, new Map()));
+    });
+
+    expect(shapesOfTexts.length).toBeGreaterThan(5);
+    for (const shape of shapesOfTexts) {
+      expect(allowsSomeText(shape, NAMED_SHAPES), JSON.stringify(shape)).toBe(true);
+    }
+  });
 
   it('has a value that fits and a value that does not fit for each shape but the empty one', () => {
     for (const shape of PARITY_SHAPES.slice(1)) {

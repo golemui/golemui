@@ -2,7 +2,8 @@
  * Checks two page bodies and two app documents with the exports of `@golemui/apps/validator`,
  * and prints the inputs and the results as JSON. `validate/no-code-generation.spec.ts` runs it
  * in a child process with `--disallow-code-generation-from-strings`. With that V8 setting,
- * `eval` and `new Function` throw an EvalError, as in a runtime that forbids them.
+ * `eval` and `new Function` throw an EvalError, as in a runtime that forbids them. The inputs
+ * hold expressions, so the run also proves that the check of an expression generates no code.
  */
 import type { AppCatalog } from '../src/index';
 import type { ValidateAppDocumentOptions } from '../src/validator';
@@ -48,6 +49,7 @@ const validPageBody = {
       kind: 'input',
       type: 'timeinput',
       path: 'start',
+      label: 'Start on {{ $form.days.map((day) => day.name).join(", ") }}',
       props: {
         min: '08:00',
         size: 'small',
@@ -60,11 +62,13 @@ const validPageBody = {
 };
 
 const wrongPageBody = {
+  states: { late: 'hour > 20' },
   body: [
     {
       kind: 'input',
       type: 'timeinput',
       path: 'start',
+      label: 'Start on {{ $form.day. }}',
       props: {
         min: '8 am',
         size: 'huge',
@@ -77,10 +81,12 @@ const wrongPageBody = {
 
 const pageBodies = [validPageBody, wrongPageBody];
 
-// The documents run the rules of a page path, of the args of a request and of the references.
+// The documents run the rules of a page path, of the args of a request, of the references and
+// of the expressions.
 const documentOptions: ValidateAppDocumentOptions = {
   catalog,
   validators: { time: { rules: ['after'] } },
+  functions: { today: {} },
   requests: {
     'slots.book': {
       args: {
@@ -106,7 +112,7 @@ const validDocument = {
         effect: 'request',
         id: 'booked',
         request: 'requests.slots.book',
-        args: { start: '{{ $form.start }}', seats: 2, room: 'north' },
+        args: { start: '{{ $event.data.start }}', seats: 2, room: 'north' },
       },
       { effect: 'set', path: 'app.lastBooked', value: '{{ $results.booked.id }}' },
       { effect: 'navigate', page: 'pages.slot', params: { id: '{{ $results.booked.id }}' } },
@@ -115,6 +121,7 @@ const validDocument = {
   pages: {
     slots: {
       path: '/slots',
+      title: 'Slots of {{ $fn.today() }}',
       on: { submit: 'handlers.book' },
       body: [
         {
@@ -140,7 +147,7 @@ const wrongDocument = {
         request: 'requests.slots.book',
         args: { seats: 'two', room: 'west' },
       },
-      { effect: 'set', path: 'app.lastBook', value: 1 },
+      { effect: 'set', path: 'app.lastBook', value: '{{ $form.start }}' },
       { effect: 'navigate', page: 'pages.slot' },
     ],
   },
@@ -159,7 +166,7 @@ const wrongDocument = {
     },
     slot: { path: '/slots/:id', body: [] },
     otherSlot: { path: '/slots/:key', body: [] },
-    week: { path: '/week of slots', body: [] },
+    week: { path: '/week of slots', title: 'Week {{ $fn.week() }}', body: [] },
   },
 };
 

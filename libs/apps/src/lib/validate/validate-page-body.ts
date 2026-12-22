@@ -2,7 +2,8 @@ import type { AppCatalog } from '../catalog/app-catalog.js';
 import { newDecodeContext, reportedIssues, ROOT_PLACE } from '../decode/decoders.js';
 import type { AppResult } from '../issues/app-issue.js';
 import { checkSurface, sharedRulesOf } from './check-surface.js';
-import { checkedOptionsOf } from './checked-options.js';
+import { checkedOptionsOf, checkedScopeRoots } from './checked-options.js';
+import { pageBodyScope } from './expression-scope.js';
 import type { AppPageBody } from './page-body.js';
 import { decodePageBody } from './page-body.js';
 import type { Surface } from './validation.js';
@@ -52,14 +53,68 @@ export type ValidatePageBodyOptions = {
    * The validator types of the host. The `type` of a validator of an input is one of them. A
    * type with a list `rules` takes only those keys beside `type`, so the list has every key that
    * the type can have, also `required`. A type with no list takes every key. The function does
-   * not read the value of a rule, so it does not check a validator inside another validator. With
-   * no `validators`, the function checks no validator.
+   * not compare the value of a rule, so it does not check a validator inside another validator.
+   * With no `validators`, the function checks no name of a type and of a rule. It checks the
+   * expressions of a validator in each case.
    *
    * @example
    * // `{ type: 'custom', vat: true }` passes, and `{ type: 'custom', iban: true }` does not.
    * const validators = { string: {}, number: {}, custom: { rules: ['required', 'vat'] } };
    */
   validators?: { readonly [type: string]: { readonly rules?: readonly string[] } };
+  /**
+   * The functions of the host, which an expression calls as `$fn.<name>(...)`. With the list,
+   * each name after `$fn.` is one of them. With no `functions`, the function checks no name of a
+   * function.
+   *
+   * The key `args` of a function lists its args in their order. A call gives one value for each
+   * arg, and it can leave out optional args at the end. So an optional arg stands after the args
+   * that are not optional. An arg that the expression writes out, such as `'EUR'` or `[1, 2]`,
+   * fits the JSON Schema of the arg. The function checks the rules of `type`, `enum`,
+   * `properties`, `required`, `items` and `additionalProperties`, and of `nullable` from OpenAPI
+   * 3.0. An arg that the expression reads or computes passes. A function with no `args` gets no
+   * check of its calls.
+   *
+   * @example
+   * // `$fn.format($form.total, 'EUR')` passes. `$fn.format($form.total, 2)` and `$fn.format()`
+   * // are issues, and so is `$fn.todays()`.
+   * const functions = {
+   *   today: {},
+   *   format: {
+   *     args: [
+   *       { name: 'value', schema: { type: 'number' } },
+   *       { name: 'currency', schema: { type: 'string' }, optional: true },
+   *     ],
+   *   },
+   * };
+   */
+  functions?: {
+    readonly [name: string]: {
+      readonly args?: readonly {
+        readonly name: string;
+        readonly schema: object;
+        readonly optional?: boolean;
+      }[];
+    };
+  };
+  /**
+   * The names that the host adds to the scope of the form, each with no `$`. An expression reads
+   * the name `meta` as `$meta`. With the list, an expression reads only `$form`, `$errors`,
+   * `$formIsInvalid`, `$fn`, `$log`, the names of the list, and `$item` and `$index` in the row
+   * template of a repeater. With no `scopeRoots`, the function checks no name that starts with
+   * `$`, except `$item` and `$index` outside a row template. Pass an empty list for a form with
+   * no added name. A name that each form has, such as `form`, is a fault.
+   *
+   * @example
+   * // `{{ $meta.user }}` passes, and `{{ $app.user }}` is an issue.
+   * const scopeRoots = ['meta'];
+   */
+  scopeRoots?: readonly string[];
+  /**
+   * Not an option of this function: a page body names no request. The function throws when this key
+   * has a value. The type refuses the options of `validateAppDocument` that have it.
+   */
+  requests?: never;
 };
 
 /**
@@ -89,10 +144,32 @@ export type ValidatePageBodyOptions = {
  * - The `type` of a validator is a validator type of the host, and each other key of the
  *   validator is a rule of that type. A `type` that is exactly one `{{ }}` gets no check, and
  *   neither do its rules.
+ * - An expression passes the check of a form in its strict policy. It parses, it has at most 400
+ *   characters, 80 nodes and a depth of 30, and it calls only `$fn.<name>(...)`, `$log(...)` and
+ *   the allowed methods. It is not empty, and each `{{` has its `}}`. Nothing after a `;`, or
+ *   after the `:` of `a ? b :`, is an issue, because the empty part is always `undefined`.
+ * - An expression stands in a `{{ }}` of `label` and of a text of `props`, in a `validator` or a
+ *   first-level value of one that is exactly one `{{ }}`, and in a first-level param of a
+ *   translation that starts with a scope root. The `when` of `include`, `exclude`, `disabled` and
+ *   `readonly` and a value of `states` are one expression with no braces that can give `true` or
+ *   `false`.
+ * - A form reads the expression of a state in parentheses, and it joins a state such as
+ *   `register:adult` with the state `register` as `(...) && (...)`. That text passes the check of
+ *   a form too, so a state has at most 398 characters.
+ * - In the row template of a repeater, a form writes the index of the row into a `when`, as in
+ *   `$form.lines[0].qty` for `$form.lines.items.qty`. That text passes the check of a form too.
+ * - Each other text of a widget holds no `{{`, because a form does not evaluate it: a text inside
+ *   a list or an object of a prop, `defaultValue`, and the other texts of a validator and of a
+ *   translation. A form gives the `default` of a translation unchanged to the translator of the
+ *   host. So `default` can hold a `{{ }}` with no name that starts with `$`, such as `{{name}}`.
+ * - An expression reads only names that start with `$`, and the parameters of its arrow
+ *   functions. Only a widget in the row template of a repeater reads `$item` and `$index`. With
+ *   `scopeRoots`, each name is a scope root of the form.
+ * - With `functions`, a name after `$fn.` is a function of the host, and a call gives the args
+ *   that the function declares.
  *
- * The function does not check an expression and does not check a `{{ }}` template. A catalog says
- * nothing about the value of `defaultValue` and the number of `children`, so the function does
- * not check them.
+ * The function does not evaluate an expression. A catalog says nothing about the type of a
+ * `defaultValue` and the number of `children`, so the function does not check them.
  *
  * @param pageBody - JSON that nobody checked: an object with `body` and an optional `states`.
  * @param options - The catalog and what the host allows.
@@ -112,13 +189,16 @@ export function validatePageBody(
   pageBody: unknown,
   options: ValidatePageBodyOptions,
 ): AppResult<AppPageBody> {
-  const checkedOptions = checkedOptionsOf(options, [], FUNCTION_NAME);
+  const checkedOptions = checkedOptionsOf(options, ['scopeRoots'], FUNCTION_NAME);
+  const scopeRoots = checkedScopeRoots(options.scopeRoots, FUNCTION_NAME);
   const context = newDecodeContext();
   const decodedPageBody = decodePageBody(pageBody, ROOT_PLACE, context);
   if (decodedPageBody === undefined) {
     return { ok: false, issues: reportedIssues(context) };
   }
-  checkSurface(decodedPageBody, PAGE_BODY, sharedRulesOf(checkedOptions, context, undefined));
+  const expressions = pageBodyScope(context, checkedOptions.functions, scopeRoots);
+  const sharedRules = sharedRulesOf(checkedOptions, context, undefined);
+  checkSurface(decodedPageBody, PAGE_BODY, sharedRules, expressions);
   const issues = reportedIssues(context, 'validator');
   return context.errorCount > 0
     ? { ok: false, issues }

@@ -772,6 +772,20 @@ export function fitsShape(
 }
 
 /**
+ * Says if a shape can allow some text. It reads no limit, no pattern and no allowed value.
+ *
+ * @param shape - The shape. It must pass the check of a catalog.
+ * @param namedShapes - The named shapes of the catalog entry of the shape.
+ * @returns `false` when the shape refuses each text because of its type.
+ * @example
+ * allowsSomeText({ type: 'string', pattern: '^[0-9]+$' }, {}); // true
+ * allowsSomeText({ type: 'number' }, {}); // false
+ */
+export function allowsSomeText(shape: AppPropShape, namedShapes: NamedShapes): boolean {
+  return allowsJsonType(shape, 'string', newCheck(namedShapes, new Map(), undefined));
+}
+
+/**
  * Reports each reason why a value does not fit a shape, in the order of the value.
  *
  * A value gets the problems of the first group of keywords that it does not fit: its type, then

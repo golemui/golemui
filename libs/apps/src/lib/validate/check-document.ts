@@ -11,23 +11,35 @@ import { childPointer } from '../decode/json-pointer.js';
 import type { AppDialog, AppPage, AppSource } from '../format/app-document.js';
 import type { AppWidget } from '../format/app-widget.js';
 import { checkArgs } from './check-args.js';
+import type { Constant } from './check-constants.js';
+import { checkConstant } from './check-constants.js';
 import { LOAD_EVENT } from './check-events.js';
+import { checkTemplate } from './check-expression.js';
 import type { IdCollection } from './check-ids.js';
 import { checkId, checkIdsOf, isId } from './check-ids.js';
 import { hasForbiddenPart, NO_FORBIDDEN_NAME_EXPECTED } from './check-paths.js';
+import { isKeyOfPick } from './check-reads.js';
 import type { Collection, ReferenceUse } from './check-references.js';
 import { checkReference } from './check-references.js';
 import { checkedPathOf } from './check-routes.js';
 import { checkSteps } from './check-steps.js';
 import type { SharedRules } from './check-surface.js';
 import { checkSurface } from './check-surface.js';
+import { checkTemplatesOfValue } from './check-values.js';
 import type { DocumentRules } from './document-rules.js';
+import { sourceScope, surfaceScope, titleScope } from './expression-scope.js';
 import type { PlacedWidget } from './page-body.js';
 import type { Surface } from './validation.js';
 import { addSurfaceOfHandler, namesForHint, splitKeyInState, surfaceWords } from './validation.js';
 
 const PATH_EXPECTED = 'a path such as "/customers/:id"';
 const PICK_ITEM_EXPECTED = 'a key of the response with no dot, such as "name"';
+const APP_VALUES: Constant = {
+  pointer: childPointer('', 'app'),
+  pointerInValue: '',
+  ownerOf: () => '"app"',
+  hint: ' Nothing evaluates a {{ }} in "app", which is data. Write a computed value with a step "set".',
+};
 
 /** The id of the first page for each route key. */
 type PagesOfRoutes = Map<string, string>;
@@ -124,9 +136,10 @@ function checkUses(
   return sourceIds;
 }
 
-function checkDraft(page: AppPage, surface: Surface, rules: DocumentRules): void {
+/** Checks `draft.from` of a page, and gives the id of its source when the reference is right. */
+function checkDraft(page: AppPage, surface: Surface, rules: DocumentRules): string | undefined {
   if (page.draft === undefined) {
-    return;
+    return undefined;
   }
   const owner = surfaceWords(surface);
   const use: ReferenceUse = {
@@ -141,6 +154,20 @@ function checkDraft(page: AppPage, surface: Surface, rules: DocumentRules): void
   } else {
     rules.draftSources.add(sourceId);
   }
+  return sourceId;
+}
+
+/** Checks the `title` of a page or dialog: a text that can hold `{{ }}` parts. */
+function checkTitle(title: string | undefined, surface: Surface, rules: DocumentRules): void {
+  if (title === undefined) {
+    return;
+  }
+  const place = {
+    pointer: childPointer(surface.pointer, 'title'),
+    wordsOf: () => `"title" of ${surfaceWords(surface)}`,
+    isInRow: false,
+  };
+  checkTemplate(title, place, titleScope(surface, rules));
 }
 
 function isSubmitButton(widget: AppWidget): boolean {
@@ -215,11 +242,23 @@ function checkPages(sharedRules: SharedRules, rules: DocumentRules, ids: IdColle
     for (const sourceId of sourceIds) {
       rules.sourcesOfPages.add(sourceId);
     }
-    if (sourceIds.length < (page.uses ?? []).length) {
+    const hasWrongUse = sourceIds.length < (page.uses ?? []).length;
+    if (hasWrongUse) {
       rules.hasWrongSourceOfPage = true;
     }
-    checkDraft(page, surface, rules);
-    const { widgets, names } = checkSurface(page, surface, sharedRules);
+    const draftSourceId = checkDraft(page, surface, rules);
+    const hasWrongDraft = page.draft !== undefined && draftSourceId === undefined;
+    const idsOfSources = new Set(sourceIds);
+    if (draftSourceId !== undefined) {
+      idsOfSources.add(draftSourceId);
+    }
+    rules.sourcesOfSurface.set(surface, {
+      ids: idsOfSources,
+      hasWrongReference: hasWrongUse || hasWrongDraft,
+    });
+    checkTitle(page.title, surface, rules);
+    const expressions = surfaceScope(surface, rules);
+    const { widgets, names } = checkSurface(page, surface, sharedRules, expressions);
     rules.namesOfSurface.set(surface, names);
     checkSubmit(page, surface, widgets, rules);
   }
@@ -245,8 +284,14 @@ function checkDialogs(sharedRules: SharedRules, rules: DocumentRules, ids: IdCol
     const surface: Surface = { pointer: childPointer(dialogsPointer, id), kind: 'dialog', id };
     checkId(id, { pointer: surface.pointer, name: 'id of a dialog' }, rules.context, ids);
     checkIdIsNoPage(id, surface, rules);
-    checkUses(dialog.uses, surface, rules);
-    const { widgets, names } = checkSurface(dialog, surface, sharedRules);
+    const sourceIds = checkUses(dialog.uses, surface, rules);
+    rules.sourcesOfSurface.set(surface, {
+      ids: new Set(sourceIds),
+      hasWrongReference: sourceIds.length < (dialog.uses ?? []).length,
+    });
+    checkTitle(dialog.title, surface, rules);
+    const expressions = surfaceScope(surface, rules);
+    const { widgets, names } = checkSurface(dialog, surface, sharedRules, expressions);
     rules.namesOfSurface.set(surface, names);
     checkSubmitButtonsOfDialog(widgets, rules);
   }
@@ -271,12 +316,11 @@ function checkPick(
     return;
   }
   pick.forEach((key, index) => {
-    const dotIndex = key.indexOf('.');
-    const hasTemplate = key.includes('{{');
-    const isKey = key !== '' && dotIndex === -1 && !hasTemplate;
-    if ((isKey && !hasForbiddenPart(key)) || countInFullList(context)) {
+    if (isKeyOfPick(key) || countInFullList(context)) {
       return;
     }
+    const dotIndex = key.indexOf('.');
+    const hasTemplate = key.includes('{{');
     const place = {
       pointer: childPointer(pickPointer, index),
       name: `value at index ${index} of "pick" on ${owner}`,
@@ -286,7 +330,8 @@ function checkPick(
       firstKey !== '' && firstKey.length <= LONGEST_QUOTED_TEXT && !hasForbiddenPart(firstKey);
     const firstKeyHint = canBeItem ? ` Write ${quoteText(firstKey)}.` : '';
     const hint = hasTemplate ? TEMPLATE_HINT : firstKeyHint;
-    const expected = isKey ? NO_FORBIDDEN_NAME_EXPECTED : PICK_ITEM_EXPECTED;
+    const isForbiddenName = dotIndex === -1 && hasForbiddenPart(key);
+    const expected = isForbiddenName ? NO_FORBIDDEN_NAME_EXPECTED : PICK_ITEM_EXPECTED;
     reportWrongValue(context, 'INVALID_VALUE', place, expected, describeValue(key), hint);
   });
 }
@@ -326,6 +371,7 @@ function checkSources(rules: DocumentRules): void {
   const sources: { [id: string]: AppSource } = rules.document.sources ?? {};
   const sourcesPointer = childPointer('', 'sources');
   const collection: IdCollection = { entries: [sources], examples: new Set() };
+  const expressions = sourceScope(rules);
   for (const id of Object.keys(sources)) {
     const source = sources[id];
     const pointer = childPointer(sourcesPointer, id);
@@ -339,9 +385,12 @@ function checkSources(rules: DocumentRules): void {
     };
     const requestId = checkReference(use, rules.requests, rules.context);
     const schema = requestId === undefined ? undefined : rules.declaredRequests?.[requestId]?.args;
+    const argsPointer = childPointer(pointer, 'args');
     if (schema !== undefined) {
-      const argsPointer = childPointer(pointer, 'args');
       checkArgs({ args: source.args, pointer: argsPointer, owner }, schema, rules);
+    }
+    if (source.args !== undefined) {
+      checkTemplatesOfValue(source.args, argsPointer, () => `"args" of ${owner}`, expressions);
     }
     checkPick(source, pointer, owner, rules);
     checkServerLoad(id, source, pointer, owner, rules);
@@ -360,11 +409,12 @@ function checkHandlers(rules: DocumentRules): void {
 }
 
 /**
- * Runs the rules of a document, in this order: the keys of `app`, the pages, the dialogs,
- * `start`, the sources and the handlers.
+ * Runs the rules of a document, in this order: the keys and the values of `app`, the pages, the
+ * dialogs, `start`, the sources and the handlers.
  *
  * The pages and dialogs come first, because a rule of a source reads which pages use the
- * source, and a rule of a step reads which pages and dialogs run its handler.
+ * source, and a rule of a step reads which pages and dialogs run its handler. Each expression
+ * of the document is checked with the rule of its place.
  *
  * @param sharedRules - The state of the call for the rules of a page body.
  * @param rules - The state of the call for the rules of a document.
@@ -376,7 +426,8 @@ export function checkDocument(sharedRules: SharedRules, rules: DocumentRules): v
     entries: [document.pages, document.dialogs ?? {}],
     examples: new Set(),
   };
-  checkIdsOf(document.app, childPointer('', 'app'), 'key of "app"', context);
+  checkIdsOf(document.app, APP_VALUES.pointer, 'key of "app"', context);
+  checkConstant(document.app, APP_VALUES, context);
   checkPages(sharedRules, rules, idsOfSurfaces);
   checkDialogs(sharedRules, rules, idsOfSurfaces);
   checkStart(rules);

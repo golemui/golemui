@@ -19,7 +19,7 @@
       "request": "requests.orders.get",
       "auto": true,
       "ssr": true,
-      "pick": ["id", "customer", "lines"],
+      "pick": ["id", "customer", "lines", "locked"],
       "args": {
         "id": "{{ $route.params.id }}",
         "expand": ["lines"],
@@ -48,7 +48,7 @@
       {
         "effect": "request",
         "id": "saved",
-        "when": "$form.customer !== ''",
+        "when": "$event.data.customer !== ''",
         "request": "requests.orders.update",
         "args": {
           "order": "{{ $event.data }}"
@@ -90,8 +90,8 @@
       {
         "effect": "formProp",
         "uid": "save",
-        "prop": "loading",
-        "value": false
+        "prop": "variant",
+        "value": "secondary"
       },
       {
         "effect": "emit",

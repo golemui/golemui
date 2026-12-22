@@ -2,8 +2,9 @@ import type { DecodeContext } from '../decode/decoders.js';
 import {
   countInFullList,
   didYouMean,
+  missingKeyMessage,
   reportCostlyIssue,
-  reportMissingKey,
+  reportIssue,
   reportWrongValue,
   templateHint,
 } from '../decode/decoders.js';
@@ -41,7 +42,7 @@ const TYPE_WORDS: { readonly [name: string]: string } = {
 type Primitive = string | number | boolean | null;
 
 /** What the check reads from the lists and the maps of one schema. */
-type ListsOfSchema = {
+export type ListsOfSchema = {
   /**
    * The values of `enum`. `undefined` for a schema with no `enum`, or with a form of it that the
    * check does not read.
@@ -80,8 +81,22 @@ type ValuePlace = {
   pointer: string;
   /** The JSON Pointer of the value that starts at its arg. The arg itself has the empty text. */
   pointerInArg: string;
-  /** The words for the arg, such as `arg "notify" of step "request"`. */
-  argWords: string;
+  /** Builds the words for the arg, such as `arg "notify" of step "request"`. */
+  argWordsOf: () => string;
+  /**
+   * `true` for a value that an expression writes out. Its parts have no place of their own in
+   * the document, and a `{{ }}` in one of its texts is text.
+   */
+  isInExpression: boolean;
+};
+
+/** The place of an object whose keys the check reads. */
+type KeysPlace = {
+  /** Builds the words for the object in a message. */
+  ownerOf: () => string;
+  placeOfKey: (key: string) => ValuePlace;
+  /** `true` for the args themselves, and `false` for an object inside an arg. */
+  isArgs: boolean;
 };
 
 function hasType(value: unknown, typeName: string): boolean {
@@ -138,15 +153,16 @@ function listsOf(schema: PlainObject, { listsOfSchemas }: ArgsRules): ListsOfSch
 
 function valueWordsOf(place: ValuePlace): string {
   return place.pointerInArg === ''
-    ? place.argWords
-    : `value at ${quoteText(place.pointerInArg)} in ${place.argWords}`;
+    ? place.argWordsOf()
+    : `value at ${quoteText(place.pointerInArg)} in ${place.argWordsOf()}`;
 }
 
 function childPlace(place: ValuePlace, key: string | number): ValuePlace {
   return {
-    pointer: childPointer(place.pointer, key),
+    pointer: place.isInExpression ? place.pointer : childPointer(place.pointer, key),
     pointerInArg: childPointer(place.pointerInArg, key),
-    argWords: place.argWords,
+    argWordsOf: place.argWordsOf,
+    isInExpression: place.isInExpression,
   };
 }
 
@@ -161,7 +177,7 @@ function reportWrongArg(
     return;
   }
   const namedPlace = { pointer: place.pointer, name: valueWordsOf(place) };
-  const hint = templateHint(value, ONE_TEMPLATE_HINT);
+  const hint = place.isInExpression ? '' : templateHint(value, ONE_TEMPLATE_HINT);
   reportWrongValue(context, code, namedPlace, expectedOf(), describeValue(value), hint);
 }
 
@@ -190,10 +206,7 @@ function canDeclareMoreArgs(schema: PlainObject): boolean {
 function checkKeys(
   object: PlainObject,
   schema: PlainObject,
-  objectPointer: string,
-  ownerOf: () => string,
-  placeOfKey: (key: string) => ValuePlace,
-  isArgs: boolean,
+  { ownerOf, placeOfKey, isArgs }: KeysPlace,
   rules: ArgsRules,
 ): void {
   const { context } = rules;
@@ -221,7 +234,7 @@ function checkKeys(
     } else if (isPlainObject(otherKeys)) {
       checkValue(object[key], otherKeys, placeOfKey(key), rules);
     } else if (otherKeys === false || (isClosedList && !isNeeded)) {
-      reportCostlyIssue(context, 'UNKNOWN_KEY', childPointer(objectPointer, key), () => {
+      reportCostlyIssue(context, 'UNKNOWN_KEY', placeOfKey(key).pointer, () => {
         const declaredKeys = Object.keys(properties ?? {});
         // `additionalProperties: false` also refuses a key that only `required` names.
         const allowedKeys =
@@ -241,7 +254,8 @@ function checkKeys(
       return;
     }
     if (!Object.hasOwn(object, key)) {
-      reportMissingKey(context, objectPointer, key, ownerOf());
+      const message = missingKeyMessage(key, ownerOf());
+      reportIssue(context, 'MISSING_KEY', placeOfKey(key).pointer, message);
       missingCount -= 1;
     }
   }
@@ -254,8 +268,9 @@ function checkValue(
   rules: ArgsRules,
 ): void {
   const { context } = rules;
+  const canHoldTemplate = typeof value === 'string' && !place.isInExpression;
   // The result of one template has its type only when the app runs.
-  if (typeof value === 'string' && isOneTemplate(value)) {
+  if (canHoldTemplate && isOneTemplate(value)) {
     return;
   }
   // OpenAPI 3.0 has no type `null`. It writes `nullable: true` next to the type of the value.
@@ -270,7 +285,7 @@ function checkValue(
   }
   const { allowedValues } = listsOf(schema, rules);
   // A text with a template gets its content when the app runs.
-  const hasTemplate = typeof value === 'string' && value.includes('{{');
+  const hasTemplate = canHoldTemplate && value.includes('{{');
   if (allowedValues !== undefined && !hasTemplate && !allowedValues.has(value)) {
     const expectedOf = () => describeAllowedValues(allowedValues);
     reportWrongArg('INVALID_VALUE', value, place, expectedOf, context);
@@ -295,8 +310,39 @@ function checkValue(
       return place.pointerInArg === '' ? valueWordsOf(place) : `the ${valueWordsOf(place)}`;
     };
     const placeOfKey = (key: string) => childPlace(place, key);
-    checkKeys(value, schema, place.pointer, ownerOf, placeOfKey, false, rules);
+    checkKeys(value, schema, { ownerOf, placeOfKey, isArgs: false }, rules);
   }
+}
+
+/**
+ * Checks one value that an expression writes out against the JSON Schema of its place, with the
+ * rules of {@link checkArgs}. Each issue stands at the text that holds the expression.
+ *
+ * @param value - The JSON value that the expression writes out.
+ * @param schema - The JSON Schema of the value.
+ * @param pointer - The JSON Pointer of the text.
+ * @param wordsOf - Builds the words for the value in a message.
+ * @param rules - The state of the call.
+ * @example
+ * const wordsOf = () => 'arg "field" of the function "sumOf"';
+ * checkWrittenValue(1, { type: 'string' }, '/body/0/label', wordsOf, rules);
+ * // INVALID_TYPE: Invalid arg "field" of the function "sumOf": expected a string, got the
+ * // number 1.
+ */
+export function checkWrittenValue(
+  value: unknown,
+  schema: PlainObject,
+  pointer: string,
+  wordsOf: () => string,
+  rules: ArgsRules,
+): void {
+  const place: ValuePlace = {
+    pointer,
+    pointerInArg: '',
+    argWordsOf: wordsOf,
+    isInExpression: true,
+  };
+  checkValue(value, schema, place, rules);
 }
 
 /**
@@ -331,7 +377,8 @@ export function checkArgs(written: WrittenArgs, schema: PlainObject, rules: Args
   const placeOfKey = (key: string): ValuePlace => ({
     pointer: childPointer(pointer, key),
     pointerInArg: '',
-    argWords: `arg ${quoteText(key)} of ${owner}`,
+    argWordsOf: () => `arg ${quoteText(key)} of ${owner}`,
+    isInExpression: false,
   });
-  checkKeys(written.args ?? {}, schema, pointer, ownerOf, placeOfKey, true, rules);
+  checkKeys(written.args ?? {}, schema, { ownerOf, placeOfKey, isArgs: true }, rules);
 }

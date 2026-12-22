@@ -4,6 +4,7 @@ import type { DecodeContext } from '../decode/decoders.js';
 import { LONGEST_QUOTED_TEXT, quoteText } from '../decode/describe-value.js';
 import type { Collection } from './check-references.js';
 import type { CompiledPatterns } from './check-shape.js';
+import type { ExpressionScope } from './expression-scope.js';
 
 /** The events of the host. Each one can name the widget events that it handles. */
 export type HostEvents = {
@@ -17,6 +18,12 @@ export type ValidatorTypes = {
 
 /** At most this number of names of a document stands in one message. */
 export const MOST_LISTED_NAMES = 100;
+/**
+ * A step is compared with at most this number of the pages and dialogs that run its handler.
+ * With no limit, the time of such a rule is the number of the steps multiplied by the number of
+ * the pages.
+ */
+export const MOST_COMPARED_SURFACES = 100;
 /** A "Did you mean" hint compares a name with at most this number of names of a document. */
 const MOST_COMPARED_NAMES = 500;
 /**
@@ -43,6 +50,8 @@ export type DocumentScope = {
    * events of a widget adds to it.
    */
   surfacesOfHandler: Map<string, Surface[]>;
+  /** `true` after an event of a widget of a dialog got an issue. It can mean any handler. */
+  hasWrongEventOfDialog: boolean;
 };
 
 /** What the rules of one call read, and the list for their issues. */
@@ -64,6 +73,8 @@ export type Validation = {
   /** `undefined` for one page body, which has no handlers. */
   document: DocumentScope | undefined;
   surface: Surface;
+  /** What the expressions of the states and of the widgets read. */
+  expressions: ExpressionScope;
   declaredStates: ReadonlySet<string>;
   /** The first declared states, for a message. A document can declare a million of them. */
   listedStates: readonly string[];
@@ -130,6 +141,25 @@ export function namesForHint(names: Iterable<string>): readonly string[] {
   }
   // Each message reads the names again, so it leaves out the long ones.
   return [...comparedNames].filter((name) => name.length <= LONGEST_HINT);
+}
+
+/**
+ * Gives the first names of a collection, for a message. A collection of a document can hold a
+ * million names, so a message never copies all of them.
+ *
+ * @param names - The names.
+ * @param count - The largest number of names to give.
+ * @returns At most `count` names, in the order of the collection.
+ */
+export function firstNamesOf(names: Iterable<string>, count: number): string[] {
+  const firstNames: string[] = [];
+  for (const name of names) {
+    if (firstNames.length === count) {
+      break;
+    }
+    firstNames.push(name);
+  }
+  return firstNames;
 }
 
 /**

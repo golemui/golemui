@@ -5,7 +5,7 @@ import {
   compileExpression,
   ExpressionRejectedError,
 } from '../utils/justin';
-import { transformRepeaterItemWhenExpression } from '../utils/repeater';
+import { transformRepeaterItemWhenExpression } from '../utils/row-text';
 import {
   compileExpressionOfText,
   compileExpressionOfWholeValue,

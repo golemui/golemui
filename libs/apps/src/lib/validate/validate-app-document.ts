@@ -23,9 +23,9 @@ const FUNCTION_NAME = 'validateAppDocument';
  * The options of {@link validateAppDocument}. A key with another name is a fault, so the
  * function throws for a typing mistake such as `request`.
  *
- * The host declares its events, its validator types and its requests here. With no list, the
- * function does not check these names: with no `requests`, every request id passes. Only the key
- * `load` of a widget gets an issue with no `hostEvents`.
+ * The host declares its events, its validator types, its requests and its functions here. With
+ * no list, the function does not check these names: with no `requests`, every request id passes.
+ * Only the key `load` of a widget gets an issue with no `hostEvents`.
  */
 export type ValidateAppDocumentOptions = {
   /**
@@ -64,8 +64,9 @@ export type ValidateAppDocumentOptions = {
    * The validator types of the host. The `type` of a validator of an input is one of them. A
    * type with a list `rules` takes only those keys beside `type`, so the list has every key that
    * the type can have, also `required`. A type with no list takes every key. The function does
-   * not read the value of a rule, so it does not check a validator inside another validator. With
-   * no `validators`, the function checks no validator.
+   * not compare the value of a rule, so it does not check a validator inside another validator.
+   * With no `validators`, the function checks no name of a type and of a rule. It checks the
+   * expressions of a validator in each case.
    *
    * @example
    * const validators = { string: {}, number: {}, custom: { rules: ['required', 'vat'] } };
@@ -73,15 +74,15 @@ export type ValidateAppDocumentOptions = {
   validators?: { readonly [type: string]: { readonly rules?: readonly string[] } };
   /**
    * The requests of the host. The key is the id of a request, as in `requests.<id>`. With no
-   * `requests`, the function checks no id of a request and no args. A reference to a request
-   * still holds no `{{ }}`.
+   * `requests`, the function compares no id and no args with a request. A reference to a request
+   * still holds no `{{ }}`, and the function still checks the expressions of the args.
    *
    * The key `args` of a request is the JSON Schema of its args. It can be the input schema of a
    * tool or of an operation that the host already has. The function checks the rules of `type`,
    * `enum`, `properties`, `required`, `items` and `additionalProperties`, and of `nullable` from
    * OpenAPI 3.0. It checks no rule of another keyword. An arg is a key of `properties` or a name
    * in `required`, unless `additionalProperties` is `true` or a schema, or another keyword can
-   * declare more args, such as `allOf`. A request with no `args` gets no check of its args.
+   * declare more args, such as `allOf`. With no `args`, a request can get every arg.
    *
    * @example
    * const requests = {
@@ -92,6 +93,47 @@ export type ValidateAppDocumentOptions = {
    * };
    */
   requests?: { readonly [id: string]: { readonly args?: object } };
+  /**
+   * The functions of the host, which an expression calls as `$fn.<name>(...)`. With the list,
+   * each name after `$fn.` is one of them. With no `functions`, the function checks no name of a
+   * function.
+   *
+   * The key `args` of a function lists its args in their order. A call gives one value for each
+   * arg, and it can leave out optional args at the end. So an optional arg stands after the args
+   * that are not optional. An arg that the expression writes out, such as `'EUR'` or `[1, 2]`,
+   * fits the JSON Schema of the arg. The function checks the rules of `type`, `enum`,
+   * `properties`, `required`, `items` and `additionalProperties`, and of `nullable` from OpenAPI
+   * 3.0. An arg that the expression reads or computes passes. A function with no `args` gets no
+   * check of its calls.
+   *
+   * @example
+   * // `$fn.format($form.total, 'EUR')` passes. `$fn.format($form.total, 2)` and `$fn.format()`
+   * // are issues, and so is `$fn.todays()`.
+   * const functions = {
+   *   today: {},
+   *   format: {
+   *     args: [
+   *       { name: 'value', schema: { type: 'number' } },
+   *       { name: 'currency', schema: { type: 'string' }, optional: true },
+   *     ],
+   *   },
+   * };
+   */
+  functions?: {
+    readonly [name: string]: {
+      readonly args?: readonly {
+        readonly name: string;
+        readonly schema: object;
+        readonly optional?: boolean;
+      }[];
+    };
+  };
+  /**
+   * Not an option of this function: the document says which names each place reads. The function
+   * throws when this key has a value. The type refuses the options of `validatePageBody` that have
+   * it.
+   */
+  scopeRoots?: never;
 };
 
 /**
@@ -123,16 +165,40 @@ export type ValidateAppDocumentOptions = {
  *   `formData` and each key of `issues` of a step `formErrors` are keys joined by single dots.
  *   None of these paths holds a `{{ }}` or has a key `__proto__`, `constructor` or `prototype`.
  * - The `uid` and the `prop` of a step `formProp` hold no `{{ }}`. The `uid` names a widget of
- *   each page and dialog that runs the handler. For a step with `when`, one of them is enough.
- *   The function compares the first 100 pages and dialogs. The `prop` is the name of a prop with
- *   no state suffix. The function does not compare the `prop` and the `value` with the catalog.
+ *   each page and dialog that runs the handler. The `prop` is the name of a prop with no state
+ *   suffix. The type of that widget has the prop, and a written `value` fits the shape of the
+ *   prop. A value that is exactly one `{{ }}`, and a list or an object that holds a `{{ }}`, pass
+ *   for every shape. A text with a `{{ }}` and other characters passes for each shape that allows
+ *   a text. For a step with `when`, one page or dialog with such a widget is enough. The function
+ *   compares the first 100 pages and dialogs.
  * - The `name` of a step `emit` holds no `{{ }}`, and it is an event of the host.
+ * - An expression follows the rules of `validatePageBody`. It also stands in each `{{ }}` of the
+ *   `title` of a page or dialog, of the args of a source and of the values of a step, at each
+ *   depth. The `when` of a step is one expression with no braces that can give `true` or `false`.
+ *   No text in the values of `app` holds a `{{`, because nothing evaluates it.
+ * - Each place reads only its own names. The body and the states of a page read `$form`,
+ *   `$errors`, `$formIsInvalid`, `$fn`, `$log`, `$sources`, `$route`, `$app` and `$handlers`, and
+ *   the ones of a dialog also `$dialog`. The title of a page reads `$sources`, `$route`, `$app`,
+ *   `$handlers` and `$fn`, and the title of a dialog also `$dialog`. A source reads `$route`,
+ *   `$app` and `$fn`. A step reads `$sources`, `$route`, `$app`, `$handlers`, `$event`,
+ *   `$results`, `$fn` and `$log`. A step of a list `onError` also reads `$error`, and a step of a
+ *   handler that a dialog runs also `$dialog`.
+ * - A read with a written key names something that exists. `$app.<key>` names a key of `app`,
+ *   and `$handlers.<id>` a handler. `$sources.<id>` names a source that the page or dialog lists
+ *   in `uses` or in `draft.from`, and `$sources.<id>.data.<key>` a key that the `pick` of the
+ *   source keeps. `$results.<id>` names a step that stands before the step. A step of a list
+ *   `onError` counts only for the steps of that list and of the lists inside it. In a page,
+ *   `$route.params.<name>` names a param of its path. `$event.<key>` is `data`, `detail`, `row`
+ *   or `widget`.
+ * - A step that reads `$sources.<id>` follows the rule of the `uid` of a step `formProp`: each
+ *   page and dialog that runs the handler lists the source, and for a step with `when` one of
+ *   them is enough.
  *
  * A submit button on a page with no `on.submit` gets a warning, and the document stays valid. A
  * dialog has no `on.submit`, so a submit button of a dialog gets the warning when its `on` has no
  * event other than `load`.
  *
- * The function does not check an expression and does not check a `{{ }}` template.
+ * The function does not evaluate an expression.
  *
  * @param document - JSON that nobody checked.
  * @param options - The catalog and the declarations of the host.
@@ -164,6 +230,7 @@ export function validateAppDocument(
   const scope: DocumentScope = {
     handlers: documentCollection(HANDLER_WORDS, decodedDocument.handlers),
     surfacesOfHandler: new Map(),
+    hasWrongEventOfDialog: false,
   };
   const rules: DocumentRules = {
     context,
@@ -176,12 +243,18 @@ export function validateAppDocument(
     requests: requestCollection(declaredRequests),
     declaredRequests,
     hostEvents: checkedOptions.hostEvents,
+    functions: checkedOptions.functions,
+    catalog: checkedOptions.checkedCatalog.catalog,
+    patterns: checkedOptions.checkedCatalog.patterns,
     scope,
     routes: new Map(),
     namesOfSurface: new Map(),
     sourcesOfPages: new Set(),
     draftSources: new Set(),
     hasWrongSourceOfPage: false,
+    sourcesOfSurface: new Map(),
+    keptKeysOfSources: new Map(),
+    surfacesWithNoSource: { withCondition: new Map(), withNoCondition: new Map() },
   };
   checkDocument(sharedRulesOf(checkedOptions, context, scope), rules);
   const issues = reportedIssues(context, 'validator');

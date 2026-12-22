@@ -1,7 +1,7 @@
-import { type AST, parse } from 'subscript/justin';
+import { type AST } from 'subscript/justin';
 import { errorCodes } from '../errors.js';
 import { isLiteral, listItems, withoutGroups } from './expression-ast.js';
-import { normalizeArrayIndexes } from './normalize-array-indexes.js';
+import { parseExpression } from './parse-expression.js';
 
 /**
  * How the runtime treats the issues {@link checkExpression} finds, and an evaluation that passes
@@ -267,7 +267,7 @@ type CheckContext = {
 export function checkExpression(expression: string): ExpressionIssue[] {
   let ast: AST;
   try {
-    ast = parse(normalizeArrayIndexes(expression));
+    ast = parseExpression(expression);
   } catch (error) {
     const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
     return [
@@ -371,7 +371,7 @@ export function parseAndCheckExpression(
   }
   let ast: AST;
   try {
-    ast = parse(normalizeArrayIndexes(expression));
+    ast = parseExpression(expression);
   } catch (error) {
     const issue = parseErrorIssue(expression, error);
     return { issues: [issue], failure: issue, tree: undefined };
@@ -403,7 +403,7 @@ function parseErrorIssue(expression: string, error: unknown): ExpressionIssue {
  * @throws The parser error when the expression does not parse.
  */
 export function measureExpression(expression: string): ExpressionSize {
-  const context = inspect(expression, parse(normalizeArrayIndexes(expression)));
+  const context = inspect(expression, parseExpression(expression));
   return { length: expression.length, nodes: context.nodes, depth: context.depth };
 }
 

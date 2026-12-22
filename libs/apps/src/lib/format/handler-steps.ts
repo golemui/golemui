@@ -29,7 +29,10 @@ export type AppEffectName = (typeof appEffectNames)[number];
 
 /** The keys that every step has. */
 export type StepBase = {
-  /** Names the result of the step. Later steps of the handler read it as `$results.<id>`. */
+  /**
+   * Names the result of the step. Later steps of the handler read it as `$results.<id>`. Only the
+   * later steps of a list `onError` read the result of a step of that list.
+   */
   id?: string;
   /** An expression with no `{{ }}`. The step runs only when the result is exactly `true`. */
   when?: string;

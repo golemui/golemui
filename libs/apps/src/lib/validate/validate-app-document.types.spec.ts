@@ -20,6 +20,16 @@ describe('the options of validateAppDocument', () => {
       hostEvents?: { readonly [name: string]: { readonly events?: readonly string[] } };
       validators?: { readonly [type: string]: { readonly rules?: readonly string[] } };
       requests?: { readonly [id: string]: { readonly args?: object } };
+      functions?: {
+        readonly [name: string]: {
+          readonly args?: readonly {
+            readonly name: string;
+            readonly schema: object;
+            readonly optional?: boolean;
+          }[];
+        };
+      };
+      scopeRoots?: never;
     }>();
   });
 
@@ -28,10 +38,26 @@ describe('the options of validateAppDocument', () => {
     accept<ValidateAppDocumentOptions>({ requests: {} });
   });
 
-  it('accept the options of validatePageBody', () => {
-    const options: ValidatePageBodyOptions = { catalog, validators: { string: {} } };
+  it('accept the options of validatePageBody that have no `scopeRoots`', () => {
+    const options: Omit<ValidatePageBodyOptions, 'scopeRoots'> = {
+      catalog,
+      validators: { string: {} },
+      functions: { today: {} },
+    };
 
     accept<ValidateAppDocumentOptions>(options);
+  });
+
+  it('do not accept the options of validatePageBody, because of `scopeRoots`', () => {
+    const options: ValidatePageBodyOptions = { catalog, scopeRoots: ['meta'] };
+
+    // @ts-expect-error `validateAppDocument` throws for `scopeRoots`
+    accept<ValidateAppDocumentOptions>(options);
+  });
+
+  it('do not accept `scopeRoots`', () => {
+    // @ts-expect-error `scopeRoots` is an option of `validatePageBody` only
+    accept<ValidateAppDocumentOptions>({ catalog, scopeRoots: ['meta'] });
   });
 
   it('accept as `args` a schema whose type is an interface of another tool', () => {

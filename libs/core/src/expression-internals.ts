@@ -7,7 +7,16 @@
 // imports internals.ts and loads no evaluator.
 
 // `compileExpression` and a `strict` evaluation throw the error class, so a caller needs it.
-export { ExpressionRejectedError, parseAndCheckExpression } from './lib/utils/check-expression.js';
+// `isI18nParamExpression` says which param of a translation the form evaluates, so that a caller
+// checks the same params.
+export {
+  ExpressionRejectedError,
+  isI18nParamExpression,
+  parseAndCheckExpression,
+} from './lib/utils/check-expression.js';
+// The names that the engine looks for in the scope, so that a caller can compare its own walk
+// of a tree with the one of core.
+export { readsOfExpression } from './lib/utils/expression-reads.js';
 // The types of the issues and of the policy too, so that a caller needs one import.
 export type {
   CheckedExpression,
@@ -17,3 +26,7 @@ export type {
 } from './lib/utils/check-expression.js';
 export { compileExpression } from './lib/utils/justin.js';
 export type { ExpressionEvaluator } from './lib/utils/justin.js';
+// A form compiles the condition of a widget in a repeater row as the text of one row, so that a
+// caller that checks a condition checks that text too.
+export { transformRepeaterItemWhenExpression } from './lib/utils/row-text.js';
+export type { RepeaterRow } from './lib/utils/row-text.js';

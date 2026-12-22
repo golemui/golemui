@@ -65,7 +65,10 @@ describe('@golemui/core entry points', () => {
     expect(Object.keys(expressionInternalsEntry).sort()).toEqual([
       'ExpressionRejectedError',
       'compileExpression',
+      'isI18nParamExpression',
       'parseAndCheckExpression',
+      'readsOfExpression',
+      'transformRepeaterItemWhenExpression',
     ]);
   });
 

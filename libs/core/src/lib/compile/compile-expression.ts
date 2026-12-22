@@ -1,4 +1,3 @@
-import { parse } from 'subscript/justin';
 import { type DotPath } from '../shared.js';
 import {
   checkParsedExpression,
@@ -18,12 +17,12 @@ import {
   ExpressionRejectedError,
   expressionWarning,
 } from '../utils/justin.js';
-import { normalizeArrayIndexes } from '../utils/normalize-array-indexes.js';
+import { parseExpression } from '../utils/parse-expression.js';
 import {
   ITEMS_TOKEN,
   type RepeaterRow,
   transformRepeaterItemWhenExpression,
-} from '../utils/repeater.js';
+} from '../utils/row-text.js';
 import { type CompiledExpression, type ExpressionScope, pathInRow } from './compiled-form.js';
 
 /**
@@ -276,7 +275,7 @@ function compileSource<Result>(
     return notParsed;
   }
   try {
-    const ast: unknown = parse(normalizeArrayIndexes(source));
+    const ast: unknown = parseExpression(source);
     const issues = checkParsedExpression(source, ast);
     const compiled = compileParsedExpression(source, issues, ast, policy, compileAccepted);
     // The evaluation of an expression that cannot run reads no value.
@@ -401,8 +400,8 @@ function parseWithRowIndexReads(
   let ast: unknown;
   let issues: ExpressionIssue[];
   try {
-    ast = parse(normalizeArrayIndexes(textOfRow(firstRow)));
-    const astOfSecondRow: unknown = parse(normalizeArrayIndexes(textOfRow(secondRow)));
+    ast = parseExpression(textOfRow(firstRow));
+    const astOfSecondRow: unknown = parseExpression(textOfRow(secondRow));
     if (!collectRowIndexAccesses(ast, astOfSecondRow, undefined, depth, indexAccesses)) {
       return undefined;
     }
