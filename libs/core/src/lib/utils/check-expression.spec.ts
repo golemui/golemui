@@ -244,6 +244,100 @@ describe('checkExpression', () => {
       expect(issues[0].message).toContain('is a block, so the function returns undefined');
       expect(checkExpression('$form.items.map(item => ({ id: item.id }))')).toEqual([]);
     });
+
+    describe('a read of $errors that goes from one part of a path to the next', () => {
+      it('has the read of the whole path in the message', () => {
+        expect(checkExpression('!!$errors.address?.street')).toEqual([
+          {
+            code: 'EXPRESSION_REJECTED',
+            expression: '!!$errors.address?.street',
+            message:
+              "$errors has one key for each input, its whole path, so this read finds no message. Write $errors['address.street'].",
+            failsIn: 'strict-policy',
+          },
+        ]);
+      });
+
+      it.each([
+        ['$errors.address.street', "$errors['address.street']"],
+        ['$errors?.address?.street', "$errors['address.street']"],
+        ["$errors['address']['street']", "$errors['address.street']"],
+        ["$errors?.['address']?.['street']", "$errors['address.street']"],
+        ['($errors.address).street', "$errors['address.street']"],
+        ['$errors.a.b.c.d', "$errors['a.b.c.d']"],
+        // `items` is a name of a row condition, and the quoted path has the same form.
+        ['$errors.users.items.name', "$errors['users.items.name']"],
+        ['$errors.users.0.name', "$errors['users.0.name']"],
+        ["$errors.users?.['0']?.name", "$errors['users.0.name']"],
+        ["$errors['users.0'].name", "$errors['users.0.name']"],
+        ['$errors.users?.[$index]?.name', "$errors['users.' + $index + '.name']"],
+        ['$errors.users[($index)].name', "$errors['users.' + $index + '.name']"],
+        ['$errors.users[$index + 1].name', "$errors['users.' + (...) + '.name']"],
+        ['$errors[$item].name', "$errors[$item + '.name']"],
+        ['$errors.teams[$item][$index].name', "$errors['teams.' + $item + '.' + $index + '.name']"],
+        // The end of the read is the part that a list of messages has.
+        ['$errors.address.street.length > 0', "$errors['address.street']"],
+        ["$errors.address.street.join(', ')", "$errors['address.street']"],
+        ['$errors.address.street.0', "$errors['address.street']"],
+        ['$errors.address.street[0].length', "$errors['address.street']"],
+        ["$errors.users[0].name.join(', ')", "$errors['users.0.name']"],
+        // A list has a property `values`, and a text has a property `link`.
+        ['$errors.values.link', "$errors['values.link']"],
+        ['$errors.order.values.total', "$errors['order.values.total']"],
+        ['$errors.profile.link', "$errors['profile.link']"],
+        ['$form.a ? $errors.address.street : 1', "$errors['address.street']"],
+        ['`${$errors.address.street}`', "$errors['address.street']"],
+      ])('reports %s one time, and suggests %s', (expression, suggestion) => {
+        const issues = checkExpression(expression);
+
+        expect(issues).toHaveLength(1);
+        expect(issues[0]).toMatchObject({ code: 'EXPRESSION_REJECTED', failsIn: 'strict-policy' });
+        expect(issues[0].message).toContain(`Write ${suggestion}.`);
+      });
+
+      it('reports each read of an expression', () => {
+        const messages = checkExpression('$errors.a.b || $errors.c.d').map(
+          ({ message }) => message,
+        );
+
+        expect(messages).toHaveLength(2);
+        expect(messages[0]).toContain("$errors['a.b']");
+        expect(messages[1]).toContain("$errors['c.d']");
+      });
+
+      it.each([
+        '$errors',
+        '$errors.email',
+        "$errors['address.street']",
+        "$errors['users.' + $index + '.name']",
+        '$errors[`users.${$index}.name`]',
+        '$errors[$item.path]',
+        '$errors.email.length > 1',
+        '$errors.email?.0',
+        '$errors.email?.[$index]',
+        '$errors.email[0].length',
+        '$errors.email[0].toUpperCase()',
+        '$errors.email.length.toFixed(1)',
+        "$errors['address.street']?.join(', ')",
+        "$errors['address.street'].map(message => message.length)",
+        "$errors.email.at(0) === 'required'",
+        // `values` can be the end of the path or the method of the list, so there is no report.
+        '$errors.order.values.map(message => message.length)',
+        '$errors.order.values.trim()',
+        // Other values have nested reads.
+        '$form.address.street',
+        '$form.$errors.address.street',
+        '$meta.errors.address.street',
+      ])('accepts %s', (expression) => {
+        expect(checkExpression(expression)).toEqual([]);
+      });
+
+      it('reports a read with many parts one time', () => {
+        const issues = checkExpression(`$errors${'.part'.repeat(1_000)}`);
+
+        expect(issues.filter(({ code }) => code === 'EXPRESSION_REJECTED')).toHaveLength(1);
+      });
+    });
   });
 
   it('reports a parse error', () => {

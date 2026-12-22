@@ -514,7 +514,16 @@ function inspect(expression: string, ast: AST): CheckContext {
   return context;
 }
 
-function visit(node: AST | null | undefined, depth: number, context: CheckContext): void {
+/**
+ * @param isReadFrom - True for the object of a property read. The read that starts at `$errors` is
+ *   checked one time, at its last property.
+ */
+function visit(
+  node: AST | null | undefined,
+  depth: number,
+  context: CheckContext,
+  isReadFrom = false,
+): void {
   const current = withoutGroups(node);
   // An empty slot, such as `()`, has nothing to check. The compiler reports it as before.
   if (current === null || current === undefined) {
@@ -533,6 +542,10 @@ function visit(node: AST | null | undefined, depth: number, context: CheckContex
   }
   if (isLiteral(current)) {
     return;
+  }
+
+  if (!isReadFrom) {
+    checkErrorsRead(current, context);
   }
 
   const [operator, ...operands] = current as [string, ...AST[]];
@@ -614,14 +627,95 @@ function visitMember(operands: AST[], depth: number, context: CheckContext): voi
     return;
   }
   checkName(name, 'a property name', context);
-  visit(object, depth, context);
+  visit(object, depth, context, true);
 }
 
 function visitComputedMember(operands: AST[], depth: number, context: CheckContext): void {
   const [object, key] = operands;
   checkLiteralKey(key, 'a computed key', context);
-  visit(object, depth, context);
+  visit(object, depth, context, true);
   visit(key, depth, context);
+}
+
+const PROPERTIES_OF_A_LIST: object[] = [Array.prototype];
+const PROPERTIES_OF_A_TEXT: object[] = [String.prototype];
+const PROPERTIES_OF_ANY_RESULT: object[] = [Array.prototype, String.prototype, Number.prototype];
+
+/**
+ * Reports a read such as `$errors.address.street`. `$errors.address` is the list of the messages of
+ * the input `address`, and a list has no property `street`. A name that a list or a text has, such
+ * as `length`, is not reported, because it can be a correct read of the messages.
+ */
+function checkErrorsRead(node: AST, context: CheckContext): void {
+  const keys = keysReadFromErrors(node);
+  let lastKeyOfPath = 0;
+  let properties = PROPERTIES_OF_A_LIST;
+  for (let position = 1; position < keys.length; position++) {
+    const name = literalKeyOf(keys[position]);
+    if (name === undefined || /^\d+$/.test(name)) {
+      properties = PROPERTIES_OF_A_TEXT;
+    } else if (properties.some((prototype) => name in prototype)) {
+      properties = PROPERTIES_OF_ANY_RESULT;
+    } else {
+      lastKeyOfPath = position;
+      properties = PROPERTIES_OF_A_LIST;
+    }
+  }
+  if (lastKeyOfPath > 0) {
+    reject(
+      context,
+      `$errors has one key for each input, its whole path, so this read finds no message. Write ${readOfErrorsPath(keys.slice(0, lastKeyOfPath + 1))}.`,
+      'strict-policy',
+    );
+  }
+}
+
+/** The keys of a read that starts at `$errors`, the first one first. Empty for another node. */
+function keysReadFromErrors(node: AST): AST[] {
+  const keys: AST[] = [];
+  let current = withoutGroups(node);
+  while (Array.isArray(current) && current.length === 3) {
+    const [operator, object, key] = current as [string, AST, AST];
+    if (operator === '.' || operator === '?.') {
+      keys.push([undefined, key]);
+    } else if (operator === '[]' || operator === '?.[]') {
+      keys.push(withoutGroups(key) as AST);
+    } else {
+      return [];
+    }
+    current = withoutGroups(object);
+  }
+  return current === '$errors' ? keys.reverse() : [];
+}
+
+/** The text of a key that the expression has as a literal. Undefined for a computed key. */
+function literalKeyOf(key: AST): string | undefined {
+  return Array.isArray(key) && isLiteral(key) ? String(key[1]) : undefined;
+}
+
+/**
+ * The read of the whole path, such as `$errors['users.' + $index + '.name']`. The last key is a
+ * literal.
+ */
+function readOfErrorsPath(keys: AST[]): string {
+  const parts: string[] = [];
+  let text = '';
+  keys.forEach((key, position) => {
+    text += position === 0 ? '' : '.';
+    const name = literalKeyOf(key);
+    if (name !== undefined) {
+      text += name;
+      return;
+    }
+    if (text !== '') {
+      parts.push(`'${text}'`);
+    }
+    text = '';
+    parts.push(typeof key === 'string' ? key : '(...)');
+  });
+  // The last key is a literal, so the text is never empty here.
+  parts.push(`'${text}'`);
+  return `$errors[${parts.join(' + ')}]`;
 }
 
 function visitCall(operands: AST[], depth: number, context: CheckContext): void {
