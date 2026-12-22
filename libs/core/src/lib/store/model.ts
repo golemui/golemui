@@ -263,4 +263,10 @@ export type DerivedWidget<F extends FormWidget<string>> = {
   source: F;
   /** The most recently computed, fully resolved widget */
   current: F;
+  /**
+   * The validators of an input that all check its value, when the validators of two or more active
+   * states apply. The messages are in this order. An input that has no such list is checked with
+   * `current.validator`. With a list, `current.validator` is only what the widget shows.
+   */
+  validators?: readonly unknown[];
 };

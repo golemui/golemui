@@ -29,8 +29,8 @@ export type FieldCompileContext = {
   compileExpression: (source: string, policy: ExpressionPolicy) => CompiledExpression;
   /**
    * The position of each declared state in the order in which the keys with a state suffix are
-   * tried: the longest state name first, and names of equal length in the order of the
-   * declaration.
+   * tried: the state name with the most parts between `:` first, and among names with the same
+   * number of parts the state that is declared later first.
    */
   stateOrder: Map<string, number>;
   /**
@@ -61,15 +61,21 @@ export function createFieldCompileContext(
   compileExpression: FieldCompileContext['compileExpression'] = compileFormExpression,
   metaScopeRoots: readonly string[] = [],
 ): FieldCompileContext {
-  // The sort is stable, so names of equal length keep the order of the declaration.
-  const byNameLength = [...stateNames].sort((first, second) => second.length - first.length);
+  // The sort is stable, so names with the same number of parts keep the reversed order.
+  const inOrderOfTry = [...stateNames]
+    .reverse()
+    .sort((first, second) => numberOfParts(second) - numberOfParts(first));
   return {
     policy,
     compileExpression,
-    stateOrder: new Map(byNameLength.map((name, position) => [name, position])),
+    stateOrder: new Map(inOrderOfTry.map((name, position) => [name, position])),
     nestedTranslations: new Map(),
     metaScopeRoots,
   };
+}
+
+function numberOfParts(stateName: string): number {
+  return stateName.split(':').length;
 }
 
 // The fields of each widget kind, in the order in which the computed widget gets them.
@@ -92,12 +98,15 @@ const INPUT_FIELDS = [
  *
  * @param source - The decoded widget.
  * @param context - The expression policy and the declared states of the form definition.
+ * @param compileCondition - Compiles the condition of a `{ when }` of `disabled` or `readonly`. A
+ *   condition of a widget in a repeater can read its row, and only the caller knows the rows.
  * @returns One entry for each field of the kind, also for a field that the definition does not
  *   set, because the computed widget has a key for it.
  */
 export function compileCoreFields(
   source: FormWidget<string>,
   context: FieldCompileContext,
+  compileCondition: (condition: string) => CompiledExpression,
 ): CompiledField[] {
   const values: Record<string, unknown> = source;
   const statesOfName = statesWithSuffixedKey(Object.keys(source), context);
@@ -107,7 +116,7 @@ export function compileCoreFields(
       name === 'path'
         ? [{ state: undefined, value: { kind: 'path' } }]
         : candidatesOf(values, name, statesOfName.get(name), (value) =>
-            compileCoreValue(name, value, context),
+            compileCoreValue(name, value, context, compileCondition),
           ),
   }));
 }
@@ -293,9 +302,12 @@ function compileCoreValue(
   name: string,
   value: unknown,
   context: FieldCompileContext,
+  compileCondition: (condition: string) => CompiledExpression,
 ): CompiledValue {
   if (name === 'disabled' || name === 'readonly') {
-    return hasWhen(value) ? { kind: 'flag', flag: name } : constant(value);
+    return hasWhen(value)
+      ? { kind: 'flag', flag: name, condition: compileCondition(value.when) }
+      : constant(value);
   }
   if (name === 'defaultValue') {
     return constant(value);

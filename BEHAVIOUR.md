@@ -1886,3 +1886,62 @@ In a row condition, the path of the row in a quoted text still gets the index of
 - Example: `"include": { "when": "$form.version === 'v1.0'" }` and the data `{ version: 'v1.0' }`
   -> the note is visible.
 - Status: follows.
+
+### 57. Of two active states, the one with more parts wins, and then the one declared later
+
+A key with a state suffix, such as `label.busy`, has the value for one state. When two active
+states set the same key of one widget, the state with more parts between `:` wins:
+`label.register:adult` is used before `label.register` and before `label.busy`. When both states
+have the same number of parts, the one that is declared later in `states` wins. The length of a
+name does not matter. The key without a suffix is used only when no state with that key is active.
+
+So an author declares the general states first and the special ones last. A state name that is a
+whole number, such as `1`, counts as declared before the other names, as in every JavaScript object.
+
+Two keys follow another rule: `validator` (rule 58), and the event names of `on`. Each active state
+that has a handler for an event sends its own event, in the order of the declaration.
+
+- Scenario: the button of an order form is enabled when the user accepts the terms. While the form
+  is sent, the button must be disabled and show another text.
+- Example: the states `{ "termsAccepted": "$form.terms === true", "busy": "$meta.busy === true" }`
+  and a button with `"disabled": true`, `"disabled.termsAccepted": false` and
+  `"disabled.busy": true`. Both states are active -> the button is disabled.
+- Status: follows.
+
+### 58. The validators of two active states both check the value
+
+When two active states have a `validator` for one input, the value must pass both. The input shows
+the messages of both, and a message that both give one time. The messages of the state that wins
+(rule 57) come first.
+
+- A validator of a state replaces the validator without a suffix. So a state can also make a rule
+  weaker.
+- A validator of a state replaces the ones of its parent states: `validator.register:adult`
+  replaces `validator.register`.
+- `null` as the validator of a state replaces them too, and it checks nothing.
+- The computed widget has one `validator` object with the rules of both, for what the widget shows,
+  such as the mark of a required field. The input is required when one of them requires a value.
+  For any other rule that both have, it has the value of the state that wins. The validation does
+  not use this object.
+- When one of the validators throws, the input shows only the message of rule 50.
+
+- Scenario: a tax number must start with the country code for a company, and it must have eight
+  digits for an export. A company that exports needs both.
+- Example: an input `taxId` with `"validator.company": { "type": "string", "pattern": "^ES" }` and
+  `"validator.export": { "type": "string", "pattern": "[0-9]{8}$" }`. Both states are active, and
+  the value is `ES12` -> the input shows the message of the second pattern. With `12`, it shows the
+  messages of both.
+- Status: follows.
+
+### 59. A condition of `disabled` or `readonly` for one state replaces the base value
+
+`disabled.<state>` and `readonly.<state>` accept a boolean or a condition, as the key without a
+suffix. While the state is active, only its own value decides. The form evaluates only that
+condition, so a condition that throws gives an error only while its state is active. The error
+names the key, for example `disabled.locked.when`.
+
+- Scenario: a record is locked while another user edits it, and only its owner can change it then.
+- Example: `"disabled": { "when": "$form.sent" }` and
+  `"disabled.locked": { "when": "$form.owner !== $meta.user" }`. The state `locked` is active, the
+  form is sent and the user is the owner -> the input is enabled. The state ends -> it is disabled.
+- Status: follows.

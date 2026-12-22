@@ -6,14 +6,15 @@ import {
   standardValidate,
   type ValidatorFn,
 } from '../../form-validator.js';
-import { type InputWidget, isInputWidget } from '../../form-widget.js';
+import { type FormWidget, type InputWidget, isInputWidget } from '../../form-widget.js';
 import { type I18nTranslator } from '../../i18n.js';
 import { withValidatorErrors } from '../../instances/errors-of-tree.js';
+import { validatorsOfInput } from '../../instances/validators-of-input.js';
 import { forEachInstance } from '../../instances/widget-instance.js';
 import { type DotPath, type ValidationStatus } from '../../shared.js';
 import { zipEvery } from '../../utils/array.js';
 import { get } from '../../utils/object.js';
-import { type State } from '../model.js';
+import { type DerivedWidget, type State } from '../model.js';
 
 /**
  * The validation message of an input whose validator threw. The user sees it at the field. The
@@ -22,7 +23,10 @@ import { type State } from '../model.js';
 export const VALIDATOR_FAILED_MESSAGE = 'This field cannot be validated';
 
 /**
- * Validates the visible inputs. A validator that throws does not stop the validation: its input
+ * Validates the visible inputs. An input can have two or more validators, one for each active
+ * state. Then its result has the messages of all of them, and a repeated message only one time.
+ *
+ * A validator that throws does not stop the validation: its input
  * gets the message {@link VALIDATOR_FAILED_MESSAGE} and an error with code 60 in the errors of
  * the widgets, and the other inputs are validated. Each validation runs every validator again,
  * so the error is gone when the validator works.
@@ -41,15 +45,18 @@ export const validateAll = (validators: ValidatorFn<any>, localization: I18nTran
     const failedPaths = new Set<DotPath>();
 
     for (const input of computedInputsOf(state)) {
-      const { path } = input;
+      const { path } = input.current;
+      const validatorsOfPath = validatorsOfInput(input);
       const hasEarlierFailure = failedPaths.has(path);
       let status: ValidationStatus = null;
-      if (input.validator) {
+      if (validatorsOfPath.length > 0) {
         // The cause of before is read only for a validator that fails. A read for each input
         // costs time in a form with many inputs.
         try {
-          const schema = validators(input.validator, localization);
-          status = messagesOf(schema, get(state.data, path));
+          const value: unknown = get(state.data, path);
+          for (const validator of validatorsOfPath) {
+            status = joinedMessages(status, messagesOf(validators(validator, localization), value));
+          }
         } catch (thrown) {
           if (hasEarlierFailure) {
             continue;
@@ -120,18 +127,34 @@ function causeBeforeOf(state: State, path: DotPath): unknown {
   return state.validatorErrors[path];
 }
 
+type ComputedInput = DerivedWidget<InputWidget<unknown, string>>;
+
+function isComputedInput(
+  calculated: DerivedWidget<FormWidget<string>>,
+): calculated is ComputedInput {
+  return isInputWidget(calculated.current);
+}
+
 /**
  * The computed inputs, in the order of the document. When two inputs have one path, the last one
  * gives the result of that path unless a validator throws.
  */
-function computedInputsOf(state: State): InputWidget<unknown, string>[] {
-  const inputs: InputWidget<unknown, string>[] = [];
+function computedInputsOf(state: State): ComputedInput[] {
+  const inputs: ComputedInput[] = [];
   forEachInstance(state.instances.root, ({ calculated }) => {
-    if (calculated !== undefined && isInputWidget(calculated.current)) {
-      inputs.push(calculated.current);
+    if (calculated !== undefined && isComputedInput(calculated)) {
+      inputs.push(calculated);
     }
   });
   return inputs;
+}
+
+/** The messages of two validators of one input, each text one time. */
+function joinedMessages(first: ValidationStatus, second: ValidationStatus): ValidationStatus {
+  if (first === null || second === null) {
+    return first ?? second;
+  }
+  return Array.from(new Set([...first, ...second]));
 }
 
 /**

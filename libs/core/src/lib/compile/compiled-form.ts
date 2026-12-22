@@ -93,10 +93,13 @@ export type CompiledPath =
 export type CompiledConditions = {
   include?: { in: string[] } | { when: CompiledExpression };
   exclude?: { from: string[] } | { when: CompiledExpression };
-  /** Only for the `{ when }` form, on an input or an action. */
-  disabled?: CompiledExpression;
-  /** Only for the `{ when }` form, on an input. */
-  readonly?: CompiledExpression;
+  /**
+   * The field `disabled` of an input or an action. Only for a field that has a `{ when }`, with or
+   * without a state suffix.
+   */
+  disabled?: CompiledField;
+  /** The field `readonly` of an input. Only for a field that has a `{ when }`, as `disabled`. */
+  readonly?: CompiledField;
 };
 
 /**
@@ -107,9 +110,12 @@ export type CompiledField = {
   /** The name without a state suffix. */
   key: string;
   /**
-   * The values of the keys with a state suffix, then the value of the key without a suffix.
-   * The computed widget gets the first value whose state is active. A suffix with a state that
-   * is not declared gives no entry.
+   * The values of the keys with a state suffix, then the value of the key without a suffix. The
+   * computed widget gets the first value whose state is active, see {@link pickCandidate}. The
+   * order is the one of `stateOrder` in the compile step. A suffix with a state that is not
+   * declared gives no entry.
+   *
+   * The field `validator` is different: the validators of two active states can both apply.
    */
   candidates: CompiledCandidate[];
 };
@@ -144,8 +150,8 @@ export type CompiledCandidate = {
  * - `validatorObject`: a validator object with a value at its first level that is exactly one
  *   `{{ }}`. The result is a new object with the result of each such value.
  * - `nested`: an array or an object of a prop that holds translation configs.
- * - `flag`: a `{ when }` value of `disabled` or `readonly`. The result is the flag that the
- *   condition of the key without a suffix gave.
+ * - `flag`: a `{ when }` value of `disabled` or `readonly`. The computation of the flags evaluates
+ *   the condition, and the result is that flag.
  * - `path`: the path of the input, with the indexes of its row.
  * - `failure`: the value could not be read. The error is thrown when the value is used.
  */
@@ -156,7 +162,7 @@ export type CompiledValue =
   | CompiledTranslation
   | CompiledValidatorObject
   | CompiledNestedTranslations
-  | { kind: 'flag'; flag: 'disabled' | 'readonly' }
+  | { kind: 'flag'; flag: 'disabled' | 'readonly'; condition: CompiledExpression }
   | { kind: 'path' }
   | CompiledFailure;
 
@@ -261,6 +267,33 @@ export type CompiledExpression<Result = unknown> = {
  */
 export function emptyCompiledForm(): CompiledForm {
   return { root: undefined, states: [] };
+}
+
+/**
+ * Finds the value of a field that applies now.
+ *
+ * @param field - The field, with its values in the order in which they are tried.
+ * @param activeStates - The names of the states that are active now.
+ * @returns The first value whose state is active, or the value of the key without a state suffix.
+ *
+ * @example
+ * ```ts
+ * // The definition has `label`, `label.busy` and the declared state `busy`.
+ * pickCandidate(label, new Set(['busy'])).state; // 'busy'
+ * pickCandidate(label, new Set()).state; // undefined
+ * ```
+ */
+export function pickCandidate(
+  field: CompiledField,
+  activeStates: ReadonlySet<string>,
+): CompiledCandidate {
+  const { candidates } = field;
+  for (const candidate of candidates) {
+    if (candidate.state !== undefined && activeStates.has(candidate.state)) {
+      return candidate;
+    }
+  }
+  return candidates[candidates.length - 1];
 }
 
 /**

@@ -6883,27 +6883,24 @@ describe('reducer end-to-end', () => {
       expect(labelOf(state)).toBe('REGISTER');
     });
 
-    it('uses the state with the longest name when unrelated states are active', () => {
-      const state = drive([init(makeLabelFormDef({ c: 'true', long: 'true' })), setData({})]);
+    it('uses the state declared later when unrelated states are active', () => {
+      const longLast = drive([init(makeLabelFormDef({ c: 'true', long: 'true' })), setData({})]);
+      expect(longLast.currentStates).toEqual(['c', 'long']);
+      expect(labelOf(longLast)).toBe('LONG');
 
-      expect(state.currentStates).toEqual(['c', 'long']);
-      expect(labelOf(state)).toBe('LONG');
+      const longFirst = drive([init(makeLabelFormDef({ long: 'true', c: 'true' })), setData({})]);
+      expect(longFirst.currentStates).toEqual(['long', 'c']);
+      expect(labelOf(longFirst)).toBe('C');
     });
 
-    it('uses the state declared first when two active states have names of the same length', () => {
-      const bbFirst = drive([
-        init(makeLabelFormDef({ bb: 'true', aa: 'true', c: 'true' })),
-        setData({}),
-      ]);
-      expect(bbFirst.currentStates).toEqual(['bb', 'aa', 'c']);
-      expect(labelOf(bbFirst)).toBe('BB');
+    it('uses the state declared later when two active states have names of the same length', () => {
+      const bbFirst = drive([init(makeLabelFormDef({ bb: 'true', aa: 'true' })), setData({})]);
+      expect(bbFirst.currentStates).toEqual(['bb', 'aa']);
+      expect(labelOf(bbFirst)).toBe('AA');
 
-      const aaFirst = drive([
-        init(makeLabelFormDef({ aa: 'true', bb: 'true', c: 'true' })),
-        setData({}),
-      ]);
-      expect(aaFirst.currentStates).toEqual(['aa', 'bb', 'c']);
-      expect(labelOf(aaFirst)).toBe('AA');
+      const aaFirst = drive([init(makeLabelFormDef({ aa: 'true', bb: 'true' })), setData({})]);
+      expect(aaFirst.currentStates).toEqual(['aa', 'bb']);
+      expect(labelOf(aaFirst)).toBe('BB');
     });
   });
 });

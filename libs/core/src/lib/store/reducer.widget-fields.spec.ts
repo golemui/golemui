@@ -55,17 +55,6 @@ const calculatedByUid = (state: State) => {
   return calculated;
 };
 
-/** The flags of every instance that has flags, by uid. */
-const flagsByUid = (state: State) => {
-  const flags: Record<string, WidgetFlags> = {};
-  for (const [uid, instance] of instancesByUid(state.instances)) {
-    if (instance.flags !== undefined) {
-      flags[uid] = instance.flags;
-    }
-  }
-  return flags;
-};
-
 /**
  * The widgets of the decoded definition, by uid: the root layout and every widget below its
  * layouts. The row template of a repeater is not below a layout, so its widgets are not here.
@@ -440,11 +429,11 @@ describe('reducer: the core fields of a computed widget', () => {
       );
 
     it.each<['disabled' | 'readonly', string, Record<string, boolean>, boolean]>([
-      ['disabled', 'true and the suffixed one is false', { a: true, b: false }, true],
-      ['disabled', 'false and the suffixed one is true', { a: false, b: true }, false],
-      ['readonly', 'true and the suffixed one is false', { a: true, b: false }, true],
+      ['disabled', 'false and the base one is true', { a: true, b: false }, false],
+      ['disabled', 'true and the base one is false', { a: false, b: true }, true],
+      ['readonly', 'false and the base one is true', { a: true, b: false }, false],
     ])(
-      'gives %s the result of the base condition when it is %s',
+      'gives %s the result of the suffixed condition when it is %s',
       (field, _description, data, expected) => {
         const next = runWithSuffix(field, { when: '$form.a' }, { when: '$form.b' }, data);
 
@@ -455,22 +444,22 @@ describe('reducer: the core fields of a computed widget', () => {
       },
     );
 
-    it('gives disabled undefined for a suffixed condition when the base value is not a condition', () => {
+    it('gives disabled the result of a suffixed condition when the base value is not a condition', () => {
       const next = runWithSuffix('disabled', false, { when: '$form.b' }, { b: true });
 
       expect(next.formHealth).toEqual({ status: 'ok' });
       expect(next.currentStates).toEqual(['s']);
-      expect(currentOf(next, 'name')).toHaveProperty('disabled', undefined);
-      expect(flagsByUid(next)).not.toHaveProperty('name');
+      expect(currentOf(next, 'name')['disabled']).toBe(true);
+      expect(flagsOf(next, 'name')).toEqual({ disabled: true });
     });
 
-    it('gives disabled a suffixed false while the flag of the base condition is true', () => {
+    it('gives disabled a suffixed false while the base condition is true', () => {
       const next = runWithSuffix('disabled', { when: 'true' }, false, {});
 
       expect(next.formHealth).toEqual({ status: 'ok' });
       expect(next.currentStates).toEqual(['s']);
       expect(currentOf(next, 'name')['disabled']).toBe(false);
-      expect(flagsOf(next, 'name')).toEqual({ disabled: true });
+      expect(flagsOf(next, 'name')).toEqual({ disabled: false });
     });
   });
 

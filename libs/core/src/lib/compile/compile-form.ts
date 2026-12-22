@@ -1,8 +1,7 @@
 import { type Form } from '../form.js';
-import { type FormWidget, isActionWidget, isInputWidget, isLayoutWidget } from '../form-widget.js';
+import { type FormWidget, isInputWidget, isLayoutWidget } from '../form-widget.js';
 import { type DotPath, type Uid } from '../shared.js';
 import { expandStateExpressions } from '../store/reducers/calculate-current-state.js';
-import { hasWhen } from '../store/reducers/utils.js';
 import { type ExpressionPolicy } from '../utils/check-expression.js';
 import { isPlainObject } from '../utils/object.js';
 import { isRepeaterWidget, type RepeaterTemplateWidget } from '../utils/repeater.js';
@@ -207,14 +206,17 @@ function compileWidget(
   }
 
   const source = withSourcesOfCompiledWidgets(decodedSource, children, repeater);
-  const conditions = compileConditions(source, context);
+  // Outside a row template the widget has no rows around it, and no reference is read as a row.
+  const compileCondition = (condition: string): CompiledExpression =>
+    compileRowCondition(condition, context.rowLevels, context.policy);
+  const coreFields = compileCoreFields(source, context, compileCondition);
+  const conditions = compileConditions(source, coreFields, compileCondition);
 
   const hasConditionsBelow =
     Object.keys(conditions).length > 0 ||
     children.some((child) => child.hasConditionsBelow) ||
     repeater?.rowLayout.hasConditionsBelow === true;
 
-  const coreFields = compileCoreFields(source, context);
   const propFields = compilePropFields(source, isRepeaterWidget(source), context);
   const readsErrorsBelow =
     hasWholeValueThatReadsErrors(coreFields) ||
@@ -637,14 +639,12 @@ function compileRows(
 // Conditions
 // -----------------------------------------------------------------------------
 
+/** @param coreFields - The compiled fields of the widget. They hold `disabled` and `readonly`. */
 function compileConditions(
   source: FormWidget<string>,
-  context: WidgetCompileContext,
+  coreFields: CompiledField[],
+  compileCondition: (condition: string) => CompiledExpression,
 ): CompiledConditions {
-  // Outside a row template the widget has no rows around it, and no reference is read as a row.
-  const compileCondition = (condition: string): CompiledExpression =>
-    compileRowCondition(condition, context.rowLevels, context.policy);
-
   const conditions: CompiledConditions = {};
   if (source.include && 'in' in source.include) {
     conditions.include = { in: source.include.in };
@@ -656,12 +656,14 @@ function compileConditions(
   } else if (source.exclude && 'when' in source.exclude) {
     conditions.exclude = { when: compileCondition(source.exclude.when) };
   }
-  // A boolean `disabled` or `readonly` is a value of the widget, not a condition.
-  if ((isInputWidget(source) || isActionWidget(source)) && hasWhen(source.disabled)) {
-    conditions.disabled = compileCondition(source.disabled.when);
-  }
-  if (isInputWidget(source) && hasWhen(source.readonly)) {
-    conditions.readonly = compileCondition(source.readonly.when);
+  for (const field of coreFields) {
+    // A field that has only booleans is a value of the widget, not a condition.
+    if (
+      (field.key === 'disabled' || field.key === 'readonly') &&
+      field.candidates.some(({ value }) => value.kind === 'flag')
+    ) {
+      conditions[field.key] = field;
+    }
   }
   return conditions;
 }

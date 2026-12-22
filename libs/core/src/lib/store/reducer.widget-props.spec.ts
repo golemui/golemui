@@ -354,7 +354,7 @@ describe('reducer: widget props', () => {
       expect((calculatedOf(next, 'a').current as ActionWidget<string>).label).toBe('BASE');
     });
 
-    it('longest matching state wins (sort by length DESC)', () => {
+    it('the state with more parts wins', () => {
       const next = run({
         states: { register: 'true', 'register:adult': 'true' },
         form: [baseSource()],
@@ -366,7 +366,7 @@ describe('reducer: widget props', () => {
       );
     });
 
-    it('longest wins regardless of input order', () => {
+    it('the state with more parts wins, also when it is declared first', () => {
       const next = run({
         states: { 'register:adult': 'true', register: 'true' },
         form: [baseSource()],

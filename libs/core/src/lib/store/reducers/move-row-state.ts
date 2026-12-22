@@ -193,7 +193,7 @@ function removeRow(
             .filter((child) => child.flags?.hidden !== true)
             .map((child) => child.source);
         }
-        calculated = { source, current };
+        calculated = { ...calculated, source, current };
       }
       return {
         ...widget,

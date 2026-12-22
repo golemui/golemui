@@ -4,6 +4,7 @@ import { type I18nTranslator } from '../i18n.js';
 import { isTreeBuiltFor } from '../instances/build-instances.js';
 import { hasWidgetErrorThatBlocksSubmit } from '../instances/errors-of-tree.js';
 import { instancesByUid } from '../instances/instances-by-uid.js';
+import { validatorsOfInput } from '../instances/validators-of-input.js';
 import { expressionRejectionCodeOf } from '../instances/widget-error.js';
 import {
   forEachInstance,
@@ -520,16 +521,16 @@ function hasInputThatStaysWithNewValidation(
 ): boolean {
   const previousByUid = instancesByUid(previousInstances);
   const hasNewValidation = (instance: WidgetInstance): boolean => {
-    const current = instance.calculated?.current;
-    const previous = previousByUid.get(instance.uid)?.calculated?.current;
+    const { calculated } = instance;
+    const previous = previousByUid.get(instance.uid)?.calculated;
     const isInputWithNewValidation =
-      current !== undefined &&
+      calculated !== undefined &&
       previous !== undefined &&
-      current !== previous &&
-      isInputWidget(current) &&
-      isInputWidget(previous) &&
-      (previous.path !== current.path ||
-        !isSameComputedValue(previous.validator, current.validator));
+      calculated !== previous &&
+      isInputWidget(calculated.current) &&
+      isInputWidget(previous.current) &&
+      (previous.current.path !== calculated.current.path ||
+        !isSameComputedValue(validatorsOfInput(previous), validatorsOfInput(calculated)));
     return (
       isInputWithNewValidation ||
       instance.children.some(hasNewValidation) ||
@@ -576,13 +577,13 @@ function validatorsOfVisibleInputs(
 ): Map<DotPath, unknown[]> {
   const validators = new Map<DotPath, unknown[]>();
   forEachInstance(tree.root, ({ calculated }) => {
-    const widget = calculated?.current;
-    if (widget !== undefined && isInputWidget(widget)) {
-      const earlier = failedPaths.has(widget.path) ? validators.get(widget.path) : undefined;
+    if (calculated !== undefined && isInputWidget(calculated.current)) {
+      const { path } = calculated.current;
+      const earlier = failedPaths.has(path) ? validators.get(path) : undefined;
       if (earlier === undefined) {
-        validators.set(widget.path, [widget.validator]);
+        validators.set(path, [validatorsOfInput(calculated)]);
       } else {
-        earlier.push(widget.validator);
+        earlier.push(validatorsOfInput(calculated));
       }
     }
   });

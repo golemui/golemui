@@ -10,6 +10,7 @@ import {
   type CompiledValue,
   type CompiledWidget,
   type ExpressionScope,
+  pickCandidate,
 } from '../compile/compiled-form.js';
 import { errorCodes, errorMessage } from '../errors.js';
 import { type FormWidget, isLayoutWidget } from '../form-widget.js';
@@ -19,7 +20,7 @@ import { type DerivedWidget } from '../store/model.js';
 import { isSameComputedValue } from '../store/reducers/utils.js';
 import { type ExpressionPolicy } from '../utils/check-expression.js';
 import { ExpressionRejectedError } from '../utils/justin.js';
-import { forbiddenPathSegmentIssue, get, set, setOwnKey } from '../utils/object.js';
+import { forbiddenPathSegmentIssue, get, isPlainObject, set, setOwnKey } from '../utils/object.js';
 import { forgetKeptResults, keepResult, keptResultOf, NO_KEPT_RESULT } from './kept-results.js';
 import { scopeOfRow } from './row-scope.js';
 import {
@@ -325,6 +326,8 @@ type Computation = {
   previous: Values;
   current: Values;
   hasChanged: boolean;
+  /** See `validators` of {@link DerivedWidget}. */
+  validators: readonly unknown[] | undefined;
 };
 
 /**
@@ -346,6 +349,7 @@ function computeWidget(
     previous: (instance.calculated?.current ?? {}) as Values,
     current: {},
     hasChanged: false,
+    validators: undefined,
   };
   const { source } = instance;
   const { current, previous } = computation;
@@ -358,7 +362,12 @@ function computeWidget(
   try {
     for (const field of widget.coreFields) {
       fieldName = field.key;
-      const value = resolve(pickCandidate(field, context.activeStates).value, computation);
+      // Two states can have a value only when there are three candidates. Few fields have them,
+      // so the comparison of the name runs for few fields.
+      const value =
+        field.candidates.length > 2 && field.key === 'validator'
+          ? resolveValidatorsOfStates(field, computation)
+          : resolve(pickCandidate(field, context.activeStates).value, computation);
       writeValue(computation, current, previous, field.key, value);
     }
   } catch (thrown) {
@@ -370,10 +379,16 @@ function computeWidget(
     computeChildren(computation);
   }
 
-  if (!computation.hasChanged && instance.calculated !== undefined) {
-    return instance.calculated;
+  const { validators } = computation;
+  const before = computation.hasChanged ? undefined : instance.calculated;
+  if (before !== undefined && before.validators === validators) {
+    return before;
   }
-  return { source, current: current as FormWidget<string> };
+  // When only the list of the validators changed, the widget that is rendered keeps its object.
+  const widgetNow = before?.current ?? (current as FormWidget<string>);
+  return validators === undefined
+    ? { source, current: widgetNow }
+    : { source, current: widgetNow, validators };
 }
 
 /**
@@ -400,15 +415,82 @@ function writeValue(
   computation.hasChanged = true;
 }
 
-/** The candidates are in the order in which they are tried, and the last one has no state. */
-function pickCandidate(field: CompiledField, activeStates: ReadonlySet<string>): CompiledCandidate {
-  const { candidates } = field;
+// -----------------------------------------------------------------------------
+// The validators of two or more active states
+// -----------------------------------------------------------------------------
+
+/**
+ * Resolves the field `validator` of an input that has a validator for two or more states. All the
+ * validators that apply check the value, so two or more of them go into the list of the
+ * computation.
+ *
+ * @returns The validator that the widget shows.
+ */
+function resolveValidatorsOfStates(field: CompiledField, computation: Computation): unknown {
+  const applying = validatorsThatApply(field, computation.context.activeStates);
+  if (applying.length === 1) {
+    return resolve(applying[0].value, computation);
+  }
+  // A state with `null` turns the validation off, and it adds nothing to another state.
+  const validators = applying.map(({ value }) => resolve(value, computation)).filter(Boolean);
+  if (validators.length < 2) {
+    return validators[0] ?? null;
+  }
+  const validatorsBefore = computation.instance.calculated?.validators;
+  if (validatorsBefore !== undefined && isSameComputedValue(validatorsBefore, validators)) {
+    computation.validators = validatorsBefore;
+    // The same validators give the same object, and to make it again costs time.
+    return computation.previous['validator'];
+  }
+  computation.validators = validators;
+  return shownValidatorOf(validators);
+}
+
+/**
+ * The validator of a state replaces the ones of its parent states and the one without a state
+ * suffix. The validators of the other active states apply too.
+ */
+function validatorsThatApply(
+  { candidates }: CompiledField,
+  activeStates: ReadonlySet<string>,
+): CompiledCandidate[] {
+  const applying: CompiledCandidate[] = [];
   for (const candidate of candidates) {
-    if (candidate.state !== undefined && activeStates.has(candidate.state)) {
-      return candidate;
+    const { state } = candidate;
+    if (state === undefined || !activeStates.has(state)) {
+      continue;
+    }
+    // A child state has more parts than its parent, so it comes first in the candidates.
+    const isReplaced = applying.some((child) => child.state?.startsWith(`${state}:`));
+    if (!isReplaced) {
+      applying.push(candidate);
     }
   }
-  return candidates[candidates.length - 1];
+  return applying.length > 0 ? applying : [candidates[candidates.length - 1]];
+}
+
+/**
+ * A widget shows one validator object, for example with the mark of a required input. It gets the
+ * rules of all the validators. A rule that two of them have gets the value of the first one, but
+ * the input is required when any of them requires a value.
+ *
+ * @returns The first validator when one of them is no plain object: its rules are not known.
+ */
+function shownValidatorOf(validators: unknown[]): unknown {
+  if (!validators.every(isPlainObject)) {
+    return validators[0];
+  }
+  const shown: Record<string, unknown> = {};
+  for (const validator of [...validators].reverse()) {
+    for (const rule of Object.keys(validator)) {
+      setOwnKey(shown, rule, validator[rule]);
+    }
+  }
+  const requiring = validators.find((validator) => validator['required']);
+  if (requiring !== undefined) {
+    shown['required'] = requiring['required'];
+  }
+  return shown;
 }
 
 // -----------------------------------------------------------------------------

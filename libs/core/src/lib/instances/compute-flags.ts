@@ -1,7 +1,9 @@
 import {
+  type CompiledCandidate,
   type CompiledConditions,
   type CompiledWidget,
   type ExpressionScope,
+  pickCandidate,
 } from '../compile/compiled-form.js';
 import { scopeOfRow } from './row-scope.js';
 import { FailedField, failureOfConditions, type WidgetFailure } from './widget-error.js';
@@ -147,7 +149,8 @@ function rowsWithFlags(
 
 /**
  * Evaluates the conditions of one widget, in the order `include`, `exclude`, `disabled`,
- * `readonly`. A condition is true only when its result is exactly `true`.
+ * `readonly`. A condition is true only when its result is exactly `true`. Of `disabled` and of
+ * `readonly`, only the value that applies for the active states is evaluated.
  *
  * @param previous - The flags of the computation before.
  * @returns `undefined` for a widget with no condition, and `previous` when no flag changed.
@@ -173,6 +176,7 @@ function flagsOfConditions(
   const flags: WidgetFlags = {};
   // The condition in evaluation, for the error of a condition that throws.
   let field = 'include.when';
+  let candidate: CompiledCandidate | undefined;
   try {
     if (include !== undefined) {
       flags.hidden =
@@ -189,15 +193,21 @@ function flagsOfConditions(
           : exclude.when.evaluate(scope) === true;
     }
     if (disabled !== undefined) {
-      field = 'disabled.when';
-      flags.disabled = disabled.evaluate(scope) === true;
+      field = 'disabled';
+      candidate = pickCandidate(disabled, activeStates);
+      flags.disabled = flagOfCandidate(candidate, scope);
     }
     if (readonly !== undefined) {
-      field = 'readonly.when';
-      flags.readonly = readonly.evaluate(scope) === true;
+      field = 'readonly';
+      candidate = pickCandidate(readonly, activeStates);
+      flags.readonly = flagOfCandidate(candidate, scope);
     }
   } catch (thrown) {
-    throw new FailedField(field, thrown);
+    // The name is built only here, because most conditions never throw.
+    throw new FailedField(
+      candidate === undefined ? field : nameOfCondition(field, candidate),
+      thrown,
+    );
   }
 
   const isSameAsPrevious =
@@ -207,4 +217,19 @@ function flagsOfConditions(
     previous.disabled === flags.disabled &&
     previous.readonly === flags.readonly;
   return isSameAsPrevious ? previous : flags;
+}
+
+/** The place of a condition in the widget, for example `disabled.when` or `disabled.busy.when`. */
+function nameOfCondition(field: string, { state }: CompiledCandidate): string {
+  return state === undefined ? `${field}.when` : `${field}.${state}.when`;
+}
+
+/**
+ * A fixed value under the active state gives a flag too. The computed widget does not read it, but
+ * a condition that fails in a later computation keeps it, so a disabled input stays disabled.
+ */
+function flagOfCandidate({ value }: CompiledCandidate, scope: ExpressionScope): boolean {
+  return value.kind === 'flag'
+    ? value.condition.evaluate(scope) === true
+    : value.kind === 'constant' && value.value === true;
 }
