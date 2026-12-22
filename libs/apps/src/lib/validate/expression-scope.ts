@@ -6,7 +6,14 @@ import type { DocumentRules } from './document-rules.js';
 import type { Surface } from './validation.js';
 
 /** The kinds of places that hold an expression. Each kind reads its own names. */
-export type ScopeKind = 'pageBody' | 'surface' | 'pageTitle' | 'dialogTitle' | 'source' | 'handler';
+export type ScopeKind =
+  | 'pageBody'
+  | 'page'
+  | 'dialog'
+  | 'pageTitle'
+  | 'dialogTitle'
+  | 'source'
+  | 'handler';
 
 /** The step of a handler that holds an expression. */
 export type StepOfExpression = {
@@ -15,7 +22,12 @@ export type StepOfExpression = {
   hasCondition: boolean;
   /** `true` for a step of a list `onError`, at each depth. Only such a step reads `$error`. */
   isInOnError: boolean;
-  /** The ids of the steps of the handler that stand before the step in the document. */
+  /** `false` when pages run the handler and no dialog does. Then `$dialog` is always undefined. */
+  canReadDialog: boolean;
+  /**
+   * The ids of the steps that run before the step: the steps that stand before it, without the
+   * steps of a list `onError` that has ended. The set is for the time of the check of the step.
+   */
   idsOfStepsBefore: ReadonlySet<string>;
 };
 
@@ -26,7 +38,8 @@ export type ExpressionScope = {
   context: DecodeContext;
   /**
    * The names that the place reads, each with its `$`. `undefined` for one page body when the
-   * host gave no list of its scope roots. Then a name that starts with `$` gets no check.
+   * host gave no list of its scope roots. Then a name that starts with `$` gets no check, except
+   * `$item` and `$index` outside a row template.
    */
   roots: ReadonlySet<string> | undefined;
   /**
@@ -61,10 +74,14 @@ export const ROW_ROOTS: ReadonlySet<string> = new Set(['$item', '$index']);
 /** The names with no `$` that the form of a page or dialog of a document adds to its roots. */
 const ROOTS_OF_APP = ['sources', 'route', 'app', 'dialog', 'handlers'];
 
-const SURFACE_ROOTS: ReadonlySet<string> = new Set([
+const DIALOG_ROOTS: ReadonlySet<string> = new Set([
   ...FORM_ROOTS,
   ...ROOTS_OF_APP.map((name) => `$${name}`),
 ]);
+/** Only a step `openDialog` gives `$dialog`, so it is always undefined in a page. */
+const PAGE_ROOTS: ReadonlySet<string> = new Set(
+  [...DIALOG_ROOTS].filter((name) => name !== '$dialog'),
+);
 const PAGE_TITLE_ROOTS: ReadonlySet<string> = new Set([
   '$sources',
   '$route',
@@ -145,10 +162,14 @@ function documentScope(
  *
  * @param surface - The page or dialog.
  * @param rules - The state of the call.
- * @returns The scope.
+ * @returns The scope. Only a dialog reads `$dialog`.
  */
 export function surfaceScope(surface: Surface, rules: DocumentRules): ExpressionScope {
-  return { ...documentScope('surface', SURFACE_ROOTS, rules), surface };
+  const scope =
+    surface.kind === 'dialog'
+      ? documentScope('dialog', DIALOG_ROOTS, rules)
+      : documentScope('page', PAGE_ROOTS, rules);
+  return { ...scope, surface };
 }
 
 /**

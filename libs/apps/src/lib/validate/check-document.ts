@@ -11,11 +11,14 @@ import { childPointer } from '../decode/json-pointer.js';
 import type { AppDialog, AppPage, AppSource } from '../format/app-document.js';
 import type { AppWidget } from '../format/app-widget.js';
 import { checkArgs } from './check-args.js';
+import type { Constant } from './check-constants.js';
+import { checkConstant } from './check-constants.js';
 import { LOAD_EVENT } from './check-events.js';
 import { checkTemplate } from './check-expression.js';
 import type { IdCollection } from './check-ids.js';
 import { checkId, checkIdsOf, isId } from './check-ids.js';
 import { hasForbiddenPart, NO_FORBIDDEN_NAME_EXPECTED } from './check-paths.js';
+import { isKeyOfPick } from './check-reads.js';
 import type { Collection, ReferenceUse } from './check-references.js';
 import { checkReference } from './check-references.js';
 import { checkedPathOf } from './check-routes.js';
@@ -31,6 +34,12 @@ import { addSurfaceOfHandler, namesForHint, splitKeyInState, surfaceWords } from
 
 const PATH_EXPECTED = 'a path such as "/customers/:id"';
 const PICK_ITEM_EXPECTED = 'a key of the response with no dot, such as "name"';
+const APP_VALUES: Constant = {
+  pointer: childPointer('', 'app'),
+  pointerInValue: '',
+  ownerOf: () => '"app"',
+  hint: ' Nothing evaluates a {{ }} in "app", which is data. Write a computed value with a step "set".',
+};
 
 /** The id of the first page for each route key. */
 type PagesOfRoutes = Map<string, string>;
@@ -307,12 +316,11 @@ function checkPick(
     return;
   }
   pick.forEach((key, index) => {
-    const dotIndex = key.indexOf('.');
-    const hasTemplate = key.includes('{{');
-    const isKey = key !== '' && dotIndex === -1 && !hasTemplate;
-    if ((isKey && !hasForbiddenPart(key)) || countInFullList(context)) {
+    if (isKeyOfPick(key) || countInFullList(context)) {
       return;
     }
+    const dotIndex = key.indexOf('.');
+    const hasTemplate = key.includes('{{');
     const place = {
       pointer: childPointer(pickPointer, index),
       name: `value at index ${index} of "pick" on ${owner}`,
@@ -322,7 +330,8 @@ function checkPick(
       firstKey !== '' && firstKey.length <= LONGEST_QUOTED_TEXT && !hasForbiddenPart(firstKey);
     const firstKeyHint = canBeItem ? ` Write ${quoteText(firstKey)}.` : '';
     const hint = hasTemplate ? TEMPLATE_HINT : firstKeyHint;
-    const expected = isKey ? NO_FORBIDDEN_NAME_EXPECTED : PICK_ITEM_EXPECTED;
+    const isForbiddenName = dotIndex === -1 && hasForbiddenPart(key);
+    const expected = isForbiddenName ? NO_FORBIDDEN_NAME_EXPECTED : PICK_ITEM_EXPECTED;
     reportWrongValue(context, 'INVALID_VALUE', place, expected, describeValue(key), hint);
   });
 }
@@ -400,8 +409,8 @@ function checkHandlers(rules: DocumentRules): void {
 }
 
 /**
- * Runs the rules of a document, in this order: the keys of `app`, the pages, the dialogs,
- * `start`, the sources and the handlers.
+ * Runs the rules of a document, in this order: the keys and the values of `app`, the pages, the
+ * dialogs, `start`, the sources and the handlers.
  *
  * The pages and dialogs come first, because a rule of a source reads which pages use the
  * source, and a rule of a step reads which pages and dialogs run its handler. Each expression
@@ -417,7 +426,8 @@ export function checkDocument(sharedRules: SharedRules, rules: DocumentRules): v
     entries: [document.pages, document.dialogs ?? {}],
     examples: new Set(),
   };
-  checkIdsOf(document.app, childPointer('', 'app'), 'key of "app"', context);
+  checkIdsOf(document.app, APP_VALUES.pointer, 'key of "app"', context);
+  checkConstant(document.app, APP_VALUES, context);
   checkPages(sharedRules, rules, idsOfSurfaces);
   checkDialogs(sharedRules, rules, idsOfSurfaces);
   checkStart(rules);

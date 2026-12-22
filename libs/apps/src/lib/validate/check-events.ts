@@ -144,13 +144,15 @@ export function checkEvents(
   if (on === undefined) {
     return;
   }
+  const { context, document, surface } = validation;
+  const issueCountAtStart = context.issueCount;
   const owner = widgetOwner(widget, widget.kind);
   const eventsPointer = childPointer(pointer, 'on');
   for (const key of Object.keys(on)) {
     const { name: event } = splitKeyInState(key);
     const keyPointer = childPointer(eventsPointer, key);
     if (entry !== undefined && !entry.events.includes(event)) {
-      reportCostlyIssue(validation.context, 'UNKNOWN_EVENT', keyPointer, () => {
+      reportCostlyIssue(context, 'UNKNOWN_EVENT', keyPointer, () => {
         const type = quoteText(widget.type);
         const sent =
           entry.events.length === 0
@@ -162,11 +164,14 @@ export function checkEvents(
       continue;
     }
     const written = { key, event, hostEvent: on[key], pointer: keyPointer, owner };
-    const { document } = validation;
     if (document !== undefined && written.hostEvent.startsWith(HANDLER_REFERENCE_START)) {
       checkHandler(written, document, validation);
     } else {
       checkHostEvent(written, validation);
     }
+  }
+  const hasFault = context.issueCount > issueCountAtStart;
+  if (hasFault && document !== undefined && surface.kind === 'dialog') {
+    document.hasWrongEventOfDialog = true;
   }
 }

@@ -64,8 +64,9 @@ export type ValidateAppDocumentOptions = {
    * The validator types of the host. The `type` of a validator of an input is one of them. A
    * type with a list `rules` takes only those keys beside `type`, so the list has every key that
    * the type can have, also `required`. A type with no list takes every key. The function does
-   * not read the value of a rule, so it does not check a validator inside another validator. With
-   * no `validators`, the function checks no validator.
+   * not compare the value of a rule, so it does not check a validator inside another validator.
+   * With no `validators`, the function checks no name of a type and of a rule. It checks the
+   * expressions of a validator in each case.
    *
    * @example
    * const validators = { string: {}, number: {}, custom: { rules: ['required', 'vat'] } };
@@ -73,15 +74,15 @@ export type ValidateAppDocumentOptions = {
   validators?: { readonly [type: string]: { readonly rules?: readonly string[] } };
   /**
    * The requests of the host. The key is the id of a request, as in `requests.<id>`. With no
-   * `requests`, the function checks no id of a request and no args. A reference to a request
-   * still holds no `{{ }}`.
+   * `requests`, the function compares no id and no args with a request. A reference to a request
+   * still holds no `{{ }}`, and the function still checks the expressions of the args.
    *
    * The key `args` of a request is the JSON Schema of its args. It can be the input schema of a
    * tool or of an operation that the host already has. The function checks the rules of `type`,
    * `enum`, `properties`, `required`, `items` and `additionalProperties`, and of `nullable` from
    * OpenAPI 3.0. It checks no rule of another keyword. An arg is a key of `properties` or a name
    * in `required`, unless `additionalProperties` is `true` or a schema, or another keyword can
-   * declare more args, such as `allOf`. A request with no `args` gets no check of its args.
+   * declare more args, such as `allOf`. With no `args`, a request can get every arg.
    *
    * @example
    * const requests = {
@@ -128,8 +129,8 @@ export type ValidateAppDocumentOptions = {
     };
   };
   /**
-   * Not an option of this function: the document says which names each place reads, and the
-   * function throws for this key. The type refuses the options of `validatePageBody` that have
+   * Not an option of this function: the document says which names each place reads. The function
+   * throws when this key has a value. The type refuses the options of `validatePageBody` that have
    * it.
    */
   scopeRoots?: never;
@@ -166,23 +167,27 @@ export type ValidateAppDocumentOptions = {
  * - The `uid` and the `prop` of a step `formProp` hold no `{{ }}`. The `uid` names a widget of
  *   each page and dialog that runs the handler. The `prop` is the name of a prop with no state
  *   suffix. The type of that widget has the prop, and a written `value` fits the shape of the
- *   prop. A value that holds a `{{ }}` has its type only when the app runs, so it passes. For a
- *   step with `when`, one page or dialog with such a widget is enough. The function compares the
- *   first 100 pages and dialogs.
+ *   prop. A value that is exactly one `{{ }}`, and a list or an object that holds a `{{ }}`, pass
+ *   for every shape. A text with a `{{ }}` and other characters passes for each shape that allows
+ *   a text. For a step with `when`, one page or dialog with such a widget is enough. The function
+ *   compares the first 100 pages and dialogs.
  * - The `name` of a step `emit` holds no `{{ }}`, and it is an event of the host.
  * - An expression follows the rules of `validatePageBody`. It also stands in each `{{ }}` of the
  *   `title` of a page or dialog, of the args of a source and of the values of a step, at each
  *   depth. The `when` of a step is one expression with no braces that can give `true` or `false`.
- * - Each place reads only its own names. The body and the states of a page or dialog read
- *   `$form`, `$errors`, `$formIsInvalid`, `$fn`, `$log`, `$sources`, `$route`, `$app`, `$dialog`
- *   and `$handlers`. The title of a page reads `$sources`, `$route`, `$app`, `$handlers` and
- *   `$fn`, and the title of a dialog also `$dialog`. A source reads `$route`, `$app` and `$fn`. A
- *   step reads `$sources`, `$route`, `$app`, `$dialog`, `$handlers`, `$event`, `$results`, `$fn`
- *   and `$log`, and a step of a list `onError` also `$error`.
+ *   No text in the values of `app` holds a `{{`, because nothing evaluates it.
+ * - Each place reads only its own names. The body and the states of a page read `$form`,
+ *   `$errors`, `$formIsInvalid`, `$fn`, `$log`, `$sources`, `$route`, `$app` and `$handlers`, and
+ *   the ones of a dialog also `$dialog`. The title of a page reads `$sources`, `$route`, `$app`,
+ *   `$handlers` and `$fn`, and the title of a dialog also `$dialog`. A source reads `$route`,
+ *   `$app` and `$fn`. A step reads `$sources`, `$route`, `$app`, `$handlers`, `$event`,
+ *   `$results`, `$fn` and `$log`. A step of a list `onError` also reads `$error`, and a step of a
+ *   handler that a dialog runs also `$dialog`.
  * - A read with a written key names something that exists. `$app.<key>` names a key of `app`,
  *   and `$handlers.<id>` a handler. `$sources.<id>` names a source that the page or dialog lists
  *   in `uses` or in `draft.from`, and `$sources.<id>.data.<key>` a key that the `pick` of the
- *   source keeps. `$results.<id>` names a step that stands before the step. In a page,
+ *   source keeps. `$results.<id>` names a step that stands before the step. A step of a list
+ *   `onError` counts only for the steps of that list and of the lists inside it. In a page,
  *   `$route.params.<name>` names a param of its path. `$event.<key>` is `data`, `detail`, `row`
  *   or `widget`.
  * - A step that reads `$sources.<id>` follows the rule of the `uid` of a step `formProp`: each
@@ -225,6 +230,7 @@ export function validateAppDocument(
   const scope: DocumentScope = {
     handlers: documentCollection(HANDLER_WORDS, decodedDocument.handlers),
     surfacesOfHandler: new Map(),
+    hasWrongEventOfDialog: false,
   };
   const rules: DocumentRules = {
     context,

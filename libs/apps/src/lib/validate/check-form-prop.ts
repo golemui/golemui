@@ -12,7 +12,7 @@ import type { FormPropStep } from '../format/handler-steps.js';
 import { hasForbiddenPart, NO_FORBIDDEN_NAME_EXPECTED } from './check-paths.js';
 import type { WrittenProp } from './check-props.js';
 import { reportShapeProblem } from './check-props.js';
-import { fitsShape, reportShapeProblems } from './check-shape.js';
+import { allowsSomeText, fitsShape, reportShapeProblems } from './check-shape.js';
 import type { DocumentRules } from './document-rules.js';
 import type { PlacedStep } from './placed-step.js';
 import { reportTemplateInName } from './placed-step.js';
@@ -20,6 +20,12 @@ import type { Surface } from './validation.js';
 import { MOST_COMPARED_SURFACES, namesForHint } from './validation.js';
 
 const PROP_EXPECTED = 'the name of a prop with no dot, such as "options"';
+
+/**
+ * What is known about the value of a step before the app runs: the `value`, only that it is a
+ * `text`, or `nothing`.
+ */
+type KnownAboutValue = 'value' | 'text' | 'nothing';
 
 /** What a widget type says about the prop and the value of a step. */
 type AnswerOfType = 'fits' | 'noProp' | 'rowTemplate' | 'wrongValue';
@@ -118,17 +124,21 @@ function holdsTemplate(value: unknown): boolean {
 }
 
 /**
- * Says if the written value of a step has its type before the app runs. A text that is exactly
- * one `{{ }}` gives a value of any type, and so does such a text inside a list or an object.
+ * Says what is known about the value of a step before the app runs. A text that is exactly one
+ * `{{ }}` gives a value of any type, and so does such a text inside a list or an object. A text
+ * with a `{{ }}` and other characters gives a text.
  */
-function hasKnownType(value: unknown): boolean {
-  return typeof value === 'string' ? !isOneTemplate(value) : !holdsTemplate(value);
+function knownAboutValue(value: unknown): KnownAboutValue {
+  if (!holdsTemplate(value)) {
+    return 'value';
+  }
+  return typeof value === 'string' && !isOneTemplate(value) ? 'text' : 'nothing';
 }
 
 function answerOfType(
   type: string,
   step: FormPropStep,
-  hasValueOfKnownType: () => boolean,
+  whatIsKnown: () => KnownAboutValue,
   rules: DocumentRules,
 ): AnswerOfType {
   if (type === REPEATER_TYPE && step.prop === ROW_TEMPLATE_PROP) {
@@ -143,10 +153,16 @@ function answerOfType(
   if (!Object.hasOwn(shapes, step.prop)) {
     return 'noProp';
   }
-  if (!hasValueOfKnownType()) {
+  const known = whatIsKnown();
+  if (known === 'nothing') {
     return 'fits';
   }
-  const fits = fitsShape(step.value, shapes[step.prop], entry.$defs ?? {}, rules.patterns);
+  const shape = shapes[step.prop];
+  const namedShapes = entry.$defs ?? {};
+  const fits =
+    known === 'text'
+      ? allowsSomeText(shape, namedShapes)
+      : fitsShape(step.value, shape, namedShapes, rules.patterns);
   return fits ? 'fits' : 'wrongValue';
 }
 
@@ -165,10 +181,10 @@ function firstWidgetWithFault(
   const compared = surfaces.slice(0, MOST_COMPARED_SURFACES);
   // Many pages can have a widget of one type with this name, and the value can be large.
   const answers = new Map<string, AnswerOfType>();
-  let knownType: boolean | undefined;
-  const hasValueOfKnownType = () => {
-    knownType ??= hasKnownType(step.value);
-    return knownType;
+  let known: KnownAboutValue | undefined;
+  const whatIsKnown = () => {
+    known ??= knownAboutValue(step.value);
+    return known;
   };
   let firstWithFault: WidgetWithFault | undefined;
   for (const surface of compared) {
@@ -179,7 +195,7 @@ function firstWidgetWithFault(
     const { type } = widget;
     let answer = answers.get(type);
     if (answer === undefined) {
-      answer = answerOfType(type, step, hasValueOfKnownType, rules);
+      answer = answerOfType(type, step, whatIsKnown, rules);
       answers.set(type, answer);
     }
     if (answer === 'fits') {
@@ -262,8 +278,9 @@ function checkPropOfWidget(placed: PlacedStep<FormPropStep>, rules: DocumentRule
  *   template of a repeater is no prop that a step sets.
  *
  * A value that is exactly one `{{ }}` passes for every shape, and so does a list or an object
- * that holds a text with a `{{ }}`. A widget type with no catalog entry, and an entry with no
- * `props`, say nothing. The rules compare the first 100 pages and dialogs.
+ * that holds a text with a `{{ }}`. A text with a `{{ }}` and other characters passes for each
+ * shape that allows some text. A widget type with no catalog entry, and an entry with no `props`,
+ * say nothing. The rules compare the first 100 pages and dialogs.
  *
  * @param placed - The step and its place.
  * @param rules - The state of the call.

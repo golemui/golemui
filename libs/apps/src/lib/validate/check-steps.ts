@@ -62,7 +62,9 @@ type StepList = {
   isBelowCondition: boolean;
   /** `true` for a list `onError`, at each depth. */
   isInOnError: boolean;
-  /** The ids of the steps that the walk of the handler has passed. The walk adds to it. */
+  /** `false` for a handler that only pages run. */
+  canReadDialog: boolean;
+  /** The ids of the steps that run before the current step. The walk of the handler changes it. */
   idsOfStepsBefore: Set<string>;
 };
 
@@ -311,19 +313,21 @@ function checkStepList(
   list: StepList,
   rules: DocumentRules,
 ): void {
-  const { handlerId, isInOnError, idsOfStepsBefore } = list;
+  const { handlerId, isInOnError, canReadDialog, idsOfStepsBefore } = list;
+  const idsOfList: string[] = [];
   steps.forEach((step, index) => {
     const pointer = childPointer(stepsPointer, index);
     const owner = `step ${quoteText(step.effect)}`;
     const hasCondition = list.isBelowCondition || step.when !== undefined;
     const expressions = stepScope(
-      { handlerId, hasCondition, isInOnError, idsOfStepsBefore },
+      { handlerId, hasCondition, isInOnError, canReadDialog, idsOfStepsBefore },
       rules,
     );
     checkStep({ step, pointer, owner, handlerId, hasCondition, expressions }, rules);
     // A step of the list `onError` stands after its step, so it reads the result of the step.
-    if (step.id !== undefined) {
+    if (step.id !== undefined && !idsOfStepsBefore.has(step.id)) {
       idsOfStepsBefore.add(step.id);
+      idsOfList.push(step.id);
     }
     if (step.onError !== undefined) {
       const onErrorPointer = childPointer(pointer, 'onError');
@@ -331,6 +335,8 @@ function checkStepList(
       checkStepList(step.onError, onErrorPointer, onErrorList, rules);
     }
   });
+  // The handler stops after a list `onError`, so a step after the list never has its results.
+  idsOfList.forEach((id) => idsOfStepsBefore.delete(id));
 }
 
 /**
@@ -347,8 +353,9 @@ function checkStepList(
  * - The `name` of a step `emit` holds no `{{ }}`, and it is an event of the host.
  * - The `when` of a step is one whole expression that gives a boolean. Each text of the values
  *   of a step can hold `{{ }}` parts. An expression of a step reads only the names of a handler.
- *   Only a step of a list `onError` reads `$error`, and a step reads `$results.<id>` only for
- *   the id of a step that stands before it.
+ *   Only a step of a list `onError` reads `$error`. A step of a handler that only pages run does
+ *   not read `$dialog`. A step reads `$results.<id>` only for the id of a step that stands before
+ *   it, and only inside the list for a step of a list `onError`.
  *
  * @param steps - The steps. The decoder accepted them, so their nesting has a limit.
  * @param stepsPointer - The JSON Pointer of the list.
@@ -361,10 +368,16 @@ export function checkSteps(
   handlerId: string,
   rules: DocumentRules,
 ): void {
+  const surfaces = rules.scope.surfacesOfHandler.get(handlerId) ?? [];
   const list: StepList = {
     handlerId,
     isBelowCondition: false,
     isInOnError: false,
+    // Nothing is known about a handler that nothing runs, or when an event of a dialog has a fault.
+    canReadDialog:
+      surfaces.length === 0 ||
+      rules.scope.hasWrongEventOfDialog ||
+      surfaces.some(({ kind }) => kind === 'dialog'),
     idsOfStepsBefore: new Set(),
   };
   checkStepList(steps, stepsPointer, list, rules);

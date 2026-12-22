@@ -59,9 +59,10 @@ export type DocumentRules = ArgsRules & {
   sourcesOfSurface: Map<Surface, ListedSources>;
   /**
    * The keys of `pick` of each source that an expression has read. A document can hold many
-   * reads of one source with a long list, so the call reads each list one time.
+   * reads of one source with a long list, so the call reads each list one time. `undefined` for a
+   * list with a fault: it has its own issue, and the right list is not known.
    */
-  keptKeysOfSources: Map<string, ReadonlySet<string>>;
+  keptKeysOfSources: Map<string, ReadonlySet<string> | undefined>;
   /** The answers of the rule about a step that reads a source, which the call keeps. */
   surfacesWithNoSource: {
     withCondition: SurfacesWithNoSource;

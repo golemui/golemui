@@ -739,7 +739,14 @@ const wrongSources: WrongDocument[] = [
   {
     name: 'an item of `pick` that is no key of the response',
     changes: [
-      set('/sources/customers/pick', ['id', 'address.city', '', '.name', '{{ $app.category }}']),
+      set('/sources/customers/pick', [
+        'id',
+        'address.city',
+        '',
+        '.name',
+        '{{ $app.category }}',
+        '{{ name }}',
+      ]),
     ],
     issues: [
       issue(
@@ -761,6 +768,11 @@ const wrongSources: WrongDocument[] = [
         'INVALID_VALUE',
         '/sources/customers/pick/4',
         `Invalid value at index 4 of "pick" on source "customers": expected a key of the response with no dot, such as "name", got the string "{{ $app.category }}".${NO_TEMPLATE}`,
+      ),
+      issue(
+        'INVALID_VALUE',
+        '/sources/customers/pick/5',
+        `Invalid value at index 5 of "pick" on source "customers": expected a key of the response with no dot, such as "name", got the string "{{ name }}".${NO_TEMPLATE}`,
       ),
     ],
   },
@@ -1343,10 +1355,14 @@ const wrongPageBodies: WrongDocument[] = [
 const TEXT_OF_CUSTOMERS = '/pages/customers/body/0/props/text';
 const TEXT_OF_DIALOG = '/dialogs/confirmDelete/body/0/props/text';
 const LABEL_OF_NAME = '/pages/customer/body/0/label';
+const RESULT_OF_DIALOG = '/handlers/closeDialog/0/result';
 const FUNCTIONS = {
   today: {},
   format: { args: [{ name: 'value', schema: { type: 'number' } }] },
 };
+
+const APP_IS_DATA =
+  ' Nothing evaluates a {{ }} in "app", which is data. Write a computed value with a step "set".';
 
 const wrongExpressions: WrongDocument[] = [
   {
@@ -1364,7 +1380,7 @@ const wrongExpressions: WrongDocument[] = [
       issue(
         'ROOT_NOT_ALLOWED',
         '/pages/customers/title',
-        'The expression "$dialog.kind" in "title" of page "customers" reads "$dialog", and the title of a page cannot read it. The title of a page reads $sources, $route, $app, $handlers and $fn.',
+        'The expression "$dialog.kind" in "title" of page "customers" reads "$dialog", and the title of a page cannot read it. The title of a page reads $sources, $route, $app, $handlers and $fn. Only a dialog, and a handler that a dialog runs, reads $dialog.',
       ),
       issue(
         'ROOT_NOT_ALLOWED',
@@ -1406,22 +1422,22 @@ const wrongExpressions: WrongDocument[] = [
       issue(
         'ROOT_NOT_ALLOWED',
         '/handlers/closeDialog/0/result/name',
-        'The expression "$item.name" in the text at "/name" in "result" of step "closeDialog" reads "$item", and a handler cannot read it. A handler reads $sources, $route, $app, $dialog, $handlers, $event, $results, $error, $fn and $log.',
+        'The expression "$item.name" in the text at "/name" in "result" of step "closeDialog" reads "$item", and a handler cannot read it. A handler reads $sources, $route, $app, $dialog, $handlers, $event, $results, $fn and $log.',
       ),
       issue(
         'ROOT_NOT_ALLOWED',
         '/handlers/closeDialog/0/result/errors/0',
-        'The expression "$errors" in the text at "/errors/0" in "result" of step "closeDialog" reads "$errors", and a handler cannot read it. A handler reads $sources, $route, $app, $dialog, $handlers, $event, $results, $error, $fn and $log. Did you mean "$error"?',
+        'The expression "$errors" in the text at "/errors/0" in "result" of step "closeDialog" reads "$errors", and a handler cannot read it. A handler reads $sources, $route, $app, $dialog, $handlers, $event, $results, $fn and $log.',
       ),
       issue(
         'ROOT_NOT_ALLOWED',
         '/handlers/closeDialog/0/result/valid',
-        'The expression "!$formIsInvalid" in the text at "/valid" in "result" of step "closeDialog" reads "$formIsInvalid", and a handler cannot read it. A handler reads $sources, $route, $app, $dialog, $handlers, $event, $results, $error, $fn and $log.',
+        'The expression "!$formIsInvalid" in the text at "/valid" in "result" of step "closeDialog" reads "$formIsInvalid", and a handler cannot read it. A handler reads $sources, $route, $app, $dialog, $handlers, $event, $results, $fn and $log.',
       ),
       issue(
         'ROOT_NOT_ALLOWED',
         '/handlers/showCustomers/0/when',
-        'The expression "$form.ready === true" in "when" of step "navigate" reads "$form", and a handler cannot read it. A handler reads $sources, $route, $app, $dialog, $handlers, $event, $results, $error, $fn and $log. A handler reads the data of the form as $event.data.',
+        'The expression "$form.ready === true" in "when" of step "navigate" reads "$form", and a handler cannot read it. A handler reads $sources, $route, $app, $handlers, $event, $results, $fn and $log. A handler reads the data of the form as $event.data.',
       ),
     ],
   },
@@ -1436,27 +1452,27 @@ const wrongExpressions: WrongDocument[] = [
       issue(
         'ROOT_NOT_ALLOWED',
         '/pages/customers/body/0/props/text',
-        'The expression "$event.data" in prop "text" of a widget reads "$event", and a page or dialog cannot read it. A page or dialog reads $form, $errors, $formIsInvalid, $fn, $log, $sources, $route, $app, $dialog and $handlers. Only a handler reads $event.',
+        'The expression "$event.data" in prop "text" of a widget reads "$event", and a page cannot read it. A page reads $form, $errors, $formIsInvalid, $fn, $log, $sources, $route, $app and $handlers. Only a handler reads $event.',
       ),
       issue(
         'ROOT_NOT_ALLOWED',
         '/pages/customers/body/0/props/text',
-        'The expression "$results.saved" in prop "text" of a widget reads "$results", and a page or dialog cannot read it. A page or dialog reads $form, $errors, $formIsInvalid, $fn, $log, $sources, $route, $app, $dialog and $handlers. Only a handler reads $results.',
+        'The expression "$results.saved" in prop "text" of a widget reads "$results", and a page cannot read it. A page reads $form, $errors, $formIsInvalid, $fn, $log, $sources, $route, $app and $handlers. Only a handler reads $results.',
       ),
       issue(
         'ROOT_NOT_ALLOWED',
         '/pages/customers/body/0/props/text',
-        'The expression "$meta.user" in prop "text" of a widget reads "$meta", and a page or dialog cannot read it. A page or dialog reads $form, $errors, $formIsInvalid, $fn, $log, $sources, $route, $app, $dialog and $handlers.',
+        'The expression "$meta.user" in prop "text" of a widget reads "$meta", and a page cannot read it. A page reads $form, $errors, $formIsInvalid, $fn, $log, $sources, $route, $app and $handlers.',
       ),
       issue(
         'ROOT_NOT_ALLOWED',
         '/pages/customer/states/business',
-        'The expression "$error.type === \'business\'" in state "business" of page "customer" reads "$error", and a page or dialog cannot read it. A page or dialog reads $form, $errors, $formIsInvalid, $fn, $log, $sources, $route, $app, $dialog and $handlers. Only a handler reads $error.',
+        'The expression "$error.type === \'business\'" in state "business" of page "customer" reads "$error", and a page cannot read it. A page reads $form, $errors, $formIsInvalid, $fn, $log, $sources, $route, $app and $handlers. Only a handler reads $error.',
       ),
       issue(
         'ROOT_NOT_ALLOWED',
         '/dialogs/confirmDelete/body/0/props/text',
-        'The expression "$apps.category" in prop "text" of a widget reads "$apps", and a page or dialog cannot read it. A page or dialog reads $form, $errors, $formIsInvalid, $fn, $log, $sources, $route, $app, $dialog and $handlers. Did you mean "$app"?',
+        'The expression "$apps.category" in prop "text" of a widget reads "$apps", and a dialog cannot read it. A dialog reads $form, $errors, $formIsInvalid, $fn, $log, $sources, $route, $app, $dialog and $handlers. Did you mean "$app"?',
       ),
     ],
   },
@@ -1476,6 +1492,84 @@ const wrongExpressions: WrongDocument[] = [
         'ROOT_NOT_ALLOWED',
         '/handlers/showCustomers/0/when',
         'The expression "$error !== undefined" in "when" of step "navigate" reads "$error", and only a step of a list "onError" reads it.',
+      ),
+    ],
+  },
+  {
+    name: '`$dialog` in a page and in a handler that only pages run',
+    changes: [
+      set(TEXT_OF_CUSTOMERS, '{{ $dialog.context.name }}'),
+      set('/pages/customer/states/business', '$dialog === undefined'),
+      set('/handlers/showCustomers/0/when', '$dialog.context.done === true'),
+      set('/handlers/saveCustomer/1/onError/1/text', 'Not saved: {{ dialog.context.name }}'),
+    ],
+    issues: [
+      issue(
+        'ROOT_NOT_ALLOWED',
+        '/pages/customers/body/0/props/text',
+        'The expression "$dialog.context.name" in prop "text" of a widget reads "$dialog", and a page cannot read it. A page reads $form, $errors, $formIsInvalid, $fn, $log, $sources, $route, $app and $handlers. Only a dialog, and a handler that a dialog runs, reads $dialog.',
+      ),
+      issue(
+        'ROOT_NOT_ALLOWED',
+        '/pages/customer/states/business',
+        'The expression "$dialog === undefined" in state "business" of page "customer" reads "$dialog", and a page cannot read it. A page reads $form, $errors, $formIsInvalid, $fn, $log, $sources, $route, $app and $handlers. Only a dialog, and a handler that a dialog runs, reads $dialog.',
+      ),
+      issue(
+        'ROOT_NOT_ALLOWED',
+        '/handlers/saveCustomer/1/onError/1/text',
+        'The expression "dialog.context.name" in "text" of step "toast" reads the name "dialog", which does not exist. A handler reads $sources, $route, $app, $handlers, $event, $results, $error, $fn and $log. Only a handler that a dialog runs reads $dialog.',
+      ),
+      issue(
+        'ROOT_NOT_ALLOWED',
+        '/handlers/showCustomers/0/when',
+        'The expression "$dialog.context.done === true" in "when" of step "navigate" reads "$dialog", and only a handler that a dialog runs reads it.',
+      ),
+    ],
+  },
+  {
+    name: 'an event of a dialog with a fault: no issue for `$dialog` in a handler of a page',
+    changes: [
+      set('/handlers/askDelete/0/data', { name: '{{ $dialog.context.name }}' }),
+      set('/dialogs/confirmDelete/body/1/on/click', 'handlers.askDelet'),
+    ],
+    issues: [
+      issue(
+        'UNKNOWN_HANDLER',
+        '/dialogs/confirmDelete/body/1/on/click',
+        `Unknown handler "askDelet" in the event "click" of widget "yes".${HANDLERS} Did you mean "handlers.askDelete"?`,
+      ),
+    ],
+  },
+  {
+    name: 'a `{{` in a first value of `app`, at each depth',
+    changes: [
+      set('/app', {
+        category: '{{ $route.params.id }}',
+        lastSaved: null,
+        cart: { label: 'Cart of {{name', lines: [{ 'a/b': '{{}}' }, '}} { { $app }'], 'c {{': 1 },
+        greeting: { key: 'greeting', default: 'Hello {{name}}' },
+      }),
+    ],
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/app/category',
+        `Invalid text at "/category" in "app": expected a text with no "{{", got the string "{{ $route.params.id }}".${APP_IS_DATA}`,
+      ),
+      issue(
+        'INVALID_VALUE',
+        '/app/cart/label',
+        `Invalid text at "/cart/label" in "app": expected a text with no "{{", got the string "Cart of {{name".${APP_IS_DATA}`,
+      ),
+      issue(
+        'INVALID_VALUE',
+        '/app/cart/lines/0/a~1b',
+        `Invalid text at "/cart/lines/0/a~1b" in "app": expected a text with no "{{", got the string "{{}}".${APP_IS_DATA}`,
+      ),
+      issue(
+        'INVALID_VALUE',
+        '/app/greeting/default',
+        `Invalid text at "/greeting/default" in "app": expected a text with no "{{", got the string "Hello {{name}}".${APP_IS_DATA}`,
       ),
     ],
   },
@@ -1685,6 +1779,44 @@ const wrongExpressions: WrongDocument[] = [
     ],
   },
   {
+    name: 'a fault in the `pick` of a source: no issue for a key that an expression reads',
+    changes: [
+      set('/sources/customers/pick', ['id', 'address.city']),
+      set('/sources/customer/pick', []),
+      set(TEXT_OF_CUSTOMERS, '{{ $sources.customers.data[0].address.city }}'),
+      set(LABEL_OF_NAME, '{{ $sources.customer.data.name }}'),
+    ],
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/sources/customers/pick/1',
+        'Invalid value at index 1 of "pick" on source "customers": expected a key of the response with no dot, such as "name", got the string "address.city". Write "address".',
+      ),
+      issue(
+        'INVALID_VALUE',
+        '/sources/customer/pick',
+        'Invalid value of "pick" on source "customer": expected one key or more, got an empty list. A source with an empty list keeps no data. Remove "pick" to keep every key.',
+      ),
+    ],
+  },
+  {
+    name: 'a result of a step of a list `onError`, in a step after the list',
+    changes: [
+      set('/handlers/saveCustomer/1/onError', [
+        { effect: 'openDialog', id: 'asked', dialog: 'dialogs.confirmDelete' },
+        { effect: 'toast', level: 'error', text: '{{ $results.asked }}' },
+      ]),
+      set('/handlers/saveCustomer/7/when', '$results.asked === true || $results.saved === 1'),
+    ],
+    issues: [
+      issue(
+        'UNKNOWN_KEY',
+        '/handlers/saveCustomer/7/when',
+        'Unknown key "asked" of $results in the expression "$results.asked === true || $results.save..." in "when" of step "navigate": no step before this step has that id. Ids of the steps before it: "saved".',
+      ),
+    ],
+  },
+  {
     name: 'a result of a step that does not stand before the step',
     changes: [
       set('/handlers/saveCustomer/0/when', '$results.saved !== undefined'),
@@ -1774,6 +1906,24 @@ const wrongExpressions: WrongDocument[] = [
     ],
   },
   {
+    name: 'two reads whose keys have the same words',
+    changes: [
+      set('/handlers/closeDialog/0/result', "{{ $event['row x'] + $event.row.x + $event.row.x }}"),
+    ],
+    issues: [
+      issue(
+        'UNKNOWN_KEY',
+        '/handlers/closeDialog/0/result',
+        'Unknown key "row x" of $event in the expression "$event[\'row x\'] + $event.row.x + $event...." in "result" of step "closeDialog". Allowed keys: data, detail, row, widget. Did you mean "row"?',
+      ),
+      issue(
+        'UNKNOWN_KEY',
+        '/handlers/closeDialog/0/result',
+        'Unknown key "x" of $event.row in the expression "$event[\'row x\'] + $event.row.x + $event...." in "result" of step "closeDialog". Allowed keys: index, indexes, path.',
+      ),
+    ],
+  },
+  {
     name: 'a function that the host does not have, and a call with a wrong arg',
     changes: [
       set('/pages/customer/body/2/validator.business', '{{ $fn.today() }}'),
@@ -1859,7 +2009,7 @@ const wrongExpressions: WrongDocument[] = [
       issue(
         'INVALID_EXPRESSION',
         '/handlers/showCustomers/0/when',
-        'Invalid expression "\'yes\'" in "when" of step "navigate": the result is never true or false, and only the result true counts. Compare a value, such as $form.name !== \'\'.',
+        'Invalid expression "\'yes\'" in "when" of step "navigate": the result is never true or false, and only the result true counts. Compare a value, such as $event.data.name !== \'\'.',
       ),
     ],
   },
@@ -2177,7 +2327,7 @@ describe('validateAppDocument, for expressions that the rules allow', () => {
       set('/sources/customers/args/category', '{{ $fn.categoryOf($app.category, $route.query) }}'),
       set(
         LABEL_OF_NAME,
-        '{{ $form.name }} {{ $errors.name }} {{ $formIsInvalid }} {{ $sources.customer.loading }} {{ $log($route.params.id) }} {{ $dialog }}',
+        '{{ $form.name }} {{ $errors.name }} {{ $formIsInvalid }} {{ $sources.customer.loading }} {{ $log($route.params.id) }}',
       ),
       set(
         TEXT_OF_DIALOG,
@@ -2197,8 +2347,10 @@ describe('validateAppDocument, for expressions that the rules allow', () => {
         ],
         event:
           '{{ $event.row.index }} {{ $event.widget.uid }} {{ $event.detail.any }} {{ $log(1) }}',
-        dialog: '{{ $dialog.context }} {{ $fn.today() }}',
+        today: '{{ $fn.today() }}',
       }),
+      // The dialog runs this handler.
+      set('/handlers/closeDialog/0/result', '{{ $dialog.context.name }}'),
     ];
 
     expect(issuesOf(changes)).toEqual([]);
@@ -2220,15 +2372,46 @@ describe('validateAppDocument, for expressions that the rules allow', () => {
     expect(issuesOf(changes)).toEqual([]);
   });
 
-  it('accepts the result of a step in each later step, also for an id of a list `onError`', () => {
+  it('accepts the result of a step in each later step of its list, and in the lists inside it', () => {
     const changes = [
-      set('/handlers/saveCustomer/1/onError/1', {
-        effect: 'openDialog',
-        id: 'asked',
-        dialog: 'dialogs.confirmDelete',
-      }),
-      set('/handlers/saveCustomer/7/when', '$results.saved !== undefined || $results.asked'),
+      set('/handlers/saveCustomer/1/onError', [
+        { effect: 'openDialog', id: 'asked', dialog: 'dialogs.confirmDelete' },
+        {
+          effect: 'request',
+          request: 'requests.customers.count',
+          when: '$results.asked === true && $results.saved === undefined',
+          onError: [{ effect: 'toast', level: 'error', text: '{{ $results.asked }}' }],
+        },
+      ]),
+      set('/handlers/saveCustomer/7/when', '$results.saved !== undefined'),
     ];
+
+    expect(issuesOf(changes)).toEqual([]);
+  });
+
+  it('accepts the id of a step of a list `onError` that a step before the list has too', () => {
+    const changes = [
+      set('/handlers/saveCustomer/0/id', 'checked'),
+      set('/handlers/saveCustomer/1/onError/1/id', 'checked'),
+      set('/handlers/saveCustomer/7/when', '$results.checked !== undefined'),
+    ];
+
+    expect(issuesOf(changes)).toEqual([]);
+  });
+
+  it('accepts `$dialog` in a handler that a page and a dialog run, and in one that nothing runs', () => {
+    const text = '{{ $dialog.context.name }}';
+    const changes = [
+      set('/handlers/askDelete/0/data', { name: text }),
+      set('/dialogs/confirmDelete/body/1/on/click', 'handlers.askDelete'),
+      set('/handlers/closeDialog/0/result', text),
+    ];
+
+    expect(issuesOf(changes)).toEqual([]);
+  });
+
+  it('accepts a text with no `{{` in a first value of `app`', () => {
+    const changes = [set('/app/texts', ['a } }', '}}', '{ {', { $form: '$form.name' }])];
 
     expect(issuesOf(changes)).toEqual([]);
   });
@@ -2244,6 +2427,18 @@ describe('validateAppDocument, for expressions that the rules allow', () => {
       set(
         TEXT_OF_CUSTOMERS,
         '{{ $sources.customers.data[0].name }} {{ $sources.customers.data.length }} {{ $sources.customers.data.map((row) => row.email) }} {{ $sources.customers.data[$app.category] }} {{ $sources.customers.error.message }}',
+      ),
+    ];
+
+    expect(issuesOf(changes)).toEqual([]);
+  });
+
+  it('reads an index that the expression writes as a text as an index', () => {
+    const changes = [
+      set('/sources/customers/pick', ['id', 'name', '7']),
+      set(
+        TEXT_OF_CUSTOMERS,
+        "{{ $sources.customers.data['0'].name }} {{ $sources.customers.data['0']['12'].id }} {{ $sources.customers.data['0'] }} {{ $sources.customers.data['7'].any }} {{ $sources.customers.data[7].any }}",
       ),
     ];
 
@@ -2340,7 +2535,7 @@ describe('validateAppDocument, for expressions that the rules allow', () => {
   });
 });
 
-describe('validateAppDocument, for an expression at the edge of a rule', () => {
+describe('validateAppDocument, for the limits of the rules about an expression', () => {
   function placesOf(changes: readonly Change[], options?: Partial<ValidateAppDocumentOptions>) {
     return issuesOf(changes, options).map((found) => `${found.code} ${found.path}`);
   }
@@ -2385,29 +2580,94 @@ describe('validateAppDocument, for an expression at the edge of a rule', () => {
     },
   );
 
-  it.each([
-    [
-      'keys that a `pick` drops',
-      TEXT_OF_CUSTOMERS,
-      '{{ $sources.customers.data.a + $sources.customers.data.b }}',
-    ],
-    ['ids of `$results`', '/handlers/closeDialog/0/result', '{{ $results.a + $results.b }}'],
-    ['params of the route', '/pages/customers/title', '{{ $route.params.a + $route.params.b }}'],
-    ['keys of `$event`', '/handlers/closeDialog/0/result', '{{ $event.a + $event.b }}'],
-    [
-      'keys of `$event.row` and of `$event.widget`',
-      '/handlers/closeDialog/0/result',
-      '{{ $event.row.a + $event.widget.b }}',
-    ],
-  ])('gives an issue for each of two unknown %s in one expression', (_name, pointer, text) => {
-    const issues = issuesOf([set(pointer, text)]);
+  it('gives an issue for a key that a `pick` drops after an index written as a text', () => {
+    const changes = [set(TEXT_OF_CUSTOMERS, "{{ $sources.customers.data['0'].nme }}")];
+
+    const issues = issuesOf(changes);
 
     expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
-      `UNKNOWN_KEY ${pointer}`,
-      `UNKNOWN_KEY ${pointer}`,
+      `UNKNOWN_KEY ${TEXT_OF_CUSTOMERS}`,
+    ]);
+    expect(issues[0].message).toContain('Unknown key "nme" of the data of source "customers"');
+  });
+
+  it.each([
+    ['$sources.customers.data.a + $sources.customers.data.b', TEXT_OF_CUSTOMERS, 'UNKNOWN_KEY'],
+    ['$results.a + $results.b', RESULT_OF_DIALOG, 'UNKNOWN_KEY'],
+    ['$route.params.a + $route.params.b', '/pages/customers/title', 'UNKNOWN_KEY'],
+    ['$event.a + $event.b', RESULT_OF_DIALOG, 'UNKNOWN_KEY'],
+    ['$event.row.a + $event.row.b', RESULT_OF_DIALOG, 'UNKNOWN_KEY'],
+    ['$event.row.a + $event.widget.b', RESULT_OF_DIALOG, 'UNKNOWN_KEY'],
+    ['$app.a + $app.b', TEXT_OF_CUSTOMERS, 'UNKNOWN_APP_KEY'],
+    ['$handlers.a + $handlers.b', TEXT_OF_CUSTOMERS, 'UNKNOWN_HANDLER'],
+    ['$sources.a + $sources.b', TEXT_OF_CUSTOMERS, 'UNKNOWN_SOURCE'],
+    ['$fn.a() + $fn.b()', TEXT_OF_CUSTOMERS, 'UNKNOWN_FUNCTION'],
+  ])('gives an issue for each of the two unknown names of %s', (expression, pointer, code) => {
+    const functions = { companyRules: {} };
+
+    const issues = issuesOf([set(pointer, `{{ ${expression} }}`)], { functions });
+
+    expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
+      `${code} ${pointer}`,
+      `${code} ${pointer}`,
     ]);
     expect(issues[0].message).toContain('"a"');
     expect(issues[1].message).toContain('"b"');
+  });
+
+  it.each([
+    ['$event.row.a + $event.widget.a', RESULT_OF_DIALOG, 'UNKNOWN_KEY'],
+    ['$sources.customers.data.a + $sources.other.data.a', TEXT_OF_CUSTOMERS, 'UNKNOWN_KEY'],
+    ['$sources.customer.data + $sources.third.data', TEXT_OF_CUSTOMERS, 'UNKNOWN_SOURCE'],
+    ['$sources.other.data + $sources.third.data', RESULT_OF_DIALOG, 'UNKNOWN_SOURCE'],
+    ['$fn.format() + $fn.other()', TEXT_OF_CUSTOMERS, 'INVALID_VALUE'],
+    ["$fn.format('a') + $fn.other('a')", TEXT_OF_CUSTOMERS, 'INVALID_TYPE'],
+    ["$fn.pair('a', 'a')", TEXT_OF_CUSTOMERS, 'INVALID_TYPE'],
+  ])('gives an issue for each of the two equal mistakes of %s', (expression, pointer, code) => {
+    const { args } = FUNCTIONS.format;
+    const pair = { args: [...args, { name: 'second', schema: { type: 'number' } }] };
+    const functions = { ...FUNCTIONS, other: { args }, pair, companyRules: {} };
+    const changes = [
+      set('/sources/other', { request: 'requests.customers.list', pick: ['id'] }),
+      set('/sources/third', { request: 'requests.customers.list' }),
+      set('/pages/customers/uses', ['sources.customers', 'sources.other']),
+      set(pointer, `{{ ${expression} }}`),
+    ];
+
+    const issues = issuesOf(changes, { functions });
+
+    expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
+      `${code} ${pointer}`,
+      `${code} ${pointer}`,
+    ]);
+  });
+
+  it('gives an issue for an unknown key and for an unknown handler with one name', () => {
+    const issues = issuesOf([set(TEXT_OF_CUSTOMERS, '{{ $app.a + $handlers.a }}')]);
+
+    expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
+      `UNKNOWN_APP_KEY ${TEXT_OF_CUSTOMERS}`,
+      `UNKNOWN_HANDLER ${TEXT_OF_CUSTOMERS}`,
+    ]);
+  });
+
+  it.each([
+    ['a page', TEXT_OF_CUSTOMERS],
+    ['a dialog', TEXT_OF_DIALOG],
+  ])('says who reads `$item`, for a widget of %s outside a row template', (_name, pointer) => {
+    const issues = issuesOf([set(pointer, '{{ $item.name }}')]);
+
+    expect(issues.map((found) => found.message)).toEqual([
+      'The expression "$item.name" in prop "text" of a widget reads "$item", and only a widget in the row template of a repeater reads it.',
+    ]);
+  });
+
+  it('does not say who reads `$item` for a title, which has no rows', () => {
+    const issues = issuesOf([set('/pages/customers/title', '{{ $item.name }}')]);
+
+    expect(issues.map((found) => found.message)).toEqual([
+      'The expression "$item.name" in "title" of page "customers" reads "$item", and the title of a page cannot read it. The title of a page reads $sources, $route, $app, $handlers and $fn.',
+    ]);
   });
 
   it('gives an issue for each wrong call of a function in one expression', () => {
@@ -2433,11 +2693,35 @@ describe('validateAppDocument, for an expression at the edge of a rule', () => {
     ]);
   });
 
+  it('gives one issue for two equal calls of a function with a wrong arg', () => {
+    const functions = { ...FUNCTIONS, companyRules: {} };
+    const changes = [
+      set(TEXT_OF_CUSTOMERS, "{{ $fn.format('a') + $fn.format('a') + $fn.format('b') }}"),
+    ];
+
+    const issues = issuesOf(changes, { functions });
+
+    expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
+      `INVALID_TYPE ${TEXT_OF_CUSTOMERS}`,
+      `INVALID_TYPE ${TEXT_OF_CUSTOMERS}`,
+    ]);
+    expect(issues[0].message).toContain('got the string "a"');
+    expect(issues[1].message).toContain('got the string "b"');
+  });
+
   it('gives the name with "$" as the hint for a name of a handler that has none', () => {
     const issues = issuesOf([set('/handlers/closeDialog/0/result', '{{ app.category }}')]);
 
     expect(issues.map((found) => found.message)).toEqual([
-      'The expression "app.category" in "result" of step "closeDialog" reads the name "app", which does not exist. A handler reads $sources, $route, $app, $dialog, $handlers, $event, $results, $error, $fn and $log. Did you mean "$app"?',
+      'The expression "app.category" in "result" of step "closeDialog" reads the name "app", which does not exist. A handler reads $sources, $route, $app, $dialog, $handlers, $event, $results, $fn and $log. Did you mean "$app"?',
+    ]);
+  });
+
+  it('gives the hint about the data of the form for the name `form` in a handler', () => {
+    const issues = issuesOf([set('/handlers/closeDialog/0/result', '{{ form.name }}')]);
+
+    expect(issues.map((found) => found.message)).toEqual([
+      'The expression "form.name" in "result" of step "closeDialog" reads the name "form", which does not exist. A handler reads $sources, $route, $app, $dialog, $handlers, $event, $results, $fn and $log. A handler reads the data of the form as $event.data.',
     ]);
   });
 
@@ -2445,7 +2729,7 @@ describe('validateAppDocument, for an expression at the edge of a rule', () => {
     const issues = issuesOf([set(TEXT_OF_CUSTOMERS, '{{ $error.message }}')]);
 
     expect(issues.map((found) => found.message)).toEqual([
-      'The expression "$error.message" in prop "text" of a widget reads "$error", and a page or dialog cannot read it. A page or dialog reads $form, $errors, $formIsInvalid, $fn, $log, $sources, $route, $app, $dialog and $handlers. Only a handler reads $error.',
+      'The expression "$error.message" in prop "text" of a widget reads "$error", and a page cannot read it. A page reads $form, $errors, $formIsInvalid, $fn, $log, $sources, $route, $app and $handlers. Only a handler reads $error.',
     ]);
   });
 
@@ -2530,6 +2814,11 @@ describe('validateAppDocument, for an expression at the edge of a rule', () => {
           counts: { type: 'array', items: { type: 'number' } },
           sizes: { type: 'object', properties: { a: { type: 'number' }, b: { type: 'number' } } },
           limit: { $ref: '#/$defs/amount' },
+          hour: { type: 'string', pattern: '^[0-9]{2}:[0-9]{2}$' },
+          size: { enum: ['small', 'large'] },
+          note: { type: 'string', minLength: 40, maxLength: 60 },
+          steps: { type: 'array', items: { type: 'string', pattern: '^[a-z]+$' } },
+          level: { enum: [1, 2] },
         },
         $defs: { amount: { type: 'number' } },
       },
@@ -2550,8 +2839,28 @@ describe('validateAppDocument, for an expression at the edge of a rule', () => {
         { a: 1, b: '{{ $event.data.b }}' },
       ],
       ['a text that is one template', 'count', '{{ $event.data.count }}'],
-      ['a number for a shape of `$defs`', 'limit', 5],
-    ])('checks no shape for %s', (_name, prop, value) => {
+      [
+        'a text with a template and other characters, for a pattern',
+        'hour',
+        '{{ $event.data.a }}:00',
+      ],
+      [
+        'a text with a template and other characters, for an `enum`',
+        'size',
+        '{{ $event.data.a }}l',
+      ],
+      [
+        'a text with a template and other characters, for a length',
+        'note',
+        'A {{ $event.data.a }}',
+      ],
+      [
+        'an item with a template and other characters, for a pattern',
+        'steps',
+        ['a', 'b{{ $app.category }}'],
+      ],
+      ['a number, for a shape of `$defs` that takes it', 'limit', 5],
+    ])('gives no issue for %s', (_name, prop, value) => {
       expect(placesOfStep({ uid: 'save', prop, value })).toEqual([]);
     });
 
@@ -2560,6 +2869,11 @@ describe('validateAppDocument, for an expression at the edge of a rule', () => {
         'a text with a template and other characters, for a number',
         'count',
         'Total {{ $event.data.count }}',
+      ],
+      [
+        'a text with a template and other characters, for an `enum` of numbers',
+        'level',
+        'Level {{ $event.data.level }}',
       ],
       ['a plain text, for a number', 'count', 'many'],
       ['a boolean, for a shape of `$defs`', 'limit', true],
@@ -2939,6 +3253,43 @@ describe('validateAppDocument, for a document that a rule does not allow', () =>
 
     expect(issuesOf(documentOf(100)).map((found) => found.code)).toEqual(['UNKNOWN_KEY']);
     // The widget of the page 101 can have the prop, and the rule does not read that page.
+    expect(issuesOf(documentOf(101))).toEqual([]);
+  });
+
+  /**
+   * Builds pages that each run the handler `change` with a button. The handler has one step that
+   * reads the source `customers`. Only the pages for which `hasSource` gives `true` list it.
+   */
+  function pagesOfOneReader(pageCount: number, hasSource: (index: number) => boolean) {
+    const button = { kind: 'action', type: 'button', on: { click: 'handlers.change' } };
+    const pages = Object.fromEntries(
+      Array.from({ length: pageCount }, (_unused, index) => {
+        const uses = hasSource(index) ? ['sources.customers'] : [];
+        return [`page${index}`, { path: `/page${index}`, uses, body: [button] }];
+      }),
+    );
+    const text = '{{ $sources.customers.loading }}';
+    return [
+      set('/handlers/change', [{ effect: 'toast', level: 'info', text }]),
+      set('/pages', { ...validDocument().pages, ...pages }),
+    ];
+  }
+
+  it('compares a step that reads a source with the first 100 pages that run its handler', () => {
+    const issues = issuesOf(pagesOfOneReader(101, (index) => index !== 99));
+
+    expect(issues.map((found) => found.code)).toEqual(['UNKNOWN_SOURCE']);
+    expect(issues[0].message).toContain('the page "page99" runs this handler');
+    expect(issuesOf(pagesOfOneReader(101, (index) => index !== 100))).toEqual([]);
+  });
+
+  it('gives no issue about the source of a step with `when` that more than 100 pages run', () => {
+    const documentOf = (count: number) => {
+      return [...pagesOfOneReader(count, () => false), set('/handlers/change/0/when', 'true')];
+    };
+
+    expect(issuesOf(documentOf(100)).map((found) => found.code)).toEqual(['UNKNOWN_SOURCE']);
+    // The page 101 can list the source, and the rule does not read that page.
     expect(issuesOf(documentOf(101))).toEqual([]);
   });
 
@@ -3751,6 +4102,11 @@ describe('validateAppDocument, for an option with a fault', () => {
     );
   });
 
+  it('accepts the option `scopeRoots` with the value `undefined`', () => {
+    // TypeScript accepts this value for a key whose type is `never`.
+    expect(issuesOf([], { scopeRoots: undefined })).toEqual([]);
+  });
+
   it('throws for a catalog with a fault', () => {
     expect(messageOfThrown({ catalog: undefined })).toContain(
       'Invalid option "catalog" of validateAppDocument.',
@@ -4242,7 +4598,8 @@ describe('validateAppDocument, for a large document', () => {
     const pages = Object.fromEntries(
       Array.from({ length: COUNT / 2 }, (_unused, index) => {
         // A wrong reference can mean each source, so a step ends at no page before the limit.
-        return [`page${index}`, { path: `/page${index}`, uses: ['sources.'], body: [button] }];
+        const uses = ['sources.missing'];
+        return [`page${index}`, { path: `/page${index}`, uses, body: [button] }];
       }),
     );
     const document = documentWith([
@@ -4254,7 +4611,7 @@ describe('validateAppDocument, for a large document', () => {
     const { issues } = validateInTime(document);
 
     expect(issues).toHaveLength(101);
-    expect(issues[100].message).toContain(`found ${COUNT / 2} issues`);
+    expect(issues[100].message).toContain(`The validator found ${COUNT / 2} issues`);
   });
 
   it('finds the source of each expression in the long `uses` of a page in one step', () => {
@@ -4352,44 +4709,90 @@ describe('validateAppDocument, for a large document', () => {
 
   it('builds no list of ids for a read of an expression after the list of issues is full', () => {
     const handlers = Object.fromEntries(
-      Array.from({ length: COUNT }, (_unused, index) => [`handler${index}`, []]),
+      Array.from({ length: 200 }, (_unused, index) => [`handler${index}`, []]),
     );
-    const body = Array.from({ length: COUNT }, (_unused, index) => {
-      const text = `{{ $handlers.handlr${index}.running }}`;
-      return { kind: 'display', type: 'heading', props: { text } };
-    });
-    const document = documentWith([
-      set('/handlers', { ...validDocument().handlers, ...handlers }),
-      set('/pages/customers/body', body),
-    ]);
+    /** Validates expressions that each read an unknown handler, and counts the quoted ids. */
+    const validateReads = (readCount: number) => {
+      const body = Array.from({ length: readCount }, (_unused, index) => {
+        const text = `{{ $handlers.handlr${index}.running }}`;
+        return { kind: 'display', type: 'heading', props: { text } };
+      });
+      const document = documentWith([
+        set('/handlers', { ...validDocument().handlers, ...handlers }),
+        set('/pages/customers/body', body),
+      ]);
+      const stringify = vi.spyOn(JSON, 'stringify');
+      try {
+        const { issues } = validate(document);
+        const quotedIds = stringify.mock.calls.filter(([name]) => /^handler\d/.test(String(name)));
+        return { issues, quotedCount: quotedIds.length };
+      } finally {
+        stringify.mockRestore();
+      }
+    };
 
-    const { issues } = validateInTime(document);
+    const fullList = validateReads(101);
+    const manyReads = validateReads(1000);
 
-    expect(issues).toHaveLength(101);
-    expect(issues[99].message).toContain('and 19905 more.');
-    expect(issues[100].message).toContain(`found ${COUNT} issues`);
+    expect(fullList.issues[99].message).toContain('and 105 more.');
+    expect(fullList.quotedCount).toBeGreaterThan(9000);
+    expect(manyReads.issues).toHaveLength(101);
+    expect(manyReads.issues[100].message).toContain('found 1000 issues');
+    expect(manyReads.quotedCount).toBe(fullList.quotedCount);
   });
 
-  it('checks the value of a step `formProp` one time for the pages with one widget type', () => {
-    const value = Array.from({ length: 200_000 }, () => 1);
-    const steps = [{ effect: 'formProp', uid: 'target', prop: 'text', value, when: 'true' }];
-    const button = { kind: 'action', type: 'button', on: { click: 'handlers.change' } };
-    const target = { kind: 'display', type: 'heading', uid: 'target' };
-    const pages = Object.fromEntries(
-      Array.from({ length: 100 }, (_unused, index) => {
-        return [`page${index}`, { path: `/page${index}`, body: [button, target] }];
-      }),
+  it('checks the value of a step `formProp` one time for each widget type of its pages', () => {
+    const KEY_COUNT = 1000;
+    const value = Object.fromEntries(
+      Array.from({ length: KEY_COUNT }, (_unused, index) => [`key${index}`, 1]),
     );
-    const document = documentWith([
-      set('/handlers/change', steps),
-      set('/pages', { ...pages, ...validDocument().pages }),
-    ]);
+    /** Validates one step for the pages, and counts how often the rules read the keys. */
+    const readCountOf = (pageCount: number, typeCount: number) => {
+      const shape = { type: 'object', additionalProperties: { type: 'number' } };
+      const types = Array.from({ length: typeCount }, (_unused, index) => {
+        return [`chart${index}`, { kind: 'display', events: [], props: { data: shape } }];
+      });
+      const button = { kind: 'action', type: 'button', on: { click: 'handlers.change' } };
+      const pages = Object.fromEntries(
+        Array.from({ length: pageCount }, (_unused, index) => {
+          const target = { kind: 'display', type: `chart${index % typeCount}`, uid: 'target' };
+          return [`page${index}`, { path: `/page${index}`, body: [button, target] }];
+        }),
+      );
+      const document = documentWith([
+        set('/handlers/change', [{ effect: 'formProp', uid: 'target', prop: 'data', value }]),
+        set('/pages', { ...validDocument().pages, ...pages }),
+      ]);
+      const catalog = { ...CATALOG, ...Object.fromEntries(types) } as AppCatalog;
+      const objectKeys = vi.spyOn(Object, 'keys');
+      try {
+        const { issues } = validate(document, { catalog });
+        const reads = objectKeys.mock.results.filter(({ value: keys }) => {
+          return keys.length === KEY_COUNT;
+        });
+        return issues.length === 0 ? reads.length : undefined;
+      } finally {
+        objectKeys.mockRestore();
+      }
+    };
 
-    const { issues } = validateInTime(document);
+    const onePage = readCountOf(1, 1);
+    const manyPages = readCountOf(100, 1);
+    const manyTypes = readCountOf(100, 50);
 
-    expect(issues).toHaveLength(1);
-    expect(issues[0].code).toBe('INVALID_TYPE');
-    expect(issues[0].path).toBe('/handlers/change/0/value');
+    expect(onePage).toBeGreaterThan(0);
+    expect(manyPages).toBe(onePage);
+    // Each other type has its own shape. The search for a `{{ }}` in the value runs one time.
+    expect(manyTypes).toBe(Number(onePage) + 49);
+  });
+
+  it('does not read a long key again for each text of a step below it', () => {
+    const longKey = 'a'.repeat(900_000);
+    const textCount = 90_000;
+    const texts = Array.from({ length: textCount }, () => '{{ 1 }}');
+    const changes = [set('/handlers/closeDialog/0/result', { [longKey]: texts })];
+
+    expect(validateInTime(documentWith(changes)).issues).toEqual([]);
   });
 
   it('finds the pages with one route in one pass', () => {

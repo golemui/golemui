@@ -20,29 +20,47 @@ export type ExpressionUse = {
   pointer: string;
   /** Builds the words for the expression in a message: `the expression "..." in <place>`. */
   subjectOf: () => string;
-  /** The issues that the expression has, so that two equal reads give one issue. */
-  reported: Set<string> | undefined;
+  /** The checks of the rules, each as a JSON text, so that two equal reads give one issue. */
+  checked: Set<string> | undefined;
 };
+
+/**
+ * Notes a check of an expression, and says if the expression had no equal check before.
+ *
+ * @param use - The expression.
+ * @param check - What the check is about, such as the code of an issue and a name. Two equal
+ * lists give the same issues. The values are JSON values.
+ * @returns `false` when the expression had an equal check before.
+ * @example
+ * isFirstCheck(use, ['UNKNOWN_APP_KEY', 'total']); // true
+ * isFirstCheck(use, ['UNKNOWN_APP_KEY', 'total']); // false
+ */
+export function isFirstCheck(use: ExpressionUse, check: readonly unknown[]): boolean {
+  use.checked ??= new Set();
+  // A name can hold a space, so the names joined by a space can be equal for two checks.
+  const text = JSON.stringify(check);
+  if (use.checked.has(text)) {
+    return false;
+  }
+  use.checked.add(text);
+  return true;
+}
 
 /**
  * Reports an issue of an expression, unless the expression has an equal issue already.
  *
  * @param use - The expression.
  * @param code - The cause of the issue.
- * @param what - The name or the key that the issue is about.
+ * @param names - The names and the keys that the issue is about.
  * @param messageOf - Builds the full message. It runs only when the list has room.
  */
 export function reportOnce(
   use: ExpressionUse,
   code: AppIssueCode,
-  what: string,
+  names: readonly (string | number)[],
   messageOf: () => string,
 ): void {
-  const key = `${code} ${what}`;
-  use.reported ??= new Set();
-  if (use.reported.has(key)) {
-    return;
+  if (isFirstCheck(use, [code, ...names])) {
+    reportCostlyIssue(use.context, code, use.pointer, messageOf);
   }
-  use.reported.add(key);
-  reportCostlyIssue(use.context, code, use.pointer, messageOf);
 }

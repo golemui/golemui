@@ -632,6 +632,17 @@ const wrongProps: WrongPageBody[] = [
     ],
   },
   {
+    name: 'a text with a template and other text, for a prop that takes other texts',
+    pageBody: { body: [button({ props: { variant: '{{ $form.rank }}ary' } })] },
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/body/0/props/variant',
+        'Invalid prop "variant" of widget "save": expected one of "primary", "secondary", got the string "{{ $form.rank }}ary". The text is compared as it is written. Write the whole value as one {{ }}, such as {{ $form.hour + \':00\' }}.',
+      ),
+    ],
+  },
+  {
     name: 'a text that is exactly one template inside a prop value: a form does not evaluate it',
     pageBody: {
       body: [
@@ -1367,6 +1378,17 @@ const IN_PARENTHESES =
 const JOINED =
   'a form joins the expression of a state with the expressions of the states above it, each in parentheses and with "&&" between them, and it refuses that text.';
 
+const EMPTY_END = 'nothing stands after a ";", so that part is always undefined. Delete the ";".';
+const ROW_INDEX =
+  'a form reads a row by its index, such as $form.lines[0] for $form.lines.items, and it refuses that text.';
+
+/** A rule with that number of comparisons, which each read a key of a row. */
+function comparisons(rowPath: string, count: number): string {
+  return Array.from({ length: count }, (_unused, index) => {
+    return `$form.${rowPath}.f${index}===1`;
+  }).join('||');
+}
+
 /** A valid expression of a state with exactly that number of characters. */
 function stateOfLength(length: number): string {
   return `$form.a === '${'x'.repeat(length - 14)}'`;
@@ -1506,6 +1528,175 @@ const wrongExpressions: WrongPageBody[] = [
         'INVALID_EXPRESSION',
         '/body/1/props/text',
         'Invalid expression "$form.a ? \'" in prop "text" of widget "b": The expression does not parse: Bad string at 1:12. A {{ }} ends at the first "}}". Write a space between two closing braces of the expression.',
+      ),
+    ],
+  },
+  {
+    name: 'a wrong expression with `}}` in the text after it: the braces are not the cause',
+    pageBody: {
+      body: [
+        textOf('{{ $form.a + }} and }} more', 'a'),
+        textOf('{{ $form.a = 1 }}}', 'b'),
+        textOf("{{ $form.a + 'it\\'s {' + }} }}", 'c'),
+        textOf('{{ { a: 1 }.a = 2 }} }}', 'd'),
+        textOf('{{ { a: $form.a }} and more', 'e'),
+        textOf('{{ { a: $form.a }} and {{ $form.b }}', 'f'),
+      ],
+    },
+    issues: [
+      issue(
+        'INVALID_EXPRESSION',
+        '/body/0/props/text',
+        'Invalid expression "$form.a +" in prop "text" of widget "a": The expression does not parse: Unexpected token at 1:9.',
+      ),
+      issue(
+        'INVALID_EXPRESSION',
+        '/body/1/props/text',
+        'Invalid expression "$form.a = 1" in prop "text" of widget "b": The assignment "=" writes into the data. Expressions can only read.',
+      ),
+      issue(
+        'INVALID_EXPRESSION',
+        '/body/2/props/text',
+        'Invalid expression "$form.a + \'it\\\\\'s {\' +" in prop "text" of widget "c": The expression does not parse: Unexpected token at 1:21.',
+      ),
+      issue(
+        'INVALID_EXPRESSION',
+        '/body/3/props/text',
+        'Invalid expression "{ a: 1 }.a = 2" in prop "text" of widget "d": The assignment "=" writes into the data. Expressions can only read.',
+      ),
+      issue(
+        'INVALID_EXPRESSION',
+        '/body/4/props/text',
+        'Invalid expression "{ a: $form.a" in prop "text" of widget "e": The expression does not parse: Unclosed { at 1:13.',
+      ),
+      issue(
+        'INVALID_EXPRESSION',
+        '/body/5/props/text',
+        'Invalid expression "{ a: $form.a" in prop "text" of widget "f": The expression does not parse: Unclosed { at 1:13.',
+      ),
+    ],
+  },
+  {
+    name: 'an expression with nothing after its last `;`',
+    pageBody: {
+      states: { open: '$form.open === true;' },
+      body: [
+        textinput('name', {
+          label: 'A {{ $form.a; }}',
+          include: { when: '$form.a; $form.b;' },
+          validator: { type: 'string', min: '{{ $form.min; }}' },
+        }),
+        custom({ uid: 'data', props: { title: { key: 'a', params: { n: '$form.n;' } } } }),
+        textOf('{{ $form.lines.map((line) => (line.name;)) }}', 'names'),
+      ],
+    },
+    issues: [
+      issue(
+        'INVALID_EXPRESSION',
+        '/states/open',
+        `Invalid expression "$form.open === true;" in state "open" of the page body: ${EMPTY_END}`,
+      ),
+      issue(
+        'INVALID_EXPRESSION',
+        '/body/0/label',
+        `Invalid expression "$form.a;" in "label" of widget "name": ${EMPTY_END}`,
+      ),
+      issue(
+        'INVALID_EXPRESSION',
+        '/body/0/include/when',
+        `Invalid expression "$form.a; $form.b;" in "when" of "include" of widget "name": ${EMPTY_END}`,
+      ),
+      issue(
+        'INVALID_EXPRESSION',
+        '/body/0/validator/min',
+        `Invalid expression "$form.min;" in the value "min" of "validator" of widget "name": ${EMPTY_END}`,
+      ),
+      issue(
+        'INVALID_EXPRESSION',
+        '/body/1/props/title/params/n',
+        `Invalid expression "$form.n;" in the param "n" of prop "title" of widget "data": ${EMPTY_END}`,
+      ),
+      issue(
+        'INVALID_EXPRESSION',
+        '/body/2/props/text',
+        `Invalid expression "$form.lines.map((line) => (line.name;))" in prop "text" of widget "names": ${EMPTY_END}`,
+      ),
+    ],
+  },
+  {
+    name: 'an expression with nothing after the `:` of a condition',
+    pageBody: {
+      states: { open: '$form.vip ? true :' },
+      body: [
+        textinput('name', { label: "{{ $form.vip ? 'VIP' : }} {{ ($form.a ? 1 :) + 1; }}" }),
+        textOf("{{ $form.vip ? 'VIP' : '' }}", 'vip'),
+      ],
+    },
+    issues: [
+      issue(
+        'INVALID_EXPRESSION',
+        '/states/open',
+        'Invalid expression "$form.vip ? true :" in state "open" of the page body: nothing stands after a ":", so that part is always undefined. Write a value there, such as false.',
+      ),
+      issue(
+        'INVALID_EXPRESSION',
+        '/body/0/label',
+        `Invalid expression "$form.vip ? 'VIP' :" in "label" of widget "name": nothing stands after a ":", so that part is always undefined. Write a value there, such as ''.`,
+      ),
+      issue(
+        'INVALID_EXPRESSION',
+        '/body/0/label',
+        `Invalid expression "($form.a ? 1 :) + 1;" in "label" of widget "name": ${EMPTY_END}`,
+      ),
+    ],
+  },
+  {
+    name: 'a rule in the row of a repeater whose path has a fault, with the index of the row around it',
+    pageBody: {
+      body: [
+        repeater('lines', [
+          repeater('lines.items..taxes', [
+            button({ include: { when: comparisons('lines.items', 11) } }),
+          ]),
+        ]),
+      ],
+    },
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/body/0/props/template/children/0/path',
+        'Invalid value of "path" on widget "lines.items..taxes": expected keys joined by single dots, such as "address.city", got the string "lines.items..taxes".',
+      ),
+      issue(
+        'INVALID_EXPRESSION',
+        '/body/0/props/template/children/0/props/template/children/0/include/when',
+        `Invalid expression "$form.lines.items.f0===1||$form.lines.it..." in "when" of "include" of widget "save": ${ROW_INDEX} The expression has 87 AST nodes. The limit is 80.`,
+      ),
+    ],
+  },
+  {
+    name: 'a rule in a row that a form refuses with the index of the row',
+    // With `[0]` in the place of `.items`, each comparison has one more part for each repeater.
+    pageBody: {
+      body: [
+        repeater('lines', [
+          textinput('lines.items.name', { include: { when: comparisons('lines.items', 11) } }),
+          repeater('lines.items.parts', [
+            button({ exclude: { when: comparisons('lines.items.parts.items', 8) } }),
+          ]),
+        ]),
+      ],
+    },
+    issues: [
+      issue(
+        'INVALID_EXPRESSION',
+        '/body/0/props/template/children/0/include/when',
+        `Invalid expression "$form.lines.items.f0===1||$form.lines.it..." in "when" of "include" of widget "lines.items.name": ${ROW_INDEX} The expression has 87 AST nodes. The limit is 80.`,
+      ),
+      issue(
+        'INVALID_EXPRESSION',
+        '/body/0/props/template/children/1/props/template/children/0/exclude/when',
+        `Invalid expression "$form.lines.items.parts.items.f0===1||$f..." in "when" of "exclude" of widget "save": ${ROW_INDEX} The expression has 87 AST nodes. The limit is 80.`,
       ),
     ],
   },
@@ -1677,7 +1868,7 @@ const wrongExpressions: WrongPageBody[] = [
       issue(
         'ROOT_NOT_ALLOWED',
         '/body/1/props/text',
-        'The expression "form.name + item" in prop "text" of widget "b" reads the name "item", which does not exist. An expression reads scope roots, such as $form, and the parameters of its arrow functions. Did you mean "$item"?',
+        'The expression "form.name + item" in prop "text" of widget "b" reads the name "item", which does not exist. An expression reads scope roots, such as $form, and the parameters of its arrow functions. Only a widget in the row template of a repeater reads $item.',
       ),
       issue(
         'ROOT_NOT_ALLOWED',
@@ -1950,7 +2141,7 @@ const wrongExpressions: WrongPageBody[] = [
             // A form reads a prop with a text `key` as a translation.
             item: { key: 'k', title: '{{ $form.a }}' },
             // Inside a prop, only an object with no other key is a translation.
-            deep: { a: { key: 'k', default: '{{ 1 }}' }, b: { key: 'k', other: '{{ 2 }}' } },
+            deep: { a: { key: 'k', default: '{{ !$a }}' }, b: { key: 'k', other: '{{ 2 }}' } },
           },
         }),
       ],
@@ -1964,7 +2155,7 @@ const wrongExpressions: WrongPageBody[] = [
       issue(
         'INVALID_VALUE',
         '/body/0/label/default',
-        'Invalid text at "/default" in "label" of widget "name": expected a text with no "{{", got the string "D {{ $form.c }}". A form does not evaluate a {{ }} in a translation. Write an expression with no braces as a param, such as "$form.name".',
+        'Invalid text at "/default" in "label" of widget "name": expected a text with no expression in {{ }}, got the string "D {{ $form.c }}". A form does not evaluate a {{ }} in a translation. Write an expression with no braces as a param, such as "$form.name".',
       ),
       issue(
         'INVALID_VALUE',
@@ -1984,12 +2175,41 @@ const wrongExpressions: WrongPageBody[] = [
       issue(
         'INVALID_VALUE',
         '/body/1/props/deep/a/default',
-        'Invalid text at "/default" in the translation at "/a" in prop "deep" of widget "data": expected a text with no "{{", got the string "{{ 1 }}". A form does not evaluate a {{ }} in a translation. Write an expression with no braces as a param, such as "$form.name".',
+        'Invalid text at "/default" in the translation at "/a" in prop "deep" of widget "data": expected a text with no expression in {{ }}, got the string "{{ !$a }}". A form does not evaluate a {{ }} in a translation. Write an expression with no braces as a param, such as "$form.name".',
       ),
       issue(
         'INVALID_VALUE',
         '/body/1/props/deep/b/other',
         'Invalid text at "/b/other" in prop "deep" of widget "data": expected a text with no "{{", got the string "{{ 2 }}". A form does not evaluate a {{ }} inside a list or an object of a prop. Write the whole prop as one {{ }}.',
+      ),
+    ],
+  },
+  {
+    name: 'an expression in the fallback text of a message of a validator',
+    pageBody: {
+      body: [
+        textinput('name', {
+          validator: {
+            type: 'string',
+            messages: {
+              required: { key: 'needed', default: 'Write {{ $form.kind }}' },
+              // An object with another key is data, with no fallback text.
+              min: { key: 'short', default: 'At least {{min}}', other: 1 },
+            },
+          },
+        }),
+      ],
+    },
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/body/0/validator/messages/required/default',
+        'Invalid text at "/messages/required/default" in "validator" of widget "name": expected a text with no expression in {{ }}, got the string "Write {{ $form.kind }}". A form does not evaluate a {{ }} below the first level of a validator. Write the first-level value as one {{ }}.',
+      ),
+      issue(
+        'INVALID_VALUE',
+        '/body/0/validator/messages/min/default',
+        'Invalid text at "/messages/min/default" in "validator" of widget "name": expected a text with no "{{", got the string "At least {{min}}". A form does not evaluate a {{ }} below the first level of a validator. Write the first-level value as one {{ }}.',
       ),
     ],
   },
@@ -2087,6 +2307,7 @@ const wrongExpressions: WrongPageBody[] = [
         long: stateOfLength(200),
         'long:child': stateOfLength(200),
         'long:short': '$form.b',
+        'long:tail': stateOfLength(200),
       },
       body: [],
     },
@@ -2100,6 +2321,11 @@ const wrongExpressions: WrongPageBody[] = [
         'INVALID_EXPRESSION',
         '/states/long:child',
         `Invalid expression "$form.a === '${'x'.repeat(27)}..." in state "long:child" of the page body: ${JOINED} The expression has 408 characters. The limit is 400.`,
+      ),
+      issue(
+        'INVALID_EXPRESSION',
+        '/states/long:tail',
+        `Invalid expression "$form.a === '${'x'.repeat(27)}..." in state "long:tail" of the page body: ${JOINED} The expression has 408 characters. The limit is 400.`,
       ),
     ],
   },
@@ -2593,6 +2819,22 @@ describe('validatePageBody, for a page body that the rules allow', () => {
         '- at "/0": Invalid scope root at index 0: expected a name with no "$", such as "meta", got the string "$meta". Write "meta".',
       ],
     ],
+    [
+      'names that each form has',
+      ['form', 'meta', 'index'],
+      [
+        '- at "/0": Invalid scope root at index 0: expected a name that the host adds to the form, got the string "form". Each form already has $form, so leave this name out of the list.',
+        '- at "/2": Invalid scope root at index 2: expected a name that the host adds to the form, got the string "index". Each form already has $index, so leave this name out of the list.',
+      ],
+    ],
+    [
+      'names that each form has, with a "$"',
+      ['$item', '$$form'],
+      [
+        '- at "/0": Invalid scope root at index 0: expected a name that the host adds to the form, got the string "$item". Each form already has $item, so leave this name out of the list.',
+        '- at "/1": Invalid scope root at index 1: expected a name that the host adds to the form, got the string "$$form". Each form already has $form, so leave this name out of the list.',
+      ],
+    ],
   ])('throws for `scopeRoots` with %s', (_name, scopeRoots, faults) => {
     const options = { scopeRoots } as unknown as Options;
 
@@ -2607,6 +2849,13 @@ describe('validatePageBody, for a page body that the rules allow', () => {
     const lines = (thrown as TypeError).message.split('\n');
     expect(lines).toEqual(['Invalid option "scopeRoots" of validatePageBody.', ...faults]);
   });
+
+  it.each(['form', 'errors', 'formIsInvalid', 'fn', 'log', 'item', 'index'])(
+    'throws for the scope root "%s", which each form has',
+    (name) => {
+      expect(() => validate({ body: [] }, { scopeRoots: [name] })).toThrow(TypeError);
+    },
+  );
 
   it('accepts a list of scope roots that names one root two times', () => {
     const pageBody = { body: [textOf('{{ $meta.user }}')] };
@@ -2690,6 +2939,55 @@ describe('validatePageBody, for expressions that the rules allow', () => {
     const { issues } = validate(pageBody, { scopeRoots: ['meta'], functions: FUNCTIONS });
 
     expect(issues).toEqual([]);
+  });
+
+  it('accepts the value `undefined` in each expression', () => {
+    const pageBody = {
+      states: { open: '$form.kind ? $form.open === undefined : false' },
+      body: [
+        textinput('name', {
+          label: "Name {{ $form.vip ? undefined : 'x' }}",
+          include: { when: '$form.a ? undefined : true' },
+          validator: { type: 'string', min: '{{ $form.a ? ($form.b ? undefined : 1) : 2 }}' },
+          props: { placeholder: '{{ $form.hint === undefined ? undefined : $form.hint }}' },
+        }),
+      ],
+    };
+
+    expect(validate(pageBody, { scopeRoots: [] }).issues).toEqual([]);
+  });
+
+  it('accepts a `{{ }}` in the fallback text of a translation when it holds no name with `$`', () => {
+    const translation = {
+      key: 'greeting',
+      default: 'Hello {{name}}, {{ count, number }} of $all: {{ US$ }} {{',
+      params: { name: '$form.name' },
+    };
+    const pageBody = {
+      body: [
+        textinput('name', {
+          label: translation,
+          validator: { type: 'string', messages: { required: translation } },
+        }),
+        custom({ props: { title: translation, list: [{ text: translation }] } }),
+      ],
+    };
+
+    expect(validate(pageBody).issues).toEqual([]);
+  });
+
+  it('accepts a rule in a row that a form takes with the index of the row', () => {
+    const row = [
+      textinput('lines.items.name', {
+        include: { when: comparisons('lines.items', 10) },
+        // The path of another repeater is no row of this widget.
+        disabled: { when: comparisons('other.items', 11) },
+      }),
+    ];
+    const when = comparisons('lines.items', 11);
+    const pageBody = { body: [repeater('lines', row), textinput('name', { include: { when } })] };
+
+    expect(validate(pageBody).issues).toEqual([]);
   });
 
   it('accepts a param of a translation that gives no boolean, and one with braces in a text', () => {
@@ -2776,6 +3074,23 @@ describe('validatePageBody, for expressions that the rules allow', () => {
     expect(issues.map((found) => found.path)).toEqual(['/states/a', '/states/a:b']);
   });
 
+  it.each([
+    ['is a list', { title: { key: 'a', default: ['{{ name }}'] } }, 'title/default/0'],
+    ['has no `}}`', { title: { key: 'a', default: 'Hello {{ $form.name' } }, 'title/default'],
+    // Inside a prop, an object whose `params` is a text is no translation.
+    [
+      'stands in an object that is no translation',
+      { data: [{ key: 'a', params: 'b', default: '{{ name }}' }] },
+      'data/0/default',
+    ],
+  ])('gives an issue for a `{{` in a `default` that %s', (_name, props, path) => {
+    const { issues } = validate({ body: [custom({ props })] });
+
+    expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
+      `INVALID_VALUE /body/0/props/${path}`,
+    ]);
+  });
+
   it('gives an issue for params of a translation that are a text', () => {
     const pageBody = {
       body: [custom({ props: { title: { key: 'a', params: '{{ $form.a }}' } } })],
@@ -2829,6 +3144,60 @@ describe('validatePageBody, for expressions that the rules allow', () => {
     ]);
   });
 
+  it('gives one issue for two equal expressions in one text', () => {
+    const text = '{{ $app.user }} and {{$app.user}}, {{ $app.name }} {{ }} {{ }}';
+    const pageBody = { body: [textOf(text)] };
+
+    const { issues } = validate(pageBody, { scopeRoots: ['meta'] });
+
+    expect(issues.map((found) => found.message.split(' in prop ')[0])).toEqual([
+      'The expression "$app.user"',
+      'The expression "$app.name"',
+      'Invalid expression',
+      'Invalid expression',
+    ]);
+  });
+
+  it('leaves out an equal expression of a text only for its first 100 expressions', () => {
+    const expressions = Array.from({ length: 101 }, (_unused, index) => `{{ $app.a${index} }}`);
+    const text = [...expressions, expressions[99], expressions[100]].join(' ');
+
+    const { issues } = validate({ body: [textOf(text)] }, { scopeRoots: ['meta'] });
+
+    expect(issues.at(-1)?.message).toContain('The validator found 102 issues');
+  });
+
+  it.each([
+    "{{ '}}' }}",
+    '{{ "}}" }}',
+    '{{ `}}` }}',
+    '{{ {a: $form.a}}}',
+    '{{ $fn.join({a: $form.a}}) }}',
+  ])('says that the `}}` inside %s ends the template', (text) => {
+    const { issues } = validate({ body: [textOf(text)] });
+
+    expect(issues.map((found) => found.code)).toEqual(['INVALID_EXPRESSION']);
+    expect(issues[0].message).toContain(' A {{ }} ends at the first "}}".');
+  });
+
+  it('gives no hint with a row name for a widget outside a row template', () => {
+    const row = [textOf('{{ item.name }} {{ index }}')];
+    const pageBody = { body: [textOf('{{ item.name }} {{ index }}'), repeater('lines', row)] };
+
+    const hintsOf = (options?: Options) => {
+      return validate(pageBody, options).issues.map((found) => found.message.split('. ').at(-1));
+    };
+
+    const hints = [
+      'Only a widget in the row template of a repeater reads $item.',
+      'Only a widget in the row template of a repeater reads $index.',
+      'Did you mean "$item"?',
+      'Did you mean "$index"?',
+    ];
+    expect(hintsOf()).toEqual(hints);
+    expect(hintsOf({ scopeRoots: [] })).toEqual(hints);
+  });
+
   it('lists the row names in a message only for a widget in a row template', () => {
     const pageBody = { body: [repeater('lines', [textOf('{{ $app.user }}')])] };
 
@@ -2856,13 +3225,17 @@ describe('validatePageBody, for expressions that the rules allow', () => {
     expect(validate(pageBody, { scopeRoots: [] }).issues).toEqual([]);
   });
 
-  it('checks no name with `$` when the host gave no `scopeRoots`', () => {
+  it('checks only `$item` and `$index` of the names with `$` when the host gave no `scopeRoots`', () => {
     const pageBody = {
-      states: { open: '$app.open === true' },
+      states: { open: '$app.open === true', first: '$index === 0' },
       body: [textOf('{{ $anything.x + $meta.y + $sources.z.data }}')],
     };
 
-    expect(validate(pageBody).issues).toEqual([]);
+    const { issues } = validate(pageBody);
+
+    expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
+      'ROOT_NOT_ALLOWED /states/first',
+    ]);
   });
 
   it('checks no function when the host gave no `functions`', () => {
@@ -2891,16 +3264,6 @@ describe('validatePageBody, for expressions that the rules allow', () => {
     const expression = `${'('.repeat(40)}$form.a${')'.repeat(40)}`;
 
     expect(validate({ body: [textOf(`{{ ${expression} }}`)] }).issues).toEqual([]);
-  });
-
-  it('reads no expression in the texts of a row template that is no widget', () => {
-    // The decoder gives the issue of this row template. Its texts get no second issue.
-    const { issues } = validate({
-      body: [repeaterWithTemplate('lines', { label: '{{ $form. }}', kind: 'layout' })],
-    });
-
-    expect(issues.map((found) => found.code)).not.toContain('INVALID_EXPRESSION');
-    expect(issues.map((found) => found.code)).not.toContain('INVALID_VALUE');
   });
 });
 
@@ -3205,12 +3568,22 @@ describe('validatePageBody, for a page body with many expressions', () => {
     expect(issues[0].message).toContain('the "{{" at index 0 has no "}}" after it');
   });
 
-  it('counts each empty part of a long text, with no work on the text for a part', () => {
-    const { issues } = validateInTime({ body: [textOf('{{}}'.repeat(200_000))] });
+  it('counts each empty part of a long text, and looks only for the braces of each part', () => {
+    const partCount = 20_000;
+    const indexOf = vi.spyOn(String.prototype, 'indexOf');
+    let searchCount: number;
+    let issues: readonly AppIssue[];
+    try {
+      ({ issues } = validate({ body: [textOf('{{}}'.repeat(partCount))] }));
+      searchCount = indexOf.mock.calls.length;
+    } finally {
+      indexOf.mockRestore();
+    }
 
     expect(issues).toHaveLength(101);
     expect(issues[99].message).toContain('the {{ }} at index 396 is empty');
-    expect(issues[100].message).toContain('found 200000 issues');
+    expect(issues[100].message).toContain(`found ${partCount} issues`);
+    expect(searchCount).toBeLessThan(2 * partCount + 1000);
   });
 
   it('counts each issue of a text with a `{{` after the list of issues is full', () => {
@@ -3224,7 +3597,7 @@ describe('validatePageBody, for a page body with many expressions', () => {
   });
 
   it('reads the names of a long chain of states in one pass', () => {
-    const names = Array.from({ length: 600 }, (_unused, index) => {
+    const names = Array.from({ length: 1500 }, (_unused, index) => {
       return Array.from({ length: index + 1 }, () => 'a').join(':');
     });
     const states = Object.fromEntries(names.map((name) => [name, '$form.a']));
@@ -3234,6 +3607,29 @@ describe('validatePageBody, for a page body with many expressions', () => {
     // The joined text of 28 states is the first one with more nodes than an expression can have.
     expect(issues.map((found) => found.path)).toEqual([`/states/${names[27]}`]);
     expect(issues[0].message).toContain('The expression has 83 AST nodes. The limit is 80.');
+  });
+
+  it('keeps nothing for a part of the name of a state', () => {
+    // Memory for each part of such a name ends a process with a small heap.
+    const name = `a${':a'.repeat(200_000)}`;
+    const EngineMap = globalThis.Map;
+    let mapCount = 0;
+    class CountedMap<Key, Value> extends EngineMap<Key, Value> {
+      constructor(entries?: Iterable<readonly [Key, Value]>) {
+        super(entries);
+        mapCount += 1;
+      }
+    }
+    vi.stubGlobal('Map', CountedMap);
+    let issues: readonly AppIssue[];
+    try {
+      ({ issues } = validate({ states: { [name]: '$form.a' }, body: [] }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(issues).toEqual([]);
+    expect(mapCount).toBeLessThan(100);
   });
 
   it('does not read the long text of a state again for each state below it', () => {
@@ -3566,6 +3962,17 @@ describe('validatePageBody, for an option with a fault', () => {
 
     expect(thrown).toBeInstanceOf(TypeError);
     expect((thrown as TypeError).message).toBe(`Invalid options of validatePageBody.\n${fault}`);
+  });
+
+  it('accepts the option `requests` of the other function only with the value `undefined`', () => {
+    // TypeScript accepts this value for a key whose type is `never`.
+    expect(validate({ body: [] }, { requests: undefined }).issues).toEqual([]);
+
+    const options = { requests: {} } as unknown as Options;
+
+    expect(() => validate({ body: [] }, options)).toThrow(
+      '- at "/requests": Unknown key "requests" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, scopeRoots.',
+    );
   });
 
   it('lists each unknown key of the options', () => {

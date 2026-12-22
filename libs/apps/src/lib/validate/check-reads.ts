@@ -1,6 +1,7 @@
 import { didYouMean } from '../decode/decoders.js';
 import { LONGEST_QUOTED_TEXT, quoteText } from '../decode/describe-value.js';
 import { isId } from './check-ids.js';
+import { hasForbiddenPart } from './check-paths.js';
 import type { Collection } from './check-references.js';
 import type { DocumentRules } from './document-rules.js';
 import type { ExpressionScope, StepOfExpression } from './expression-scope.js';
@@ -35,7 +36,7 @@ function checkAppKey(read: ExpressionRead, use: ExpressionUse, rules: DocumentRu
   if (key === undefined || Object.hasOwn(rules.document.app ?? {}, key)) {
     return;
   }
-  reportOnce(use, 'UNKNOWN_APP_KEY', key, () => {
+  reportOnce(use, 'UNKNOWN_APP_KEY', [key], () => {
     const { appKeys } = rules;
     const listedKeys = appKeys.slice(0, MOST_LISTED_NAMES);
     const noKey = ' The document declares no key of "app".';
@@ -50,7 +51,7 @@ function checkEntry(id: string, collection: Collection, use: ExpressionUse): boo
   if (collection.ids === undefined || collection.ids.has(id)) {
     return true;
   }
-  reportOnce(use, collection.code, id, () => {
+  reportOnce(use, collection.code, [id], () => {
     const hint = didYouMean(id, collection.hintIds());
     const start = `Unknown ${collection.noun} ${quoteText(id)} in ${use.subjectOf()}.`;
     return `${start}${collection.listSentence()}${hint}`;
@@ -122,7 +123,7 @@ function checkSourceIsListed(
   const { surface, step } = scope;
   const start = () => `Unknown source ${quoteText(sourceId)} in ${use.subjectOf()}:`;
   if (surface !== undefined && !listsSource(surface, sourceId, rules)) {
-    reportOnce(use, 'UNKNOWN_SOURCE', sourceId, () => {
+    reportOnce(use, 'UNKNOWN_SOURCE', [sourceId], () => {
       const owner = surfaceWords(surface);
       return (
         `${start()} ${owner} does not list it in "uses", ${ALWAYS_UNDEFINED}. Write ` +
@@ -137,7 +138,7 @@ function checkSourceIsListed(
   if (surfaces.length === 0) {
     return;
   }
-  reportOnce(use, 'UNKNOWN_SOURCE', sourceId, () => {
+  reportOnce(use, 'UNKNOWN_SOURCE', [sourceId], () => {
     const [first] = surfaces;
     const place =
       surfaces.length === 1
@@ -151,7 +152,24 @@ function checkSourceIsListed(
   });
 }
 
-/** Gives the keys that the `pick` of a source keeps, or `undefined` for a source with no `pick`. */
+/**
+ * Says if an item of the `pick` of a source names a key of the response.
+ *
+ * @param item - The written item.
+ * @returns `false` for an empty text, and for a text with a dot, a `{{` or a name such as
+ * `__proto__`.
+ * @example
+ * isKeyOfPick('name'); // true
+ * isKeyOfPick('customer.name'); // false
+ */
+export function isKeyOfPick(item: string): boolean {
+  return item !== '' && !item.includes('.') && !item.includes('{{') && !hasForbiddenPart(item);
+}
+
+/**
+ * Gives the keys that the `pick` of a source keeps, or `undefined` for a source with no `pick` or
+ * with a `pick` that has a fault.
+ */
 function keptKeysOf(sourceId: string, rules: DocumentRules): ReadonlySet<string> | undefined {
   const pick = rules.document.sources?.[sourceId]?.pick;
   if (pick === undefined) {
@@ -159,12 +177,17 @@ function keptKeysOf(sourceId: string, rules: DocumentRules): ReadonlySet<string>
   }
   // A document can hold many reads of one source with a long `pick`, so the call reads each
   // list one time.
-  let keptKeys = rules.keptKeysOfSources.get(sourceId);
-  if (keptKeys === undefined) {
-    keptKeys = new Set(pick);
-    rules.keptKeysOfSources.set(sourceId, keptKeys);
+  const { keptKeysOfSources } = rules;
+  if (!keptKeysOfSources.has(sourceId)) {
+    const isRight = pick.length > 0 && pick.every(isKeyOfPick);
+    keptKeysOfSources.set(sourceId, isRight ? new Set(pick) : undefined);
   }
-  return keptKeys;
+  return keptKeysOfSources.get(sourceId);
+}
+
+/** Says if a key is the index of an item, such as the keys of `data[0]` and of `data['0']`. */
+function isIndex(key: string | number | undefined): boolean {
+  return typeof key === 'number' || (key !== undefined && /^\d+$/.test(key));
 }
 
 /** Checks a read of `$sources.<id>.data.<key>` against the `pick` of the source. */
@@ -179,21 +202,25 @@ function checkKeptKey(
     return;
   }
   const keptKeys = keptKeysOf(sourceId, rules);
-  // For a list, `pick` names the keys of each item, so the rule skips an index.
+  if (keptKeys === undefined) {
+    return;
+  }
+  // For a list, `pick` names the keys of each item, so the rule skips an index. A `pick` can also
+  // name a key such as "0" of an object.
   let keyIndex = 2;
-  while (typeof keys[keyIndex] === 'number') {
+  while (isIndex(keys[keyIndex]) && !keptKeys.has(String(keys[keyIndex]))) {
     keyIndex += 1;
   }
-  const key = keys[keyIndex];
+  if (keyIndex >= keys.length) {
+    return;
+  }
+  const key = String(keys[keyIndex]);
   const isCalled = keyIndex === keys.length - 1 && read.callArgs !== undefined;
   // The data can be a list: `data.length` and `data.filter(...)` read no key of an item.
-  if (keptKeys === undefined || typeof key !== 'string' || key === 'length' || isCalled) {
+  if (keptKeys.has(key) || key === 'length' || isCalled) {
     return;
   }
-  if (keptKeys.has(key)) {
-    return;
-  }
-  reportOnce(use, 'UNKNOWN_KEY', `${sourceId} ${key}`, () => {
+  reportOnce(use, 'UNKNOWN_KEY', ['$sources', sourceId, key], () => {
     const listedKeys = firstNamesOf(keptKeys, MOST_LISTED_NAMES);
     const kept = listedNamesSentence('Keys of "pick"', listedKeys, keptKeys.size, '');
     const start = `Unknown key ${quoteText(key)} of the data of source ${quoteText(sourceId)}`;
@@ -222,7 +249,7 @@ function checkResult(read: ExpressionRead, use: ExpressionUse, step: StepOfExpre
   if (id === undefined || step.idsOfStepsBefore.has(id)) {
     return;
   }
-  reportOnce(use, 'UNKNOWN_KEY', `$results ${id}`, () => {
+  reportOnce(use, 'UNKNOWN_KEY', ['$results', id], () => {
     const ids = step.idsOfStepsBefore;
     const listedIds = firstNamesOf(ids, MOST_LISTED_NAMES);
     const noId = ' No step before it has an id.';
@@ -249,7 +276,7 @@ function checkRouteParam(
   if (route.paramNames.has(name)) {
     return;
   }
-  reportOnce(use, 'UNKNOWN_KEY', `$route ${name}`, () => {
+  reportOnce(use, 'UNKNOWN_KEY', ['$route', name], () => {
     const path = quoteText(rules.document.pages[surface.id].path);
     const pathWords = `The path ${path} of page ${quoteText(surface.id)}`;
     const listedParams = route.params.slice(0, MOST_LISTED_NAMES);
@@ -271,7 +298,7 @@ function checkEventKey(read: ExpressionRead, use: ExpressionUse): void {
     return;
   }
   if (!EVENT_KEYS.includes(key)) {
-    reportOnce(use, 'UNKNOWN_KEY', `$event ${key}`, () => {
+    reportOnce(use, 'UNKNOWN_KEY', ['$event', key], () => {
       const start = `Unknown key ${quoteText(key)} of $event in ${use.subjectOf()}.`;
       return `${start} Allowed keys: ${EVENT_KEYS.join(', ')}.${didYouMean(key, EVENT_KEYS)}`;
     });
@@ -287,7 +314,7 @@ function checkEventKey(read: ExpressionRead, use: ExpressionUse): void {
   if (keysOfValue.includes(secondKey)) {
     return;
   }
-  reportOnce(use, 'UNKNOWN_KEY', `$event ${key} ${secondKey}`, () => {
+  reportOnce(use, 'UNKNOWN_KEY', ['$event', key, secondKey], () => {
     const start = `Unknown key ${quoteText(secondKey)} of $event.${key} in ${use.subjectOf()}.`;
     const hint = didYouMean(secondKey, keysOfValue);
     return `${start} Allowed keys: ${keysOfValue.join(', ')}.${hint}`;
@@ -304,7 +331,8 @@ function checkEventKey(read: ExpressionRead, use: ExpressionUse): void {
  *   and for a step with a condition one of them is enough. A key after `data` is a key that the
  *   `pick` of the source keeps.
  * - `$handlers.<id>`: the document has the handler.
- * - `$results.<id>`: a step that stands before the step has the id.
+ * - `$results.<id>`: a step that runs before the step has the id. A step of a list `onError` that
+ *   has ended does not count.
  * - `$route.params.<name>` in a page: the path of the page has the param.
  * - `$event.<key>`: an event has the key, and so do its values `row` and `widget`.
  *

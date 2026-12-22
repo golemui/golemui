@@ -22,6 +22,7 @@ import { childPointer } from '../decode/json-pointer.js';
 import type { AppIssue } from '../issues/app-issue.js';
 import type { CompiledPatterns } from './check-shape.js';
 import { decodeCatalog, decodeEventName } from './decode-catalog.js';
+import { FORM_ROOTS } from './expression-scope.js';
 import type { HostEvents, ValidatorTypes } from './validation.js';
 
 /** A catalog that passed its check, with what the validator keeps for it between two calls. */
@@ -86,8 +87,11 @@ const FUNCTIONS_PLACE: Place = { pointer: '', name: 'option "functions"' };
 const SCOPE_ROOTS_PLACE: Place = { pointer: '', name: 'option "scopeRoots"' };
 const SCOPE_ROOT_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const SCOPE_ROOT_EXPECTED = 'a name with no "$", such as "meta"';
+const ADDED_ROOT_EXPECTED = 'a name that the host adds to the form';
 /** The keys of the options that both functions take. */
 const SHARED_OPTIONS = ['catalog', 'allowedWidgets', 'hostEvents', 'validators', 'functions'];
+/** Each of these keys is an option of one function. The type of the other one forbids a value. */
+const OPTIONS_OF_ONE_FUNCTION = ['requests', 'scopeRoots'];
 
 // The key is the catalog object of the host, so a catalog that the host drops is not kept.
 const checkedCatalogs = new WeakMap<object, CheckedCatalog>();
@@ -164,7 +168,8 @@ function faultOfOption(
 
 /**
  * Checks that the options are an object with no key beside the allowed ones. So a typing
- * mistake in the name of an option gets a message.
+ * mistake in the name of an option gets a message. The option of the other function can have the
+ * value `undefined`.
  *
  * @param options - The options of the call.
  * @param allowedKeys - The keys that the function takes.
@@ -183,7 +188,11 @@ function checkKeysOfOptions(
     const shape = Object.fromEntries(allowedKeys.map((key) => [key, optional(acceptEachValue)]));
     const rules = { shape } as ObjectRules<PlainObject>;
     // An object of a class is also accepted: only the keys that `Object.keys` lists are read.
-    decodeKeys(options as PlainObject, ROOT_PLACE, context, OPTIONS_OWNER, rules);
+    const keys = Object.entries(options).filter(([key, value]) => {
+      // TypeScript accepts `undefined` for a key that a type forbids with `never`.
+      return value !== undefined || !OPTIONS_OF_ONE_FUNCTION.includes(key);
+    });
+    decodeKeys(Object.fromEntries(keys), ROOT_PLACE, context, OPTIONS_OWNER, rules);
   }
   if (context.issueCount > 0) {
     throw faultOf('options', functionName, reportedIssues(context, FINDER));
@@ -412,9 +421,25 @@ export function checkedOptionsOf(
   };
 }
 
+/** Gives the words for a wrong name of a scope root, or `undefined` for a right one. */
+function faultOfScopeRoot(name: string): { expected: string; hint: string } | undefined {
+  const nameWithNoSign = name.replace(/^\$+/, '');
+  if (FORM_ROOTS.includes(`$${nameWithNoSign}`)) {
+    const hint = ` Each form already has $${nameWithNoSign}, so leave this name out of the list.`;
+    return { expected: ADDED_ROOT_EXPECTED, hint };
+  }
+  if (SCOPE_ROOT_PATTERN.test(name)) {
+    return undefined;
+  }
+  const hint = SCOPE_ROOT_PATTERN.test(nameWithNoSign)
+    ? ` Write ${JSON.stringify(nameWithNoSign)}.`
+    : '';
+  return { expected: SCOPE_ROOT_EXPECTED, hint };
+}
+
 /**
  * Checks the option `scopeRoots`: a list of the names of the scope roots that the host gives to
- * a page body, each with no `$`.
+ * a page body, each with no `$`. A name that each form has, such as `form`, is a fault.
  *
  * @param scopeRoots - The option.
  * @param functionName - The name of the function, for the message.
@@ -433,25 +458,16 @@ export function checkedScopeRoots(
   const context = newDecodeContext();
   const names = decodeScopeRoots(scopeRoots, SCOPE_ROOTS_PLACE, context);
   (names ?? []).forEach((name, index) => {
-    if (SCOPE_ROOT_PATTERN.test(name)) {
+    const fault = faultOfScopeRoot(name);
+    if (fault === undefined) {
       return;
     }
     const place = {
       pointer: childPointer(SCOPE_ROOTS_PLACE.pointer, index),
       name: `scope root at index ${index}`,
     };
-    const nameWithNoSign = name.replace(/^\$+/, '');
-    const hint = SCOPE_ROOT_PATTERN.test(nameWithNoSign)
-      ? ` Write ${JSON.stringify(nameWithNoSign)}.`
-      : '';
-    reportWrongValue(
-      context,
-      'INVALID_VALUE',
-      place,
-      SCOPE_ROOT_EXPECTED,
-      describeValue(name),
-      hint,
-    );
+    const got = describeValue(name);
+    reportWrongValue(context, 'INVALID_VALUE', place, fault.expected, got, fault.hint);
   });
   if (names === undefined || context.issueCount > 0) {
     throw faultOfOption('scopeRoots', functionName, reportedIssues(context, FINDER));

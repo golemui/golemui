@@ -20,6 +20,9 @@ import { didYouMeanKey, splitKeyInState } from './validation.js';
 
 const ONE_TEMPLATE_HINT =
   ' A text passes for a prop of another type only when it is exactly one {{ }}.';
+const WRITTEN_TEXT_HINT =
+  ' The text is compared as it is written. Write the whole value as one {{ }}, such as ' +
+  "{{ $form.hour + ':00' }}.";
 
 /** One written value of a prop, for the issues about it. */
 export type WrittenProp = {
@@ -69,8 +72,10 @@ export function reportShapeProblem(
     });
     return;
   }
-  const code = problem.cause === 'wrongType' ? 'INVALID_TYPE' : 'INVALID_VALUE';
-  const hint = isWholeValue ? templateHint(prop.value, ONE_TEMPLATE_HINT) : '';
+  const hasWrongType = problem.cause === 'wrongType';
+  const code = hasWrongType ? 'INVALID_TYPE' : 'INVALID_VALUE';
+  const hintOfText = hasWrongType ? ONE_TEMPLATE_HINT : WRITTEN_TEXT_HINT;
+  const hint = isWholeValue ? templateHint(prop.value, hintOfText) : '';
   const place = { pointer, name: valueWords };
   const hints = `${problem.hint}${hint}${reason}`;
   reportWrongValue(context, code, place, problem.expected, problem.got, hints);

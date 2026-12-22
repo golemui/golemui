@@ -1,5 +1,9 @@
 import { describe, expectTypeOf, it } from 'vitest';
-import type { AppPageBody, ValidatePageBodyOptions } from '../../validator';
+import type {
+  AppPageBody,
+  ValidateAppDocumentOptions,
+  ValidatePageBodyOptions,
+} from '../../validator';
 import { validatePageBody } from '../../validator';
 import type { AppCatalog } from '../catalog/app-catalog';
 import type { AppStates } from '../format/app-document';
@@ -41,12 +45,35 @@ describe('the options of validatePageBody', () => {
         };
       };
       scopeRoots?: readonly string[];
+      requests?: never;
     }>();
   });
 
   it('need a catalog', () => {
     // @ts-expect-error `catalog` is required
     accept<ValidatePageBodyOptions>({ allowedWidgets: ['note'] });
+  });
+
+  it('accept the options of validateAppDocument that have no `requests`', () => {
+    const options: Omit<ValidateAppDocumentOptions, 'requests'> = {
+      catalog,
+      validators: { string: {} },
+      functions: { today: {} },
+    };
+
+    accept<ValidatePageBodyOptions>(options);
+  });
+
+  it('do not accept the options of validateAppDocument, because of `requests`', () => {
+    const options: ValidateAppDocumentOptions = { catalog, requests: { 'customers.list': {} } };
+
+    // @ts-expect-error `validatePageBody` throws for `requests`
+    accept<ValidatePageBodyOptions>(options);
+  });
+
+  it('do not accept `requests`', () => {
+    // @ts-expect-error `requests` is an option of `validateAppDocument` only
+    accept<ValidatePageBodyOptions>({ catalog, requests: {} });
   });
 
   it('accept a list of types and host events that are read-only', () => {

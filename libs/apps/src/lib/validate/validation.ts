@@ -50,6 +50,8 @@ export type DocumentScope = {
    * events of a widget adds to it.
    */
   surfacesOfHandler: Map<string, Surface[]>;
+  /** `true` after an event of a widget of a dialog got an issue. It can mean any handler. */
+  hasWrongEventOfDialog: boolean;
 };
 
 /** What the rules of one call read, and the list for their issues. */

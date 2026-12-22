@@ -2,6 +2,7 @@ import { isPlainObject, quoteText } from '../decode/describe-value.js';
 import { childPointer } from '../decode/json-pointer.js';
 import { checkTemplate } from './check-expression.js';
 import type { ExpressionScope } from './expression-scope.js';
+import { canHoldTemplate } from './template-parts.js';
 
 /**
  * Checks each text of a value of a document. A text at each depth can hold `{{ }}` parts.
@@ -22,14 +23,8 @@ export function checkTemplatesOfValue(
   ownerOf: () => string,
   scope: ExpressionScope,
 ): void {
-  const keysOfText: (string | number)[] = [];
-  const checkAt = (current: unknown): void => {
+  const checkAt = (current: unknown, pointerInValue: string): void => {
     if (typeof current === 'string') {
-      // Most texts hold no expression, so only a text with one gets its place.
-      if (!current.includes('{{')) {
-        return;
-      }
-      const pointerInValue = keysOfText.reduce<string>(childPointer, '');
       const wordsOf = () => {
         return pointerInValue === ''
           ? ownerOf()
@@ -37,21 +32,20 @@ export function checkTemplatesOfValue(
       };
       const place = { pointer: `${pointer}${pointerInValue}`, wordsOf, isInRow: false };
       checkTemplate(current, place, scope);
-      return;
-    }
-    if (Array.isArray(current)) {
-      current.forEach((item, index) => {
-        keysOfText.push(index);
-        checkAt(item);
-        keysOfText.pop();
-      });
+    } else if (Array.isArray(current)) {
+      current.forEach((item, index) => checkChild(item, pointerInValue, index));
     } else if (isPlainObject(current)) {
       for (const key of Object.keys(current)) {
-        keysOfText.push(key);
-        checkAt(current[key]);
-        keysOfText.pop();
+        checkChild(current[key], pointerInValue, key);
       }
     }
   };
-  checkAt(value);
+  const checkChild = (child: unknown, pointerOfParent: string, key: string | number): void => {
+    // Most values hold no expression, so only the other ones get a pointer. It starts with the
+    // pointer of the list or the object, so the function reads each key one time.
+    if (canHoldTemplate(child)) {
+      checkAt(child, childPointer(pointerOfParent, key));
+    }
+  };
+  checkAt(value, '');
 }

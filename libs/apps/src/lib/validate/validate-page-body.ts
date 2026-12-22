@@ -53,8 +53,9 @@ export type ValidatePageBodyOptions = {
    * The validator types of the host. The `type` of a validator of an input is one of them. A
    * type with a list `rules` takes only those keys beside `type`, so the list has every key that
    * the type can have, also `required`. A type with no list takes every key. The function does
-   * not read the value of a rule, so it does not check a validator inside another validator. With
-   * no `validators`, the function checks no validator.
+   * not compare the value of a rule, so it does not check a validator inside another validator.
+   * With no `validators`, the function checks no name of a type and of a rule. It checks the
+   * expressions of a validator in each case.
    *
    * @example
    * // `{ type: 'custom', vat: true }` passes, and `{ type: 'custom', iban: true }` does not.
@@ -101,13 +102,19 @@ export type ValidatePageBodyOptions = {
    * the name `meta` as `$meta`. With the list, an expression reads only `$form`, `$errors`,
    * `$formIsInvalid`, `$fn`, `$log`, the names of the list, and `$item` and `$index` in the row
    * template of a repeater. With no `scopeRoots`, the function checks no name that starts with
-   * `$`. Pass an empty list for a form with no added name.
+   * `$`, except `$item` and `$index` outside a row template. Pass an empty list for a form with
+   * no added name. A name that each form has, such as `form`, is a fault.
    *
    * @example
    * // `{{ $meta.user }}` passes, and `{{ $app.user }}` is an issue.
    * const scopeRoots = ['meta'];
    */
   scopeRoots?: readonly string[];
+  /**
+   * Not an option of this function: a page body names no request. The function throws when this key
+   * has a value. The type refuses the options of `validateAppDocument` that have it.
+   */
+  requests?: never;
 };
 
 /**
@@ -139,7 +146,8 @@ export type ValidatePageBodyOptions = {
  *   neither do its rules.
  * - An expression passes the check of a form in its strict policy. It parses, it has at most 400
  *   characters, 80 nodes and a depth of 30, and it calls only `$fn.<name>(...)`, `$log(...)` and
- *   the allowed methods. It is not empty, and each `{{` has its `}}`.
+ *   the allowed methods. It is not empty, and each `{{` has its `}}`. Nothing after a `;`, or
+ *   after the `:` of `a ? b :`, is an issue, because the empty part is always `undefined`.
  * - An expression stands in a `{{ }}` of `label` and of a text of `props`, in a `validator` or a
  *   first-level value of one that is exactly one `{{ }}`, and in a first-level param of a
  *   translation that starts with a scope root. The `when` of `include`, `exclude`, `disabled` and
@@ -148,16 +156,19 @@ export type ValidatePageBodyOptions = {
  * - A form reads the expression of a state in parentheses, and it joins a state such as
  *   `register:adult` with the state `register` as `(...) && (...)`. That text passes the check of
  *   a form too, so a state has at most 398 characters.
+ * - In the row template of a repeater, a form writes the index of the row into a `when`, as in
+ *   `$form.lines[0].qty` for `$form.lines.items.qty`. That text passes the check of a form too.
  * - Each other text of a widget holds no `{{`, because a form does not evaluate it: a text inside
  *   a list or an object of a prop, `defaultValue`, and the other texts of a validator and of a
- *   translation.
+ *   translation. A form gives the `default` of a translation unchanged to the translator of the
+ *   host. So `default` can hold a `{{ }}` with no name that starts with `$`, such as `{{name}}`.
  * - An expression reads only names that start with `$`, and the parameters of its arrow
  *   functions. Only a widget in the row template of a repeater reads `$item` and `$index`. With
  *   `scopeRoots`, each name is a scope root of the form.
  * - With `functions`, a name after `$fn.` is a function of the host, and a call gives the args
  *   that the function declares.
  *
- * The function does not evaluate an expression. A catalog says nothing about the value of
+ * The function does not evaluate an expression. A catalog says nothing about the type of a
  * `defaultValue` and the number of `children`, so the function does not check them.
  *
  * @param pageBody - JSON that nobody checked: an object with `body` and an optional `states`.

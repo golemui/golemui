@@ -6,7 +6,7 @@ import type { ExpressionScope } from './expression-scope.js';
 import type { ExpressionRead } from './expression-tree.js';
 import { writtenValueOf } from './expression-tree.js';
 import type { ExpressionUse } from './expression-use.js';
-import { reportOnce } from './expression-use.js';
+import { isFirstCheck, reportOnce } from './expression-use.js';
 import { listedNamesSentence, MOST_LISTED_NAMES, namesForHint } from './validation.js';
 
 function countOfArgs(count: number): string {
@@ -51,7 +51,7 @@ export function checkReadOfFunction(
   }
   const name = String(read.keys[0]);
   if (!Object.hasOwn(functions, name)) {
-    reportOnce(use, 'UNKNOWN_FUNCTION', name, () => {
+    reportOnce(use, 'UNKNOWN_FUNCTION', [name], () => {
       const names = Object.keys(functions);
       const declared = listedNamesSentence(
         'Functions of the host',
@@ -72,7 +72,7 @@ export function checkReadOfFunction(
   }
   const neededCount = args.filter((arg) => arg.optional !== true).length;
   if (writtenArgs.length < neededCount || writtenArgs.length > args.length) {
-    reportOnce(use, 'INVALID_VALUE', `${name} ${writtenArgs.length}`, () => {
+    reportOnce(use, 'INVALID_VALUE', [name, writtenArgs.length], () => {
       const expected =
         neededCount === args.length
           ? countOfArgs(args.length)
@@ -86,6 +86,10 @@ export function checkReadOfFunction(
   writtenArgs.forEach((writtenArg, index) => {
     const written = writtenValueOf(writtenArg);
     if (written === undefined) {
+      return;
+    }
+    // Two equal calls have the same issues. The value is short, because the expression is.
+    if (!isFirstCheck(use, ['arg', name, index, written.value])) {
       return;
     }
     const arg = args[index];
