@@ -312,7 +312,7 @@ function layoutWith(type: string, childCount: number) {
 }
 
 /** An image of `IMAGE_CATALOG` with the uid `logo`. */
-function image(src: string) {
+function image(src: unknown) {
   return { kind: 'display', type: 'image', uid: 'logo', props: { src } };
 }
 
@@ -1262,13 +1262,93 @@ const wrongImages: WrongPageBody[] = [
     ],
   },
   {
-    name: 'an image below a key that the shape does not name',
-    pageBody: { body: [avatars({ photos: { eva: 'https://a.example.com/1.png' } })] },
+    name: 'an image below a key that the shape does not name, also a name that every object has',
+    pageBody: {
+      body: [
+        avatars({
+          photos: { eva: 'https://a.example.com/1.png', constructor: 'https://b.example.com' },
+        }),
+      ],
+    },
     options: { catalog: IMAGE_CATALOG, imageOrigins: IMAGE_ORIGINS },
     issues: [
       imageIssue(
         '/body/0/props/photos/eva',
         'the value at "/eva" in prop "photos" of widget "team"',
+        'it has the origin "https://a.example.com"',
+      ),
+      imageIssue(
+        '/body/0/props/photos/constructor',
+        'the value at "/constructor" in prop "photos" of widget "team"',
+        'it has the origin "https://b.example.com"',
+      ),
+    ],
+  },
+  {
+    name: 'an image in the row template of a repeater',
+    pageBody: {
+      body: [
+        {
+          kind: 'input',
+          type: 'repeater',
+          path: 'lines',
+          props: {
+            template: {
+              kind: 'layout',
+              type: 'grid',
+              children: [image('https://a.example.com/{{ $item.photo }}')],
+            },
+          },
+        },
+      ],
+    },
+    options: { catalog: { ...CATALOG, ...IMAGE_CATALOG }, imageOrigins: IMAGE_ORIGINS },
+    issues: [
+      imageIssue(
+        '/body/0/props/template/children/0/props/src',
+        'prop "src" of widget "logo"',
+        'it has the origin "https://a.example.com"',
+      ),
+    ],
+  },
+  {
+    name: 'an address with an expression in its server when the host allows no origin',
+    pageBody: { body: [image('https://evil.example.com{{ $form.path }}')] },
+    options: { catalog: IMAGE_CATALOG, imageOrigins: [] },
+    issues: [
+      imageIssue(
+        '/body/0/props/src',
+        'prop "src" of widget "logo"',
+        'it starts with "https:"',
+        ' The host allows no origin. An address with no origin, such as "/photo.png", and a data: address of an image pass.',
+      ),
+    ],
+  },
+  {
+    name: 'null in place of the address of an image: only the issue about its type',
+    pageBody: { body: [image(null)] },
+    options: { catalog: IMAGE_CATALOG, imageOrigins: [] },
+    issues: [
+      issue(
+        'INVALID_TYPE',
+        '/body/0/props/src',
+        'Invalid prop "src" of widget "logo": expected a string of at least 1 character, got null.',
+      ),
+    ],
+  },
+  {
+    name: 'a list in place of the address of an image, which a browser reads as one text',
+    pageBody: { body: [image(['https://a.example.com/1.png'])] },
+    options: { catalog: IMAGE_CATALOG, imageOrigins: IMAGE_ORIGINS },
+    issues: [
+      issue(
+        'INVALID_TYPE',
+        '/body/0/props/src',
+        'Invalid prop "src" of widget "logo": expected a string of at least 1 character, got an array of 1 item.',
+      ),
+      imageIssue(
+        '/body/0/props/src',
+        'prop "src" of widget "logo"',
         'it has the origin "https://a.example.com"',
       ),
     ],
@@ -3176,6 +3256,51 @@ describe('validatePageBody, for a page body that the rules allow', () => {
     expect(validate({ body }, options).issues).toEqual([]);
   });
 
+  it('gives only the issue about the shape for a value that fits no branch with an image', () => {
+    const body = [avatars({ picture: { icon: 'blob:x', size: 1 } })];
+    const options = { catalog: IMAGE_CATALOG, imageOrigins: [] };
+
+    const { issues } = validate({ body }, options);
+
+    expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
+      'INVALID_VALUE /body/0/props/picture',
+    ]);
+  });
+
+  it('finds an image behind each named shape that reads it, also beside another name', () => {
+    const photo: AppPropShape = { $ref: '#/$defs/photo' };
+    const catalog: AppCatalog = {
+      album: {
+        kind: 'display',
+        events: [],
+        props: {
+          card: { $ref: '#/$defs/card' },
+          row: { $ref: '#/$defs/row' },
+          page: { properties: { label: { $ref: '#/$defs/label' }, photo } },
+        },
+        $defs: {
+          photo: { type: 'string', format: 'image-url' },
+          label: { type: 'string' },
+          card: { properties: { photo } },
+          row: { properties: { photo } },
+        },
+      },
+    };
+    const value = { photo: 'blob:x' };
+    const props = { card: value, row: value, page: value };
+
+    const { issues } = validate(
+      { body: [{ kind: 'display', type: 'album', props }] },
+      { catalog, imageOrigins: [] },
+    );
+
+    expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
+      'ORIGIN_NOT_ALLOWED /body/0/props/card/photo',
+      'ORIGIN_NOT_ALLOWED /body/0/props/row/photo',
+      'ORIGIN_NOT_ALLOWED /body/0/props/page/photo',
+    ]);
+  });
+
   it('reads the prop `template` as a widget only for the type `repeater`', () => {
     const catalog: AppCatalog = {
       ...CATALOG,
@@ -3570,10 +3695,19 @@ describe('validatePageBody, for a page body that the rules allow', () => {
       'texts that are no origin',
       ['cdn.example.com', 'data:', "'self'", ''],
       [
-        '- at "/0": Invalid image origin at index 0: %s "cdn.example.com". Write "https://cdn.example.com".',
+        '- at "/0": Invalid image origin at index 0: %s "cdn.example.com". Write "https://cdn.example.com", or "http://cdn.example.com" for a server with no TLS.',
         '- at "/1": Invalid image origin at index 1: %s "data:".',
         '- at "/2": Invalid image origin at index 2: %s "\'self\'".',
         '- at "/3": Invalid image origin at index 3: %s "".',
+      ],
+    ],
+    [
+      'servers with no scheme and a port, and two origins in one text',
+      ['localhost:4200', '//cdn.example.com:80', 'https://a.example.com,https://b.example.com'],
+      [
+        '- at "/0": Invalid image origin at index 0: %s "localhost:4200". Write "https://localhost:4200", or "http://localhost:4200" for a server with no TLS.',
+        '- at "/1": Invalid image origin at index 1: %s "//cdn.example.com:80". Write "https://cdn.example.com:80", or "http://cdn.example.com" for a server with no TLS.',
+        '- at "/2": Invalid image origin at index 2: %s "https://a.example.com,https://b.example....".',
       ],
     ],
     [
@@ -4173,6 +4307,19 @@ describe('validatePageBody, for a page body that a rule does not allow', () => {
     ]);
   });
 
+  it('gives no advice about a layout widget for a layout that takes no child', () => {
+    const catalog: AppCatalog = {
+      ...VALUE_CATALOG,
+      divider: { kind: 'layout', events: [], maxChildren: 0 },
+    };
+
+    const { issues } = validatePageBody({ body: [layoutWith('divider', 1)] }, { catalog });
+
+    expect(issues.map((found) => found.message)).toEqual([
+      'Invalid "children" of widget "box": expected exactly 0 widgets, got 1 widget. A widget that "include" or "exclude" hides counts too.',
+    ]);
+  });
+
   it('checks a first value against a named shape of the entry', () => {
     const catalog: AppCatalog = {
       code: {
@@ -4447,6 +4594,35 @@ describe('validatePageBody, for a large page body', () => {
     // The path of the first issue fills the list.
     expect(issues).toHaveLength(2);
     expect(issues[1].message).toContain('found 5000 issues');
+  });
+
+  it.each<[string, (index: number) => AppPropShape]>([
+    ['each refer to the next one', (index) => ({ items: { $ref: `#/$defs/shape${index + 1}` } })],
+    ['all refer to one shape', () => ({ items: { $ref: '#/$defs/shape10000' } })],
+  ])('finds an image behind 10,000 named shapes that %s', (_name, shapeAt) => {
+    const lastIndex = 10_000;
+    const $defs: Record<string, AppPropShape> = {
+      [`shape${lastIndex}`]: { type: 'string', format: 'image-url' },
+    };
+    const props: Record<string, AppPropShape> = {};
+    for (let index = 0; index < lastIndex; index += 1) {
+      $defs[`shape${index}`] = shapeAt(index);
+      props[`prop${index}`] = { $ref: `#/$defs/shape${index}` };
+    }
+    const catalog: AppCatalog = { album: { kind: 'display', events: [], props, $defs } };
+    const lastProp = { [`prop${lastIndex - 1}`]: ['https://a.example.com/1.png'] };
+    const start = performance.now();
+
+    const { issues } = validatePageBody(
+      { body: [{ kind: 'display', type: 'album', props: lastProp }] },
+      { catalog, imageOrigins: [] },
+    );
+
+    // A search of all named shapes for each prop takes more than a minute.
+    expect(performance.now() - start).toBeLessThan(5000);
+    expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
+      `ORIGIN_NOT_ALLOWED /body/0/props/prop${lastIndex - 1}/0`,
+    ]);
   });
 
   it('reads an image one time when two branches of a union lead to it at each level', () => {

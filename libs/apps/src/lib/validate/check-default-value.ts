@@ -15,7 +15,8 @@ const NO_FIRST_VALUE_HINT = ' Leave out the key "defaultValue" for an input with
  * Checks the `defaultValue` of an input against the catalog entry of its type. An entry with no
  * shape for it says nothing.
  *
- * Another rule reports each `{{` in the value, so a text with a `{{` gets no issue here.
+ * Another rule reports each `{{` in the value, so a text with a `{{` fits every shape here. The
+ * check of the address of an image still reads such a text.
  *
  * @param placed - The widget and its place.
  * @param entry - The catalog entry of the type of the widget.

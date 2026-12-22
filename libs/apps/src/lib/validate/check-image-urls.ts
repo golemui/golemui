@@ -29,39 +29,62 @@ type RulesOfCall = {
   images: ImageRules | undefined;
 };
 
-/** An address of an image that the host does not allow. */
-type ImageFault = {
-  /** A JSON Pointer that starts at the searched value. */
-  pointer: string;
-  /** The words for the fault, such as `it has the scheme "blob:"`. */
-  fault: string;
-};
-
 type Search = {
   namedShapes: NamedShapes;
   fitsShape: FitsShape;
+  /** `true` when no other rule reports a value that fits no branch of a union. */
+  readsAllBranches: boolean;
   visit: (address: string, pointer: string) => void;
 };
 
-/** Says if a shape marks the address of an image, at any depth. */
-function marksImage(
-  shape: AppPropShape,
-  namedShapes: NamedShapes,
-  readNames: Set<string>,
-): boolean {
-  if (shape.format === 'image-url') {
-    return true;
+/** What a shape says with the shapes inside it, and without the shapes behind each `$ref`. */
+type OwnMarks = { marksImage: boolean; readNames: string[] };
+
+function ownMarksOf(shape: AppPropShape): OwnMarks {
+  const readNames: string[] = [];
+  let marksImage = false;
+  const shapes = [shape];
+  // The loop also reads the shapes that it adds.
+  for (const current of shapes) {
+    marksImage ||= current.format === 'image-url';
+    if (current.$ref !== undefined) {
+      readNames.push(shapeNameOf(current.$ref));
+    }
+    for (const inner of innerShapesOf(current, '')) {
+      shapes.push(inner.shape);
+    }
   }
-  if (shape.$ref !== undefined) {
-    const name = shapeNameOf(shape.$ref);
-    if (!readNames.has(name)) {
-      readNames.add(name);
-      if (marksImage(namedShapes[name], namedShapes, readNames)) {
-        return true;
+  return { marksImage, readNames };
+}
+
+/**
+ * Finds the named shapes that mark the address of an image, at any depth. The search starts at the
+ * shapes with a mark and goes to the shapes that read them, so each named shape is read one time.
+ */
+function namesWithImage(namedShapes: NamedShapes): ReadonlySet<string> {
+  const names = new Set<string>();
+  const readersOf = new Map<string, string[]>();
+  for (const name of Object.keys(namedShapes)) {
+    const { marksImage, readNames } = ownMarksOf(namedShapes[name]);
+    if (marksImage) {
+      names.add(name);
+    }
+    for (const readName of readNames) {
+      const readers = readersOf.get(readName);
+      if (readers === undefined) {
+        readersOf.set(readName, [name]);
+      } else {
+        readers.push(name);
       }
     }
   }
-  return innerShapesOf(shape, '').some((inner) => marksImage(inner.shape, namedShapes, readNames));
+  // The loop also reads the names that it adds.
+  for (const name of names) {
+    for (const reader of readersOf.get(name) ?? []) {
+      names.add(reader);
+    }
+  }
+  return names;
 }
 
 /**
@@ -77,8 +100,10 @@ export function imageShapesOf(catalog: AppCatalog): ReadonlySet<AppPropShape> {
     if (defaultValue !== undefined) {
       shapes.push(defaultValue);
     }
+    const imageNames = namesWithImage($defs);
     for (const shape of shapes) {
-      if (marksImage(shape, $defs, new Set())) {
+      const { marksImage, readNames } = ownMarksOf(shape);
+      if (marksImage || readNames.some((name) => imageNames.has(name))) {
         imageShapes.add(shape);
       }
     }
@@ -88,12 +113,12 @@ export function imageShapesOf(catalog: AppCatalog): ReadonlySet<AppPropShape> {
 
 /**
  * Adds the shapes behind each `$ref`, and each branch of a union that the value fits. Another
- * branch says nothing about the value.
+ * branch says nothing about the value. When the value fits none, the function can add them all.
  */
 function allShapesOfValue(
   value: unknown,
   shapes: readonly AppPropShape[],
-  { namedShapes, fitsShape }: Search,
+  { namedShapes, fitsShape, readsAllBranches }: Search,
 ): AppPropShape[] {
   const allShapes = new Set(shapes);
   // The loop also reads the shapes that it adds.
@@ -101,10 +126,11 @@ function allShapesOfValue(
     if (shape.$ref !== undefined) {
       allShapes.add(namedShapes[shapeNameOf(shape.$ref)]);
     }
-    for (const branch of shape.anyOf ?? []) {
-      if (fitsShape(value, branch)) {
-        allShapes.add(branch);
-      }
+    const branches = shape.anyOf ?? [];
+    const rightBranches = branches.filter((branch) => fitsShape(value, branch));
+    const readBranches = rightBranches.length === 0 && readsAllBranches ? branches : rightBranches;
+    for (const branch of readBranches) {
+      allShapes.add(branch);
     }
   }
   return [...allShapes];
@@ -118,9 +144,23 @@ function shapesOfKey(key: string, shapes: readonly AppPropShape[]): AppPropShape
   });
 }
 
+/** Gives the text that a browser makes from a list in place of an address. */
+function textOfList(list: readonly unknown[]): string {
+  return list
+    .map((item) => {
+      if (Array.isArray(item)) {
+        return textOfList(item);
+      }
+      // `String` throws for an object from JSON that has a key `toString`.
+      return isPlainObject(item) ? '[object Object]' : String(item ?? '');
+    })
+    .join(',');
+}
+
 /**
- * Visits each text of a value that a shape marks as the address of an image. The function reads a
- * value one time with all its shapes, so two branches of a union do not double the work.
+ * Visits each text of a value that a shape marks as the address of an image, and each list in the
+ * place of such a text. The function reads a value one time with all its shapes, so two branches of
+ * a union do not double the work.
  */
 function visitAddresses(
   value: unknown,
@@ -133,11 +173,15 @@ function visitAddresses(
     return;
   }
   const allShapes = allShapesOfValue(value, shapes, search);
+  const isAddress = allShapes.some((shape) => shape.format === 'image-url');
   if (isText) {
-    if (allShapes.some((shape) => shape.format === 'image-url')) {
+    if (isAddress) {
       search.visit(value, pointer);
     }
   } else if (Array.isArray(value)) {
+    if (isAddress) {
+      search.visit(textOfList(value), pointer);
+    }
     const itemShapes = allShapes.flatMap(({ items }) => (items === undefined ? [] : [items]));
     value.forEach((item, index) => {
       visitAddresses(item, itemShapes, childPointer(pointer, index), search);
@@ -147,38 +191,6 @@ function visitAddresses(
       visitAddresses(child, shapesOfKey(key, allShapes), childPointer(pointer, key), search);
     }
   }
-}
-
-/**
- * Finds the addresses of images in a value that the host does not allow.
- *
- * @param value - The value of a prop, or the first value of an input.
- * @param shape - The shape of the value.
- * @param namedShapes - The named shapes of the catalog entry of the shape.
- * @param rules - The state of the call.
- * @returns Each such address in the value. The list is empty when the host gave no list of origins.
- */
-export function imageFaultsOf(
-  value: unknown,
-  shape: AppPropShape,
-  namedShapes: NamedShapes,
-  { patterns, images }: Omit<RulesOfCall, 'context'>,
-): ImageFault[] {
-  const faults: ImageFault[] = [];
-  if (images === undefined || !images.imageShapes.has(shape)) {
-    return faults;
-  }
-  visitAddresses(value, [shape], '', {
-    namedShapes,
-    fitsShape: shapeReader(namedShapes, patterns),
-    visit: (address, pointer) => {
-      const fault = faultOfImageAddress(address, images.allowedOrigins);
-      if (fault !== undefined) {
-        faults.push({ pointer, fault });
-      }
-    },
-  });
-  return faults;
 }
 
 function allowedOriginsSentence(allowedOrigins: ReadonlySet<string>): string {
@@ -195,25 +207,42 @@ function allowedOriginsSentence(allowedOrigins: ReadonlySet<string>): string {
  * @param shape - The shape of the value.
  * @param namedShapes - The named shapes of the catalog entry of the shape.
  * @param rules - The state of the call.
- * @param reason - A sentence that says where the shape comes from. It starts with a space.
+ * @param step - Only for the value of a step.
+ * @param step.reasonOf - Gives a sentence that says where the shape comes from. It starts with a
+ * space.
+ * @returns `true` when the host does not allow an address of the value.
  */
 export function checkImageUrls(
   written: WrittenValue,
   shape: AppPropShape,
   namedShapes: NamedShapes,
-  rules: RulesOfCall,
-  reason = '',
-): void {
-  const { context, images } = rules;
-  if (images === undefined) {
-    return;
+  { context, patterns, images }: RulesOfCall,
+  step?: { reasonOf: () => string },
+): boolean {
+  if (images === undefined || !images.imageShapes.has(shape)) {
+    return false;
   }
-  for (const { pointer, fault } of imageFaultsOf(written.value, shape, namedShapes, rules)) {
-    reportCostlyIssue(context, 'ORIGIN_NOT_ALLOWED', `${written.pointer}${pointer}`, () => {
-      const place = wordsOfPlace(written, pointer);
-      const owner = pointer === '' ? place : `the ${place}`;
-      const allowed = allowedOriginsSentence(images.allowedOrigins);
-      return `The image address in ${owner} is not allowed: ${fault}.${allowed}${reason}`;
-    });
-  }
+  let hasFault = false;
+  visitAddresses(written.value, [shape], '', {
+    namedShapes,
+    fitsShape: shapeReader(namedShapes, patterns),
+    // The value of a page that fits no branch gets an issue about its shape. The value of a step
+    // can have a `{{ }}` or a condition, and then it gets none.
+    readsAllBranches: step !== undefined,
+    visit: (address, pointer) => {
+      const fault = faultOfImageAddress(address, images.allowedOrigins);
+      if (fault === undefined) {
+        return;
+      }
+      hasFault = true;
+      reportCostlyIssue(context, 'ORIGIN_NOT_ALLOWED', `${written.pointer}${pointer}`, () => {
+        const place = wordsOfPlace(written, pointer);
+        const owner = pointer === '' ? place : `the ${place}`;
+        const allowed = allowedOriginsSentence(images.allowedOrigins);
+        const reason = step === undefined ? '' : step.reasonOf();
+        return `The image address in ${owner} is not allowed: ${fault}.${allowed}${reason}`;
+      });
+    },
+  });
+  return hasFault;
 }

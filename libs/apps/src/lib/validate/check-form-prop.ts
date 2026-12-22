@@ -10,7 +10,7 @@ import { describeValue, isPlainObject, quoteText } from '../decode/describe-valu
 import { childPointer } from '../decode/json-pointer.js';
 import { isOneTemplate } from '../decode/one-template.js';
 import type { FormPropStep } from '../format/handler-steps.js';
-import { checkImageUrls, imageFaultsOf } from './check-image-urls.js';
+import { checkImageUrls } from './check-image-urls.js';
 import { hasForbiddenPart, NO_FORBIDDEN_NAME_EXPECTED } from './check-paths.js';
 import type { NamedShapes } from './check-shape.js';
 import { allowsSomeText, fitsShape, reportShapeProblems } from './check-shape.js';
@@ -31,7 +31,7 @@ const PROP_EXPECTED = 'the name of a prop with no dot, such as "options"';
 type KnownAboutValue = 'value' | 'text' | 'nothing';
 
 /** What a widget type says about the prop and the value of a step. */
-type AnswerOfType = 'fits' | 'noProp' | 'rowTemplate' | 'wrongValue';
+type AnswerOfType = 'fits' | 'noProp' | 'wrongValue';
 
 /** A widget with the name that a step gives. */
 type WidgetOfStep = {
@@ -41,7 +41,9 @@ type WidgetOfStep = {
 };
 
 /** The first widget that does not take the prop or the value of a step. */
-type WidgetWithFault = WidgetOfStep & { answer: Exclude<AnswerOfType, 'fits'> };
+type WidgetWithFault = WidgetOfStep & {
+  answer: Exclude<AnswerOfType, 'fits'> | 'rowTemplate';
+};
 
 /** The shape of the prop that a step sets, with the named shapes of the same catalog entry. */
 type ShapeOfProp = { shape: AppPropShape; namedShapes: NamedShapes };
@@ -171,9 +173,6 @@ function answerOfType(
   whatIsKnown: () => KnownAboutValue,
   rules: DocumentRules,
 ): AnswerOfType {
-  if (type === REPEATER_TYPE && step.prop === ROW_TEMPLATE_PROP) {
-    return 'rowTemplate';
-  }
   const shapeOfStep = shapeOfProp(type, step, rules);
   if (shapeOfStep === undefined) {
     // A type with no entry and an entry with no `props` say nothing about the props.
@@ -193,13 +192,20 @@ function answerOfType(
  * for no issue.
  *
  * A step with no condition sets the prop on each page and dialog that runs the handler. A step
- * with a condition needs one widget that takes the prop and the value.
+ * with a condition needs one widget that takes the prop and the value. A step never sets a row
+ * template, so for a repeater the condition changes nothing.
  */
 function firstWidgetWithFault(
   { step, handlerId, hasCondition }: PlacedStep<FormPropStep>,
   widgets: readonly WidgetOfStep[],
   rules: DocumentRules,
 ): WidgetWithFault | undefined {
+  if (step.prop === ROW_TEMPLATE_PROP) {
+    const repeater = widgets.find(({ type }) => type === REPEATER_TYPE);
+    if (repeater !== undefined) {
+      return { ...repeater, answer: 'rowTemplate' };
+    }
+  }
   // Many pages can have a widget of one type with this name, and the value can be large.
   const answers = new Map<string, AnswerOfType>();
   let known: KnownAboutValue | undefined;
@@ -300,8 +306,9 @@ function checkPropOfWidget(
 }
 
 /**
- * Checks each address of an image in the value of a step. The issues name the first widget that
- * loads a forbidden one.
+ * Checks each address of an image in the value of a step, for the type of each widget in turn. The
+ * function stops at the first type that loads a forbidden address, and the issues name its widget.
+ * So a forbidden address that only a later type loads gets no issue yet.
  *
  * The rule never evaluates the condition of a step, so the step can run for each widget. One widget
  * that takes the value is not enough here, because another one can load the image.
@@ -326,8 +333,9 @@ function checkImagesOfStep(
       continue;
     }
     const { shape, namedShapes } = shapeOfStep;
-    if (imageFaultsOf(step.value, shape, namedShapes, rules).length > 0) {
-      checkImageUrls(writtenValueOf(placed), shape, namedShapes, rules, reasonOf(step, widget));
+    const written = writtenValueOf(placed);
+    const stepOfValue = { reasonOf: () => reasonOf(step, widget) };
+    if (checkImageUrls(written, shape, namedShapes, rules, stepOfValue)) {
       return;
     }
   }
@@ -341,7 +349,7 @@ function checkImagesOfStep(
  *   condition, one of them is enough.
  * - The type of each of these widgets has the prop, and the written `value` fits the shape of the
  *   prop. For a step with a condition, one widget that takes both is enough. The row template of a
- *   repeater is no prop that a step sets.
+ *   repeater is no prop that a step sets, also with a condition.
  * - The host allows each address of an image in the `value`, for each of these widgets. A condition
  *   does not change this rule.
  *

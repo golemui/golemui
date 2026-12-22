@@ -104,14 +104,16 @@ export type ValidatePageBodyOptions = {
    *
    * With the list, an address with a server has one of these origins. An address of the page
    * itself, such as `/photo.png`, passes, and so does a `data:` address of an image. With an empty
-   * list, each address that writes out its server gets an issue. With no `imageOrigins`, the
-   * function checks no address.
+   * list, each address with a server gets an issue. With no `imageOrigins`, the function checks no
+   * address.
    *
    * The function does not know the result of an expression. It checks an address such as
    * `https://cdn.example.com/{{ $form.id }}.png`, because the text before the `{{` names the
-   * server. `{{ $form.photo }}` and `https://{{ $form.host }}/x.png` pass. Also no rule checks the
-   * images inside a Markdown text. So a host that shows a page body from a source that it does not
-   * trust also sets the `img-src` of its Content Security Policy.
+   * server. `{{ $form.photo }}` passes, and `https://{{ $form.host }}/x.png` passes when the list
+   * has an origin with `https`. Also no rule checks the images inside a Markdown text, and the
+   * addresses in the data of the form, such as in the `defaultValue` of a repeater. So a host that
+   * shows a page body from a source that it does not trust also sets the `img-src` of its Content
+   * Security Policy.
    *
    * @example
    * const imageOrigins = ['https://cdn.example.com', 'http://localhost:4200'];
@@ -154,7 +156,8 @@ export type ValidatePageBodyOptions = {
  * - A layout with children has at least `minChildren` and at most `maxChildren` of them. Each
  *   written child counts, also one that `include` or `exclude` hides.
  * - With `imageOrigins`, the address of an image has an origin of the list, or no server, or it is
- *   a `data:` address of an image. An address whose server comes from an expression passes.
+ *   a `data:` address of an image. An address whose server comes from an expression passes when
+ *   the list has an origin with its scheme.
  * - A `uid` has only the characters A-Z, a-z, 0-9, `_` and `-`, with a letter first. It is not
  *   the name of a member of every JavaScript object, such as `toString`. The name of a widget is
  *   its uid, and the name of an input with no uid is its path. No two widgets have one name.

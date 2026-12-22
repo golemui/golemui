@@ -5,9 +5,8 @@ import { childPointer } from '../decode/json-pointer.js';
 import type { PlacedWidget } from './page-body.js';
 import type { Validation } from './validation.js';
 
-const COUNTED_CHILDREN_HINT =
-  ' A widget that "include" or "exclude" hides counts too.' +
-  ' One layout widget can hold several of them.';
+const HIDDEN_WIDGET_HINT = ' A widget that "include" or "exclude" hides counts too.';
+const LAYOUT_WIDGET_HINT = ' One layout widget can hold several of them.';
 
 function countOfWidgets(count: number): string {
   return `${count} ${count === 1 ? 'widget' : 'widgets'}`;
@@ -50,6 +49,9 @@ export function checkChildren(
     name: `"children" of ${widgetOwner(widget, widget.kind)}`,
   };
   const expected = wordsOfLimits(minChildren, maxChildren);
-  const hint = count > maxChildren ? COUNTED_CHILDREN_HINT : '';
+  let hint = '';
+  if (count > maxChildren) {
+    hint = maxChildren === 0 ? HIDDEN_WIDGET_HINT : `${HIDDEN_WIDGET_HINT}${LAYOUT_WIDGET_HINT}`;
+  }
   reportWrongValue(context, 'INVALID_VALUE', place, expected, countOfWidgets(count), hint);
 }

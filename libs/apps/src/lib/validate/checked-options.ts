@@ -404,6 +404,23 @@ function checkedFunctions(functions: unknown, functionName: string): DeclaredFun
   return declared;
 }
 
+/** Gives the sentence about an origin with a wrong form. It starts with a space, or it is empty. */
+function hintOfOrigin(origin: string, canonicalOrigin: string | undefined): string {
+  if (origin.includes('*')) {
+    return ' The list has no wildcard. Write each origin.';
+  }
+  if (canonicalOrigin === undefined) {
+    return '';
+  }
+  const start = ` Write ${JSON.stringify(canonicalOrigin)}`;
+  if (/^\s*https?:/i.test(origin)) {
+    return `${start}.`;
+  }
+  // The text has no scheme, and a server for development often has no TLS.
+  const originWithHttp = canonicalOriginOf(canonicalOrigin.replace('https:', 'http:'));
+  return `${start}, or ${JSON.stringify(originWithHttp)} for a server with no TLS.`;
+}
+
 /**
  * Checks the option `imageOrigins`: a list of origins such as `https://cdn.example.com`. An origin
  * has small letters and no default port, so an address is right or wrong by a comparison of two
@@ -434,10 +451,7 @@ function checkedImageOrigins(
       pointer: childPointer(IMAGE_ORIGINS_PLACE.pointer, index),
       name: `image origin at index ${index}`,
     };
-    let hint = canonicalOrigin === undefined ? '' : ` Write ${JSON.stringify(canonicalOrigin)}.`;
-    if (origin.includes('*')) {
-      hint = ' The list has no wildcard. Write each origin.';
-    }
+    const hint = hintOfOrigin(origin, canonicalOrigin);
     const expected = 'an origin such as "https://cdn.example.com"';
     reportWrongValue(context, 'INVALID_VALUE', place, expected, describeValue(origin), hint);
   });
