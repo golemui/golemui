@@ -514,15 +514,14 @@ function inspect(expression: string, ast: AST): CheckContext {
   return context;
 }
 
-/**
- * @param isReadFrom - True for the object of a property read. The read that starts at `$errors` is
- *   checked one time, at its last property.
- */
+/** What the parent does with a node: it uses the value, reads a property of it, or calls it. */
+type NodeUse = 'value' | 'object' | 'callee';
+
 function visit(
   node: AST | null | undefined,
   depth: number,
   context: CheckContext,
-  isReadFrom = false,
+  use: NodeUse = 'value',
 ): void {
   const current = withoutGroups(node);
   // An empty slot, such as `()`, has nothing to check. The compiler reports it as before.
@@ -544,8 +543,9 @@ function visit(
     return;
   }
 
-  if (!isReadFrom) {
-    checkErrorsRead(current, context);
+  // A read of several properties is checked one time, at its last property.
+  if (use !== 'object') {
+    checkErrorsRead(current, context, use === 'callee');
   }
 
   const [operator, ...operands] = current as [string, ...AST[]];
@@ -627,56 +627,71 @@ function visitMember(operands: AST[], depth: number, context: CheckContext): voi
     return;
   }
   checkName(name, 'a property name', context);
-  visit(object, depth, context, true);
+  visit(object, depth, context, 'object');
 }
 
 function visitComputedMember(operands: AST[], depth: number, context: CheckContext): void {
   const [object, key] = operands;
   checkLiteralKey(key, 'a computed key', context);
-  visit(object, depth, context, true);
+  visit(object, depth, context, 'object');
   visit(key, depth, context);
 }
 
-const PROPERTIES_OF_A_LIST: object[] = [Array.prototype];
-const PROPERTIES_OF_A_TEXT: object[] = [String.prototype];
-const PROPERTIES_OF_ANY_RESULT: object[] = [Array.prototype, String.prototype, Number.prototype];
-
 /**
  * Reports a read such as `$errors.address.street`. `$errors.address` is the list of the messages of
- * the input `address`, and a list has no property `street`. A name that a list or a text has, such
- * as `length`, is not reported, because it can be a correct read of the messages.
+ * the input `address`, and a list has no property `street`. An index, `length` and the method of a
+ * call are not reported, because they can be a correct read of the messages.
+ *
+ * @param isCalled - True when the last key of the read is the method of a call.
  */
-function checkErrorsRead(node: AST, context: CheckContext): void {
+function checkErrorsRead(node: AST, context: CheckContext, isCalled: boolean): void {
   const keys = keysReadFromErrors(node);
+  const keyCount = isCalled ? keys.length - 1 : keys.length;
   let lastKeyOfPath = 0;
-  let properties = PROPERTIES_OF_A_LIST;
-  for (let position = 1; position < keys.length; position++) {
+  for (let position = 1; position < keyCount; position++) {
     const name = literalKeyOf(keys[position]);
-    if (name === undefined || /^\d+$/.test(name)) {
-      properties = PROPERTIES_OF_A_TEXT;
-    } else if (properties.some((prototype) => name in prototype)) {
-      properties = PROPERTIES_OF_ANY_RESULT;
-    } else {
+    if (name !== undefined && name !== 'length' && !/^\d+$/.test(name)) {
       lastKeyOfPath = position;
-      properties = PROPERTIES_OF_A_LIST;
     }
   }
-  if (lastKeyOfPath > 0) {
-    reject(
-      context,
-      `$errors has one key for each input, its whole path, so this read finds no message. Write ${readOfErrorsPath(keys.slice(0, lastKeyOfPath + 1))}.`,
-      'strict-policy',
-    );
+  if (lastKeyOfPath === 0) {
+    return;
+  }
+  const suggestion = suggestedErrorsRead(keys.slice(0, lastKeyOfPath + 1));
+  const message = `$errors has one key for each input, its whole path, so this read finds no message. Write ${suggestion}.`;
+  // An expression often has the same read two times, as in `a?.length > 0 ? a[0] : ''`.
+  if (!context.issues.some((issue) => issue.message === message)) {
+    reject(context, message, 'strict-policy');
   }
 }
 
-/** The keys of a read that starts at `$errors`, the first one first. Empty for another node. */
+/**
+ * A row condition replaces the `items` of a path by the index of the row, also in a quoted text. A
+ * `{{ }}` text does not, and it has only the index of the innermost row.
+ */
+function suggestedErrorsRead(keys: AST[]): string {
+  const read = readOfErrorsPath(keys);
+  const isRowPart = (key: AST, position: number): boolean =>
+    position > 0 && position < keys.length - 1 && literalKeyOf(key) === 'items';
+  if (keys.filter(isRowPart).length !== 1) {
+    return read;
+  }
+  const readOfText = readOfErrorsPath(
+    keys.map((key, position) => (isRowPart(key, position) ? '$index' : key)),
+  );
+  return `${read}, or ${readOfText} in a {{ }} text`;
+}
+
+/**
+ * The keys of a read that starts at `$errors`, the first one first. Empty for another node, and for
+ * a property access without a property name.
+ */
 function keysReadFromErrors(node: AST): AST[] {
   const keys: AST[] = [];
   let current = withoutGroups(node);
   while (Array.isArray(current) && current.length === 3) {
     const [operator, object, key] = current as [string, AST, AST];
-    if (operator === '.' || operator === '?.') {
+    if ((operator === '.' || operator === '?.') && typeof key === 'string') {
       keys.push([undefined, key]);
     } else if (operator === '[]' || operator === '?.[]') {
       keys.push(withoutGroups(key) as AST);
@@ -698,6 +713,7 @@ function literalKeyOf(key: AST): string | undefined {
  * literal.
  */
 function readOfErrorsPath(keys: AST[]): string {
+  const quoted = (text: string) => `'${text.replace(/[\\']/g, '\\$&')}'`;
   const parts: string[] = [];
   let text = '';
   keys.forEach((key, position) => {
@@ -708,20 +724,20 @@ function readOfErrorsPath(keys: AST[]): string {
       return;
     }
     if (text !== '') {
-      parts.push(`'${text}'`);
+      parts.push(quoted(text));
     }
     text = '';
     parts.push(typeof key === 'string' ? key : '(...)');
   });
   // The last key is a literal, so the text is never empty here.
-  parts.push(`'${text}'`);
+  parts.push(quoted(text));
   return `$errors[${parts.join(' + ')}]`;
 }
 
 function visitCall(operands: AST[], depth: number, context: CheckContext): void {
   const [callee, args] = operands;
   checkCallee(callee, context);
-  visit(callee, depth, context);
+  visit(callee, depth, context, 'callee');
   if (listItems(args).some((item) => Array.isArray(item) && item[0] === '...')) {
     reject(
       context,

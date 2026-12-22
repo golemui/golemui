@@ -265,8 +265,6 @@ describe('checkExpression', () => {
         ["$errors?.['address']?.['street']", "$errors['address.street']"],
         ['($errors.address).street', "$errors['address.street']"],
         ['$errors.a.b.c.d', "$errors['a.b.c.d']"],
-        // `items` is a name of a row condition, and the quoted path has the same form.
-        ['$errors.users.items.name', "$errors['users.items.name']"],
         ['$errors.users.0.name', "$errors['users.0.name']"],
         ["$errors.users?.['0']?.name", "$errors['users.0.name']"],
         ["$errors['users.0'].name", "$errors['users.0.name']"],
@@ -281,10 +279,20 @@ describe('checkExpression', () => {
         ['$errors.address.street.0', "$errors['address.street']"],
         ['$errors.address.street[0].length', "$errors['address.street']"],
         ["$errors.users[0].name.join(', ')", "$errors['users.0.name']"],
-        // A list has a property `values`, and a text has a property `link`.
+        // A list has a method `values` and a text has a method `link`, but no call follows.
         ['$errors.values.link', "$errors['values.link']"],
+        ['$errors.order?.values', "$errors['order.values']"],
         ['$errors.order.values.total', "$errors['order.values.total']"],
+        ['$errors.order.values.trim()', "$errors['order.values']"],
+        ['$errors.order.values.map(message => message.length)', "$errors['order.values']"],
         ['$errors.profile.link', "$errors['profile.link']"],
+        // The last part is the name of an input, not the place of a row index.
+        ['$errors.order.items', "$errors['order.items']"],
+        ['$errors.socials?.[$index]?.link', "$errors['socials.' + $index + '.link']"],
+        ['$errors.box.length.unit', "$errors['box.length.unit']"],
+        // The method that a call has at the end is not a part of the path.
+        ["$errors.address.street?.join(', ')", "$errors['address.street']"],
+        ["($errors.address.street.join)(', ')", "$errors['address.street']"],
         ['$form.a ? $errors.address.street : 1', "$errors['address.street']"],
         ['`${$errors.address.street}`', "$errors['address.street']"],
       ])('reports %s one time, and suggests %s', (expression, suggestion) => {
@@ -295,14 +303,45 @@ describe('checkExpression', () => {
         expect(issues[0].message).toContain(`Write ${suggestion}.`);
       });
 
-      it('reports each read of an expression', () => {
-        const messages = checkExpression('$errors.a.b || $errors.c.d').map(
-          ({ message }) => message,
+      it('suggests the path of a row condition and the path of a {{ }} text for a path with items', () => {
+        const issues = checkExpression('$errors.users.items.name');
+
+        expect(issues).toHaveLength(1);
+        expect(issues[0].message).toContain(
+          "Write $errors['users.items.name'], or $errors['users.' + $index + '.name'] in a {{ }} text.",
         );
+      });
+
+      // A `{{ }}` text has only the index of the innermost row.
+      it('suggests only the path of a row condition for a path with two items', () => {
+        const issues = checkExpression('$errors.teams.items.devs.items.name');
+
+        expect(issues).toHaveLength(1);
+        expect(issues[0].message).toContain("Write $errors['teams.items.devs.items.name'].");
+      });
+
+      it.each([
+        [`$errors.a["it's"].b`, String.raw`$errors['a.it\'s.b']`],
+        [String.raw`$errors.a['c:\\d'].b`, String.raw`$errors['a.c:\\d.b']`],
+      ])('suggests for %s an expression that parses', (expression, suggestion) => {
+        expect(checkExpression(expression)[0].message).toContain(`Write ${suggestion}.`);
+        expect(checkExpression(suggestion)).toEqual([]);
+      });
+
+      it('reports each read of an expression, and the same read one time', () => {
+        const messages = checkExpression(
+          '$errors.a.b?.length > 0 ? $errors.a.b?.[0] : $errors.c.d',
+        ).map(({ message }) => message);
 
         expect(messages).toHaveLength(2);
         expect(messages[0]).toContain("$errors['a.b']");
         expect(messages[1]).toContain("$errors['c.d']");
+      });
+
+      it('gives no suggestion for a property access without a property name', () => {
+        expect(checkExpression('$errors.cafe .0.name').map(({ message }) => message)).toEqual([
+          'A property access without a property name is not supported.',
+        ]);
       });
 
       it.each([
@@ -321,9 +360,7 @@ describe('checkExpression', () => {
         "$errors['address.street']?.join(', ')",
         "$errors['address.street'].map(message => message.length)",
         "$errors.email.at(0) === 'required'",
-        // `values` can be the end of the path or the method of the list, so there is no report.
-        '$errors.order.values.map(message => message.length)',
-        '$errors.order.values.trim()',
+        "$errors.email?.at(0)?.includes('required')",
         // Other values have nested reads.
         '$form.address.street',
         '$form.$errors.address.street',
