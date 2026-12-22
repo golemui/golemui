@@ -317,30 +317,72 @@ export function findRecursiveTargets(
   return recursive;
 }
 
+/** A word of a name that says that the value is an address, also in the plural. */
+const addressWord = /^(?:src|url|uri|href|image|photo|picture|avatar|logo|poster)s?$/;
+
 /**
- * Finds the first description of a prop that has the word `URL`, at every depth of its schema and
- * also behind a `$ref`. The case of the word has no effect.
+ * Finds the first word of a name that says that the value is an address.
  *
- * @param schema - The schema of the prop.
+ * @param name - The name of a prop or of a key, such as `profileURL` or `cover-photo`.
+ * @returns The word in lower case, or `undefined` when the name has no such word.
+ */
+export function findAddressWord(name: string): string | undefined {
+  // The first part keeps capitals together, so `profileURLs` has the words `profile` and `URLs`.
+  const words = name.match(/[A-Z]+s?(?![a-z])|[A-Z]?[a-z]+/g) ?? [];
+  return words.map((word) => word.toLowerCase()).find((word) => addressWord.test(word));
+}
+
+/** A place in a schema with a word that says that a value is an address. */
+export type AddressWordPlace = {
+  readonly location: SchemaLocation;
+  /** What has the word, for a message: a description, or a key with its name. */
+  readonly holder: string;
+  readonly word: string;
+};
+
+/**
+ * Finds the first place in a schema with a word that says that a value is an address, at every
+ * depth and also behind a `$ref`. It reads each description, for the words `URL` and `URI`, and
+ * the name of each key of an object. A description comes before the name of a key.
+ *
+ * @param schema - The schema of a prop or of a `defaultValue`.
  * @param location - The place of the schema, for `$ref`.
  * @param documents - The schema files of the run.
- * @returns The place of the description, or `undefined` when no description has the word.
+ * @returns The place, or `undefined` when the schema has no such word.
  */
-export function findUrlDescription(
+export function findAddressWordPlace(
   schema: unknown,
   location: SchemaLocation,
   documents: SchemaDocuments,
-): SchemaLocation | undefined {
-  const found: SchemaLocation[] = [];
+): AddressWordPlace | undefined {
+  const descriptions: AddressWordPlace[] = [];
+  const keys: AddressWordPlace[] = [];
   visitSchema(schema, location, documents, {
     visitNode: (node, { document, pointer }) => {
       const description = node['description'];
-      if (typeof description === 'string' && /\burls?\b/i.test(description)) {
-        found.push({ document, pointer: childPointer(pointer, 'description') });
+      const word =
+        typeof description === 'string' ? /\b(ur[li])s?\b/i.exec(description)?.[1] : undefined;
+      if (word !== undefined) {
+        descriptions.push({
+          location: { document, pointer: childPointer(pointer, 'description') },
+          holder: 'this description of',
+          word: word.toUpperCase(),
+        });
+      }
+      const properties = isJsonObject(node['properties']) ? node['properties'] : {};
+      for (const key of Object.keys(properties)) {
+        const wordOfTheKey = findAddressWord(key);
+        if (wordOfTheKey !== undefined) {
+          keys.push({
+            location: { document, pointer: childPointer(pointer, 'properties', key) },
+            holder: `the key "${key}" inside`,
+            word: wordOfTheKey,
+          });
+        }
       }
     },
   });
-  return found[0];
+  return descriptions[0] ?? keys[0];
 }
 
 function jsonTypeOfValue(value: unknown): JsonTypeName {
@@ -598,7 +640,8 @@ function copyValueKeyword(
     case 'format':
       throw new Error(
         `${describeLocation(location)}: the generator reads no "format" from a schema file. The ` +
-          'table of the image addresses gives a shape its format.',
+          'only format of a prop shape is "image-url", for the address of an image, and the table ' +
+          'of the image addresses in tools/catalog/address-props.ts gives it.',
       );
     default:
       throw new Error(
@@ -843,30 +886,41 @@ export function convertDefaultValueSchema(
   return convertNode(schema, location, false, context);
 }
 
-/** True when a shape says that its value can be a text. It does not look into a named shape. */
-function allowsText(shape: AppPropShape): boolean {
-  const isText = (value: unknown): boolean => typeof value === 'string';
-  const hasTextType = shape.type === undefined || [shape.type].flat().includes('string');
-  const hasTextInEnum = shape.enum === undefined || shape.enum.some(isText);
-  const hasTextConst = shape.const === undefined || isText(shape.const);
-  const hasTextMember = shape.anyOf === undefined || shape.anyOf.some(allowsText);
-  return shape.$ref === undefined && hasTextType && hasTextInEnum && hasTextConst && hasTextMember;
-}
-
 /**
- * Marks the shape of a prop as the address of an image. Stops at a shape that allows no text.
+ * Marks the shape of a prop as the address of an image. Stops at a shape that is not a plain text,
+ * because a validator reads the mark only on the text itself. The branch for a `{{ }}` text is no
+ * part of the shape, so a prop can have it.
  *
  * @param shape - The shape of the prop.
  * @param location - The place of the schema of the prop, for the message.
+ * @param sourceNames - The `$defs` name of the source of each generated shape. It receives the
+ * name of the marked shape.
  * @returns The shape with `format: 'image-url'`.
  */
-export function asImageAddress(shape: AppPropShape, location: SchemaLocation): AppPropShape {
-  if (!allowsText(shape)) {
+export function asImageAddress(
+  shape: AppPropShape,
+  location: SchemaLocation,
+  sourceNames: WeakMap<AppPropShape, string>,
+): AppPropShape {
+  const types = [shape.type].flat();
+  const isPlainText =
+    shape.anyOf === undefined &&
+    types.includes('string') &&
+    !types.includes('array') &&
+    !types.includes('object');
+  if (!isPlainText) {
     throw new Error(
       `${describeLocation(location)}: the table of the image addresses names this prop, but its ` +
-        'value is not a text. The generator cannot mark a text inside a list, an object or a ' +
-        'named shape.',
+        'shape is not a plain text, so the catalog cannot mark it. Give the prop the type ' +
+        '"string", or a list of types with "string" and with no "array" and no "object", and no ' +
+        'union such as a translation. The mark of an address inside a union, a list or an object ' +
+        'needs a change of the generator.',
     );
   }
-  return inKeywordOrder({ ...shape, format: 'image-url' });
+  const markedShape = inKeywordOrder({ ...shape, format: 'image-url' });
+  const sourceName = sourceNames.get(shape);
+  if (sourceName !== undefined) {
+    sourceNames.set(markedShape, sourceName);
+  }
+  return markedShape;
 }

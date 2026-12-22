@@ -830,11 +830,9 @@ describe('the generator of the widget catalog', () => {
     });
 
     it.each([
-      ['no type', {}],
       ['a list of types with a text', { type: ['null', 'string'] }],
-      ['an enum with a text', { enum: [null, '/img/logo.png'] }],
-      ['a const that is a text', { const: '/img/logo.png' }],
-      ['a member of anyOf that is a text', { anyOf: [{ type: 'null' }, { type: 'string' }] }],
+      ['an enum of a text type', { type: ['string', 'null'], enum: [null, '/img/logo.png'] }],
+      ['a const of a text type', { type: 'string', const: '/img/logo.png' }],
       [
         'a branch for a {{ }} text',
         { anyOf: [{ type: 'string', minLength: 1 }, oneTemplateReference] },
@@ -848,6 +846,14 @@ describe('the generator of the widget catalog', () => {
         inputEntry({ hint: { type: 'string', description: 'The curl of the hair, or a URLish.' } });
 
       expect(build).not.toThrow();
+    });
+
+    it('needs no table entry for a name that only contains the letters of an address word', () => {
+      const text = { type: 'string' };
+      const item = { type: 'object', properties: { photographer: text } };
+      const props = { curls: text, logout: text, imagery: text, hint: item };
+
+      expect(() => inputEntry(props)).not.toThrow();
     });
 
     it('accepts the word URL in the description of a prop that one of the tables names', () => {
@@ -1191,6 +1197,47 @@ describe('the generator of the widget catalog', () => {
         'defaultValueItem',
         'defaultValue',
       ]);
+    });
+
+    it('names a constant of an image address after the definition of its shape', () => {
+      const photoAddress = {
+        type: 'string',
+        minLength: 1,
+        maxLength: 200,
+        pattern: '^(?:https://example\\.com)?/[a-z]+\\.png$',
+      };
+      const reference = { $ref: '#/$defs/photoAddress' };
+      const built = catalogOf(
+        [{ kind: 'input', types: ['textinput'] }],
+        [
+          widgetSchema(
+            'textinput',
+            'input',
+            { front: reference, back: reference },
+            { $defs: { photoAddress } },
+          ),
+        ],
+        undefined,
+        { images: { textinput: ['front', 'back'] }, others: {} },
+      );
+
+      expect(findSharedShapes(built)).toEqual([
+        {
+          name: 'photoAddress',
+          text: expect.any(String),
+          shape: { ...photoAddress, format: 'image-url' },
+        },
+      ]);
+    });
+
+    it('says in the documentation of guiCatalog which rule of a sidebar the catalog does not have', () => {
+      const moduleText = renderCatalogModule({ catalog: {}, sourceNames: new WeakMap() });
+      const documentation = moduleText.replace(/\n \* /g, ' ');
+
+      expect(documentation).toContain(
+        'The catalog does not have the rule of the schema file that the first child of a ' +
+          '`sidebar` is no `sidebar`, so a validator that reads only the catalog accepts such a child.',
+      );
     });
 
     it('writes the numbers of children and the format of an image address', () => {

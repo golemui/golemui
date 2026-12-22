@@ -14,8 +14,9 @@ import {
   checkReferenceIsAlone,
   convertDefaultValueSchema,
   convertPropSchema,
+  findAddressWord,
+  findAddressWordPlace,
   findRecursiveTargets,
-  findUrlDescription,
   haveTheSameRules,
   isReferenceToAnyWidget,
   type ShapeContext,
@@ -704,7 +705,8 @@ function checkPrefixItems(
 
 /**
  * Reads the number of children that a layout accepts. Stops at another rule on the children, such
- * as a list of allowed widget types.
+ * as a list of allowed widget types. The one exception is the rule of `knownPrefixItems`, which the
+ * result leaves out with no message.
  */
 function readChildrenLimits(
   schema: unknown,
@@ -745,11 +747,13 @@ function readChildrenLimits(
 }
 
 /**
- * Stops at a prop with the word `URL` in a description when no table of the addresses names the
- * prop. Without this check, the catalog would not mark the image address of a new widget, with no
- * message.
+ * Stops at a prop with a word of an address when no table of the addresses names the prop, because
+ * the catalog would not mark the image address of a new widget. The search reads the name of the
+ * prop and the names of the keys inside its schema, for the words of `findAddressWord`, and the
+ * descriptions of its schema, for the words `URL` and `URI`. An address with none of these words
+ * gets no message.
  */
-function checkUrlIsInATable(
+function checkAddressIsInATable(
   widgetType: string,
   [propName, schema, location]: PropSchema,
   documents: SchemaDocuments,
@@ -761,13 +765,40 @@ function checkUrlIsInATable(
   ) {
     return;
   }
-  const place = findUrlDescription(schema, location, documents);
+  const placeInTheSchema = findAddressWordPlace(schema, location, documents);
+  const wordOfTheName = findAddressWord(propName);
+  const place =
+    placeInTheSchema ??
+    (wordOfTheName === undefined
+      ? undefined
+      : { location, holder: 'the name of', word: wordOfTheName });
   if (place !== undefined) {
     throw new Error(
-      `${describeLocation(place)}: this description of the prop "${propName}" of the widget type ` +
-        `"${widgetType}" has the word "URL", but no table of the addresses names the prop. Add the ` +
-        'prop to the table of the image addresses or to the table of the other addresses in ' +
-        'tools/catalog/address-props.ts.',
+      `${describeLocation(place.location)}: ${place.holder} the prop "${propName}" of the widget ` +
+        `type "${widgetType}" has the word "${place.word}", but no table of the addresses names the ` +
+        'prop. Add the prop to the table of the image addresses or to the table of the other ' +
+        'addresses in tools/catalog/address-props.ts.',
+    );
+  }
+}
+
+/**
+ * Stops at a `defaultValue` whose schema has a word of an address, with the same search as for the
+ * schema of a prop. No table can name a first value, so the catalog would not mark it.
+ */
+function checkFirstValueIsNoAddress(
+  widgetType: string,
+  schema: unknown,
+  location: SchemaLocation,
+  documents: SchemaDocuments,
+): void {
+  const place = findAddressWordPlace(schema, location, documents);
+  if (place !== undefined) {
+    throw new Error(
+      `${describeLocation(place.location)}: ${place.holder} "defaultValue" of the widget type ` +
+        `"${widgetType}" has the word "${place.word}". The tables of the addresses in ` +
+        'tools/catalog/address-props.ts name props only, so a first value that is an address needs ' +
+        'a change of the generator.',
     );
   }
 }
@@ -865,15 +896,16 @@ export function buildCatalogEntry(input: CatalogEntryInput): AppCatalogEntry {
   for (const propSchema of propSchemas) {
     const [name, schema, location] = propSchema;
     const shape = convertPropSchema(schema, location, context);
-    checkUrlIsInATable(widgetType, propSchema, documents, addressTables);
+    checkAddressIsInATable(widgetType, propSchema, documents, addressTables);
     const isImageAddress = namesProp(addressTables.images, widgetType, name);
-    props[name] = isImageAddress ? asImageAddress(shape, location) : shape;
+    props[name] = isImageAddress ? asImageAddress(shape, location, context.sourceNames) : shape;
   }
   // The conversion can add a named shape, so it is before the read of `namedShapes`.
   const defaultValue =
     defaultValueSchema === undefined
       ? undefined
       : convertDefaultValueSchema(defaultValueSchema, defaultValueLocation, context);
+  checkFirstValueIsNoAddress(widgetType, defaultValueSchema, defaultValueLocation, documents);
   const childrenLimits =
     childrenSchema === undefined
       ? {}
