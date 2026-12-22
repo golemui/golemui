@@ -130,7 +130,9 @@ For a one-off condition that applies to a single widget only, use the inline `wh
 
 ### State-suffixed props
 
-Override individual widget properties when a named state is active by appending `".<stateName>"` to the property key. The unsuffixed key holds the default value; each suffixed key supplies the override for that state. This works on root-level widget properties (`label`, `disabled`, `readonly`, `validator`, `size`) AND on any key inside the `props` object (`hint`, `placeholder`, `items`, `addLabel`, etc.). There is NO inline `when` equivalent for this — state-suffixed props REQUIRE a named state. Multiple suffixes can coexist on the same property. When more than one matching state is active, the longest state name wins. For names of equal length, the state declared first in the root `states` map wins.
+Override individual widget properties when a named state is active by appending `".<stateName>"` to the property key. The unsuffixed key holds the default value; each suffixed key supplies the override for that state. This works on root-level widget properties (`label`, `disabled`, `readonly`, `validator`, `size`) AND on any key inside the `props` object (`hint`, `placeholder`, `items`, `addLabel`, etc.). There is NO inline `when` equivalent for this — state-suffixed props REQUIRE a named state. Multiple suffixes can coexist on the same property. When more than one matching state is active, the state with more `:` parts wins. For states with the same number of parts, the state declared LATER in the root `states` map wins, so declare general states first and special ones last. `validator` is the exception: the validators of two active states both check the value (see the next section).
+
+`disabled.<stateName>` and `readonly.<stateName>` also accept `{ "when": "<expression>" }`. While the state is active, this condition replaces the base value.
 
 ```json
 {
@@ -199,6 +201,60 @@ Override individual widget properties when a named state is active by appending 
 }
 ```
 
+### Validators of two active states
+
+`validator.<stateName>` replaces the base `validator` and the validators of its parent states, so it must repeat each base rule that still applies. When two states that are not parent and child are active, the value must pass the validators of both, and the input shows the messages of both. In this example a company that exports needs a tax number that starts with `ES` and ends with eight digits.
+
+```json
+{
+  "$schema": "https://golemui.com/schemas/form.schema.json",
+  "states": {
+    "company": "$form.company === true",
+    "export": "$form.export === true"
+  },
+  "form": [
+    {
+      "kind": "input",
+      "type": "checkbox",
+      "path": "company",
+      "label": "I buy for a company"
+    },
+    {
+      "kind": "input",
+      "type": "checkbox",
+      "path": "export",
+      "label": "The goods leave the country"
+    },
+    {
+      "kind": "input",
+      "type": "textinput",
+      "path": "taxId",
+      "label": "Tax number",
+      "validator.company": {
+        "type": "string",
+        "required": true,
+        "pattern": "^ES",
+        "messages": {
+          "invalid": "Enter the tax number",
+          "required": "Enter the tax number",
+          "pattern": "The tax number starts with ES"
+        }
+      },
+      "validator.export": {
+        "type": "string",
+        "required": true,
+        "pattern": "[0-9]{8}$",
+        "messages": {
+          "invalid": "Enter the tax number",
+          "required": "Enter the tax number",
+          "pattern": "The tax number ends with 8 digits"
+        }
+      }
+    }
+  ]
+}
+```
+
 ## Rules
 
 - Every state name used in `include.in`, `exclude.from`, or as a property suffix MUST be declared in the root `"states"` map.
@@ -209,6 +265,7 @@ Override individual widget properties when a named state is active by appending 
 - Suffix names must not contain dots (the dot is the separator between property and state name): `"label.myState"` ✅, `"label.register:adult"` ✅ — `"label.my.state"` ❌.
 - Reactive expressions must reference `$form`, `$meta`, `$errors`, `$formIsInvalid`, or `$fn`. A bare identifier like `termsAccepted` without a root reference is invalid.
 - Use `===` / `!==` for equality, `&&` / `||` for logic. Avoid `=` (assignment), `==`/`!=` (loose equality), or bitwise `&`/`|`.
-- When multiple states are active at the same time and a property has more than one matching suffix, the longest state name wins (most specific takes priority). Example: if both `register` and `register:adult` are active, `"label.register:adult"` overrides `"label.register"`.
+- When multiple states are active at the same time and a property has more than one matching suffix, the state with more `:` parts wins, and then the state declared later in `states`. The length of a name does not matter. Example: if both `register` and `register:adult` are active, `"label.register:adult"` overrides `"label.register"`.
+- The validators of two active states both check the value. A validator of a state replaces the base `validator` and the ones of its parent states.
 - `include.in` and `exclude.from` each accept an Array of state names. A widget included `in: ["a", "b"]` renders when state `a` OR state `b` is active.
 - Use optional chaining (`?.`) when accessing nested fields that may not yet exist in the form data: `$form.user?.age >= 18` not `$form.user.age >= 18`.
