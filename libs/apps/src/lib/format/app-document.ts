@@ -104,7 +104,10 @@ export type AppDocument = {
   formatVersion: AppFormatVersion;
   /** The page that the app shows when the address matches no page. */
   start: PageReference;
-  /** The state of the app with its first values. Expressions read it as `$app`. */
+  /**
+   * The state of the app with its first values. Expressions read it as `$app`. The values are
+   * data: nothing evaluates a `{{ }}` in them.
+   */
   app?: { [key: string]: JsonValue };
   sources?: { [id: string]: AppSource };
   handlers?: { [id: string]: AppHandler };

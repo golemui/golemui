@@ -20,7 +20,7 @@
     },
     "app": {
       "$ref": "#/$defs/jsonObject",
-      "description": "The state of the app with its first values. Expressions read it as `$app`."
+      "description": "The state of the app with its first values. Expressions read it as `$app`. The values are data: nothing evaluates a `{{ }}` in them."
     },
     "sources": {
       "type": "object",
@@ -110,7 +110,7 @@
       "properties": {
         "title": {
           "type": "string",
-          "description": "The title of the dialog."
+          "description": "The title of the dialog. It can hold `{{ }}` expressions."
         },
         "uses": {
           "$ref": "#/$defs/uses",
@@ -251,7 +251,7 @@
     },
     "stepId": {
       "type": "string",
-      "description": "Names the result of the step. Later steps of the handler read it as `$results.<id>`."
+      "description": "Names the result of the step. Later steps of the handler read it as `$results.<id>`. Only the later steps of a list `onError` read the result of a step of that list."
     },
     "stepWhen": {
       "type": "string",
