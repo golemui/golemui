@@ -1,5 +1,6 @@
 import type { AppCatalogEntry, AppWidgetKind } from '@golemui/apps';
 import { expect } from 'vitest';
+import type { AddressTables } from '../../../tools/catalog/address-props.js';
 import {
   buildCatalog,
   type BuiltCatalog,
@@ -22,6 +23,10 @@ export type WidgetSchemaOptions = {
   readonly hasOn?: boolean;
   readonly patternProperties?: { readonly [pattern: string]: unknown };
   readonly additionalProperties?: unknown;
+  /** The schema of `defaultValue`. With no value, an input has the schema of a text. */
+  readonly defaultValue?: unknown;
+  /** The schema of `children`. With no value, a layout has a list of any widgets with no limit. */
+  readonly children?: unknown;
 };
 
 /** The base of the `$id` of each schema file of the specs. */
@@ -29,6 +34,9 @@ export const baseId = 'https://golemui.com/schemas/gui/';
 
 /** A reference to the branch for a `{{ }}` text, from a component file. */
 export const oneTemplateReference = { $ref: '../core/common.schema.json#/$defs/oneTemplate' };
+
+/** A reference to the schema of any widget, from a component file. */
+export const anyWidgetReference = { $ref: '../widgets.schema.json#/$defs/formWidget' };
 
 /**
  * The place of the schema of a prop of the text input, as a message names it.
@@ -128,8 +136,19 @@ const widgetsSchema: SchemaFile = {
   },
 };
 
+/** The schema of a key that the widgets of only one kind have, or no key for another schema. */
+function keyOfOneKind(
+  key: 'defaultValue' | 'children',
+  written: unknown,
+  schemaOfTheKind: unknown,
+): { readonly [key: string]: unknown } {
+  const schema = written ?? schemaOfTheKind;
+  return schema === undefined ? {} : { [key]: schema };
+}
+
 /**
- * The schema file of a widget type, with a state key for each prop, as the schema files have.
+ * The schema file of a widget type, with a state key for each prop, as the schema files have. An
+ * input has a `defaultValue`, and a layout has `children`.
  *
  * @param widgetType - The widget type. The file is `components/<type in lower case>.schema.json`.
  * @param kind - The kind of the widget type.
@@ -157,6 +176,16 @@ export function widgetSchema(
       kind: { const: options.kind ?? kind },
       type: { const: options.type ?? widgetType },
       ...(options.hasOn === false ? {} : { on: { $ref: '../core/common.schema.json#/$defs/on' } }),
+      ...keyOfOneKind(
+        'defaultValue',
+        options.defaultValue,
+        kind === 'input' ? { type: 'string' } : undefined,
+      ),
+      ...keyOfOneKind(
+        'children',
+        options.children,
+        kind === 'layout' ? { type: 'array', items: anyWidgetReference } : undefined,
+      ),
       props: {
         type: 'object',
         properties: props,
@@ -175,17 +204,19 @@ export function widgetSchema(
 /**
  * Builds a catalog from schema files that a spec writes, with the common schema files beside
  * them. A file of the spec with the `$id` of a common file takes its place. By default no type
- * sends an event of its own.
+ * sends an event of its own, and no prop holds an address.
  *
  * @param widgetLists - The widget types of each kind.
  * @param widgetSchemas - The schema files of the widget types, and any other file of the spec.
  * @param eventTables - The events that the widgets send.
+ * @param addressTables - The props that hold an address.
  * @returns The catalog and the source names of its shapes.
  */
 export function catalogOf(
   widgetLists: readonly WidgetList[],
   widgetSchemas: readonly SchemaFile[],
   eventTables: EventTables = { ...guiEventTables, onlyForSomeTypes: { filter: [] } },
+  addressTables: AddressTables = { images: {}, others: {} },
 ): BuiltCatalog {
   const idsOfTheSpec = new Set(widgetSchemas.map((schema) => schema.$id));
   const commonFiles = [commonSchema, rangesSchema, layoutWidgetSchema, widgetsSchema].filter(
@@ -200,6 +231,7 @@ export function catalogOf(
     documents: createSchemaDocuments(files),
     componentSchemasFolder: 'components',
     eventTables,
+    addressTables,
   });
 }
 

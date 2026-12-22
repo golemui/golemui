@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { format, resolveConfig } from 'prettier';
 import { actionWidgets, displayWidgets, inputWidgets, layoutWidgets } from '../../src/lib/widgets';
+import { guiAddressTables } from './address-props';
 import { buildCatalog, type WidgetList } from './build-catalog';
 import { renderCatalogModule } from './render-catalog-module';
 import { readSchemaDocuments } from './schema-documents';
@@ -52,6 +53,7 @@ export async function generateCatalogModule(repositoryRoot: string): Promise<str
     documents: readSchemaDocuments(repositoryRoot, schemasFolder),
     componentSchemasFolder,
     eventTables: guiEventTables,
+    addressTables: guiAddressTables,
   });
   return formatModule(renderCatalogModule(built), join(repositoryRoot, catalogModuleFile));
 }

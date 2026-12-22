@@ -1,11 +1,23 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { AppCatalogEntry, AppPropShape, AppWidgetKind } from '@golemui/apps';
 import {
+  type AddressTables,
+  checkPropsWithAnAddress,
+  checkTypesWithAnAddress,
+  namesProp,
+} from './address-props';
+import {
   annotationKeywords,
+  asImageAddress,
+  checkedCount,
   checkObjectLiteralKey,
   checkReferenceIsAlone,
+  convertDefaultValueSchema,
   convertPropSchema,
   findRecursiveTargets,
+  findUrlDescription,
   haveTheSameRules,
+  isReferenceToAnyWidget,
   type ShapeContext,
 } from './prop-shape';
 import {
@@ -62,12 +74,37 @@ const onKeywords: ReadonlySet<string> = new Set([
 /** The schema of an event in `on`, without its annotations: the name of a handler. */
 const expectedEventSchema: JsonObject = { type: 'string' };
 
-/** The keys of a widget that a catalog entry describes: its props and its events. */
-const describedKeys = ['props', 'on'];
+/**
+ * The keywords that `children` of a layout schema can have. `prefixItems` is not in the list,
+ * because the catalog cannot express a rule for one child.
+ */
+const childrenKeywords: ReadonlySet<string> = new Set([
+  ...annotationKeywords,
+  'type',
+  'items',
+  'minItems',
+  'maxItems',
+]);
+
+/**
+ * The one `prefixItems` that the generator leaves out: the first child of a `sidebar` is no
+ * `sidebar`. The catalog cannot express it, so a validator that reads only the catalog accepts such
+ * a child. The content is here so that a change of the rule stops the generator.
+ */
+const knownPrefixItems = {
+  widgetType: 'sidebar',
+  rules: [{ not: { properties: { type: { const: 'sidebar' } }, required: ['type'] } }],
+};
+
+/**
+ * The keys of a widget that a catalog entry describes: its props, its events, the first value of
+ * an input and the children of a layout.
+ */
+const describedKeys = ['props', 'on', 'defaultValue', 'children'];
 
 /**
  * The keywords that the generator reads at the top level of a widget schema. Another keyword can
- * set a rule on the props or on the events that the catalog cannot express.
+ * set a rule on a key of `describedKeys` that the catalog cannot express.
  */
 const topLevelKeywords: ReadonlySet<string> = new Set([
   ...annotationKeywords,
@@ -84,7 +121,7 @@ const topLevelKeywords: ReadonlySet<string> = new Set([
 
 /**
  * The keywords that the generator reads in a schema behind the `allOf` of a widget schema.
- * Another keyword can set a rule on the props or on the events that the catalog cannot express.
+ * Another keyword can set a rule on a key of `describedKeys` that the catalog cannot express.
  */
 const keywordsBehindAllOf: ReadonlySet<string> = new Set([
   ...annotationKeywords,
@@ -103,11 +140,8 @@ function objectAt(node: unknown, location: SchemaLocation, what: string): JsonOb
   return node;
 }
 
-/**
- * Stops at a keyword of a node that is not in the list of the keywords that the generator reads
- * there, and at a `type` other than `object`.
- */
-function checkKnownKeywords(
+/** Stops at a keyword of a node that is not in the list of keywords that the generator reads. */
+function checkKeywords(
   node: JsonObject,
   location: SchemaLocation,
   knownKeywords: ReadonlySet<string>,
@@ -122,6 +156,19 @@ function checkKnownKeywords(
       );
     }
   }
+}
+
+/**
+ * Stops at a keyword of a node that is not in the list of the keywords that the generator reads
+ * there, and at a `type` other than `object`.
+ */
+function checkKnownKeywords(
+  node: JsonObject,
+  location: SchemaLocation,
+  knownKeywords: ReadonlySet<string>,
+  nameOfThePlace: string,
+): void {
+  checkKeywords(node, location, knownKeywords, nameOfThePlace);
   if (node['type'] !== undefined && node['type'] !== 'object') {
     throw new Error(
       `${describeLocation(childLocation(location, 'type'))}: "type" is not "object", which the ` +
@@ -145,9 +192,9 @@ function canMatchADescribedKey(pattern: string): boolean {
 
 /**
  * Checks the keywords at the top level of a widget schema. `patternProperties` can only have
- * keys that do not match `props` or `on`, such as the state keys of the keys beside `props`.
+ * keys that match no key of `describedKeys`, such as the state keys of the keys beside `props`.
  * `unevaluatedProperties` must be `false`, because an open widget accepts an `on` that the
- * schema does not name. `required` cannot name `on`.
+ * schema does not name. `required` cannot name `on` or `defaultValue`.
  */
 function checkTopLevel(content: JsonObject, root: SchemaLocation): void {
   checkKnownKeywords(content, root, topLevelKeywords, 'The top level of a widget schema');
@@ -161,8 +208,8 @@ function checkTopLevel(content: JsonObject, root: SchemaLocation): void {
     if (canMatchADescribedKey(key)) {
       throw new Error(
         `${describeLocation(childLocation(patternPropertiesLocation, key))}: this key of ` +
-          '"patternProperties" can match the key "props" or the key "on", or is no regular ' +
-          'expression, so it can set a rule that the catalog cannot express.',
+          `"patternProperties" can match one of the keys "${describedKeys.join('", "')}", or is ` +
+          'no regular expression, so it can set a rule that the catalog cannot express.',
       );
     }
   }
@@ -177,6 +224,12 @@ function checkTopLevel(content: JsonObject, root: SchemaLocation): void {
     throw new Error(
       `${describeLocation(childLocation(root, 'required'))}: "required" names "on". The catalog ` +
         'cannot express an event that a widget must have.',
+    );
+  }
+  if (Array.isArray(required) && required.includes('defaultValue')) {
+    throw new Error(
+      `${describeLocation(childLocation(root, 'required'))}: "required" names "defaultValue". The ` +
+        'catalog cannot express a first value that an input must have.',
     );
   }
 }
@@ -253,7 +306,7 @@ function checkAllOf(
 
 /**
  * Checks the target of a `$ref` in a member of `allOf`, or in a schema behind one: it has no
- * rule across keys, and no rule on `props` or on `on`.
+ * rule across keys, and no rule on a key of `describedKeys`.
  */
 function checkTargetBehindAllOf(
   reference: string,
@@ -594,6 +647,131 @@ function checkStateKeysOfEvents(
   }
 }
 
+/**
+ * The schema of a key that each widget of one kind has and no other widget has: `defaultValue` of
+ * an input and `children` of a layout. Stops when the schema file of that kind does not have the
+ * key, and when the schema file of another kind has it.
+ *
+ * It is `undefined` for a widget of another kind.
+ */
+function schemaOfKeyOfOneKind(
+  properties: JsonObject,
+  location: SchemaLocation,
+  key: 'defaultValue' | 'children',
+  kindWithTheKey: AppWidgetKind,
+  kind: AppWidgetKind,
+): unknown {
+  const schema = properties[key];
+  const place = describeLocation(childLocation(location, key));
+  if (kind === kindWithTheKey && schema === undefined) {
+    throw new Error(
+      `${place}: the schema file has no "${key}". Each widget of the kind "${kind}" has it, and ` +
+        'the catalog entry reads it.',
+    );
+  }
+  if (kind !== kindWithTheKey && schema !== undefined) {
+    throw new Error(
+      `${place}: a widget of the kind "${kind}" has "${key}". The catalog can only express it for ` +
+        `the kind "${kindWithTheKey}".`,
+    );
+  }
+  return schema;
+}
+
+/** The limits for the number of children, as the catalog entry has them. */
+type ChildrenLimits = Pick<AppCatalogEntry, 'minChildren' | 'maxChildren'>;
+
+/**
+ * Stops at the `prefixItems` of the children of a layout, except at the one that
+ * `knownPrefixItems` has.
+ */
+function checkPrefixItems(
+  prefixItems: unknown,
+  location: SchemaLocation,
+  widgetType: string,
+): void {
+  const isKnown =
+    widgetType === knownPrefixItems.widgetType &&
+    isDeepStrictEqual(prefixItems, knownPrefixItems.rules);
+  if (!isKnown) {
+    throw new Error(
+      `${describeLocation(location)}: "prefixItems" is a rule for single children, which the ` +
+        'catalog cannot express. The generator leaves out only the rule that the first child of ' +
+        `a "${knownPrefixItems.widgetType}" is no "sidebar".`,
+    );
+  }
+}
+
+/**
+ * Reads the number of children that a layout accepts. Stops at another rule on the children, such
+ * as a list of allowed widget types.
+ */
+function readChildrenLimits(
+  schema: unknown,
+  location: SchemaLocation,
+  widgetType: string,
+  documents: SchemaDocuments,
+): ChildrenLimits {
+  const { prefixItems, ...children } = objectAt(schema, location, '"children"');
+  if (prefixItems !== undefined) {
+    checkPrefixItems(prefixItems, childLocation(location, 'prefixItems'), widgetType);
+  }
+  checkKeywords(children, location, childrenKeywords, '`children` of a layout');
+  if (children['type'] !== 'array') {
+    throw new Error(
+      `${describeLocation(childLocation(location, 'type'))}: the type of \`children\` is not ` +
+        '"array".',
+    );
+  }
+  const itemsLocation = childLocation(location, 'items');
+  if (!isReferenceToAnyWidget(children['items'], itemsLocation, documents)) {
+    throw new Error(
+      `${describeLocation(itemsLocation)}: "items" of \`children\` is not the reference to any ` +
+        'widget, so it can set a rule on a child that the catalog cannot express.',
+    );
+  }
+  const limits: { -readonly [Key in keyof ChildrenLimits]: ChildrenLimits[Key] } = {};
+  if (children['minItems'] !== undefined) {
+    const minItems = checkedCount('minItems', children['minItems'], location);
+    // A page body can have a layout with an empty list of children, so a 1 has no effect.
+    if (minItems > 1) {
+      limits.minChildren = minItems;
+    }
+  }
+  if (children['maxItems'] !== undefined) {
+    limits.maxChildren = checkedCount('maxItems', children['maxItems'], location);
+  }
+  return limits;
+}
+
+/**
+ * Stops at a prop with the word `URL` in a description when no table of the addresses names the
+ * prop. Without this check, the catalog would not mark the image address of a new widget, with no
+ * message.
+ */
+function checkUrlIsInATable(
+  widgetType: string,
+  [propName, schema, location]: PropSchema,
+  documents: SchemaDocuments,
+  tables: AddressTables,
+): void {
+  if (
+    namesProp(tables.images, widgetType, propName) ||
+    namesProp(tables.others, widgetType, propName)
+  ) {
+    return;
+  }
+  const place = findUrlDescription(schema, location, documents);
+  if (place !== undefined) {
+    throw new Error(
+      `${describeLocation(place)}: this description of the prop "${propName}" of the widget type ` +
+        `"${widgetType}" has the word "URL", but no table of the addresses names the prop. Add the ` +
+        'prop to the table of the image addresses or to the table of the other addresses in ' +
+        'tools/catalog/address-props.ts.',
+    );
+  }
+}
+
 /** What the generator reads for one widget type. */
 export type CatalogEntryInput = {
   readonly widgetType: string;
@@ -604,6 +782,7 @@ export type CatalogEntryInput = {
   /** The schema files of the run, for each `$ref`. */
   readonly documents: SchemaDocuments;
   readonly eventTables: EventTables;
+  readonly addressTables: AddressTables;
   /** Receives the `$defs` name of the source of each generated shape. */
   readonly sourceNames: WeakMap<AppPropShape, string>;
 };
@@ -611,12 +790,14 @@ export type CatalogEntryInput = {
 /**
  * Builds the catalog entry of one widget type from its schema file.
  *
- * @param input - The widget type, its kind, its schema file and the tables of the events.
- * @returns The entry, with the keys `kind`, `events`, `props`, `required`, `dependentRequired`
- * and `$defs`, in this order. An entry has one of the last three keys only with content.
+ * @param input - The widget type, its kind, its schema file, and the tables of the events and of
+ * the addresses.
+ * @returns The entry, with the keys `kind`, `events`, `props`, `required`, `dependentRequired`,
+ * `defaultValue`, `minChildren`, `maxChildren` and `$defs`, in this order. An entry has a key after
+ * `props` only with content.
  */
 export function buildCatalogEntry(input: CatalogEntryInput): AppCatalogEntry {
-  const { widgetType, kind, document, documents } = input;
+  const { widgetType, kind, document, documents, addressTables } = input;
   const root: SchemaLocation = { document, pointer: '' };
   checkTopLevel(document.content, root);
   checkAllOf(document.content, root, documents, new Set());
@@ -644,11 +825,36 @@ export function buildCatalogEntry(input: CatalogEntryInput): AppCatalogEntry {
   checkRequiredPropsObject(document.content, root, propsObject);
   checkStateSchemas(propsObject);
   const propSchemas = propSchemasOf(propsObject);
+  checkPropsWithAnAddress(
+    widgetType,
+    Object.keys(propsObject.properties),
+    addressTables,
+    childLocation(propsObject.location, 'properties'),
+  );
+
+  const defaultValueLocation = childLocation(propertiesLocation, 'defaultValue');
+  const defaultValueSchema = schemaOfKeyOfOneKind(
+    properties,
+    propertiesLocation,
+    'defaultValue',
+    'input',
+    kind,
+  );
+  const childrenSchema = schemaOfKeyOfOneKind(
+    properties,
+    propertiesLocation,
+    'children',
+    'layout',
+    kind,
+  );
 
   const context: ShapeContext = {
     documents,
     recursiveTargets: findRecursiveTargets(
-      propSchemas.map(([, schema, location]) => [schema, location] as const),
+      [
+        ...propSchemas.map(([, schema, location]) => [schema, location] as const),
+        [defaultValueSchema, defaultValueLocation],
+      ],
       documents,
     ),
     namedShapes: new Map(),
@@ -656,9 +862,27 @@ export function buildCatalogEntry(input: CatalogEntryInput): AppCatalogEntry {
     sourceNames: input.sourceNames,
   };
   const props: Record<string, AppPropShape> = {};
-  for (const [name, schema, location] of propSchemas) {
-    props[name] = convertPropSchema(schema, location, context);
+  for (const propSchema of propSchemas) {
+    const [name, schema, location] = propSchema;
+    const shape = convertPropSchema(schema, location, context);
+    checkUrlIsInATable(widgetType, propSchema, documents, addressTables);
+    const isImageAddress = namesProp(addressTables.images, widgetType, name);
+    props[name] = isImageAddress ? asImageAddress(shape, location) : shape;
   }
+  // The conversion can add a named shape, so it is before the read of `namedShapes`.
+  const defaultValue =
+    defaultValueSchema === undefined
+      ? undefined
+      : convertDefaultValueSchema(defaultValueSchema, defaultValueLocation, context);
+  const childrenLimits =
+    childrenSchema === undefined
+      ? {}
+      : readChildrenLimits(
+          childrenSchema,
+          childLocation(propertiesLocation, 'children'),
+          widgetType,
+          documents,
+        );
 
   const { required, dependentRequired } = propsObject;
   const acceptedEvents = readAcceptedEvents(properties, propertiesLocation, documents);
@@ -672,6 +896,8 @@ export function buildCatalogEntry(input: CatalogEntryInput): AppCatalogEntry {
     props,
     ...(required.length > 0 ? { required } : {}),
     ...(Object.keys(dependentRequired).length > 0 ? { dependentRequired } : {}),
+    ...(defaultValue === undefined ? {} : { defaultValue }),
+    ...childrenLimits,
     ...(context.namedShapes.size > 0 ? { $defs: Object.fromEntries(context.namedShapes) } : {}),
   };
 }
@@ -685,13 +911,15 @@ export type CatalogInput = {
   /** The folder of the component schemas, as the paths of `documents` write it. */
   readonly componentSchemasFolder: string;
   readonly eventTables: EventTables;
+  readonly addressTables: AddressTables;
 };
 
 /**
  * Builds the catalog of a widget set from the schema files of its widgets. The schema file of a
  * type is `<type in lower case>.schema.json` in the folder of the component schemas.
  *
- * @param input - The widget lists, the schema files and the tables of the events.
+ * @param input - The widget lists, the schema files, and the tables of the events and of the
+ * addresses.
  * @returns The catalog, and the `$defs` name of the source of each generated shape.
  * @example
  * const { catalog } = buildCatalog({
@@ -699,14 +927,15 @@ export type CatalogInput = {
  *   documents: readSchemaDocuments(repositoryRoot, 'libs/gui/schemas/src/lib'),
  *   componentSchemasFolder: 'libs/gui/schemas/src/lib/components',
  *   eventTables: guiEventTables,
+ *   // A table names only widget types of the lists. These two types have no address.
+ *   addressTables: { images: {}, others: {} },
  * });
  */
 export function buildCatalog(input: CatalogInput): BuiltCatalog {
-  const { widgetLists, documents, componentSchemasFolder, eventTables } = input;
-  checkTypesThatSendAnEvent(
-    widgetLists.flatMap((list) => list.types),
-    eventTables,
-  );
+  const { widgetLists, documents, componentSchemasFolder, eventTables, addressTables } = input;
+  const widgetTypes = widgetLists.flatMap((list) => list.types);
+  checkTypesThatSendAnEvent(widgetTypes, eventTables);
+  checkTypesWithAnAddress(widgetTypes, addressTables);
   const sourceNames = new WeakMap<AppPropShape, string>();
   const catalog: Record<string, AppCatalogEntry> = {};
   for (const { kind, types } of widgetLists) {
@@ -727,6 +956,7 @@ export function buildCatalog(input: CatalogInput): BuiltCatalog {
         document,
         documents,
         eventTables,
+        addressTables,
         sourceNames,
       });
     }

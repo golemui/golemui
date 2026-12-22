@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AppCatalogEntry, AppIssue, AppPropShape } from '@golemui/apps';
+import type { AppCatalog, AppCatalogEntry, AppIssue, AppPropShape } from '@golemui/apps';
 import { validatePageBody } from '@golemui/apps/validator';
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -13,6 +13,7 @@ type NamedShapes = { readonly [name: string]: AppPropShape };
 type WidgetSchema = {
   $id: string;
   properties: {
+    defaultValue?: unknown;
     props: { properties: JsonObject; dependentRequired?: { [prop: string]: string[] } };
   };
 };
@@ -29,8 +30,8 @@ type PropComparison = {
   readonly keysThatRejectOneTemplate: readonly string[];
 };
 
-/** The result of the comparison of the props object of one widget type. */
-type PropsObjectComparison = {
+/** The result of the comparison of one part of a widget type, such as its props object. */
+type WidgetPartComparison = {
   readonly widgetType: string;
   readonly acceptedByBoth: number;
   readonly rejectedByBoth: number;
@@ -63,6 +64,19 @@ type ValidatorComparison = {
   readonly otherIssues: readonly string[];
   /** The issues at the key or below it for a text that is exactly one `{{ }}`. */
   readonly oneTemplateIssues: readonly string[];
+};
+
+/** The samples of the first value of one input, and Ajv on its schema in the schema file. */
+type FirstValueSamples = {
+  readonly widgetType: string;
+  readonly samples: readonly unknown[];
+  readonly source: ValidateFunction;
+};
+
+/** The result of the comparison of `validatePageBody` with a schema file for one widget type. */
+type ValidatorPartComparison = WidgetPartComparison & {
+  /** The issues of the same calls that another rule reports. */
+  readonly otherIssues: readonly string[];
 };
 
 // The schema files of the widgets are in another package, so this spec reads them by path.
@@ -133,7 +147,16 @@ const generalValues: unknown[] = [
 /** Values of each JSON type, with both booleans, an integer and a number with a fraction. */
 const valuesOfEachJsonType: unknown[] = ['text', 2.5, 2, true, false, null, [], {}];
 
-/** Texts for each `pattern`: times and dates in the right form and in a wrong form. */
+/** The codes of the issues of a value that does not fit its shape. */
+const shapeIssueCodes = ['INVALID_TYPE', 'INVALID_VALUE', 'MISSING_KEY', 'UNKNOWN_KEY'];
+
+/** The numbers of children that the comparison of a layout tries. */
+const childrenCounts = [0, 1, 2, 3, 4, 5];
+
+/**
+ * Texts for each `pattern`: times and dates in the right form and in a wrong form, and a code that
+ * has only digits.
+ */
 const patternTexts = [
   '09:30',
   '9:30',
@@ -145,6 +168,7 @@ const patternTexts = [
   '24/12/2026',
   '2026-1-24',
   '2026-12-24T09:30',
+  '123456',
 ];
 
 function readJson(path: string): unknown {
@@ -532,8 +556,8 @@ function statePointer(propName: string): string {
   return `#/properties/props/patternProperties/${encodeURIComponent(`^${escaped}\\.[^.]+$`)}`;
 }
 
-function entryOf(widgetType: string): AppCatalogEntry {
-  const entry = (guiCatalog as { [widgetType: string]: AppCatalogEntry })[widgetType];
+function entryOf(widgetType: string, catalog: AppCatalog = guiCatalog): AppCatalogEntry {
+  const entry = catalog[widgetType];
   if (entry === undefined) {
     throw new Error(`The catalog has no entry for the widget type "${widgetType}".`);
   }
@@ -546,6 +570,14 @@ function validPropValue(widgetType: string, entry: AppCatalogEntry, propName: st
     return sampleWidget;
   }
   return validValueOf(entry.props?.[propName] ?? {}, entry.$defs ?? {}, 0);
+}
+
+/** The props that a widget of the type must have, each with a value that its shape accepts. */
+function validRequiredProps(widgetType: string, entry: AppCatalogEntry): JsonObject {
+  const requiredProps = entry.required ?? [];
+  return Object.fromEntries(
+    requiredProps.map((propName) => [propName, validPropValue(widgetType, entry, propName)]),
+  );
 }
 
 /**
@@ -711,11 +743,166 @@ function compareWithValidator(propSamples: PropSamples, inAState: boolean): Vali
   };
 }
 
+/** True for a value with a `{{` in a text, at any depth. JSON has no `{{` outside a text. */
+function hasTemplateStart(value: unknown): boolean {
+  return JSON.stringify(value).includes('{{');
+}
+
+/**
+ * Checks a page body with one widget of the type, which has its required props and these keys. The
+ * issues are the ones at the place or below it, and the other ones.
+ */
+function issuesOfWidget(
+  widgetType: string,
+  keys: JsonObject,
+  place: string,
+  catalog: AppCatalog,
+): { ofPlace: AppIssue[]; others: AppIssue[] } {
+  const entry = entryOf(widgetType, catalog);
+  const props = validRequiredProps(widgetType, entry);
+  const widget = { kind: entry.kind, type: widgetType, props, ...keys };
+  const { issues } = validatePageBody({ body: [widget] }, { catalog });
+  const isOfPlace = ({ path }: AppIssue) => path === place || path.startsWith(`${place}/`);
+  return {
+    ofPlace: issues.filter(isOfPlace),
+    others: issues.filter((issue) => !isOfPlace(issue)),
+  };
+}
+
+/**
+ * Compares the result of `validatePageBody` for the `defaultValue` of an input with the result of
+ * Ajv on the schema file, for each sample. A value that does not fit gives one or more issues. The
+ * validator reports each `{{` in a `defaultValue` with a rule of its own, so a sample with a `{{`
+ * is not in the comparison.
+ */
+function compareFirstValue(
+  { widgetType, samples, source }: FirstValueSamples,
+  catalog: AppCatalog,
+): ValidatorPartComparison {
+  let acceptedByBoth = 0;
+  let rejectedByBoth = 0;
+  const differences: string[] = [];
+  const otherIssues = new Set<string>();
+  for (const sample of samples.filter((value) => !hasTemplateStart(value))) {
+    const keys = { path: 'value', defaultValue: sample };
+    const { ofPlace, others } = issuesOfWidget(widgetType, keys, '/body/0/defaultValue', catalog);
+    const issuesOfOtherRules = [
+      ...others,
+      ...ofPlace.filter((issue) => !shapeIssueCodes.includes(issue.code)),
+    ];
+    issuesOfOtherRules.forEach((issue) => otherIssues.add(describeIssues([issue])));
+    const bySource = source(sample);
+    const byValidator = ofPlace.length === 0;
+    if (byValidator !== bySource) {
+      differences.push(
+        `${widgetType}: the schema file gives ${bySource} and the validator gives ${byValidator} ` +
+          `for ${JSON.stringify(sample)}. ${describeIssues(ofPlace)}`,
+      );
+    } else if (bySource) {
+      acceptedByBoth += 1;
+    } else {
+      rejectedByBoth += 1;
+    }
+  }
+  return {
+    widgetType,
+    acceptedByBoth,
+    rejectedByBoth,
+    differences,
+    otherIssues: [...otherIssues],
+  };
+}
+
+/** A list of inputs, each with a path of its own. Every layout accepts an input as a child. */
+function childrenOfCount(count: number): JsonObject[] {
+  return Array.from({ length: count }, (_item, index) => ({
+    kind: 'input',
+    type: 'textinput',
+    path: `child${index}`,
+  }));
+}
+
+/**
+ * Compares the result of `validatePageBody` for the number of children of a layout with the result
+ * of Ajv on the schema file, for each number of `childrenCounts` except 0.
+ */
+function compareChildrenCounts(
+  widgetType: string,
+  source: ValidateFunction,
+  catalog: AppCatalog,
+): ValidatorPartComparison {
+  let acceptedByBoth = 0;
+  let rejectedByBoth = 0;
+  const differences: string[] = [];
+  const otherIssues: string[] = [];
+  for (const count of childrenCounts.filter((value) => value > 0)) {
+    const children = childrenOfCount(count);
+    const { ofPlace, others } = issuesOfWidget(
+      widgetType,
+      { children },
+      '/body/0/children',
+      catalog,
+    );
+    const isCountIssue = ({ code, path }: AppIssue) =>
+      code === 'INVALID_VALUE' && path === '/body/0/children';
+    const issuesOfOtherRules = [...others, ...ofPlace.filter((issue) => !isCountIssue(issue))];
+    otherIssues.push(...issuesOfOtherRules.map((issue) => describeIssues([issue])));
+    const bySource = source(children);
+    const byValidator = !ofPlace.some(isCountIssue);
+    if (byValidator !== bySource) {
+      differences.push(
+        `${widgetType}: the schema file gives ${bySource} and the validator gives ${byValidator} ` +
+          `for ${count} children.`,
+      );
+    } else if (bySource) {
+      acceptedByBoth += 1;
+    } else {
+      rejectedByBoth += 1;
+    }
+  }
+  return { widgetType, acceptedByBoth, rejectedByBoth, differences, otherIssues };
+}
+
+/** The gui catalog with some changed keys of one entry. The value `undefined` removes a key. */
+function catalogWithEntry(widgetType: string, changes: Partial<AppCatalogEntry>): AppCatalog {
+  const changed = { ...entryOf(widgetType), ...changes };
+  const keys = Object.entries(changed).filter(([, value]) => value !== undefined);
+  return { ...guiCatalog, [widgetType]: Object.fromEntries(keys) as AppCatalogEntry };
+}
+
+/** The props of a catalog whose text gets an issue when its origin is not in `imageOrigins`. */
+function propsWithACheckedOrigin(catalog: AppCatalog): string[] {
+  return Object.entries(catalog).flatMap(([widgetType, entry]) =>
+    Object.keys(entry.props ?? {})
+      .filter((propName) => {
+        const widget = {
+          kind: entry.kind,
+          type: widgetType,
+          ...(entry.kind === 'input' ? { path: 'value' } : {}),
+          ...(entry.kind === 'layout' ? { children: [] } : {}),
+          props: {
+            ...validRequiredProps(widgetType, entry),
+            [propName]: 'https://other.example.com/x.png',
+          },
+        };
+        const { issues } = validatePageBody(
+          { body: [widget] },
+          { catalog, imageOrigins: ['https://cdn.example.com'] },
+        );
+        return issues.some((issue) => issue.code === 'ORIGIN_NOT_ALLOWED');
+      })
+      .map((propName) => `${widgetType}.${propName}`),
+  );
+}
+
 describe('the catalog of the gui widgets against the schema files', () => {
   const propComparisons: PropComparison[] = [];
-  const propsObjectComparisons: PropsObjectComparison[] = [];
+  const propsObjectComparisons: WidgetPartComparison[] = [];
   const patterns = new Set<string>();
   const samplesOfEachProp: PropSamples[] = [];
+  const firstValueComparisons: WidgetPartComparison[] = [];
+  const samplesOfEachFirstValue: FirstValueSamples[] = [];
+  const childrenSources = new Map<string, ValidateFunction>();
 
   beforeAll(() => {
     // Ajv compiles the whole file that a reference names. The rule of the children of sidebar
@@ -726,7 +913,12 @@ describe('the catalog of the gui widgets against the schema files', () => {
       strictTypes: false,
       allowUnionTypes: true,
     });
-    const catalogAjv = new Ajv2020({ strict: true, allowUnionTypes: true });
+    // The format `image-url` accepts every text. No schema file has it, so only this Ajv knows it.
+    const catalogAjv = new Ajv2020({
+      strict: true,
+      allowUnionTypes: true,
+      formats: { 'image-url': true },
+    });
     for (const path of schemaFilesBelow(schemasFolder)) {
       sourceAjv.addSchema(readJson(path) as JsonObject);
     }
@@ -782,11 +974,42 @@ describe('the catalog of the gui widgets against the schema files', () => {
         });
       }
 
-      const requiredProps = entry.required ?? [];
-      const validProps: JsonObject = {};
-      for (const propName of requiredProps) {
-        validProps[propName] = validPropValue(widgetType, entry, propName);
+      if (entry.kind === 'input') {
+        const shape = entry.defaultValue;
+        if (shape === undefined) {
+          throw new Error(`The catalog has no shape for the defaultValue of ${widgetType}.`);
+        }
+        patternsOf(shape, namedShapes, new Set()).forEach((pattern) => patterns.add(pattern));
+        const source = sourceAjv.compile({ $ref: `${schema.$id}#/properties/defaultValue` });
+        const catalog = catalogAjv.compile({ ...shape, $defs: namedShapes });
+        const schemaOfValue = schemaWithoutReferences(
+          schema.properties.defaultValue,
+          schema.$id,
+          targetOf,
+          [],
+        );
+        const samples = [
+          ...distinctSamples([
+            ...generalValues,
+            ...samplesOf(shape, namedShapes, 0),
+            ...samplesOf(schemaOfValue, {}, deepestNamedShape),
+          ]),
+          // A first value has no branch for a `{{ }}` text, so both give the same result for one.
+          ...oneTemplateTexts,
+        ];
+        samplesOfEachFirstValue.push({ widgetType, samples, source });
+        firstValueComparisons.push({
+          widgetType,
+          ...countResults(samples, source, catalog, `${widgetType} defaultValue`),
+        });
       }
+      if (entry.kind === 'layout') {
+        const source = sourceAjv.compile({ $ref: `${schema.$id}#/properties/children` });
+        childrenSources.set(widgetType, source);
+      }
+
+      const requiredProps = entry.required ?? [];
+      const validProps = validRequiredProps(widgetType, entry);
       const samples: unknown[] = [validProps, { ...validProps, unknownProp: 'text' }, {}];
       for (const propName of requiredProps) {
         const withoutProp = { ...validProps };
@@ -864,6 +1087,19 @@ describe('the catalog of the gui widgets against the schema files', () => {
       .map((comparison) => comparison.widgetType);
 
     expect(propsObjectComparisons.map((comparison) => comparison.widgetType)).toEqual(widgetTypes);
+    expect(differences).toEqual([]);
+    expect(typesWithoutBothResults).toEqual([]);
+  });
+
+  it('gives the defaultValue of each input the result of its schema for every sample', () => {
+    const differences = firstValueComparisons.flatMap((comparison) => comparison.differences);
+    const typesWithoutBothResults = firstValueComparisons
+      .filter((comparison) => comparison.acceptedByBoth === 0 || comparison.rejectedByBoth === 0)
+      .map((comparison) => comparison.widgetType);
+
+    expect(firstValueComparisons.map((comparison) => comparison.widgetType)).toEqual([
+      ...inputWidgets,
+    ]);
     expect(differences).toEqual([]);
     expect(typesWithoutBothResults).toEqual([]);
   });
@@ -969,6 +1205,139 @@ describe('the catalog of the gui widgets against the schema files', () => {
       );
 
       expect(oneTemplateIssues).toEqual([]);
+    });
+
+    describe('the defaultValue of an input', () => {
+      it('gets an issue at its place or below it exactly for each sample that the schema file rejects', () => {
+        const comparisons = samplesOfEachFirstValue.map((samples) =>
+          compareFirstValue(samples, guiCatalog),
+        );
+        const typesWithoutBothResults = comparisons
+          .filter(
+            (comparison) => comparison.acceptedByBoth === 0 || comparison.rejectedByBoth === 0,
+          )
+          .map((comparison) => comparison.widgetType);
+
+        expect(comparisons.map((comparison) => comparison.widgetType)).toEqual([...inputWidgets]);
+        expect(comparisons.flatMap((comparison) => comparison.differences)).toEqual([]);
+        expect(comparisons.flatMap((comparison) => comparison.otherIssues)).toEqual([]);
+        expect(typesWithoutBothResults).toEqual([]);
+      }, 60_000);
+
+      it('gets another result than the schema file for each input when the entry has no defaultValue', () => {
+        const typesWithoutADifference = samplesOfEachFirstValue
+          .filter((samples) => {
+            const catalog = catalogWithEntry(samples.widgetType, { defaultValue: undefined });
+            return compareFirstValue(samples, catalog).differences.length === 0;
+          })
+          .map((samples) => samples.widgetType);
+
+        expect(samplesOfEachFirstValue).toHaveLength(inputWidgets.length);
+        expect(typesWithoutADifference).toEqual([]);
+      }, 60_000);
+
+      it.each<[string, AppPropShape]>([
+        ['rating', { type: 'integer' }],
+        ['rating', { type: 'number', minimum: 1 }],
+        ['otp', { type: 'string' }],
+        ['select', { type: 'string' }],
+        ['fileUpload', { type: 'null' }],
+        ['tags', { type: 'array' }],
+      ])(
+        'gets another result than the schema file of %s when the catalog has the shape %j',
+        (widgetType, defaultValue) => {
+          const samples = samplesOfEachFirstValue.filter((item) => item.widgetType === widgetType);
+          const catalog = catalogWithEntry(widgetType, { defaultValue });
+          const comparisons = samples.map((item) => compareFirstValue(item, catalog));
+
+          expect(comparisons).toHaveLength(1);
+          expect(comparisons[0]?.differences).not.toEqual([]);
+        },
+      );
+    });
+
+    describe('the number of children of a layout', () => {
+      const compareWith = (widgetType: string, catalog: AppCatalog): ValidatorPartComparison => {
+        const source = childrenSources.get(widgetType);
+        if (source === undefined) {
+          throw new Error(`The spec has no schema for the children of ${widgetType}.`);
+        }
+        return compareChildrenCounts(widgetType, source, catalog);
+      };
+
+      it.each([...layoutWidgets])('of %s has the result of the schema file from 1 to 5', (type) => {
+        const comparison = compareWith(type, guiCatalog);
+
+        expect(comparison.differences).toEqual([]);
+        expect(comparison.otherIssues).toEqual([]);
+        expect(comparison.acceptedByBoth + comparison.rejectedByBoth).toBe(5);
+      });
+
+      it.each([...layoutWidgets])(
+        'of %s can be 0 in the validator, and the schema file rejects it',
+        (widgetType) => {
+          const keys = { children: [] };
+          const issues = issuesOfWidget(widgetType, keys, '/body/0/children', guiCatalog);
+
+          expect(issues).toEqual({ ofPlace: [], others: [] });
+          expect(childrenSources.get(widgetType)?.([])).toBe(false);
+        },
+      );
+
+      it.each<[string, Partial<AppCatalogEntry>, number[]]>([
+        ['card', { maxChildren: undefined }, [4, 5]],
+        ['card', { maxChildren: 4 }, [4]],
+        ['sidebar', { maxChildren: undefined }, [3, 4, 5]],
+        ['sidebar', { minChildren: undefined }, [1]],
+        ['grid', { maxChildren: 4 }, [5]],
+      ])(
+        'has another result than the schema file of %s when the entry has %j',
+        (widgetType, changes, counts) => {
+          const { differences } = compareWith(widgetType, catalogWithEntry(widgetType, changes));
+
+          expect(differences).toHaveLength(counts.length);
+          for (const [index, count] of counts.entries()) {
+            expect(differences[index]).toContain(`for ${count} children`);
+          }
+        },
+      );
+    });
+
+    describe('the address of an image with imageOrigins', () => {
+      const imageOrigins = ['https://cdn.example.com'];
+      const address = 'https://other.example.com/x.png';
+
+      it('gets ORIGIN_NOT_ALLOWED in the prop src of an image from another origin', () => {
+        const image = { kind: 'display', type: 'image', props: { src: address, alt: 'A photo.' } };
+        const { issues } = validatePageBody(
+          { body: [image] },
+          { catalog: guiCatalog, imageOrigins },
+        );
+
+        expect(issues.map(({ code, path }) => ({ code, path }))).toEqual([
+          { code: 'ORIGIN_NOT_ALLOWED', path: '/body/0/props/src' },
+        ]);
+      });
+
+      it('gets no issue in the prop href of a link, which loads no image', () => {
+        const link = { kind: 'action', type: 'link', props: { href: address } };
+        const { issues } = validatePageBody(
+          { body: [link] },
+          { catalog: guiCatalog, imageOrigins },
+        );
+
+        expect(issues).toEqual([]);
+      });
+
+      it('is checked in no other prop of the catalog, and in no prop without the format', () => {
+        const src: AppPropShape = { type: 'string', minLength: 1 };
+        const withoutTheFormat = catalogWithEntry('image', {
+          props: { ...entryOf('image').props, src },
+        });
+
+        expect(propsWithACheckedOrigin(guiCatalog)).toEqual(['image.src']);
+        expect(propsWithACheckedOrigin(withoutTheFormat)).toEqual([]);
+      });
     });
   });
 });

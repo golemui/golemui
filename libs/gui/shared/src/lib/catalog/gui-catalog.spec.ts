@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { AppCatalog, AppCatalogEntry, AppPropShape } from '@golemui/apps';
 import { describe, expect, it } from 'vitest';
 import { actionWidgets, displayWidgets, inputWidgets, layoutWidgets } from '../widgets';
@@ -11,6 +11,8 @@ type WidgetSchema = {
   properties: {
     kind: { const: string };
     on?: { $ref: string };
+    defaultValue?: unknown;
+    children?: { minItems?: number; maxItems?: number };
     props: { properties: { [name: string]: unknown }; required?: string[] };
   };
 };
@@ -36,6 +38,7 @@ const shapeKeywords = [
   'minLength',
   'maxLength',
   'pattern',
+  'format',
   'minimum',
   'maximum',
   'exclusiveMinimum',
@@ -62,9 +65,46 @@ function readJson(path: string): JsonObject {
   return JSON.parse(readFileSync(path, 'utf-8'));
 }
 
+function schemaFileOf(widgetType: string): string {
+  return join(componentSchemasFolder, `${widgetType.toLowerCase()}.schema.json`);
+}
+
 function schemaOf(widgetType: string): WidgetSchema {
-  const path = join(componentSchemasFolder, `${widgetType.toLowerCase()}.schema.json`);
-  return readJson(path) as WidgetSchema;
+  return readJson(schemaFileOf(widgetType)) as WidgetSchema;
+}
+
+/** The node that a `$ref` of a schema file names, and the file of the node. */
+function targetOf(reference: string, file: string): { node: unknown; file: string } {
+  const [relativePath = '', pointer = ''] = reference.split('#');
+  const targetFile = relativePath === '' ? file : join(dirname(file), relativePath);
+  let node: unknown = readJson(targetFile);
+  for (const key of pointer.split('/').slice(1)) {
+    node = (node as JsonObject)[key];
+  }
+  return { node, file: targetFile };
+}
+
+/**
+ * A schema of a schema file with the words of a shape: the target in place of each `$ref`, `anyOf`
+ * in place of `oneOf`, and no description.
+ */
+function schemaAsShape(node: unknown, file: string): unknown {
+  if (Array.isArray(node)) {
+    return node.map((item) => schemaAsShape(item, file));
+  }
+  if (typeof node !== 'object' || node === null) {
+    return node;
+  }
+  const { $ref: reference, description: _description, ...rules } = node as JsonObject;
+  if (typeof reference === 'string') {
+    const target = targetOf(reference, file);
+    return schemaAsShape(target.node, target.file);
+  }
+  const entries = Object.entries(rules).map(([key, value]) => [
+    key === 'oneOf' ? 'anyOf' : key,
+    schemaAsShape(value, file),
+  ]);
+  return Object.fromEntries(entries);
 }
 
 /** The event names that the schema file of a widget type accepts in `on`. */
@@ -73,12 +113,8 @@ function eventsThatTheSchemaAccepts(widgetType: string): string[] {
   if (on === undefined) {
     return [];
   }
-  const [file = '', pointer = ''] = on.$ref.split('#');
-  let target: unknown = readJson(join(componentSchemasFolder, file));
-  for (const key of pointer.split('/').slice(1)) {
-    target = (target as JsonObject)[key];
-  }
-  return Object.keys((target as { properties: JsonObject }).properties);
+  const target = targetOf(on.$ref, schemaFileOf(widgetType));
+  return Object.keys((target.node as { properties: JsonObject }).properties);
 }
 
 function shapesDirectlyInside(shape: AppPropShape): AppPropShape[] {
@@ -92,15 +128,24 @@ function shapesDirectlyInside(shape: AppPropShape): AppPropShape[] {
   return inside;
 }
 
-/** Every shape of an entry, at every depth: of its props and of its named shapes. */
-function everyShapeOf(entry: AppCatalogEntry): AppPropShape[] {
+/** These shapes and every shape inside them, at every depth. */
+function withShapesInside(shapes: readonly AppPropShape[]): AppPropShape[] {
   const found: AppPropShape[] = [];
-  const waiting = [...Object.values(entry.props ?? {}), ...Object.values(entry.$defs ?? {})];
+  const waiting = [...shapes];
   for (let shape = waiting.pop(); shape !== undefined; shape = waiting.pop()) {
     found.push(shape);
     waiting.push(...shapesDirectlyInside(shape));
   }
   return found;
+}
+
+/** Every shape of an entry, at every depth: of its props, its first value and its named shapes. */
+function everyShapeOf(entry: AppCatalogEntry): AppPropShape[] {
+  return withShapesInside([
+    ...Object.values(entry.props ?? {}),
+    ...(entry.defaultValue === undefined ? [] : [entry.defaultValue]),
+    ...Object.values(entry.$defs ?? {}),
+  ]);
 }
 
 describe('the catalog of the gui widgets', () => {
@@ -146,6 +191,62 @@ describe('the catalog of the gui widgets', () => {
       for (const eventName of entryOf(widgetType).events) {
         expect(accepted, eventName).toContain(eventName);
       }
+    });
+  });
+
+  describe('the first value', () => {
+    it.each([...inputWidgets])('of %s has the shape of defaultValue of its schema file', (type) => {
+      const ofSchema = schemaOf(type).properties.defaultValue;
+
+      expect(ofSchema).toBeDefined();
+      expect(entryOf(type).defaultValue).toEqual(schemaAsShape(ofSchema, schemaFileOf(type)));
+    });
+
+    it('is in each entry of an input and in no other entry', () => {
+      const typesWithAFirstValue = widgetTypes.filter(
+        (widgetType) => entryOf(widgetType).defaultValue !== undefined,
+      );
+
+      expect(typesWithAFirstValue).toEqual([...inputWidgets]);
+    });
+
+    it('has the limits and the pattern of the schema files', () => {
+      expect(entryOf('rating').defaultValue).toEqual({ type: 'integer', minimum: 1 });
+      expect(entryOf('otp').defaultValue).toEqual({ type: 'string', pattern: '^\\d*$' });
+    });
+
+    it('can be null only for fileUpload', () => {
+      const typesWithNull = inputWidgets.filter((widgetType) =>
+        JSON.stringify(entryOf(widgetType).defaultValue).includes('"null"'),
+      );
+
+      expect(typesWithNull).toEqual(['fileUpload']);
+    });
+  });
+
+  describe('the number of children', () => {
+    it.each([...layoutWidgets])(
+      'of %s has the limits of its schema file, without a smallest number of 0 or 1',
+      (widgetType) => {
+        const { minItems = 0, maxItems } = schemaOf(widgetType).properties.children ?? {};
+        const { minChildren, maxChildren } = entryOf(widgetType);
+
+        expect(minChildren).toBe(minItems > 1 ? minItems : undefined);
+        expect(maxChildren).toBe(maxItems);
+      },
+    );
+
+    it('is limited for sidebar and card only', () => {
+      const limits = widgetTypes.flatMap((widgetType) => {
+        const { minChildren, maxChildren } = entryOf(widgetType);
+        const hasALimit = minChildren !== undefined || maxChildren !== undefined;
+        return hasALimit ? [{ widgetType, minChildren, maxChildren }] : [];
+      });
+
+      expect(limits).toEqual([
+        { widgetType: 'card', minChildren: undefined, maxChildren: 3 },
+        { widgetType: 'sidebar', minChildren: 2, maxChildren: 2 },
+      ]);
     });
   });
 
@@ -204,7 +305,7 @@ describe('the catalog of the gui widgets', () => {
       expect(JSON.parse(JSON.stringify(catalog))).toStrictEqual(catalog);
     });
 
-    it('uses only the keywords of a prop shape, so no description and no default value', () => {
+    it('uses only the keywords of a prop shape, so no `description` and no `default`', () => {
       for (const widgetType of widgetTypes) {
         for (const shape of everyShapeOf(entryOf(widgetType))) {
           for (const keyword of Object.keys(shape)) {
@@ -214,8 +315,18 @@ describe('the catalog of the gui widgets', () => {
       }
     });
 
-    it('writes the keys of an entry in one order, and the last three only with content', () => {
-      const keysInOrder = ['kind', 'events', 'props', 'required', 'dependentRequired', '$defs'];
+    it('writes the keys of an entry in one order, and each key after props only with content', () => {
+      const keysInOrder = [
+        'kind',
+        'events',
+        'props',
+        'required',
+        'dependentRequired',
+        'defaultValue',
+        'minChildren',
+        'maxChildren',
+        '$defs',
+      ];
 
       for (const widgetType of widgetTypes) {
         const entry = entryOf(widgetType);
@@ -295,6 +406,21 @@ describe('the catalog of the gui widgets', () => {
     it('keeps the limits of a number', () => {
       expect(entryOf('slider').props?.['step']).toEqual({ type: 'number', exclusiveMinimum: 0 });
       expect(entryOf('timePicker').props?.['minuteStep']).toEqual({ type: 'number', minimum: 1 });
+    });
+
+    it('has the format image-url in the prop src of image only, the one image address', () => {
+      const isMarked = (shape: AppPropShape) => shape.format !== undefined;
+      const markedProps = widgetTypes.flatMap((widgetType) =>
+        Object.entries(entryOf(widgetType).props ?? {})
+          .filter(([, shape]) => withShapesInside([shape]).some(isMarked))
+          .map(([propName]) => `${widgetType}.${propName}`),
+      );
+      const markedShapes = widgetTypes.flatMap((widgetType) =>
+        everyShapeOf(entryOf(widgetType)).filter(isMarked),
+      );
+
+      expect(markedProps).toEqual(['image.src']);
+      expect(markedShapes).toEqual([{ type: 'string', minLength: 1, format: 'image-url' }]);
     });
 
     it('is any object for the row template of a repeater, which is a widget', () => {
