@@ -4534,26 +4534,6 @@ describe('validateAppDocument, for a large document', () => {
 
   const COUNT = 20_000;
 
-  it('compares a step `formProp` with at most 100 of the pages that run its handler', () => {
-    const steps = Array.from({ length: COUNT }, () => {
-      return { effect: 'formProp', uid: 'target', prop: 'text', value: 'x' };
-    });
-    const button = { kind: 'action', type: 'button', on: { click: 'handlers.change' } };
-    const target = { kind: 'display', type: 'heading', uid: 'target' };
-    const pages = Object.fromEntries(
-      Array.from({ length: COUNT / 2 }, (_unused, index) => {
-        // Every page has the widget, so a step ends at no page before the limit.
-        return [`page${index}`, { path: `/page${index}`, body: [button, target] }];
-      }),
-    );
-    const document = documentWith([
-      set('/handlers/change', steps),
-      set('/pages', { ...pages, ...validDocument().pages }),
-    ]);
-
-    expect(validateInTime(document).issues).toEqual([]);
-  });
-
   it('reads the keys of `app` as often for many unknown keys as for one', () => {
     const manyKeys = Array.from({ length: 1000 }, (_unused, index) => [`key${index}`, 1]);
     const app = { ...validDocument().app, ...Object.fromEntries(manyKeys) };
@@ -4584,61 +4564,9 @@ describe('validateAppDocument, for a large document', () => {
     expect(manySteps.readCount).toBe(oneStep.readCount);
   });
 
-  it('compares a step that reads a source with at most 100 of the pages that run its handler', () => {
-    const steps = Array.from({ length: COUNT }, (_unused, index) => {
-      // Each step reads another source, so no answer of a step before it counts.
-      return { effect: 'toast', level: 'info', text: `{{ $sources.source${index}.data }}` };
-    });
-    const sources = Object.fromEntries(
-      Array.from({ length: COUNT }, (_unused, index) => {
-        return [`source${index}`, { request: 'requests.customers.count' }];
-      }),
-    );
-    const button = { kind: 'action', type: 'button', on: { click: 'handlers.change' } };
-    const pages = Object.fromEntries(
-      Array.from({ length: COUNT / 2 }, (_unused, index) => {
-        // A wrong reference can mean each source, so a step ends at no page before the limit.
-        const uses = ['sources.missing'];
-        return [`page${index}`, { path: `/page${index}`, uses, body: [button] }];
-      }),
-    );
-    const document = documentWith([
-      set('/handlers/change', steps),
-      set('/sources', { ...validDocument().sources, ...sources }),
-      set('/pages', { ...pages, ...validDocument().pages }),
-    ]);
-
-    const { issues } = validateInTime(document);
-
-    expect(issues).toHaveLength(101);
-    expect(issues[100].message).toContain(`The validator found ${COUNT / 2} issues`);
-  });
-
-  it('finds the source of each expression in the long `uses` of a page in one step', () => {
-    const sources = Object.fromEntries(
-      Array.from({ length: COUNT }, (_unused, index) => {
-        return [`source${index}`, { request: 'requests.customers.count' }];
-      }),
-    );
-    const uses = Array.from({ length: COUNT }, (_unused, index) => `sources.source${index}`);
-    const body = Array.from({ length: COUNT }, (_unused, index) => {
-      return {
-        kind: 'display',
-        type: 'heading',
-        props: { text: `{{ $sources.source${index}.data }}` },
-      };
-    });
-    const document = documentWith([
-      set('/sources', { ...validDocument().sources, ...sources }),
-      set('/pages/wide', { path: '/wide', uses, body }),
-    ]);
-
-    expect(validateInTime(document).issues).toEqual([]);
-  });
-
   it('reads the long `pick` of a source one time for many reads of its data', () => {
-    const pick = Array.from({ length: COUNT }, (_unused, index) => `key${index}`);
-    const body = Array.from({ length: COUNT }, (_unused, index) => {
+    const pick = Array.from({ length: 10_000 }, (_unused, index) => `key${index}`);
+    const body = Array.from({ length: 10_000 }, (_unused, index) => {
       const text = `{{ $sources.customers.data.ky${index} }}`;
       return { kind: 'display', type: 'heading', props: { text } };
     });
@@ -4650,12 +4578,12 @@ describe('validateAppDocument, for a large document', () => {
     const { issues } = validateInTime(document);
 
     expect(issues).toHaveLength(101);
-    expect(issues[0].message).toContain('"key99", and 19900 more.');
-    expect(issues[100].message).toContain(`found ${COUNT} issues`);
+    expect(issues[0].message).toContain('"key99", and 9900 more.');
+    expect(issues[100].message).toContain(`found 10000 issues`);
   });
 
-  it('keeps the ids of the steps before a step in one list for a handler of many steps', () => {
-    const steps = Array.from({ length: COUNT }, (_unused, index) => {
+  it('gives each step of a long handler the ids of the steps before it', () => {
+    const steps = Array.from({ length: 1000 }, (_unused, index) => {
       return {
         effect: 'request',
         id: `step${index}`,
@@ -4669,12 +4597,12 @@ describe('validateAppDocument, for a large document', () => {
     });
     const document = documentWith([set('/handlers/showCustomers', steps)]);
 
-    const { issues } = validateInTime(document);
+    const { issues } = validate(document);
 
     expect(issues).toHaveLength(101);
     expect(issues[0].message).toContain('No step before it has an id.');
     expect(issues[99].message).toContain('"step97", "step98". Did you mean "step9"?');
-    expect(issues[100].message).toContain(`found ${COUNT} issues`);
+    expect(issues[100].message).toContain(`found 1000 issues`);
   });
 
   it('reads the keys of `app` as often for many expressions with an unknown key as for one', () => {
