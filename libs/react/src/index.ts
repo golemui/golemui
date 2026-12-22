@@ -20,8 +20,10 @@ export { useActionWidget } from './lib/hooks/useActionWidget.js';
 export { useDebounceCallback } from './lib/hooks/useDebounceCallback.js';
 export { useDisplayWidget } from './lib/hooks/useDisplayWidget.js';
 export { useInputWidget } from './lib/hooks/useInputWidget.js';
+export type { UseInputWidgetReturn } from './lib/hooks/useInputWidget.js';
 export { useItemRenderer } from './lib/hooks/useItemRenderer.js';
 export { useLayoutWidget } from './lib/hooks/useLayoutWidget.js';
+export type { UseLayoutWidgetReturn } from './lib/hooks/useLayoutWidget.js';
 
 export { cn } from './lib/utils/cn.js';
 export type { Cn, CnArray, CnRecord, CnValue } from './lib/utils/cn.js';
