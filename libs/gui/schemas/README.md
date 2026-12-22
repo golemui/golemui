@@ -103,9 +103,9 @@ The preset picks these widgets:
   options (0 by default), `select` up to `enumThresholds.select` (6 by default),
   `dropdown` above.
 - strings: `dateInput`, `dateTimePicker` and `timeInput` by `format`, `password`
-  for `format: password`, `writeOnly` or a name that suggests a secret,
-  `markdown` for `contentMediaType: text/markdown`, `textarea` from `maxLength`
-  200, and `textinput` otherwise. A `const` is a read-only input.
+  for `format: password`, `writeOnly` or a secret-looking name, `markdown` for
+  `contentMediaType: text/markdown`, `textarea` from `maxLength` 200, and
+  `textinput` otherwise. A `const` is a read-only input.
 - `number` and `integer`: `number`. `boolean`: `checkbox`.
 - arrays: `repeater` for objects, `multiList` or `multiDropdown` for choices,
   `tags` for other values, and a row of inputs for a tuple.

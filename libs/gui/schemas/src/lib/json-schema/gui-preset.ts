@@ -1,6 +1,7 @@
 import type {
   BuildContext,
   BuildResult,
+  DiagnosticSeverity,
   FormWidgetJson,
   Localizable,
   Preset,
@@ -133,7 +134,7 @@ export function guiPreset(options: GuiPresetOptions = {}): Preset {
         : layout({ gap: 'sm' }, built ? [built].flat() : []);
     if (template.children?.length === 0) {
       context.diagnostic({
-        severity: 'error',
+        severity: emptySeverity(item),
         code: 'empty-repeater',
         message: 'The array items have no property the form can render, so the array is left out.',
       });
@@ -198,7 +199,7 @@ export function guiPreset(options: GuiPresetOptions = {}): Preset {
     const children = context.buildChildren(node);
     if (children.length === 0) {
       context.diagnostic({
-        severity: 'error',
+        severity: emptySeverity(node),
         code: 'empty-object',
         message: 'The object has no property the form can render, so it is left out.',
       });
@@ -417,6 +418,17 @@ function booleanInput(type: string, node: SchemaNode, context: BuildContext): Fo
 
 function layout(props: Record<string, unknown>, children: FormWidgetJson[]): FormWidgetJson {
   return { kind: 'layout', type: 'grid', props, children };
+}
+
+/**
+ * The level for an object with nothing to render. Without a property, its value is lost and only
+ * this diagnostic says so. A property that is left out has its own diagnostic or is skipped.
+ */
+function emptySeverity(node: SchemaNode): DiagnosticSeverity {
+  const properties = node.schema['properties'];
+  const declaresProperty =
+    isRecord(properties) && Object.values(properties).some((property) => property !== false);
+  return declaresProperty ? 'warning' : 'error';
 }
 
 /** The node `default`, otherwise the value an enclosing object `default` has for it. */

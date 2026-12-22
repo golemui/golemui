@@ -372,6 +372,50 @@ describe('guiPreset: arrays and objects', () => {
     ]);
   });
 
+  it('reports an object with only forbidden properties as an error', () => {
+    const { diagnostics } = convert(objectOf({ meta: objectOf({ old: false }) }));
+
+    expect(diagnostics).toEqual([
+      expect.objectContaining({ severity: 'error', code: 'empty-object', path: 'meta' }),
+    ]);
+  });
+
+  it.each([
+    ['skipped', { old: false, files: { type: 'array', 'x-golemui': { skip: true } } }],
+    ['below the recursion limit', { again: { $ref: '#' } }],
+  ])('only warns about an object whose properties are all %s', (_case, properties) => {
+    const schema = objectOf({
+      name: { type: 'string' },
+      meta: objectOf(properties),
+      rows: { type: 'array', items: objectOf(properties) },
+    });
+    const { formDefinition, diagnostics } = convert(
+      schema,
+      { submitAction: false },
+      { maxRefDepth: 0 },
+    );
+
+    expect(formDefinition.form.map((widget) => widget.path)).toEqual(['name']);
+    expect(
+      diagnostics
+        .filter(({ code }) => code !== 'recursive-ref')
+        .map(({ severity, code, path }) => `${severity} ${code} at ${path}`),
+    ).toEqual([
+      'warning empty-object at meta',
+      'warning empty-object at rows.items',
+      'warning empty-repeater at rows',
+    ]);
+  });
+
+  it('keeps the error of the property that makes an object empty', () => {
+    const { diagnostics } = convert(objectOf({ meta: objectOf({ files: { type: 'array' } }) }));
+
+    expect(diagnostics.map(({ severity, code }) => `${severity} ${code}`)).toEqual([
+      'error unsupported-shape',
+      'warning empty-object',
+    ]);
+  });
+
   it('gives a recursive list of objects no error', () => {
     const result = convert({
       type: 'object',
