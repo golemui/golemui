@@ -2,6 +2,7 @@ import type { AppCatalog } from '../catalog/app-catalog.js';
 import { closestName } from '../decode/closest-name.js';
 import type { DecodeContext } from '../decode/decoders.js';
 import { LONGEST_QUOTED_TEXT, quoteText } from '../decode/describe-value.js';
+import type { ImageRules } from './check-image-urls.js';
 import type { Collection } from './check-references.js';
 import type { CompiledPatterns } from './check-shape.js';
 import type { ExpressionScope } from './expression-scope.js';
@@ -60,6 +61,8 @@ export type Validation = {
   context: DecodeContext;
   catalog: AppCatalog;
   patterns: CompiledPatterns;
+  /** `undefined` when the host gave no list of the origins of images. */
+  images: ImageRules | undefined;
   /** The types that a widget can have, for a message. */
   allowedTypes: readonly string[];
   /** `undefined` when the host limits no type. Then a widget can have every type of the catalog. */

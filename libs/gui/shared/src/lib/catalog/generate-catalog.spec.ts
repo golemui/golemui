@@ -21,6 +21,7 @@ import {
 } from '../../../tools/catalog/render-catalog-module';
 import { eventsOfWidgetType, guiEventTables } from '../../../tools/catalog/widget-events';
 import {
+  anyWidgetReference,
   catalogOf,
   entryOf,
   inputEntry,
@@ -477,7 +478,7 @@ describe('the generator of the widget catalog', () => {
       expect(entry.props).toEqual({ mode: { enum: ['road', 'satellite'] } });
     });
 
-    it('keeps every keyword of a prop shape, also the keywords that no schema file uses today', () => {
+    it('keeps every keyword of a prop shape except format, also the keywords that no schema file uses today', () => {
       const schema = {
         maxProperties: 3,
         minProperties: 1,
@@ -681,6 +682,222 @@ describe('the generator of the widget catalog', () => {
     });
   });
 
+  describe('the first value of an input', () => {
+    it('has the shape of defaultValue of the schema file, converted as the shape of a prop', () => {
+      const entry = inputEntry(
+        {},
+        {
+          defaultValue: {
+            description: 'The uploaded file.',
+            oneOf: [{ $ref: '#/$defs/fileItem' }, { type: 'null' }],
+          },
+          $defs: { fileItem: { ...closedObject('name'), description: 'One file.' } },
+        },
+      );
+
+      expect(entry.defaultValue).toEqual({ anyOf: [closedObject('name'), { type: 'null' }] });
+    });
+
+    it('is in the entry of an input only', () => {
+      const kinds = ['layout', 'display', 'action'] as const;
+      const otherEntries = kinds.map((kind) => entryOf(kind, 'widget', {}));
+
+      expect(inputEntry({}).defaultValue).toEqual({ type: 'string' });
+      for (const entry of otherEntries) {
+        expect(Object.keys(entry), entry.kind).not.toContain('defaultValue');
+      }
+    });
+
+    it('gives a named shape to the entry when it contains itself, after the named shapes of the props', () => {
+      const nodeWith = (name: string) => ({
+        type: 'object',
+        properties: { next: { $ref: `#/$defs/${name}` } },
+      });
+      const entry = inputEntry(
+        { tree: { $ref: '#/$defs/propNode' } },
+        {
+          defaultValue: { type: 'array', items: { $ref: '#/$defs/valueNode' } },
+          $defs: { valueNode: nodeWith('valueNode'), propNode: nodeWith('propNode') },
+        },
+      );
+
+      expect(entry.defaultValue).toEqual({ type: 'array', items: { $ref: '#/$defs/valueNode' } });
+      expect(Object.keys(entry.$defs ?? {})).toEqual(['propNode', 'valueNode']);
+      expect(entry.$defs?.['valueNode']).toEqual(nodeWith('valueNode'));
+    });
+
+    it('shares a named shape with a prop that has the same one', () => {
+      const node = { type: 'object', properties: { next: { $ref: '#/$defs/node' } } };
+      const reference = { $ref: '#/$defs/node' };
+      const entry = inputEntry({ tree: reference }, { defaultValue: reference, $defs: { node } });
+
+      expect(entry.props?.['tree']).toEqual(reference);
+      expect(entry.defaultValue).toEqual(reference);
+      expect(entry.$defs).toEqual({ node });
+    });
+  });
+
+  describe('the number of children of a layout', () => {
+    const limitsOf = (limits: { readonly [keyword: string]: unknown }) => {
+      const children = { type: 'array', items: anyWidgetReference, ...limits };
+      const { minChildren, maxChildren } = entryOf('layout', 'splitView', {}, { children });
+      return { minChildren, maxChildren };
+    };
+
+    it('has minChildren and maxChildren from minItems and maxItems of children', () => {
+      expect(limitsOf({ minItems: 2, maxItems: 4 })).toEqual({ minChildren: 2, maxChildren: 4 });
+      expect(limitsOf({ minItems: 3 })).toEqual({ minChildren: 3, maxChildren: undefined });
+      expect(limitsOf({ maxItems: 1 })).toEqual({ minChildren: undefined, maxChildren: 1 });
+      expect(limitsOf({ maxItems: 0 })).toEqual({ minChildren: undefined, maxChildren: 0 });
+    });
+
+    it.each([0, 1])(
+      'has no minChildren for a minItems of %i, because a page body can have an empty list of children',
+      (minItems) => {
+        const children = { type: 'array', items: anyWidgetReference, minItems };
+        const entry = entryOf('layout', 'splitView', {}, { children });
+
+        expect(Object.keys(entry)).toEqual(['kind', 'events', 'props']);
+      },
+    );
+
+    it('accepts annotations of children and beside the reference to any widget', () => {
+      const children = {
+        type: 'array',
+        description: 'The left side and the right side.',
+        items: { ...anyWidgetReference, description: 'One side.' },
+        minItems: 2,
+      };
+      const entry = entryOf('layout', 'splitView', {}, { children });
+
+      expect(entry.minChildren).toBe(2);
+    });
+
+    it('leaves out the rule of sidebar that its first child is no sidebar', () => {
+      const children = {
+        type: 'array',
+        items: anyWidgetReference,
+        minItems: 2,
+        maxItems: 2,
+        prefixItems: [{ not: { required: ['type'], properties: { type: { const: 'sidebar' } } } }],
+      };
+      const entry = entryOf('layout', 'sidebar', {}, { children });
+
+      expect(entry).toEqual({
+        kind: 'layout',
+        events: ['change'],
+        props: {},
+        minChildren: 2,
+        maxChildren: 2,
+      });
+    });
+  });
+
+  describe('the address of an image', () => {
+    /** The entry of a text input whose prop `photo` holds the address of an image. */
+    const entryWithPhoto = (photo: { readonly [keyword: string]: unknown }) =>
+      catalogOf(
+        [{ kind: 'input', types: ['textinput'] }],
+        [widgetSchema('textinput', 'input', { photo, hint: { type: 'string' } })],
+        undefined,
+        { images: { textinput: ['photo'] }, others: {} },
+      ).catalog['textinput'];
+
+    it('gives the format image-url to the shape of the prop that the table names, and to no other', () => {
+      const entry = entryWithPhoto({ type: 'string', minLength: 1 });
+
+      expect(entry?.props).toEqual({
+        photo: { type: 'string', minLength: 1, format: 'image-url' },
+        hint: { type: 'string' },
+      });
+    });
+
+    it('writes the format after pattern and before the keywords of a number', () => {
+      const entry = entryWithPhoto({
+        minimum: 1,
+        pattern: '^/',
+        maxLength: 200,
+        type: ['string', 'number'],
+      });
+
+      expect(Object.keys(entry?.props?.['photo'] ?? {})).toEqual([
+        'type',
+        'maxLength',
+        'pattern',
+        'format',
+        'minimum',
+      ]);
+    });
+
+    it.each([
+      ['a list of types with a text', { type: ['null', 'string'] }],
+      ['an enum of a text type', { type: ['string', 'null'], enum: [null, '/img/logo.png'] }],
+      ['a const of a text type', { type: 'string', const: '/img/logo.png' }],
+      [
+        'a branch for a {{ }} text',
+        { anyOf: [{ type: 'string', minLength: 1 }, oneTemplateReference] },
+      ],
+    ])('gives the format to a shape with %s', (_case, photo) => {
+      expect(entryWithPhoto(photo)?.props?.['photo']?.format).toBe('image-url');
+    });
+
+    it('needs no table entry for a description without the word URL', () => {
+      const build = () =>
+        inputEntry({ hint: { type: 'string', description: 'The curl of the hair, or a URLish.' } });
+
+      expect(build).not.toThrow();
+    });
+
+    it('needs no table entry for a name that only contains the letters of an address word', () => {
+      const text = { type: 'string' };
+      const item = { type: 'object', properties: { photographer: text } };
+      const props = { curls: text, logout: text, imagery: text, hint: item };
+
+      expect(() => inputEntry(props)).not.toThrow();
+    });
+
+    it('accepts the word URL in the description of a prop that one of the tables names', () => {
+      const description = 'A URL.';
+      const props = {
+        photo: { type: 'string', description },
+        page: { type: 'string', description },
+      };
+      const { catalog } = catalogOf(
+        [{ kind: 'input', types: ['textinput'] }],
+        [widgetSchema('textinput', 'input', props)],
+        undefined,
+        { images: { textinput: ['photo'] }, others: { textinput: ['page'] } },
+      );
+
+      expect(catalog['textinput']?.props).toEqual({
+        photo: { type: 'string', format: 'image-url' },
+        page: { type: 'string' },
+      });
+    });
+
+    it('reads no description of the widget that a prop holds', () => {
+      const image = widgetSchema('image', 'display', {
+        src: { type: 'string', description: 'The URL of the image.' },
+      });
+      const build = () =>
+        catalogOf(
+          [{ kind: 'input', types: ['textinput'] }],
+          [
+            widgetSchema('textinput', 'input', {
+              template: { $ref: '../layout-widget.schema.json' },
+            }),
+            {
+              $id: 'https://golemui.com/schemas/gui/layout-widget.schema.json',
+              oneOf: [{ $ref: './components/image.schema.json#/properties/props' }],
+            },
+            image,
+          ],
+        );
+
+      expect(build).not.toThrow();
+    });
+  });
+
   describe('the events of an entry', () => {
     const widgetLists: WidgetList[] = [
       { kind: 'input', types: ['textinput', 'dropdown', 'multiDropdown'] },
@@ -732,11 +949,11 @@ describe('the generator of the widget catalog', () => {
   });
 
   describe('an entry', () => {
-    it('has the keys kind, events, props, required, dependentRequired and $defs in this order, the last three only with content', () => {
+    it('has its keys in one order, and each key after props only with content', () => {
       const withRequired = inputEntry({ hint: { type: 'string' } }, { required: ['hint'] });
       const withoutRequired = inputEntry({ hint: { type: 'string' } }, { required: [] });
       const withoutProps = entryOf('display', 'spinner', {}, { hasOn: false });
-      const withEveryKey = inputEntry(
+      const withEveryKeyOfAnInput = inputEntry(
         {
           tree: { $ref: '#/$defs/node' },
           hint: { type: 'string' },
@@ -750,17 +967,51 @@ describe('the generator of the widget catalog', () => {
           required: ['tree'],
         },
       );
+      const withEveryKeyOfALayout = entryOf(
+        'layout',
+        'splitView',
+        {
+          tree: { $ref: '#/$defs/node' },
+          hint: { type: 'string' },
+          icon: { type: 'string' },
+        },
+        {
+          $defs: {
+            node: { type: 'object', properties: { next: { $ref: '#/$defs/node' } } },
+          },
+          dependentRequired: { icon: ['hint'] },
+          required: ['tree'],
+          children: { type: 'array', items: anyWidgetReference, minItems: 2, maxItems: 3 },
+        },
+      );
 
-      expect(Object.keys(withRequired)).toEqual(['kind', 'events', 'props', 'required']);
+      expect(Object.keys(withRequired)).toEqual([
+        'kind',
+        'events',
+        'props',
+        'required',
+        'defaultValue',
+      ]);
       expect(withRequired.required).toEqual(['hint']);
-      expect(Object.keys(withoutRequired)).toEqual(['kind', 'events', 'props']);
+      expect(Object.keys(withoutRequired)).toEqual(['kind', 'events', 'props', 'defaultValue']);
       expect(withoutProps).toEqual({ kind: 'display', events: [], props: {} });
-      expect(Object.keys(withEveryKey)).toEqual([
+      expect(Object.keys(withEveryKeyOfAnInput)).toEqual([
         'kind',
         'events',
         'props',
         'required',
         'dependentRequired',
+        'defaultValue',
+        '$defs',
+      ]);
+      expect(Object.keys(withEveryKeyOfALayout)).toEqual([
+        'kind',
+        'events',
+        'props',
+        'required',
+        'dependentRequired',
+        'minChildren',
+        'maxChildren',
         '$defs',
       ]);
     });
@@ -907,6 +1158,100 @@ describe('the generator of the widget catalog', () => {
       };
 
       expect(constantNamesOf(catalog)).toEqual(['left']);
+    });
+
+    it('uses one constant for a defaultValue and a prop with the same shape, also of other widgets', () => {
+      const range = {
+        type: 'object',
+        properties: { start: { type: 'string' }, end: { type: 'string' } },
+        required: ['start', 'end'],
+      };
+      const built = catalogOf(
+        [{ kind: 'input', types: ['rangeInput', 'rangeCalendar'] }],
+        [
+          widgetSchema('rangeInput', 'input', { limits: range }, { defaultValue: range }),
+          widgetSchema(
+            'rangeCalendar',
+            'input',
+            {},
+            { defaultValue: { $ref: '#/$defs/dateRange' }, $defs: { dateRange: range } },
+          ),
+        ],
+      );
+      const moduleText = renderCatalogModule(built);
+
+      expect(findSharedShapes(built).map((shared) => shared.name)).toEqual(['limits']);
+      expect(moduleText).toContain('props: { limits: limits }, defaultValue: limits }');
+      expect(moduleText).toContain('props: {  }, defaultValue: limits }');
+    });
+
+    it('names a constant after defaultValue when its shape is in no prop and has no source name', () => {
+      const lists = ['tagList', 'nameList'];
+      const defaultValue = { type: 'array', items: closedObject('label') };
+      const built = catalogOf(
+        [{ kind: 'input', types: lists }],
+        lists.map((type) => widgetSchema(type, 'input', {}, { defaultValue })),
+      );
+
+      expect(findSharedShapes(built).map((shared) => shared.name)).toEqual([
+        'defaultValueItem',
+        'defaultValue',
+      ]);
+    });
+
+    it('names a constant of an image address after the definition of its shape', () => {
+      const photoAddress = {
+        type: 'string',
+        minLength: 1,
+        maxLength: 200,
+        pattern: '^(?:https://example\\.com)?/[a-z]+\\.png$',
+      };
+      const reference = { $ref: '#/$defs/photoAddress' };
+      const built = catalogOf(
+        [{ kind: 'input', types: ['textinput'] }],
+        [
+          widgetSchema(
+            'textinput',
+            'input',
+            { front: reference, back: reference },
+            { $defs: { photoAddress } },
+          ),
+        ],
+        undefined,
+        { images: { textinput: ['front', 'back'] }, others: {} },
+      );
+
+      expect(findSharedShapes(built)).toEqual([
+        {
+          name: 'photoAddress',
+          text: expect.any(String),
+          shape: { ...photoAddress, format: 'image-url' },
+        },
+      ]);
+    });
+
+    it('says in the documentation of guiCatalog which rule of a sidebar the catalog does not have', () => {
+      const moduleText = renderCatalogModule({ catalog: {}, sourceNames: new WeakMap() });
+      const documentation = moduleText.replace(/\n \* /g, ' ');
+
+      expect(documentation).toContain(
+        'The catalog does not have the rule of the schema file that the first child of a ' +
+          '`sidebar` is no `sidebar`, so a validator that reads only the catalog accepts such a child.',
+      );
+    });
+
+    it('writes the numbers of children and the format of an image address', () => {
+      const children = { type: 'array', items: anyWidgetReference, minItems: 2, maxItems: 3 };
+      const built = catalogOf(
+        [{ kind: 'layout', types: ['splitView'] }],
+        [widgetSchema('splitView', 'layout', { photo: { type: 'string' } }, { children })],
+        undefined,
+        { images: { splitView: ['photo'] }, others: {} },
+      );
+
+      expect(renderCatalogModule(built)).toContain(
+        'props: { photo: { type: "string", format: "image-url" } }, minChildren: 2, maxChildren: 3 }',
+      );
     });
 
     it('quotes a widget type, a prop name and a key that are no identifiers', () => {

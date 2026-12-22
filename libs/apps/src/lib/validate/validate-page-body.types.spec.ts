@@ -44,6 +44,7 @@ describe('the options of validatePageBody', () => {
           }[];
         };
       };
+      imageOrigins?: readonly string[];
       scopeRoots?: readonly string[];
       requests?: never;
     }>();

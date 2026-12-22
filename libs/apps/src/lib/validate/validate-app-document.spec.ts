@@ -24,6 +24,38 @@ const CATALOG: AppCatalog = {
   grid: { kind: 'layout', events: [], props: {} },
 };
 
+/** The catalog with first values, numbers of children and addresses of images. */
+const DETAILED_CATALOG: AppCatalog = {
+  ...CATALOG,
+  textinput: { ...CATALOG['textinput'], defaultValue: { type: 'string' } },
+  split: { kind: 'layout', events: [], minChildren: 2, maxChildren: 2 },
+  // The step of a handler can set the prop `variant` of a button and of an image.
+  image: {
+    kind: 'display',
+    events: [],
+    props: {
+      variant: { type: 'string', minLength: 1, format: 'image-url' },
+      photos: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { size: { type: 'number' }, src: { type: 'string', format: 'image-url' } },
+        },
+      },
+      picture: {
+        anyOf: [
+          { type: 'array', items: { type: 'string', format: 'image-url' } },
+          {
+            type: 'object',
+            properties: { alt: { type: 'string' }, src: { type: 'string', format: 'image-url' } },
+            additionalProperties: false,
+          },
+        ],
+      },
+    },
+  },
+};
+
 const OPTIONS: ValidateAppDocumentOptions = {
   catalog: CATALOG,
   hostEvents: { exportStarted: { events: ['click'] }, customerSaved: { events: [] } },
@@ -2061,6 +2093,28 @@ const wrongExpressions: WrongDocument[] = [
     ],
   },
   {
+    name: 'a step `formProp` with a `when` that sets the row template of a repeater, when a widget of another page takes the prop',
+    changes: [
+      set('/pages/customers/body/1/on/click', 'handlers.saveCustomer'),
+      set('/pages/customers/body/2', { kind: 'action', type: 'button', uid: 'phones' }),
+      set('/handlers/saveCustomer/4', {
+        effect: 'formProp',
+        uid: 'phones',
+        prop: 'template',
+        value: '{{ $app.category }}',
+        when: 'true',
+      }),
+    ],
+    options: { catalog: { ...CATALOG, button: { kind: 'action', events: ['load', 'click'] } } },
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/handlers/saveCustomer/4/prop',
+        'Invalid value of "prop" on step "formProp": expected a prop that a step can set, got the string "template". The widget "phones" of page "customer" is a repeater. Its row template is a widget, and a step cannot set it.',
+      ),
+    ],
+  },
+  {
     name: 'a step `formProp` that sets the row template of a repeater',
     changes: [
       set('/handlers/saveCustomer/4', {
@@ -2273,6 +2327,271 @@ describe('validateAppDocument, for a document that the rules allow', () => {
     ];
 
     expect(issuesOf(changes)).toEqual([]);
+  });
+
+  it('checks the first values, the children and the images of each page and dialog', () => {
+    const changes = [
+      set('/pages/customer/body/0/defaultValue', 5),
+      set('/pages/customers/body/2', {
+        kind: 'layout',
+        type: 'split',
+        uid: 'box',
+        children: [{ kind: 'display', type: 'heading' }],
+      }),
+      set('/dialogs/confirmDelete/body/2', {
+        kind: 'display',
+        type: 'image',
+        uid: 'photo',
+        props: { variant: 'https://a.example.com/1.png' },
+      }),
+    ];
+
+    const issues = issuesOf(changes, { catalog: DETAILED_CATALOG, imageOrigins: [] });
+
+    expect(issues.map((found) => `${found.code} ${found.path}`).sort()).toEqual([
+      'INVALID_TYPE /pages/customer/body/0/defaultValue',
+      'INVALID_VALUE /pages/customers/body/2/children',
+      'ORIGIN_NOT_ALLOWED /dialogs/confirmDelete/body/2/props/variant',
+    ]);
+  });
+
+  describe('a step `formProp` that sets the address of an image', () => {
+    const ALLOWED =
+      ' Allowed origins: https://cdn.example.com. An address with no origin, such as "/photo.png", and a data: address of an image pass too.';
+
+    /** Runs one step on the page `customer`, which has an image with the uid `photo`. */
+    function issuesOfStep(step: object, imageOrigins?: string[], otherChanges: Change[] = []) {
+      const changes = [
+        set('/pages/customer/body/7', { kind: 'display', type: 'image', uid: 'photo' }),
+        set('/handlers/saveCustomer/4', { effect: 'formProp', uid: 'photo', ...step }),
+        ...otherChanges,
+      ];
+      return issuesOf(changes, { catalog: DETAILED_CATALOG, imageOrigins });
+    }
+
+    it.each([
+      ['a text', 'https://a.example.com/1.png'],
+      ['a text with an expression after the server', 'https://a.example.com/{{ $app.category }}'],
+    ])('gets an issue for %s', (_name, value) => {
+      const step = { prop: 'variant', value };
+
+      expect(issuesOfStep(step, ['https://cdn.example.com'])).toEqual([
+        issue(
+          'ORIGIN_NOT_ALLOWED',
+          '/handlers/saveCustomer/4/value',
+          `The image address in "value" of step "formProp" is not allowed: it has the origin "https://a.example.com".${ALLOWED} The step sets the prop "variant" of the widget "photo" of page "customer".`,
+        ),
+      ]);
+      expect(issuesOfStep(step)).toEqual([]);
+    });
+
+    it.each([
+      ['https://cdn.example.com/1.png'],
+      ['/1.png'],
+      ['{{ $app.category }}'],
+      ['https://{{ $app.category }}/1.png'],
+    ])('gets no issue for %s', (value) => {
+      expect(issuesOfStep({ prop: 'variant', value }, ['https://cdn.example.com'])).toEqual([]);
+    });
+
+    it('gets an issue for each address in a list, also beside a `{{ }}`', () => {
+      const value = [
+        { size: '{{ $app.category }}', src: 'https://a.example.com/1.png' },
+        { size: 5, src: 'blob:x' },
+      ];
+
+      const issues = issuesOfStep({ prop: 'photos', value }, ['https://cdn.example.com']);
+
+      expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
+        'ORIGIN_NOT_ALLOWED /handlers/saveCustomer/4/value/0/src',
+        'ORIGIN_NOT_ALLOWED /handlers/saveCustomer/4/value/1/src',
+      ]);
+    });
+
+    it('gets an issue for an address in a list with a `{{ }}`, which a browser reads as one text', () => {
+      const valueWith = (address: string) => [address, '{{ $app.category }}'];
+      const issuesFor = (value: unknown) => {
+        return issuesOfStep({ prop: 'variant', value }, ['https://cdn.example.com']).map(
+          (found) => `${found.code} ${found.path}`,
+        );
+      };
+      const expected = ['ORIGIN_NOT_ALLOWED /handlers/saveCustomer/4/value'];
+
+      expect(issuesFor(valueWith('https://a.example.com/1.png'))).toEqual(expected);
+      expect(issuesFor([valueWith('https://a.example.com/1.png')])).toEqual(expected);
+      expect(issuesFor(['https://{{ $app.category }}', '/1.png'])).toEqual([]);
+      expect(issuesFor(valueWith('https://cdn.example.com/1.png'))).toEqual([]);
+      // JSON can give an object a key with the name of a method.
+      const noText = { toString: '{{ $app.category }}', valueOf: null };
+      expect(issuesFor([noText, null, 5])).toEqual([]);
+      expect(issuesFor([[noText]])).toEqual([]);
+      // The commas of the text make it a path of the page.
+      expect(issuesFor(['/', '/a.example.com/1.png', '{{ $app.category }}'])).toEqual([]);
+    });
+
+    it('gets an issue for an address in a union when the value with a `{{ }}` fits no branch', () => {
+      const src = 'https://a.example.com/1.png';
+      const value = { src, alt: '{{ $app.category }}', title: 'a' };
+
+      const issues = issuesOfStep({ prop: 'picture', value }, []);
+
+      expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
+        'ORIGIN_NOT_ALLOWED /handlers/saveCustomer/4/value/src',
+      ]);
+    });
+
+    it('gets an issue for the type of a value and one for an address beside it', () => {
+      const value = [{ size: 'big', src: 'https://a.example.com/1.png' }];
+
+      const issues = issuesOfStep({ prop: 'photos', value }, []);
+
+      expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
+        'INVALID_TYPE /handlers/saveCustomer/4/value/0/size',
+        'ORIGIN_NOT_ALLOWED /handlers/saveCustomer/4/value/0/src',
+      ]);
+    });
+
+    describe('when only one of two widget types reads the text as an address', () => {
+      const catalog: AppCatalog = {
+        ...DETAILED_CATALOG,
+        icon: {
+          kind: 'display',
+          events: [],
+          props: {
+            cover: {
+              anyOf: [
+                { type: 'string', pattern: '^mdi:' },
+                { type: 'string', pattern: '^https:', format: 'image-url' },
+              ],
+            },
+          },
+        },
+        photo: {
+          kind: 'display',
+          events: [],
+          props: { cover: { type: 'string', format: 'image-url' } },
+        },
+      };
+      const pathsFor = (firstType: string, secondType: string) => {
+        const changes = [
+          set('/pages/customer/body/7', { kind: 'display', type: firstType, uid: 'photo' }),
+          set('/pages/customers/body/1/on/click', 'handlers.saveCustomer'),
+          set('/pages/customers/body/2', { kind: 'display', type: secondType, uid: 'photo' }),
+          set('/handlers/saveCustomer/4', {
+            effect: 'formProp',
+            uid: 'photo',
+            prop: 'cover',
+            value: 'mdi:home',
+          }),
+        ];
+        return issuesOf(changes, { catalog, imageOrigins: [] })
+          .filter((found) => found.path.startsWith('/handlers/saveCustomer/4'))
+          .map((found) => `${found.code} ${found.path}`);
+      };
+
+      it('gets no issue when each widget takes the text as an icon', () => {
+        expect(pathsFor('icon', 'icon')).toEqual([]);
+      });
+
+      it.each([
+        ['icon', 'photo'],
+        ['photo', 'icon'],
+      ])('gets an issue for the types %s and %s', (firstType, secondType) => {
+        expect(pathsFor(firstType, secondType)).toEqual([
+          'ORIGIN_NOT_ALLOWED /handlers/saveCustomer/4/value',
+        ]);
+      });
+    });
+
+    describe('when another page has a button with the uid of the image', () => {
+      const buttonOnOtherPage = [
+        set('/pages/customers/body/1/on/click', 'handlers.saveCustomer'),
+        set('/pages/customers/body/2', { kind: 'action', type: 'button', uid: 'photo' }),
+      ];
+
+      it.each([
+        ['no `when`', {}],
+        ['a `when`', { when: 'true' }],
+      ])('gets one issue that names the page of the image, with %s', (_name, condition) => {
+        const step = { prop: 'variant', value: 'https://a.example.com/1.png', ...condition };
+
+        const issues = issuesOfStep(step, [], buttonOnOtherPage).filter((found) => {
+          return found.path.startsWith('/handlers/saveCustomer/4');
+        });
+
+        expect(issues).toEqual([
+          issue(
+            'ORIGIN_NOT_ALLOWED',
+            '/handlers/saveCustomer/4/value',
+            'The image address in "value" of step "formProp" is not allowed: it has the origin "https://a.example.com". The host allows no origin. An address with no origin, such as "/photo.png", and a data: address of an image pass. The step sets the prop "variant" of the widget "photo" of page "customer".',
+          ),
+        ]);
+      });
+
+      it('gets an issue for an address in a union that no branch fits, when the button takes it', () => {
+        const button = { kind: 'action' as const, events: ['load', 'click'] };
+        const changes = [
+          set('/pages/customer/body/7', { kind: 'display', type: 'image', uid: 'photo' }),
+          set('/handlers/saveCustomer/4', {
+            effect: 'formProp',
+            uid: 'photo',
+            prop: 'picture',
+            value: { src: 'https://a.example.com/1.png', title: 'a' },
+            when: 'true',
+          }),
+          ...buttonOnOtherPage,
+        ];
+        const catalog: AppCatalog = { ...DETAILED_CATALOG, button };
+
+        const issues = issuesOf(changes, { catalog, imageOrigins: [] });
+
+        expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
+          'ORIGIN_NOT_ALLOWED /handlers/saveCustomer/4/value/src',
+        ]);
+      });
+
+      it('gets an issue for a prop that the button does not have, and one for the address', () => {
+        const value = [{ size: 5, src: 'https://a.example.com/1.png' }];
+
+        const issues = issuesOfStep({ prop: 'photos', value }, [], buttonOnOtherPage);
+
+        expect(
+          issues
+            .map((found) => `${found.code} ${found.path}`)
+            .filter((text) => text.includes('/handlers/saveCustomer/4')),
+        ).toEqual([
+          'UNKNOWN_KEY /handlers/saveCustomer/4/prop',
+          'ORIGIN_NOT_ALLOWED /handlers/saveCustomer/4/value/0/src',
+        ]);
+      });
+
+      it('gets one issue when the button loads the address too', () => {
+        const catalog: AppCatalog = {
+          ...DETAILED_CATALOG,
+          button: {
+            kind: 'action',
+            events: ['load', 'click'],
+            props: { variant: { type: 'string', format: 'image-url' } },
+          },
+        };
+        const changes = [
+          set('/pages/customer/body/7', { kind: 'display', type: 'image', uid: 'photo' }),
+          set('/handlers/saveCustomer/4', {
+            effect: 'formProp',
+            uid: 'photo',
+            prop: 'variant',
+            value: 'https://a.example.com/1.png',
+          }),
+          ...buttonOnOtherPage,
+        ];
+
+        const paths = issuesOf(changes, { catalog, imageOrigins: [] })
+          .filter((found) => found.code === 'ORIGIN_NOT_ALLOWED')
+          .map((found) => found.path);
+
+        expect(paths).toEqual(['/handlers/saveCustomer/4/value']);
+      });
+    });
   });
 
   it('does not check a step `formProp` of a handler that no page and no dialog runs', () => {
@@ -2518,6 +2837,22 @@ describe('validateAppDocument, for expressions that the rules allow', () => {
     ];
 
     expect(issuesOf(changes)).toEqual([]);
+  });
+
+  it('checks no prop of a step `formProp` for a widget type that the catalog does not have', () => {
+    const changes = [
+      set('/pages/customer/body/7', { kind: 'display', type: 'headin', uid: 'title' }),
+      set('/handlers/saveCustomer/4', {
+        effect: 'formProp',
+        uid: 'title',
+        prop: 'text',
+        value: 'a',
+      }),
+    ];
+
+    expect(issuesOf(changes).map((found) => `${found.code} ${found.path}`)).toEqual([
+      'UNKNOWN_WIDGET_TYPE /pages/customer/body/7/type',
+    ]);
   });
 
   it('checks no prop of a step `formProp` for a widget type with no `props` in the catalog', () => {
@@ -4084,7 +4419,7 @@ describe('validateAppDocument, for an option with a fault', () => {
   it('throws with its own name for an unknown key of the options', () => {
     expect(messageOfThrown({ catalog: CATALOG, request: {} })).toBe(
       'Invalid options of validateAppDocument.\n' +
-        '- at "/request": Unknown key "request" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, requests. Did you mean "requests"?',
+        '- at "/request": Unknown key "request" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, imageOrigins, requests. Did you mean "requests"?',
     );
   });
 
@@ -4095,10 +4430,17 @@ describe('validateAppDocument, for an option with a fault', () => {
     );
   });
 
+  it('throws with its own name for image origins with a fault', () => {
+    expect(messageOfThrown({ catalog: CATALOG, imageOrigins: ['https://a.example.com/'] })).toBe(
+      'Invalid option "imageOrigins" of validateAppDocument.\n' +
+        '- at "/0": Invalid image origin at index 0: expected an origin such as "https://cdn.example.com", got the string "https://a.example.com/". Write "https://a.example.com".',
+    );
+  });
+
   it('throws for the option `scopeRoots`, which only one page body has', () => {
     expect(messageOfThrown({ catalog: CATALOG, scopeRoots: ['meta'] })).toBe(
       'Invalid options of validateAppDocument.\n' +
-        '- at "/scopeRoots": Unknown key "scopeRoots" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, requests.',
+        '- at "/scopeRoots": Unknown key "scopeRoots" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, imageOrigins, requests.',
     );
   });
 

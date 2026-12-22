@@ -1,6 +1,7 @@
 import type { AppCatalog } from '../catalog/app-catalog.js';
 import type { AppDocument } from '../format/app-document.js';
 import type { ArgsRules } from './check-args.js';
+import type { ImageRules } from './check-image-urls.js';
 import type { WidgetNames } from './check-names.js';
 import type { Collection } from './check-references.js';
 import type { Route } from './check-routes.js';
@@ -43,6 +44,8 @@ export type DocumentRules = ArgsRules & {
   catalog: AppCatalog;
   /** The compiled `pattern` texts of the shapes of the catalog that a call has used. */
   patterns: CompiledPatterns;
+  /** `undefined` when the host gave no list of the origins of images. */
+  images: ImageRules | undefined;
   /** The handlers, and the pages and dialogs that run each of them. */
   scope: DocumentScope;
   /** The route of each page whose path has no fault. */

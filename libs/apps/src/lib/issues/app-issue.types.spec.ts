@@ -44,6 +44,7 @@ describe('the type of an issue', () => {
       | 'INVALID_EXPRESSION'
       | 'ROOT_NOT_ALLOWED'
       | 'UNKNOWN_FUNCTION'
+      | 'ORIGIN_NOT_ALLOWED'
       | 'UNKNOWN_PAGE'
       | 'UNKNOWN_DIALOG'
       | 'UNKNOWN_SOURCE'

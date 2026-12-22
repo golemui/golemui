@@ -2,6 +2,7 @@ import type { AppPropShape } from '../catalog/app-catalog.js';
 import { didYouMean } from '../decode/decoders.js';
 import { describeValue, isPlainObject, quoteText } from '../decode/describe-value.js';
 import { childPointer } from '../decode/json-pointer.js';
+import { canHoldTemplate } from './template-parts.js';
 
 /** The named shapes of one catalog entry, which a shape names with `$ref`. */
 export type NamedShapes = { readonly [name: string]: AppPropShape };
@@ -59,6 +60,8 @@ type Check = {
   namedShapes: NamedShapes;
   /** Takes each problem. With no function, the check stops at the first problem. */
   report: ReportShapeProblem | undefined;
+  /** `true` when a text with a `{{` fits every shape. */
+  acceptsTemplates: boolean;
   patterns: CompiledPatterns;
   memory: Memory;
   /**
@@ -729,6 +732,9 @@ const KEYWORD_CHECKS: readonly KeywordCheck[] = [
 
 /** A value gets the problems of the first group of keywords that it does not fit. */
 function fitsShapeAt(value: unknown, shape: AppPropShape, pointer: string, check: Check): boolean {
+  if (check.acceptsTemplates && typeof value === 'string' && canHoldTemplate(value)) {
+    return true;
+  }
   for (const keywordCheck of KEYWORD_CHECKS) {
     if (!keywordCheck(value, shape, pointer, check)) {
       return false;
@@ -741,10 +747,12 @@ function newCheck(
   namedShapes: NamedShapes,
   patterns: CompiledPatterns,
   report: ReportShapeProblem | undefined,
+  acceptsTemplates = false,
 ): Check {
   return {
     namedShapes,
     report,
+    acceptsTemplates,
     patterns,
     memory: { fits: new Map(), allowsType: new Map() },
     listsShapes: true,
@@ -769,6 +777,28 @@ export function fitsShape(
   patterns: CompiledPatterns,
 ): boolean {
   return fitsShapeAt(value, shape, '', newCheck(namedShapes, patterns, undefined));
+}
+
+/** Says if a value fits a shape. */
+export type FitsShape = (value: unknown, shape: AppPropShape) => boolean;
+
+/**
+ * Makes a function that says if a value fits a shape. The function keeps its answers for named
+ * shapes. So a caller can ask for a value and then for each value inside it, and the time still
+ * grows only with the size of the value.
+ *
+ * A text with a `{{` fits every shape, because the value of its expression is not known.
+ *
+ * @param namedShapes - The named shapes of the catalog entry of the shapes.
+ * @param patterns - The compiled patterns of the catalog. The function adds the missing ones.
+ * @returns The function.
+ * @example
+ * const fits = shapeReader({}, new Map());
+ * fits({ size: '{{ $form.size }}' }, { properties: { size: { type: 'number' } } }); // true
+ */
+export function shapeReader(namedShapes: NamedShapes, patterns: CompiledPatterns): FitsShape {
+  const check = newCheck(namedShapes, patterns, undefined, true);
+  return (value, shape) => fitsShapeAt(value, shape, '', check);
 }
 
 /**
@@ -822,4 +852,24 @@ export function reportShapeProblems(
   report: ReportShapeProblem,
 ): boolean {
   return fitsShapeAt(value, shape, '', newCheck(namedShapes, patterns, report));
+}
+
+/**
+ * Reports each reason why a value does not fit a shape, as {@link reportShapeProblems}, for a value
+ * in which another rule reports each `{{`. So a text with a `{{` fits every shape, at every depth.
+ *
+ * @param value - A JSON value.
+ * @param shape - The shape. It must pass the check of a catalog.
+ * @param namedShapes - The named shapes of the catalog entry of the shape.
+ * @param patterns - The compiled patterns of the catalog. The function adds the missing ones.
+ * @param report - Called one time for each problem, with a function that builds the problem.
+ */
+export function reportShapeProblemsOfData(
+  value: unknown,
+  shape: AppPropShape,
+  namedShapes: NamedShapes,
+  patterns: CompiledPatterns,
+  report: ReportShapeProblem,
+): void {
+  fitsShapeAt(value, shape, '', newCheck(namedShapes, patterns, report, true));
 }

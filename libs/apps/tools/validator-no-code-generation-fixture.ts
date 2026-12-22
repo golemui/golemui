@@ -39,7 +39,10 @@ const catalog: AppCatalog = {
       },
       time: { type: 'string', pattern: '^\\d{2}:\\d{2}$' },
     },
+    defaultValue: { $ref: '#/$defs/time' },
   },
+  split: { kind: 'layout', events: [], minChildren: 2, maxChildren: 2 },
+  photo: { kind: 'display', events: [], props: { src: { type: 'string', format: 'image-url' } } },
 };
 
 const validPageBody = {
@@ -81,12 +84,13 @@ const wrongPageBody = {
 
 const pageBodies = [validPageBody, wrongPageBody];
 
-// The documents run the rules of a page path, of the args of a request, of the references and
-// of the expressions.
+// The documents run the rules of a page path, of the args of a request, of the references, of the
+// expressions, of a first value, of the number of children and of the address of an image.
 const documentOptions: ValidateAppDocumentOptions = {
   catalog,
   validators: { time: { rules: ['after'] } },
   functions: { today: {} },
+  imageOrigins: ['https://cdn.example.com'],
   requests: {
     'slots.book': {
       args: {
@@ -128,7 +132,22 @@ const validDocument = {
           kind: 'input',
           type: 'timeinput',
           path: 'start',
+          defaultValue: '09:30',
           validator: { type: 'time', after: '08:00' },
+        },
+        {
+          kind: 'layout',
+          type: 'split',
+          uid: 'photos',
+          children: [
+            { kind: 'display', type: 'photo', uid: 'room', props: { src: '/room.png' } },
+            {
+              kind: 'display',
+              type: 'photo',
+              uid: 'map',
+              props: { src: 'https://cdn.example.com/{{ $form.start }}.png' },
+            },
+          ],
         },
       ],
     },
@@ -160,7 +179,21 @@ const wrongDocument = {
           kind: 'input',
           type: 'timeinput',
           path: 'start',
+          defaultValue: '9 am',
           validator: { type: 'time', before: '08:00' },
+        },
+        {
+          kind: 'layout',
+          type: 'split',
+          uid: 'photos',
+          children: [
+            {
+              kind: 'display',
+              type: 'photo',
+              uid: 'map',
+              props: { src: 'https://a.example.com/{{ $form.start }}.png' },
+            },
+          ],
         },
       ],
     },

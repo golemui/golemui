@@ -30,6 +30,7 @@ describe('a prop shape', () => {
       readonly minLength?: number;
       readonly maxLength?: number;
       readonly pattern?: string;
+      readonly format?: 'image-url';
       readonly minimum?: number;
       readonly maximum?: number;
       readonly exclusiveMinimum?: number;
@@ -108,6 +109,21 @@ describe('a prop shape', () => {
     accept<AppPropShape>({ maxLength: '5' });
     // @ts-expect-error a pattern is a text, not a regular expression object
     accept<AppPropShape>({ pattern: /^[0-9]+$/ });
+  });
+
+  it('marks a text that is the address of an image, at each depth', () => {
+    accept<AppPropShape>({ type: 'string', format: 'image-url' });
+    accept<AppPropShape>({
+      type: 'array',
+      items: { properties: { photo: { type: 'string', format: 'image-url' } } },
+    });
+  });
+
+  it('rejects each other format', () => {
+    // @ts-expect-error `date` is no format of a prop shape
+    accept<AppPropShape>({ type: 'string', format: 'date' });
+    // @ts-expect-error `uri` is no format of a prop shape
+    accept<AppPropShape>({ type: 'string', format: 'uri' });
   });
 
   it('limits a number, with or without the limit itself', () => {
@@ -190,8 +206,8 @@ describe('a prop shape', () => {
     accept<AppPropShape>({ not: { type: 'string' } });
     // @ts-expect-error `if` is no keyword of a prop shape
     accept<AppPropShape>({ if: { type: 'string' } });
-    // @ts-expect-error `format` is no keyword of a prop shape
-    accept<AppPropShape>({ type: 'string', format: 'date' });
+    // @ts-expect-error `contentMediaType` is no keyword of a prop shape
+    accept<AppPropShape>({ type: 'string', contentMediaType: 'image/png' });
     // @ts-expect-error `multipleOf` is no keyword of a prop shape
     accept<AppPropShape>({ type: 'number', multipleOf: 5 });
     // @ts-expect-error `uniqueItems` is no keyword of a prop shape
@@ -226,6 +242,9 @@ describe('a catalog entry', () => {
       readonly props?: { readonly [name: string]: AppPropShape };
       readonly required?: readonly string[];
       readonly dependentRequired?: { readonly [prop: string]: readonly string[] };
+      readonly defaultValue?: AppPropShape;
+      readonly minChildren?: number;
+      readonly maxChildren?: number;
       readonly $defs?: { readonly [name: string]: AppPropShape };
     }>();
   });
@@ -332,6 +351,22 @@ describe('a catalog entry', () => {
       // @ts-expect-error a needed prop is a text
       dependentRequired: { subtitle: [1] },
     });
+  });
+
+  it('has the shape of the first value of an input', () => {
+    accept<AppCatalogEntry>({ kind: 'input', events: [], defaultValue: { type: 'boolean' } });
+    // @ts-expect-error the shape of a first value is an object
+    accept<AppCatalogEntry>({ kind: 'input', events: [], defaultValue: 'boolean' });
+  });
+
+  it('has the smallest and the largest number of children, each one alone or both', () => {
+    accept<AppCatalogEntry>({ kind: 'layout', events: [], minChildren: 2 });
+    accept<AppCatalogEntry>({ kind: 'layout', events: [], maxChildren: 3 });
+    accept<AppCatalogEntry>({ kind: 'layout', events: [], minChildren: 2, maxChildren: 2 });
+    // @ts-expect-error a number of children is a number
+    accept<AppCatalogEntry>({ kind: 'layout', events: [], minChildren: '2' });
+    // @ts-expect-error a number of children is a number
+    accept<AppCatalogEntry>({ kind: 'layout', events: [], maxChildren: [3] });
   });
 
   it('holds named shapes, so that a shape can contain itself', () => {

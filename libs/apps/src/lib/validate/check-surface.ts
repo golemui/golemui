@@ -1,4 +1,6 @@
 import type { DecodeContext } from '../decode/decoders.js';
+import { checkChildren } from './check-children.js';
+import { checkDefaultValue } from './check-default-value.js';
 import { checkEvents } from './check-events.js';
 import type { WidgetNames } from './check-names.js';
 import { checkNameOfWidget, checkStateNames } from './check-names.js';
@@ -40,6 +42,7 @@ export function sharedRulesOf(
     context,
     catalog: checkedCatalog.catalog,
     patterns: checkedCatalog.patterns,
+    images: checkedOptions.images,
     allowedTypes,
     allowedTypeSet: allowedWidgets === undefined ? undefined : new Set(allowedWidgets),
     allowedLayoutTypes: allowedTypes.filter(
@@ -59,6 +62,8 @@ function checkWidget(placed: PlacedWidget, validation: Validation, names: Widget
   checkValidators(placed, validation);
   if (entry !== undefined) {
     checkProps(placed, entry, validation);
+    checkDefaultValue(placed, entry, validation);
+    checkChildren(placed, entry, validation);
   }
   checkEvents(placed, entry, validation);
   checkTextsOfWidget(placed, validation);

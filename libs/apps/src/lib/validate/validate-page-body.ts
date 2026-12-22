@@ -98,6 +98,28 @@ export type ValidatePageBodyOptions = {
     };
   };
   /**
+   * The origins from which the images of a page body can load, such as `https://cdn.example.com`.
+   * An origin is the scheme, the server and a port that is not the default one, with no path. The
+   * catalog marks each text that is the address of an image with `format: 'image-url'`.
+   *
+   * With the list, an address with a server has one of these origins. An address of the page
+   * itself, such as `/photo.png`, passes, and so does a `data:` address of an image. With an empty
+   * list, each address with a server gets an issue. With no `imageOrigins`, the function checks no
+   * address.
+   *
+   * The function does not know the result of an expression. It checks an address such as
+   * `https://cdn.example.com/{{ $form.id }}.png`, because the text before the `{{` names the
+   * server. `{{ $form.photo }}` passes, and `https://{{ $form.host }}/x.png` passes when the list
+   * has an origin with `https`. Also no rule checks the images inside a Markdown text, and the
+   * addresses in the data of the form, such as in the `defaultValue` of a repeater. So a host that
+   * shows a page body from a source that it does not trust also sets the `img-src` of its Content
+   * Security Policy.
+   *
+   * @example
+   * const imageOrigins = ['https://cdn.example.com', 'http://localhost:4200'];
+   */
+  imageOrigins?: readonly string[];
+  /**
    * The names that the host adds to the scope of the form, each with no `$`. An expression reads
    * the name `meta` as `$meta`. With the list, an expression reads only `$form`, `$errors`,
    * `$formIsInvalid`, `$fn`, `$log`, the names of the list, and `$item` and `$index` in the row
@@ -128,6 +150,14 @@ export type ValidatePageBodyOptions = {
  *   kind of its catalog entry.
  * - A key of `props` is a prop of the entry, and its value fits the shape of the prop. A text
  *   that is exactly one `{{ }}` passes for every shape. A prop that the entry needs is there.
+ * - The `defaultValue` of an input fits the shape that the entry gives for it, also inside a list
+ *   or an object. `null` is a value like each other one, so leave the key out for an input with no
+ *   first value.
+ * - A layout with children has at least `minChildren` and at most `maxChildren` of them. Each
+ *   written child counts, also one that `include` or `exclude` hides.
+ * - With `imageOrigins`, the address of an image has an origin of the list, or no server, or it is
+ *   a `data:` address of an image. An address whose server comes from an expression passes when
+ *   the list has an origin with its scheme.
  * - A `uid` has only the characters A-Z, a-z, 0-9, `_` and `-`, with a letter first. It is not
  *   the name of a member of every JavaScript object, such as `toString`. The name of a widget is
  *   its uid, and the name of an input with no uid is its path. No two widgets have one name.
@@ -168,8 +198,10 @@ export type ValidatePageBodyOptions = {
  * - With `functions`, a name after `$fn.` is a function of the host, and a call gives the args
  *   that the function declares.
  *
- * The function does not evaluate an expression. A catalog says nothing about the type of a
- * `defaultValue` and the number of `children`, so the function does not check them.
+ * The function does not evaluate an expression. When an entry has no key `defaultValue`, the
+ * function does not check the shape of the first value. With no `minChildren` and no `maxChildren`,
+ * it does not check the number of children. The function does not compare the `defaultValue` of a
+ * repeater with the inputs of its row.
  *
  * @param pageBody - JSON that nobody checked: an object with `body` and an optional `states`.
  * @param options - The catalog and what the host allows.

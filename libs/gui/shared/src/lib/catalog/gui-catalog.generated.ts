@@ -35,6 +35,28 @@ const scopedTimeRange: AppPropShape = {
 
 const disabledTimeRangesProp: AppPropShape = { type: 'array', items: scopedTimeRange };
 
+const fileItem: AppPropShape = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    name: { type: 'string' },
+    size: { type: 'number' },
+    type: { type: 'string' },
+    status: { enum: ['uploading', 'uploaded', 'error'] },
+    error: { type: 'string' },
+    data: {},
+  },
+  required: ['id', 'name', 'size', 'type', 'status'],
+  additionalProperties: false,
+};
+
+const completeDateRange: AppPropShape = {
+  type: 'object',
+  properties: { start: { type: 'string' }, end: { type: 'string' } },
+  required: ['start', 'end'],
+  additionalProperties: false,
+};
+
 const marksPropArrayItemObject: AppPropShape = {
   type: 'object',
   properties: { value: { type: 'number' }, label: localizable },
@@ -93,8 +115,12 @@ const rowsProp: AppPropShape = { type: 'array', items: rowsPropItem };
 
 /**
  * The catalog of the gui widgets: one entry for each widget type, with its kind, the events that
- * it sends and the shape of each prop. It is generated from the schema files of the widgets. Its
- * value fits the type `AppCatalog` of `@golemui/apps`. A host uses it alone, or adds the entries
+ * it sends and the shape of each prop. An input also has the shape of its `defaultValue`. A `card`
+ * and a `sidebar` have the limits for the number of their children. A prop with the address of an
+ * image has the format `image-url`. The catalog is generated from the schema files of the widgets.
+ * The catalog does not have the rule of the schema file that the first child of a `sidebar` is no
+ * `sidebar`, so a validator that reads only the catalog accepts such a child. The value of the
+ * catalog fits the type `AppCatalog` of `@golemui/apps`. A host uses it alone, or adds the entries
  * of its own widget types.
  *
  * @example
@@ -123,6 +149,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       numberOfMonths: { type: 'number' },
       disabledRanges: disabledRangesProp,
     },
+    defaultValue: { type: 'string' },
   },
   dateTimeCalendar: {
     kind: 'input',
@@ -155,11 +182,13 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       allowCustomTime: { type: 'boolean' },
       timeLabel: localizable,
     },
+    defaultValue: { type: 'string' },
   },
   checkbox: {
     kind: 'input',
     events: ['load', 'change', 'blur'],
     props: { checkboxPosition: { enum: ['left', 'right'] }, hint: localizable },
+    defaultValue: { type: 'boolean' },
   },
   checkboxGroup: {
     kind: 'input',
@@ -171,6 +200,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       valueField: { type: 'string' },
       direction: { enum: ['row', 'column'] },
     },
+    defaultValue: { type: 'array', items: { type: ['string', 'number'] } },
   },
   currency: {
     kind: 'input',
@@ -185,6 +215,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       icon: { type: 'string' },
       autocomplete: { type: 'string' },
     },
+    defaultValue: { type: 'number' },
   },
   dateInput: {
     kind: 'input',
@@ -202,6 +233,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       monthAriaLabel: localizable,
       yearAriaLabel: localizable,
     },
+    defaultValue: { type: 'string' },
   },
   datePicker: {
     kind: 'input',
@@ -232,6 +264,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       numberOfMonths: { type: 'number' },
       disabledRanges: disabledRangesProp,
     },
+    defaultValue: { type: 'string' },
   },
   dateTimeInput: {
     kind: 'input',
@@ -258,6 +291,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       minuteAriaLabel: localizable,
       dayPeriodAriaLabel: localizable,
     },
+    defaultValue: { type: 'string' },
   },
   dateTimePicker: {
     kind: 'input',
@@ -302,6 +336,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       allowCustomTime: { type: 'boolean' },
       timeLabel: localizable,
     },
+    defaultValue: { type: 'string' },
   },
   dropdown: {
     kind: 'input',
@@ -322,6 +357,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       toggleAriaLabel: localizable,
     },
     required: ['items'],
+    defaultValue: { type: ['string', 'number'] },
   },
   fileUpload: {
     kind: 'input',
@@ -345,6 +381,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       removedMessage: localizable,
       failedMessage: localizable,
     },
+    defaultValue: { anyOf: [fileItem, { type: 'null' }] },
   },
   list: {
     kind: 'input',
@@ -358,6 +395,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       itemHeight: { type: 'number' },
       itemRenderer: { type: 'string' },
     },
+    defaultValue: { type: ['string', 'number'] },
   },
   markdown: {
     kind: 'input',
@@ -382,6 +420,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       unorderedListTitle: localizable,
       autocomplete: { type: 'string' },
     },
+    defaultValue: { type: 'string' },
   },
   multiDropdown: {
     kind: 'input',
@@ -404,6 +443,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       removeIcon: { type: 'string' },
     },
     required: ['items'],
+    defaultValue: { type: 'array', items: { type: ['string', 'number'] } },
   },
   multiFileUpload: {
     kind: 'input',
@@ -427,6 +467,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       removedMessage: localizable,
       failedMessage: localizable,
     },
+    defaultValue: { type: 'array', items: fileItem },
   },
   multiList: {
     kind: 'input',
@@ -440,6 +481,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       itemHeight: { type: 'number' },
       itemRenderer: { type: 'string' },
     },
+    defaultValue: { type: 'array', items: { type: ['string', 'number'] } },
   },
   number: {
     kind: 'input',
@@ -453,6 +495,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       autoGrow: { type: 'boolean' },
       autocomplete: { type: 'string' },
     },
+    defaultValue: { type: 'number' },
   },
   otp: {
     kind: 'input',
@@ -461,6 +504,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       hint: localizable,
       groups: { type: 'array', items: { type: 'integer', minimum: 1 }, minItems: 1 },
     },
+    defaultValue: { type: 'string', pattern: '^\\d*$' },
   },
   password: {
     kind: 'input',
@@ -475,6 +519,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       hidePasswordLabel: localizable,
       autocomplete: { type: 'string' },
     },
+    defaultValue: { type: 'string' },
   },
   radiogroup: {
     kind: 'input',
@@ -487,6 +532,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       direction: { enum: ['row', 'column'] },
       appearance: { enum: ['default', 'segmented'] },
     },
+    defaultValue: { type: ['string', 'number'] },
   },
   multiRangeCalendar: {
     kind: 'input',
@@ -517,6 +563,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       editCommittedMessage: localizable,
       editCancelledMessage: localizable,
     },
+    defaultValue: disabledRangesProp,
   },
   multiRangeDateInput: {
     kind: 'input',
@@ -542,6 +589,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       editCommittedMessage: localizable,
       editCancelledMessage: localizable,
     },
+    defaultValue: disabledRangesProp,
   },
   multiRangeDatePicker: {
     kind: 'input',
@@ -584,6 +632,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       editCommittedMessage: localizable,
       editCancelledMessage: localizable,
     },
+    defaultValue: disabledRangesProp,
   },
   multiRangeDateTimeInput: {
     kind: 'input',
@@ -618,6 +667,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       editCommittedMessage: localizable,
       editCancelledMessage: localizable,
     },
+    defaultValue: disabledRangesProp,
   },
   multiRangeDateTimeCalendar: {
     kind: 'input',
@@ -659,6 +709,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       editCommittedMessage: localizable,
       editCancelledMessage: localizable,
     },
+    defaultValue: disabledRangesProp,
   },
   multiRangeDateTimePicker: {
     kind: 'input',
@@ -712,6 +763,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       editCommittedMessage: localizable,
       editCancelledMessage: localizable,
     },
+    defaultValue: disabledRangesProp,
   },
   rangeCalendar: {
     kind: 'input',
@@ -733,6 +785,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       disabledRanges: disabledRangesProp,
       disabledDateRangeMessage: localizable,
     },
+    defaultValue: completeDateRange,
   },
   rangeDateInput: {
     kind: 'input',
@@ -749,6 +802,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       monthAriaLabel: localizable,
       yearAriaLabel: localizable,
     },
+    defaultValue: completeDateRange,
   },
   rangeDatePicker: {
     kind: 'input',
@@ -782,6 +836,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       numberOfMonths: { type: 'number' },
       disabledRanges: disabledRangesProp,
     },
+    defaultValue: completeDateRange,
   },
   rangeDateTimeInput: {
     kind: 'input',
@@ -807,6 +862,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       minuteAriaLabel: localizable,
       dayPeriodAriaLabel: localizable,
     },
+    defaultValue: completeDateRange,
   },
   rangeDateTimeCalendar: {
     kind: 'input',
@@ -838,6 +894,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       incompleteMessage: localizable,
       disabledDayCountAriaLabel: localizable,
     },
+    defaultValue: completeDateRange,
   },
   rangeDateTimePicker: {
     kind: 'input',
@@ -881,6 +938,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       incompleteMessage: localizable,
       disabledDayCountAriaLabel: localizable,
     },
+    defaultValue: completeDateRange,
   },
   rangeSlider: {
     kind: 'input',
@@ -895,6 +953,12 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       valuePlacement: { enum: ['label', 'bubble', 'both', 'hidden'] },
       startLabel: localizable,
       endLabel: localizable,
+    },
+    defaultValue: {
+      type: 'object',
+      properties: { start: { type: 'number' }, end: { type: 'number' } },
+      required: ['start', 'end'],
+      additionalProperties: false,
     },
   },
   rangeTimeInput: {
@@ -918,6 +982,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       minuteAriaLabel: localizable,
       dayPeriodAriaLabel: localizable,
     },
+    defaultValue: timeRange,
   },
   rangeTimePicker: {
     kind: 'input',
@@ -949,6 +1014,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       minuteAriaLabel: localizable,
       dayPeriodAriaLabel: localizable,
     },
+    defaultValue: timeRange,
   },
   multiRangeTimeInput: {
     kind: 'input',
@@ -980,6 +1046,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       editCommittedMessage: localizable,
       editCancelledMessage: localizable,
     },
+    defaultValue: disabledRangesProp2,
   },
   multiRangeTimePicker: {
     kind: 'input',
@@ -1020,8 +1087,14 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       editCommittedMessage: localizable,
       editCancelledMessage: localizable,
     },
+    defaultValue: disabledRangesProp2,
   },
-  rating: { kind: 'input', events: ['load', 'change', 'blur'], props: { hint: localizable } },
+  rating: {
+    kind: 'input',
+    events: ['load', 'change', 'blur'],
+    props: { hint: localizable },
+    defaultValue: { type: 'integer', minimum: 1 },
+  },
   repeater: {
     kind: 'input',
     events: ['load', 'change', 'blur'],
@@ -1034,6 +1107,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       removeButtonIcon: { type: 'string' },
     },
     required: ['template'],
+    defaultValue: { type: 'array', items: { type: 'object' } },
   },
   select: {
     kind: 'input',
@@ -1048,6 +1122,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       valueField: { type: 'string' },
       autocomplete: { type: 'string' },
     },
+    defaultValue: { type: ['string', 'number'] },
   },
   slider: {
     kind: 'input',
@@ -1061,6 +1136,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       format: formatProp,
       valuePlacement: { enum: ['label', 'bubble', 'both', 'hidden'] },
     },
+    defaultValue: { type: 'number' },
   },
   tags: {
     kind: 'input',
@@ -1075,6 +1151,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       removeAriaLabel: localizable,
       removeIcon: { type: 'string' },
     },
+    defaultValue: { type: 'array', items: { type: 'string' } },
   },
   textarea: {
     kind: 'input',
@@ -1087,6 +1164,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       autoGrow: { type: 'boolean' },
       autocomplete: { type: 'string' },
     },
+    defaultValue: { type: 'string' },
   },
   textinput: {
     kind: 'input',
@@ -1097,6 +1175,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       icon: { type: 'string' },
       autocomplete: { type: 'string' },
     },
+    defaultValue: { type: 'string' },
   },
   timeInput: {
     kind: 'input',
@@ -1115,6 +1194,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       minuteAriaLabel: localizable,
       dayPeriodAriaLabel: localizable,
     },
+    defaultValue: { type: 'string' },
   },
   timePicker: {
     kind: 'input',
@@ -1140,11 +1220,13 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       minuteAriaLabel: localizable,
       dayPeriodAriaLabel: localizable,
     },
+    defaultValue: { type: 'string' },
   },
   toggle: {
     kind: 'input',
     events: ['load', 'change', 'blur'],
     props: { togglePosition: { enum: ['left', 'right'] }, hint: localizable },
+    defaultValue: { type: 'boolean' },
   },
   accordion: {
     kind: 'layout',
@@ -1170,6 +1252,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       footer: { type: 'string', minLength: 1 },
     },
     dependentRequired: { subtitle: ['title'] },
+    maxChildren: 3,
   },
   grid: {
     kind: 'layout',
@@ -1190,6 +1273,8 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       sideLabel: localizable,
       toggleLabel: localizable,
     },
+    minChildren: 2,
+    maxChildren: 2,
   },
   tabs: {
     kind: 'layout',
@@ -1245,7 +1330,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
     kind: 'display',
     events: [],
     props: {
-      src: { type: 'string', minLength: 1 },
+      src: { type: 'string', minLength: 1, format: 'image-url' },
       alt: localizable,
       ratio: { enum: ['1/1', '4/3', '3/2', '16/9', '21/9'] },
       fit: { enum: ['cover', 'contain', 'fill', 'none'] },

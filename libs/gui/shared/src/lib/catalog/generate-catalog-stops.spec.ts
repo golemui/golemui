@@ -1,14 +1,17 @@
 import { tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { AddressTables } from '../../../tools/catalog/address-props';
 import { formatModule } from '../../../tools/catalog/generate-catalog-module';
 import { renderCatalogModule } from '../../../tools/catalog/render-catalog-module';
 import { createSchemaDocuments } from '../../../tools/catalog/schema-documents';
 import { guiEventTables } from '../../../tools/catalog/widget-events';
 import {
+  anyWidgetReference,
   baseId,
   catalogOf,
   commonSchema,
+  entryOf,
   expectStop,
   inputEntry,
   oneTemplateReference,
@@ -308,7 +311,7 @@ describe('the generator of the widget catalog', () => {
       expectStop(constant, propPlace('value'), 'or null: "-Infinity".');
     });
 
-    it('stops at a keyword that a prop shape does not have', () => {
+    it('stops at the format of a date, also behind a $ref', () => {
       const build = () =>
         inputEntry(
           { date: { $ref: '#/$defs/dateProp' } },
@@ -320,6 +323,20 @@ describe('the generator of the widget catalog', () => {
         );
 
       expectStop(build, `${textInputFile}#/$defs/dateProp/anyOf/0`, '"format"');
+    });
+
+    it('stops at a format of a schema file, also at the one of an image address', () => {
+      const build = () => inputEntry({ photo: { type: 'string', format: 'image-url' } });
+
+      expectStop(build, propPlace('photo'), '"format"');
+    });
+
+    it('says in the message of that stop what the only format of a prop shape is', () => {
+      expect(() => inputEntry({ date: { type: 'string', format: 'date' } })).toThrow(
+        `${propPlace('date')}: the generator reads no "format" from a schema file. The only format ` +
+          'of a prop shape is "image-url", for the address of an image, and the table of the image ' +
+          'addresses in tools/catalog/address-props.ts gives it.',
+      );
     });
 
     it('stops at a shape that contains itself and is no entry of $defs, or has / in its name', () => {
@@ -620,6 +637,12 @@ describe('the generator of the widget catalog', () => {
       ],
       ['a required that names on', { required: ['kind', 'type', 'on'] }, '/required', '"on"'],
       [
+        'a required that names defaultValue',
+        { required: ['kind', 'type', 'defaultValue'] },
+        '/required',
+        '"defaultValue"',
+      ],
+      [
         'a patternProperties key that matches on',
         { patternProperties: { '^on$': { maxProperties: 1 } } },
         '/patternProperties/^on$',
@@ -642,6 +665,18 @@ describe('the generator of the widget catalog', () => {
         { patternProperties: { rops: { required: ['hint'] } } },
         '/patternProperties/rops',
         '"props"',
+      ],
+      [
+        'a patternProperties key that matches defaultValue',
+        { patternProperties: { '^default': { maxLength: 5 } } },
+        '/patternProperties/^default',
+        '"defaultValue"',
+      ],
+      [
+        'a patternProperties key that matches children',
+        { patternProperties: { '^children$': { maxItems: 5 } } },
+        '/patternProperties/^children$',
+        '"children"',
       ],
       [
         'a patternProperties key that is no regular expression',
@@ -753,6 +788,30 @@ describe('the generator of the widget catalog', () => {
           { base: { required: ['type', 'on'] } },
           '/$defs/base/required',
           '"on"',
+        ],
+        [
+          'with defaultValue in properties',
+          { base: { properties: { defaultValue: { maxLength: 5 } } } },
+          '/$defs/base/properties/defaultValue',
+          '"defaultValue"',
+        ],
+        [
+          'with defaultValue in required',
+          { base: { required: ['defaultValue'] } },
+          '/$defs/base/required',
+          '"defaultValue"',
+        ],
+        [
+          'with children in properties',
+          { base: { properties: { children: { maxItems: 5 } } } },
+          '/$defs/base/properties/children',
+          '"children"',
+        ],
+        [
+          'with children in required',
+          { base: { required: ['children'] } },
+          '/$defs/base/required',
+          '"children"',
         ],
         [
           'with a member of its allOf that is no $ref',
@@ -1286,6 +1345,469 @@ describe('the generator of the widget catalog', () => {
       expectStop(buildWithEvent('rowClick'), `${textInputFile}#/properties/on`, '"rowClick"');
       expect(buildWithEvent('click')).not.toThrow();
       expect(buildWithEvent('filter')).not.toThrow();
+    });
+  });
+
+  describe('the first value of an input', () => {
+    const defaultValuePlace = `${textInputFile}#/properties/defaultValue`;
+
+    it('stops at an input with no defaultValue', () => {
+      const build = buildTextInput(textInputSchemaWithProperties({ defaultValue: undefined }));
+
+      expectStop(build, defaultValuePlace, 'has no "defaultValue"');
+    });
+
+    it.each(['layout', 'display', 'action'] as const)(
+      'stops at a defaultValue of a widget of the kind %s',
+      (kind) => {
+        const build = () => entryOf(kind, 'widget', {}, { defaultValue: { type: 'string' } });
+
+        expectStop(build, 'components/widget.schema.json#/properties/defaultValue', `"${kind}"`);
+      },
+    );
+
+    it.each([
+      [
+        'at the top level',
+        { anyOf: [{ type: 'number' }, oneTemplateReference] },
+        `${defaultValuePlace}/anyOf/1`,
+      ],
+      ['alone', oneTemplateReference, defaultValuePlace],
+      ['behind a $ref', { $ref: '#/$defs/amount' }, `${textInputFile}#/$defs/amount/anyOf/1`],
+      [
+        'in a list',
+        { type: 'array', items: { anyOf: [{ type: 'number' }, oneTemplateReference] } },
+        `${defaultValuePlace}/items/anyOf/1`,
+      ],
+    ])('stops at a branch for a {{ }} text in a defaultValue: %s', (_case, defaultValue, place) => {
+      const amount = { anyOf: [{ type: 'number' }, oneTemplateReference] };
+      const build = () => inputEntry({}, { defaultValue, $defs: { amount } });
+
+      expectStop(build, place, '{{ }}');
+    });
+
+    it.each([
+      ['a widget schema', layoutWidgetReference, 'widget schema'],
+      ['a format', { type: 'string', format: 'date' }, '"format"'],
+      ['a keyword that a shape does not have', { type: 'array', contains: {} }, '"contains"'],
+      ['a schema that is no object and not true', false, 'cannot express'],
+    ])('stops at %s in a defaultValue', (_case, defaultValue, cause) => {
+      const build = () => inputEntry({}, { defaultValue });
+
+      expectStop(build, defaultValuePlace, cause);
+    });
+
+    it('stops at the word URL in the description of a defaultValue, which no table can name', () => {
+      const defaultValue = { type: 'string', description: 'The URL of a photo.' };
+
+      expect(() => inputEntry({}, { defaultValue })).toThrow(
+        `${defaultValuePlace}/description: this description of "defaultValue" of the widget type ` +
+          '"textinput" has the word "URL". The tables of the addresses in ' +
+          'tools/catalog/address-props.ts name props only, so a first value that is an address ' +
+          'needs a change of the generator.',
+      );
+    });
+
+    it.each([
+      [
+        'a description behind a $ref',
+        { type: 'array', items: { $ref: '#/$defs/address' } },
+        `${textInputFile}#/$defs/address/description`,
+        '"URI"',
+      ],
+      [
+        'the name of a key',
+        { type: 'array', items: { type: 'object', properties: { photo: { type: 'string' } } } },
+        `${defaultValuePlace}/items/properties/photo`,
+        '"photo"',
+      ],
+    ])('stops at an address inside a defaultValue: %s', (_case, defaultValue, place, cause) => {
+      const address = { type: 'string', description: 'A URI.' };
+      const build = () => inputEntry({}, { defaultValue, $defs: { address } });
+
+      expectStop(build, place, cause);
+    });
+
+    it('stops at a named shape of a defaultValue with the name of another named shape of a prop', () => {
+      const build = () =>
+        inputEntry(
+          { tree: { $ref: '../core/common.schema.json#/$defs/node' } },
+          { defaultValue: { $ref: '../ranges.schema.json#/$defs/node' } },
+        );
+
+      expectStop(build, 'ranges.schema.json#/$defs/node', '"node"');
+    });
+  });
+
+  describe('the children of a layout', () => {
+    const childrenPlace = 'components/splitview.schema.json#/properties/children';
+    const anyChildren = { type: 'array', items: anyWidgetReference };
+    const buildLayout = (children: unknown, widgetType = 'splitView') => {
+      return () => entryOf('layout', widgetType, {}, { children });
+    };
+
+    it('stops at a layout with no children', () => {
+      const schema = widgetSchema('splitView', 'layout', {});
+      const properties = { ...(schema['properties'] as object), children: undefined };
+      const build = () =>
+        catalogOf([{ kind: 'layout', types: ['splitView'] }], [{ ...schema, properties }]);
+
+      expectStop(build, childrenPlace, 'has no "children"');
+    });
+
+    it.each(['input', 'display', 'action'] as const)(
+      'stops at the children of a widget of the kind %s',
+      (kind) => {
+        const build = () => entryOf(kind, 'widget', {}, { children: anyChildren });
+
+        expectStop(build, 'components/widget.schema.json#/properties/children', `"${kind}"`);
+      },
+    );
+
+    it('stops at children that is no object', () => {
+      expectStop(buildLayout(true), childrenPlace, 'is not an object');
+    });
+
+    it.each([
+      ['uniqueItems', true],
+      ['contains', {}],
+      ['minContains', 1],
+      ['maxContains', 2],
+      ['unevaluatedItems', false],
+      ['anyOf', []],
+      ['allOf', []],
+      ['not', {}],
+      ['$ref', '#/$defs/children'],
+    ])('stops at the keyword %s of children', (keyword, value) => {
+      const build = buildLayout({ ...anyChildren, [keyword]: value });
+
+      expectStop(build, `${childrenPlace}/${keyword}`, `"${keyword}"`);
+    });
+
+    it.each([
+      ['no type', { items: anyWidgetReference }],
+      ['another type', { ...anyChildren, type: 'object' }],
+      ['a list of types', { ...anyChildren, type: ['array', 'null'] }],
+    ])('stops at children with %s', (_case, children) => {
+      expectStop(buildLayout(children), `${childrenPlace}/type`, '"array"');
+    });
+
+    it.each([
+      ['no items', { type: 'array' }],
+      ['any value as an item', { type: 'array', items: true }],
+      ['a list of items', { type: 'array', items: [anyWidgetReference] }],
+      ['an item with a rule of its own', { type: 'array', items: { type: 'object' } }],
+      ['only a layout as an item', { type: 'array', items: layoutWidgetReference }],
+      [
+        'another definition as an item',
+        { type: 'array', items: { $ref: '../widgets.schema.json#/$defs/widgetLabel' } },
+      ],
+    ])('stops at children with %s', (_case, children) => {
+      expectStop(buildLayout(children), `${childrenPlace}/items`, 'any widget');
+    });
+
+    it('stops at a keyword beside the reference to any widget', () => {
+      const build = buildLayout({
+        type: 'array',
+        items: { ...anyWidgetReference, required: ['uid'] },
+      });
+
+      expectStop(build, `${childrenPlace}/items`, '"required"');
+    });
+
+    it.each([
+      ['minItems', -1],
+      ['minItems', '2'],
+      ['maxItems', 1.5],
+      ['maxItems', null],
+    ])('stops at a value of "%s" of the wrong type: %j', (keyword, value) => {
+      const build = buildLayout({ ...anyChildren, [keyword]: value });
+
+      expectStop(build, childrenPlace, `the value of "${keyword}"`);
+    });
+
+    describe('prefixItems', () => {
+      const notASidebar = {
+        not: { properties: { type: { const: 'sidebar' } }, required: ['type'] },
+      };
+
+      it('stops at the prefixItems of sidebar in the schema of another layout', () => {
+        const build = buildLayout({ ...anyChildren, prefixItems: [notASidebar] });
+
+        expectStop(build, `${childrenPlace}/prefixItems`, '"prefixItems"');
+      });
+
+      it.each([
+        ['a rule for the second child', [notASidebar, notASidebar]],
+        [
+          'another widget type',
+          [{ not: { properties: { type: { const: 'grid' } }, required: ['type'] } }],
+        ],
+        ['another keyword', [{ ...notASidebar, required: ['uid'] }]],
+        ['no rule', []],
+      ])('stops at a prefixItems of sidebar with %s', (_case, prefixItems) => {
+        const build = buildLayout({ ...anyChildren, prefixItems }, 'sidebar');
+
+        expectStop(
+          build,
+          'components/sidebar.schema.json#/properties/children/prefixItems',
+          '"prefixItems"',
+        );
+      });
+    });
+  });
+
+  describe('the address of an image', () => {
+    const localizableReference = { $ref: '../core/common.schema.json#/$defs/localizable' };
+    const buildWith = (
+      props: { readonly [name: string]: unknown },
+      addressTables: AddressTables = { images: {}, others: {} },
+      $defs: { readonly [name: string]: unknown } = {},
+    ) => {
+      return () =>
+        catalogOf(
+          [{ kind: 'input', types: ['textinput'] }],
+          [widgetSchema('textinput', 'input', props, { $defs })],
+          undefined,
+          addressTables,
+        );
+    };
+
+    it('stops when a table names a widget type that does not exist', () => {
+      const props = { hint: { type: 'string' } };
+      const inTheImages = buildWith(props, { images: { image: ['src'] }, others: {} });
+      const inTheOthers = buildWith(props, { images: {}, others: { link: ['href'] } });
+
+      expect(inTheImages).toThrow(
+        'The table of the image addresses names "image", which is no widget type.',
+      );
+      expect(inTheOthers).toThrow(
+        'The table of the other addresses names "link", which is no widget type.',
+      );
+    });
+
+    it.each(['icon', 'toString'])(
+      'stops when a table names a prop that does not exist: %s',
+      (name) => {
+        const props = { hint: { type: 'string' } };
+        const inTheImages = buildWith(props, { images: { textinput: [name] }, others: {} });
+        const inTheOthers = buildWith(props, { images: {}, others: { textinput: [name] } });
+
+        expectStop(inTheImages, `${propsPlace}/properties`, `image addresses names "${name}"`);
+        expectStop(inTheOthers, `${propsPlace}/properties`, `other addresses names "${name}"`);
+      },
+    );
+
+    it.each([
+      ['a number', { type: 'number' }],
+      ['a list of types with no text', { type: ['number', 'null'] }],
+      ['a list of texts', { type: 'array', items: { type: 'string' } }],
+      ['an object with a text', { type: 'object', properties: { src: { type: 'string' } } }],
+      ['an enum with no text', { enum: [1, null] }],
+      ['a const that is no text', { const: true }],
+      ['an anyOf with no text', { anyOf: [{ type: 'number' }, { type: 'null' }] }],
+      ['a text type beside an anyOf with no text', { type: 'string', anyOf: [{ type: 'null' }] }],
+      ['a named shape', { $ref: '#/$defs/node' }],
+      ['any value', {}],
+      ['an enum of texts with no type', { enum: ['/img/logo.png'] }],
+      ['a const text with no type', { const: '/img/logo.png' }],
+      ['an anyOf with a text', { anyOf: [{ type: 'null' }, { type: 'string' }] }],
+      ['a text type beside an anyOf with a text', { type: 'string', anyOf: [{ type: 'string' }] }],
+      ['a translation', localizableReference],
+      [
+        'a translation with a branch for a {{ }} text',
+        { anyOf: [localizableReference, oneTemplateReference] },
+      ],
+      ['a text or a list', { type: ['string', 'array'] }],
+      ['a text or an object', { type: ['object', 'string'] }],
+    ])('stops at a prop of the table of the image addresses that is %s', (_case, photo) => {
+      const node = { type: 'object', properties: { next: { $ref: '#/$defs/node' } } };
+      const build = buildWith(
+        { photo },
+        { images: { textinput: ['photo'] }, others: {} },
+        { node },
+      );
+
+      expectStop(build, propPlace('photo'), 'text');
+    });
+
+    it('says in the message of that stop which schema the prop needs', () => {
+      const build = buildWith(
+        { photo: localizableReference },
+        { images: { textinput: ['photo'] }, others: {} },
+      );
+
+      expect(build).toThrow(
+        `${propPlace('photo')}: the table of the image addresses names this prop, but its shape is ` +
+          'not a plain text, so the catalog cannot mark it. Give the prop the type "string", or a ' +
+          'list of types with "string" and with no "array" and no "object", and no union such as a ' +
+          'translation. The mark of an address inside a union, a list or an object needs a change ' +
+          'of the generator.',
+      );
+    });
+
+    const text = { type: 'string' };
+    const urlText = { type: 'string', description: 'The URL of a photo.' };
+    it.each([
+      ['of the prop', urlText, propPlace('photo')],
+      ['in lower case', { ...text, description: 'A url.' }, propPlace('photo')],
+      ['in the plural', { ...text, description: 'One of the URLs.' }, propPlace('photo')],
+      [
+        'with an apostrophe',
+        { ...text, description: "The photo's URL's text." },
+        propPlace('photo'),
+      ],
+      [
+        'beside a $ref',
+        { $ref: '#/$defs/plainText', description: 'The URL of a photo.' },
+        propPlace('photo'),
+      ],
+      ['behind a $ref', { $ref: '#/$defs/urlText' }, `${textInputFile}#/$defs/urlText`],
+      ['of an item', { type: 'array', items: urlText }, propPlace('photo', 'items')],
+      [
+        'of a key of an object in a list',
+        { type: 'array', items: { type: 'object', properties: { src: urlText } } },
+        propPlace('photo', 'items', 'properties', 'src'),
+      ],
+      [
+        'of the other keys of an object',
+        { type: 'object', additionalProperties: urlText },
+        propPlace('photo', 'additionalProperties'),
+      ],
+      [
+        'of a member of anyOf',
+        { anyOf: [{ type: 'null' }, urlText] },
+        propPlace('photo', 'anyOf', '1'),
+      ],
+      [
+        'of a member of oneOf',
+        { oneOf: [{ type: 'null' }, urlText] },
+        propPlace('photo', 'oneOf', '1'),
+      ],
+      [
+        'in a shape that contains itself',
+        { $ref: '#/$defs/album' },
+        `${textInputFile}#/$defs/album/properties/cover`,
+      ],
+    ])(
+      'stops at the word URL in the description of a prop that no table names: %s',
+      (_case, photo, place) => {
+        const album = {
+          type: 'object',
+          properties: {
+            albums: { type: 'array', items: { $ref: '#/$defs/album' } },
+            cover: urlText,
+          },
+        };
+        const build = buildWith({ photo }, undefined, { plainText: text, urlText, album });
+
+        expectStop(build, `${place}/description`, '"photo"');
+      },
+    );
+
+    it.each(['The URI of a photo.', 'A uri.', 'One of the URIs.'])(
+      'stops at the word URI in the description of a prop that no table names: %s',
+      (description) => {
+        const build = buildWith({ hint: { ...text, description } });
+
+        expectStop(build, `${propPlace('hint')}/description`, 'has the word "URI"');
+      },
+    );
+
+    it.each([
+      ['src', 'src'],
+      ['url', 'url'],
+      ['uri', 'uri'],
+      ['href', 'href'],
+      ['image', 'image'],
+      ['photo', 'photo'],
+      ['picture', 'picture'],
+      ['avatar', 'avatar'],
+      ['logo', 'logo'],
+      ['poster', 'poster'],
+      ['photos', 'photos'],
+      ['backgroundImage', 'image'],
+      ['posterOfTheVideo', 'poster'],
+      ['profileURL', 'url'],
+      ['profileURLs', 'urls'],
+      ['URLText', 'url'],
+      ['cover_picture', 'picture'],
+      ['cover-Logo', 'logo'],
+      ['src2', 'src'],
+    ])('stops at the prop name %s, which has the word %s, when no table names it', (name, word) => {
+      const build = buildWith({ [name]: text });
+      const buildWithTheTable = buildWith(
+        { [name]: text },
+        { images: {}, others: { textinput: [name] } },
+      );
+
+      expectStop(build, propPlace(name), `the name of the prop "${name}"`);
+      expectStop(build, propPlace(name), `has the word "${word}"`);
+      expect(buildWithTheTable).not.toThrow();
+    });
+
+    it.each([
+      [
+        'of an object in a list',
+        { type: 'array', items: { type: 'object', properties: { label: text, photo: text } } },
+        propPlace('hint', 'items', 'properties', 'photo'),
+      ],
+      [
+        'of an object behind a $ref',
+        { $ref: '#/$defs/person' },
+        `${textInputFile}#/$defs/person/properties/photo`,
+      ],
+      [
+        'of an object in a member of anyOf',
+        { anyOf: [text, { type: 'object', properties: { photo: text } }] },
+        propPlace('hint', 'anyOf', '1', 'properties', 'photo'),
+      ],
+    ])('stops at the word photo in the name of a key %s', (_case, hint, place) => {
+      const person = { type: 'object', properties: { photo: text } };
+      const build = buildWith({ hint }, undefined, { person });
+
+      expectStop(
+        build,
+        place,
+        'the key "photo" inside the prop "hint" of the widget type "textinput" has the word "photo"',
+      );
+    });
+
+    it('says in the message of a stop for a name to add the prop to one of the two tables', () => {
+      expect(buildWith({ coverPhoto: text })).toThrow(
+        `${propPlace('coverPhoto')}: the name of the prop "coverPhoto" of the widget type ` +
+          '"textinput" has the word "photo", but no table of the addresses names the prop. Add ' +
+          'the prop to the table of the image addresses or to the table of the other addresses in ' +
+          'tools/catalog/address-props.ts.',
+      );
+    });
+
+    it('says in the message of that stop to add the prop to one of the two tables', () => {
+      expect(buildWith({ photo: urlText })).toThrow(
+        `${propPlace('photo')}/description: this description of the prop "photo" of the widget ` +
+          'type "textinput" has the word "URL", but no table of the addresses names the prop. Add ' +
+          'the prop to the table of the image addresses or to the table of the other addresses in ' +
+          'tools/catalog/address-props.ts.',
+      );
+    });
+
+    it('stops at the word URL when a table names only a prop of another widget type with the same name', () => {
+      const build = () =>
+        catalogOf(
+          [{ kind: 'input', types: ['textinput', 'dropdown'] }],
+          [
+            widgetSchema('textinput', 'input', { photo: text }),
+            widgetSchema('dropdown', 'input', { photo: urlText }),
+          ],
+          undefined,
+          { images: { textinput: ['photo'] }, others: {} },
+        );
+
+      expectStop(
+        build,
+        'components/dropdown.schema.json#/properties/props/properties/photo/description',
+        '"dropdown"',
+      );
     });
   });
 

@@ -83,8 +83,12 @@ const headerComment = [
 const catalogDocumentation = [
   '/**',
   ' * The catalog of the gui widgets: one entry for each widget type, with its kind, the events that',
-  ' * it sends and the shape of each prop. It is generated from the schema files of the widgets. Its',
-  ' * value fits the type `AppCatalog` of `@golemui/apps`. A host uses it alone, or adds the entries',
+  ' * it sends and the shape of each prop. An input also has the shape of its `defaultValue`. A `card`',
+  ' * and a `sidebar` have the limits for the number of their children. A prop with the address of an',
+  ' * image has the format `image-url`. The catalog is generated from the schema files of the widgets.',
+  ' * The catalog does not have the rule of the schema file that the first child of a `sidebar` is no',
+  ' * `sidebar`, so a validator that reads only the catalog accepts such a child. The value of the',
+  ' * catalog fits the type `AppCatalog` of `@golemui/apps`. A host uses it alone, or adds the entries',
   ' * of its own widget types.',
   ' *',
   ' * @example',
@@ -130,9 +134,9 @@ function shapesInside(shape: AppPropShape, name: string): [AppPropShape, string]
 }
 
 /**
- * Visits every shape of a catalog: the shapes of the props of each entry, then its named shapes.
- * It visits each shape after the shapes inside it, so a constant comes after each constant that
- * it uses.
+ * Visits every shape of a catalog: the shapes of the props of each entry, then the shape of its
+ * `defaultValue`, then its named shapes. It visits each shape after the shapes inside it, so a
+ * constant comes after each constant that it uses.
  */
 function visitShapes(
   built: BuiltCatalog,
@@ -148,6 +152,9 @@ function visitShapes(
   for (const entry of Object.values(built.catalog)) {
     for (const [propName, shape] of Object.entries(entry.props ?? {})) {
       walk(shape, propName);
+    }
+    if (entry.defaultValue !== undefined) {
+      walk(entry.defaultValue, 'defaultValue');
     }
     for (const [definitionName, shape] of Object.entries(entry.$defs ?? {})) {
       walk(shape, definitionName);
@@ -277,6 +284,8 @@ export function renderCatalogModule(built: BuiltCatalog): string {
       let written: string;
       if (key === 'props' || key === '$defs') {
         written = writeShapes(value as { [name: string]: AppPropShape });
+      } else if (key === 'defaultValue') {
+        written = writeShape(value as AppPropShape, constantNames, false);
       } else if (key === 'dependentRequired') {
         written = writeNeededProps(value as { [prop: string]: string[] });
       } else {

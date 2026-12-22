@@ -20,9 +20,12 @@ import type { PlainObject } from '../decode/describe-value.js';
 import { describeValue, isPlainObject } from '../decode/describe-value.js';
 import { childPointer } from '../decode/json-pointer.js';
 import type { AppIssue } from '../issues/app-issue.js';
+import type { ImageRules } from './check-image-urls.js';
+import { imageShapesOf } from './check-image-urls.js';
 import type { CompiledPatterns } from './check-shape.js';
 import { decodeCatalog, decodeEventName } from './decode-catalog.js';
 import { FORM_ROOTS } from './expression-scope.js';
+import { canonicalOriginOf } from './image-address.js';
 import type { HostEvents, ValidatorTypes } from './validation.js';
 
 /** A catalog that passed its check, with what the validator keeps for it between two calls. */
@@ -35,6 +38,8 @@ export type CheckedCatalog = {
   events: readonly string[];
   /** The compiled `pattern` texts of the shapes that a call has used. */
   patterns: CompiledPatterns;
+  /** The shapes that hold the address of an image. */
+  imageShapes: ImageRules['imageShapes'];
 };
 
 /** The requests of the host. Each one can have a JSON Schema for its args. */
@@ -64,6 +69,8 @@ export type CheckedOptions = {
   validators: ValidatorTypes | undefined;
   /** `undefined` when the host gave no list of its functions. */
   functions: DeclaredFunctions | undefined;
+  /** `undefined` when the host gave no list of the origins of images. */
+  images: ImageRules | undefined;
 };
 
 /** The options of both functions, as a caller wrote them. */
@@ -73,6 +80,7 @@ type WrittenOptions = {
   hostEvents?: unknown;
   validators?: unknown;
   functions?: unknown;
+  imageOrigins?: unknown;
   requests?: unknown;
   scopeRoots?: unknown;
 };
@@ -85,11 +93,19 @@ const VALIDATORS_PLACE: Place = { pointer: '', name: 'option "validators"' };
 const REQUESTS_PLACE: Place = { pointer: '', name: 'option "requests"' };
 const FUNCTIONS_PLACE: Place = { pointer: '', name: 'option "functions"' };
 const SCOPE_ROOTS_PLACE: Place = { pointer: '', name: 'option "scopeRoots"' };
+const IMAGE_ORIGINS_PLACE: Place = { pointer: '', name: 'option "imageOrigins"' };
 const SCOPE_ROOT_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const SCOPE_ROOT_EXPECTED = 'a name with no "$", such as "meta"';
 const ADDED_ROOT_EXPECTED = 'a name that the host adds to the form';
 /** The keys of the options that both functions take. */
-const SHARED_OPTIONS = ['catalog', 'allowedWidgets', 'hostEvents', 'validators', 'functions'];
+const SHARED_OPTIONS = [
+  'catalog',
+  'allowedWidgets',
+  'hostEvents',
+  'validators',
+  'functions',
+  'imageOrigins',
+];
 /** Each of these keys is an option of one function. The type of the other one forbids a value. */
 const OPTIONS_OF_ONE_FUNCTION = ['requests', 'scopeRoots'];
 
@@ -152,6 +168,8 @@ const decodeFunctions = mapOf(
 );
 
 const decodeScopeRoots = arrayOf('scope root', decodeString);
+
+const decodeImageOrigins = arrayOf('image origin', decodeString);
 
 function faultOf(subject: string, functionName: string, issues: readonly AppIssue[]): TypeError {
   const faults = issues.map((issue) => `- at "${issue.path}": ${issue.message}`);
@@ -226,6 +244,7 @@ function checkedCatalogOf(catalog: unknown, functionName: string): CheckedCatalo
     types: Object.keys(result.value),
     events: [...new Set(entries.flatMap((entry) => entry.events))],
     patterns: new Map(),
+    imageShapes: imageShapesOf(result.value),
   };
   checkedCatalogs.set(catalog, checkedCatalog);
   return checkedCatalog;
@@ -385,10 +404,67 @@ function checkedFunctions(functions: unknown, functionName: string): DeclaredFun
   return declared;
 }
 
+/** Gives the sentence about an origin with a wrong form. It starts with a space, or it is empty. */
+function hintOfOrigin(origin: string, canonicalOrigin: string | undefined): string {
+  if (origin.includes('*')) {
+    return ' The list has no wildcard. Write each origin.';
+  }
+  if (canonicalOrigin === undefined) {
+    return '';
+  }
+  const start = ` Write ${JSON.stringify(canonicalOrigin)}`;
+  if (/^\s*https?:/i.test(origin)) {
+    return `${start}.`;
+  }
+  // The text has no scheme, and a server for development often has no TLS.
+  const originWithHttp = canonicalOriginOf(canonicalOrigin.replace('https:', 'http:'));
+  return `${start}, or ${JSON.stringify(originWithHttp)} for a server with no TLS.`;
+}
+
+/**
+ * Checks the option `imageOrigins`: a list of origins such as `https://cdn.example.com`. An origin
+ * has small letters and no default port, so an address is right or wrong by a comparison of two
+ * texts.
+ *
+ * @param imageOrigins - The option.
+ * @param checkedCatalog - The checked catalog of the call.
+ * @param functionName - The name of the function, for the message.
+ * @returns The rules for the addresses of images, or `undefined` when the host gave no list.
+ * @throws A `TypeError` that lists the faults of the option.
+ */
+function checkedImageOrigins(
+  imageOrigins: unknown,
+  checkedCatalog: CheckedCatalog,
+  functionName: string,
+): ImageRules | undefined {
+  if (imageOrigins === undefined) {
+    return undefined;
+  }
+  const context = newDecodeContext();
+  const origins = decodeImageOrigins(imageOrigins, IMAGE_ORIGINS_PLACE, context);
+  (origins ?? []).forEach((origin, index) => {
+    const canonicalOrigin = canonicalOriginOf(origin);
+    if (canonicalOrigin === origin) {
+      return;
+    }
+    const place = {
+      pointer: childPointer(IMAGE_ORIGINS_PLACE.pointer, index),
+      name: `image origin at index ${index}`,
+    };
+    const hint = hintOfOrigin(origin, canonicalOrigin);
+    const expected = 'an origin such as "https://cdn.example.com"';
+    reportWrongValue(context, 'INVALID_VALUE', place, expected, describeValue(origin), hint);
+  });
+  if (origins === undefined || context.issueCount > 0) {
+    throw faultOfOption('imageOrigins', functionName, reportedIssues(context, FINDER));
+  }
+  return { allowedOrigins: new Set(origins), imageShapes: checkedCatalog.imageShapes };
+}
+
 /**
  * Checks the options that the validator of a page body and the validator of a document share:
- * the keys of the options, then `catalog`, `allowedWidgets`, `hostEvents`, `validators` and
- * `functions`.
+ * the keys of the options, then `catalog`, `allowedWidgets`, `hostEvents`, `validators`,
+ * `functions` and `imageOrigins`.
  *
  * @param options - The options of the call.
  * @param otherKeys - The keys that the function takes beside the shared ones.
@@ -418,6 +494,7 @@ export function checkedOptionsOf(
       functionName,
     ),
     functions: checkedFunctions(written.functions, functionName),
+    images: checkedImageOrigins(written.imageOrigins, checkedCatalog, functionName),
   };
 }
 
