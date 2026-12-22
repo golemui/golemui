@@ -1,4 +1,4 @@
-import { type Evaluator, parse } from 'subscript/justin';
+import { type Evaluator } from 'subscript/justin';
 import {
   checkParsedExpression,
   expressionLengthIssue,
@@ -8,7 +8,7 @@ import {
 } from './check-expression.js';
 import { isDevMode } from './dev-mode.js';
 import { compileAcceptedExpression } from './expression-run-limits.js';
-import { normalizeArrayIndexes } from './normalize-array-indexes.js';
+import { parseExpression } from './parse-expression.js';
 
 export { ExpressionRejectedError, expressionWarning };
 
@@ -65,7 +65,7 @@ export function compileExpression(
       throw new ExpressionRejectedError(lengthIssue);
     }
   }
-  const ast = parse(normalizeArrayIndexes(expression));
+  const ast = parseExpression(expression);
   const issues = checkParsedExpression(expression, ast);
   // An issue of every policy, such as a forbidden name, is the more serious one to name.
   const failure =
