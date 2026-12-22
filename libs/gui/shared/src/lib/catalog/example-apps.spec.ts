@@ -1,0 +1,229 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { AppIssue } from '@golemui/apps';
+import { decodeAppDocument } from '@golemui/apps';
+import type { ValidateAppDocumentOptions } from '@golemui/apps/validator';
+import { validateAppDocument } from '@golemui/apps/validator';
+import { describe, expect, it } from 'vitest';
+import { cardRegions } from '../utils/card';
+import { guiCatalog } from './gui-catalog.generated';
+
+type JsonObject = { [key: string]: unknown };
+
+/** What the host of an example app declares. */
+type HostDeclarations = Required<
+  Pick<ValidateAppDocumentOptions, 'requests' | 'validators' | 'functions' | 'hostEvents'>
+>;
+
+type ExampleApp = {
+  /** The name of the fixture file with no extension. */
+  name: string;
+  host: HostDeclarations;
+  /** One change that makes the document wrong. */
+  mistake: {
+    name: string;
+    /** The JSON Pointer of the value that the change replaces. */
+    pointer: string;
+    value: unknown;
+    /** The code and the JSON Pointer of each issue that the change causes. */
+    issues: [code: AppIssue['code'], path: string][];
+  };
+};
+
+// `@golemui/apps` holds the examples and knows no widget set, so this spec reads them by path.
+const FIXTURES_DIRECTORY = join(__dirname, '../../../../../apps/src/lib/fixtures/valid');
+
+const ID_ARGS = {
+  type: 'object',
+  properties: { id: { type: 'string' } },
+  required: ['id'],
+};
+
+const CUSTOMERS_HOST: HostDeclarations = {
+  requests: {
+    'customers.list': {},
+    'customers.get': { args: ID_ARGS },
+    'customers.update': {
+      args: {
+        type: 'object',
+        properties: { id: { type: 'string' }, customer: { type: 'object' } },
+        required: ['id', 'customer'],
+      },
+    },
+    'customers.delete': { args: ID_ARGS },
+  },
+  validators: { string: { rules: ['required', 'format'] } },
+  functions: {},
+  hostEvents: {},
+};
+
+const PRODUCTS_HOST: HostDeclarations = {
+  requests: {
+    'products.list': {
+      args: { type: 'object', properties: { category: { type: 'string' } } },
+    },
+    'products.get': { args: ID_ARGS },
+    'products.update': {
+      args: {
+        type: 'object',
+        properties: { id: { type: 'string' }, product: { type: 'object' } },
+        required: ['id', 'product'],
+      },
+    },
+    'products.adjustStock': {
+      args: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          change: { type: 'number' },
+          reason: { type: 'string' },
+        },
+        required: ['id', 'change'],
+      },
+    },
+  },
+  validators: { string: { rules: ['required'] }, number: { rules: ['required', 'minimum'] } },
+  functions: {},
+  hostEvents: {},
+};
+
+const EXAMPLE_APPS: ExampleApp[] = [
+  {
+    name: 'example-customers',
+    host: CUSTOMERS_HOST,
+    mistake: {
+      name: 'a column of the table with a key that the table does not have',
+      pointer: '/pages/customers/body/4/props/columns/0',
+      value: { key: 'name', title: 'Name' },
+      issues: [
+        ['UNKNOWN_KEY', '/pages/customers/body/4/props/columns/0/title'],
+        ['MISSING_KEY', '/pages/customers/body/4/props/columns/0/label'],
+      ],
+    },
+  },
+  {
+    name: 'example-customers-email-dialog',
+    host: CUSTOMERS_HOST,
+    mistake: {
+      name: 'a rule that reads the result of a step with another id',
+      pointer: '/handlers/editEmail/1/when',
+      value: '$results.editEmail !== null',
+      issues: [['UNKNOWN_KEY', '/handlers/editEmail/1/when']],
+    },
+  },
+  {
+    name: 'example-customers-server',
+    host: CUSTOMERS_HOST,
+    mistake: {
+      name: 'a source that does not keep the name, which two texts of the page read',
+      pointer: '/sources/customer/pick',
+      value: ['email', 'type', 'vat'],
+      issues: [
+        ['UNKNOWN_KEY', '/pages/customer/title'],
+        ['UNKNOWN_KEY', '/pages/customer/body/0/props/text'],
+      ],
+    },
+  },
+  {
+    name: 'example-products',
+    host: PRODUCTS_HOST,
+    mistake: {
+      name: 'an arg of a request with another type',
+      pointer: '/handlers/applyAdjust/1/args/change',
+      value: 'five pieces',
+      issues: [['INVALID_TYPE', '/handlers/applyAdjust/1/args/change']],
+    },
+  },
+  {
+    name: 'example-widgets',
+    host: PRODUCTS_HOST,
+    mistake: {
+      name: 'an image of a server that the host does not list',
+      pointer: '/pages/product/body/0/children/0/props/src',
+      value: 'https://images.example.com/{{ $route.params.id }}.png',
+      issues: [['ORIGIN_NOT_ALLOWED', '/pages/product/body/0/children/0/props/src']],
+    },
+  },
+];
+
+function readExample(name: string): JsonObject {
+  return JSON.parse(readFileSync(join(FIXTURES_DIRECTORY, `${name}.json`), 'utf8'));
+}
+
+/** Replaces the value at a JSON Pointer of a document. The value must be there already. */
+function replaceAt(document: JsonObject, pointer: string, value: unknown): void {
+  const keys = pointer.split('/').slice(1);
+  const lastKey = keys.pop();
+  let parent = document;
+  for (const key of keys) {
+    parent = parent[key] as JsonObject;
+  }
+  if (lastKey === undefined || !Object.hasOwn(parent, lastKey)) {
+    throw new Error(`The document has no value at "${pointer}".`);
+  }
+  parent[lastKey] = value;
+}
+
+function validateExample(document: JsonObject, host: HostDeclarations) {
+  // With an empty list of origins, an image loads only from the page itself.
+  return validateAppDocument(document, { catalog: guiCatalog, imageOrigins: [], ...host });
+}
+
+/** Each card of a value, at each depth. */
+function cardsIn(value: unknown): JsonObject[] {
+  if (typeof value !== 'object' || value === null) {
+    return [];
+  }
+  const cardsInside = Object.values(value).flatMap(cardsIn);
+  const node = value as JsonObject;
+  return node['type'] === 'card' ? [node, ...cardsInside] : cardsInside;
+}
+
+describe('the example apps of @golemui/apps with guiCatalog', () => {
+  it('checks each example file', () => {
+    const exampleFiles = readdirSync(FIXTURES_DIRECTORY).filter((file) =>
+      file.startsWith('example-'),
+    );
+    const checkedFiles = EXAMPLE_APPS.map((example) => `${example.name}.json`);
+
+    expect(checkedFiles.sort()).toEqual(exampleFiles.sort());
+  });
+
+  describe.each(EXAMPLE_APPS)('$name', ({ name, host, mistake }) => {
+    it('passes the decoder and the validator with no issue', () => {
+      const document = readExample(name);
+
+      expect(decodeAppDocument(document)).toEqual({ ok: true, value: document, issues: [] });
+      expect(validateExample(document, host)).toEqual({ ok: true, value: document, issues: [] });
+    });
+
+    it(`gets an issue for ${mistake.name}`, () => {
+      const document = readExample(name);
+      replaceAt(document, mistake.pointer, mistake.value);
+
+      const result = validateExample(document, host);
+
+      expect(result.ok).toBe(false);
+      expect(result.issues.map((issue) => [issue.code, issue.path])).toEqual(mistake.issues);
+    });
+  });
+
+  // A card does not render a child that none of its regions names. The catalog cannot express that
+  // rule, so the validator gives no issue for such a child.
+  it('names each child of a card in one region of the card', () => {
+    const cards = EXAMPLE_APPS.flatMap((example) => cardsIn(readExample(example.name)));
+
+    expect(cards).toHaveLength(1);
+    for (const card of cards) {
+      const children = card['children'] as { uid: string }[];
+      const regions = cardRegions(
+        card['uid'] as string,
+        card['props'] as JsonObject,
+        children,
+        children,
+      );
+
+      expect(regions.problems).toEqual([]);
+    }
+  });
+});
