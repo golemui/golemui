@@ -67,6 +67,8 @@ describe('the entry @golemui/apps/validator without runtime code generation', ()
         ['INVALID_VALUE', '/body/0/props/step'],
         ['INVALID_VALUE', '/body/0/props/presets/0/time'],
         ['INVALID_EXPRESSION', '/body/0/label'],
+        ['INVALID_EXPRESSION', '/body/1/props/template/children/0/label/params/count'],
+        ['INVALID_EXPRESSION', '/body/1/props/template/children/0/include/when'],
       ]);
       // The child process gives the same results as a process that allows code generation.
       expect(report.results).toEqual(
