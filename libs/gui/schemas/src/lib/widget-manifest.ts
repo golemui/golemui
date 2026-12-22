@@ -96,7 +96,7 @@ export const guiSchemaConfig: ImplementationSchemaConfig = {
   generatorPath: 'libs/gui/schemas/tools/generate-schemas.ts',
   formTitle: 'Golem Form DSL',
   statesDescription:
-    'Named boolean conditions keyed by state name, each mapping to a reactive expression. States serve two purposes: (1) gating widget visibility via `include.in` / `exclude.from`; (2) overriding individual widget properties when a state is active by appending `".<stateName>"` to any property key - e.g. `"label.myState": "Active label"` or `"props.hint.myState": "Active hint"`. Root-level suffixable props: `label`, `disabled`, `readonly`, `validator`, `size`. Any key inside `props` can also be suffixed.',
+    'Named boolean conditions keyed by state name, each mapping to a reactive expression. States serve two purposes: (1) gating widget visibility via `include.in` / `exclude.from`; (2) overriding individual widget properties when a state is active by appending `".<stateName>"` to any property key - e.g. `"label.myState": "Active label"`, or `"hint.myState": "Active hint"` inside `props`. Root-level suffixable props: `label`, `disabled`, `readonly`, `validator`, `size`. Any key inside `props` can also be suffixed. When two states with the same key are active, the state with more `:` parts wins, and then the state declared later. The validators of both check the value.',
   manifest: guiWidgetManifest,
   libRootSchemaFiles: ['ranges.schema.json', 'validators.schema.json'],
   includeSchemalessTypesInKnownWidgetTypes: true,
