@@ -13,9 +13,36 @@ type LayoutTemplateData<ExtraProps extends WidgetExtraProps<'layout'>> = WithFla
   ExtraProps
 >;
 
+/**
+ * The result of {@link useLayoutWidget}. The hook has a written return type, because TypeScript
+ * writes the inferred type of `templateData` as `never` into the declaration file.
+ */
+export interface UseLayoutWidgetReturn<ExtraProps extends WidgetExtraProps<'layout'>> {
+  uid: string;
+  /**
+   * The form's `formName`. Every DOM id the widget renders starts with it, so two forms on one
+   * page never share an id: pass it as `idPrefix` to GolemUI Components.
+   */
+  formName: string;
+  /**
+   * The widget uid behind the form's name: the DOM id of the widget's control, which the ids of
+   * its other parts extend (`${domId}_label`, `${domId}-list`).
+   */
+  domId: string;
+  templateData: LayoutTemplateData<ExtraProps>;
+  onChange: (detail: any) => void;
+}
+
+/**
+ * Connects a layout widget to its form.
+ *
+ * @typeParam ExtraProps - The props of the widget.
+ * @param widget - The widget of the form definition.
+ * @returns The data to render and the functions that report what the user does.
+ */
 export function useLayoutWidget<ExtraProps extends WidgetExtraProps<'layout'>>(
   widget: LayoutWidget<string>,
-) {
+): UseLayoutWidgetReturn<ExtraProps> {
   const { formContext } = useReactFormContext();
   const ids = useWidgetIds(formContext, widget.uid);
 
@@ -47,15 +74,7 @@ export function useLayoutWidget<ExtraProps extends WidgetExtraProps<'layout'>>(
 
   return {
     uid: widget.uid,
-    /**
-     * The form's `formName`. Every DOM id the widget renders starts with it, so two forms on one
-     * page never share an id: pass it as `idPrefix` to GolemUI Components.
-     */
     formName: ids.formName,
-    /**
-     * The widget uid behind the form's name: the DOM id of the widget's control, which the ids of
-     * its other parts extend (`${domId}_label`, `${domId}-list`).
-     */
     domId: ids.domId,
     templateData,
     onChange,

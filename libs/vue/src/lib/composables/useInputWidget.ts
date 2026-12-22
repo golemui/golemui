@@ -1,6 +1,7 @@
 import {
   type FormWidget,
   type InputWidget,
+  type Validator,
   type WidgetExtraProps,
   widgetViewModel$,
 } from '@golemui/core';
@@ -10,7 +11,12 @@ import { useVueFormContext } from '../provideFormContext.js';
 import { useLatestWidget } from './latest-widget.js';
 import { applyViewModelToTemplateData, type WithFlattenedProps } from './template-data.js';
 
-export interface UseInputWidgetReturn<T, ExtraProps extends WidgetExtraProps<'input'>> {
+/** The result of {@link useInputWidget}. */
+export interface UseInputWidgetReturn<
+  T,
+  ExtraProps extends WidgetExtraProps<'input'>,
+  V = Validator,
+> {
   uid: Ref<string>;
   /**
    * The form's `formName`. Every DOM id the widget renders starts with it, so two forms on one
@@ -24,13 +30,15 @@ export interface UseInputWidgetReturn<T, ExtraProps extends WidgetExtraProps<'in
    */
   domId: string;
   templateData: Ref<
-    WithFlattenedProps<InputWidget<T, string>, ExtraProps> & {
+    WithFlattenedProps<Omit<InputWidget<T, string>, 'validator'>, ExtraProps> & {
       /** The data at the widget's path. */
       value?: T;
       /** The errors to show: empty until the input is touched. */
       errors: string[];
       /** Whether the input is touched and may show its errors. */
       touched?: boolean;
+      /** The validator of the widget, with the result of each `{{ }}` in it. */
+      validator?: V;
       /**
        * Repeater inputs only: one row layout node per row of the array value, uid and path
        * already indexed.
@@ -44,20 +52,35 @@ export interface UseInputWidgetReturn<T, ExtraProps extends WidgetExtraProps<'in
    * state, errors, injected issues and prop overrides of the other rows move with their rows.
    */
   onRowRemoved: (newRows: T, index: number) => void;
-  onFilter: (newValue: T) => void;
+  /** Sends the `filter` event with the text that the user typed. */
+  onFilter: (filterText: string) => void;
   onBlur: () => void;
   injectValidationIssues: (issues: string[] | null) => void;
 }
 
+/**
+ * Connects an input widget to its form.
+ *
+ * @typeParam T - The type of the value of the widget.
+ * @typeParam ExtraProps - The props of the widget.
+ * @typeParam V - The type of the validator, for a widget that reads a rule other than `required`.
+ * @param widget - The widget of the form definition.
+ * @returns The data to render and the functions that report what the user does.
+ */
 export function useInputWidget<
   T,
   ExtraProps extends WidgetExtraProps<'input'> = Record<string, any>,
->(widget: InputWidget<T, string>): UseInputWidgetReturn<T, ExtraProps> {
+  V = Validator,
+>(widget: InputWidget<T, string>): UseInputWidgetReturn<T, ExtraProps, V> {
   const formContext = useVueFormContext();
   // A new definition can give this widget a new object: events and store paths use the latest.
   const latestWidget = useLatestWidget(widget);
   const uid = ref(widget.uid);
-  const templateData = ref({ errors: [] }) as UseInputWidgetReturn<T, ExtraProps>['templateData'];
+  const templateData = ref({ errors: [] }) as UseInputWidgetReturn<
+    T,
+    ExtraProps,
+    V
+  >['templateData'];
 
   const viewModelSub = formContext.store.state$
     .pipe(widgetViewModel$<T>(widget.uid))
@@ -105,9 +128,9 @@ export function useInputWidget<
     formContext.emitEvent('change', latestWidget());
   };
 
-  const onFilter = (newValue: T) => {
+  const onFilter = (filterText: string) => {
     if (disposed) return;
-    formContext.emitEvent('filter', latestWidget(), newValue);
+    formContext.emitEvent('filter', latestWidget(), filterText);
   };
 
   const injectValidationIssues = (issues: string[] | null) => {

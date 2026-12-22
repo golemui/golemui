@@ -1,4 +1,5 @@
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
+import type { StringValidator } from '@golemui/gui-validators';
 import { useInputWidget } from '@golemui/react';
 import type { TextareaProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
@@ -9,7 +10,8 @@ export function TextArea(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string>;
   const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<
     string,
-    TextareaProps
+    TextareaProps,
+    StringValidator
   >(widget);
   const { value, errors, touched } = templateData;
 
@@ -21,14 +23,14 @@ export function TextArea(widgetInstance: WithWidget) {
   const label = templateData.label as string;
   const hint = templateData.hint;
   const placeholder = templateData.placeholder;
-  const maxLength = (templateData.validator as Validator)?.maxLength;
+  const maxLength = templateData.validator?.maxLength;
   const counterMode = templateData.counterMode;
   const autocomplete = templateData.autocomplete;
   const autoGrow = templateData.autoGrow;
   const minimumHeight = templateData.minimumHeight;
   const isDisabled = templateData.disabled as boolean;
   const isReadonly = templateData.readonly as boolean;
-  const isRequired = (templateData.validator as Validator)?.required;
+  const isRequired = templateData.validator?.required;
 
   return (
     <div className="gui-textarea gui-field">

@@ -1,4 +1,5 @@
 import type { InputWidget, WithWidget } from '@golemui/core';
+import type { NumberValidator } from '@golemui/gui-validators';
 import { InputWidgetAdapter, type LitFormContext, formContext, inputContext } from '@golemui/lit';
 import type { RatingProps } from '@golemui/gui-shared/internals';
 import '@golemui/gui-components/rating';
@@ -17,7 +18,7 @@ export class RatingElement extends LitElement implements WithWidget {
   formContext!: LitFormContext<any>;
 
   @provide({ context: inputContext })
-  adapter = new InputWidgetAdapter<number, RatingProps>();
+  adapter = new InputWidgetAdapter<number, RatingProps, NumberValidator>();
 
   subscriptions: Subscription[] = [];
 
