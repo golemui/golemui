@@ -1,4 +1,4 @@
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/react';
 import type { TimeRange, MultiRangeTimeInputProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
@@ -50,7 +50,7 @@ export function MultiRangeTimeInput(widgetInstance: WithWidget) {
   const endTimeAriaLabel = templateData.endTimeAriaLabel;
   const isDisabled = templateData.disabled as boolean;
   const isReadonly = templateData.readonly as boolean;
-  const isRequired = (templateData.validator as Validator)?.required;
+  const isRequired = templateData.validator?.required;
 
   return (
     <div className="gui-multi-range-time-input gui-field">

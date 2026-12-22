@@ -1,4 +1,4 @@
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/react';
 import type { DateTimeRange, RangeDateTimeInputProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
@@ -49,7 +49,7 @@ export function RangeDateTimeInput(widgetInstance: WithWidget) {
   const endDateTimeAriaLabel = templateData.endDateTimeAriaLabel;
   const isDisabled = templateData.disabled as boolean;
   const isReadonly = templateData.readonly as boolean;
-  const isRequired = (templateData.validator as Validator)?.required;
+  const isRequired = templateData.validator?.required;
 
   return (
     <div className="gui-range-date-time-input gui-field">

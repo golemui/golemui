@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/vue';
 import type { CheckboxGroupProps, OptionValue } from '@golemui/gui-shared/internals';
 import { computed } from 'vue';
@@ -13,7 +13,7 @@ const { uid, formName, templateData, onValueChanged, onBlur } = useInputWidget<
 >(widget);
 
 const handleChange = (e: Event) => onValueChanged((e as CustomEvent).detail.value);
-const required = computed(() => (templateData.value.validator as Validator)?.required);
+const required = computed(() => templateData.value.validator?.required);
 // Mirror Lit class-field default to avoid Vue coercing undefined → '' on the enum prop.
 const direction = computed(() => templateData.value.direction || 'column');
 </script>

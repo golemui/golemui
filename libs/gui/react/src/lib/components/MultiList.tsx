@@ -1,6 +1,6 @@
 import { GuiErrorsReact, GuiLabelReact, GuiMultiListReact } from '../web-components.js';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useInputWidget, useItemRenderer } from '@golemui/react';
 import type { MultiListProps, OptionValue } from '@golemui/gui-shared/internals';
 import { DefaultMultiListItemRenderer } from './item-renderers/DefaultMultiListItemRenderer.js';
@@ -82,7 +82,7 @@ export function MultiList(widgetInstance: WithWidget) {
     DefaultMultiListItemRenderer,
   ) as React.ComponentType<ListItemRendererProps<any>>;
   const label = templateData.label as string;
-  const isRequired = (templateData.validator as Validator)?.required;
+  const isRequired = templateData.validator?.required;
   const isDisabled = templateData.disabled as boolean;
   const isReadOnly = templateData.readonly as boolean;
   const showErrors = touched && errors && errors.length > 0;

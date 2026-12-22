@@ -1,6 +1,6 @@
 import { GuiErrorsReact, GuiLabelReact, GuiListReact } from '../web-components.js';
 import React, { useCallback, useRef, useState } from 'react';
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useInputWidget, useItemRenderer } from '@golemui/react';
 import type { ListProps, OptionValue } from '@golemui/gui-shared/internals';
 import { DefaultListItemRenderer } from './item-renderers/DefaultListItemRenderer.js';
@@ -68,7 +68,7 @@ export function List(widgetInstance: WithWidget) {
     DefaultListItemRenderer,
   ) as React.ComponentType<ListItemRendererProps<any>>;
   const label = templateData.label as string;
-  const isRequired = (templateData.validator as Validator)?.required;
+  const isRequired = templateData.validator?.required;
   const isDisabled = templateData.disabled as boolean;
   const isReadOnly = templateData.readonly as boolean;
   const showErrors = touched && errors && errors.length > 0;

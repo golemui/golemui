@@ -1,4 +1,4 @@
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/react';
 import type { DateRange, MultiRangeDatePickerProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
@@ -27,7 +27,7 @@ export function MultiRangeDatePicker(widgetInstance: WithWidget) {
     [injectValidationIssues, onBlur],
   );
 
-  const isRequired = (templateData.validator as Validator)?.required;
+  const isRequired = templateData.validator?.required;
 
   return (
     <div className="gui-multi-range-date-picker gui-field">

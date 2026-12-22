@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/vue';
 import type { FileItem, MultiFileUploadProps } from '@golemui/gui-shared/internals';
 import { computed } from 'vue';
@@ -17,7 +17,7 @@ const handleInputError = (e: Event) => {
   injectValidationIssues(message ? [message] : null);
 };
 
-const required = computed(() => (templateData.value.validator as Validator)?.required);
+const required = computed(() => templateData.value.validator?.required);
 </script>
 
 <template>

@@ -1,5 +1,5 @@
 import { GuiErrorsReact, GuiLabelReact, GuiListReact } from '../web-components.js';
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useDebounceCallback, useInputWidget, useItemRenderer } from '@golemui/react';
 import type { DropdownProps, ListItem, OptionValue } from '@golemui/gui-shared/internals';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -274,7 +274,7 @@ export function Dropdown(widgetInstance: WithWidget) {
     DefaultListItemRenderer,
   ) as React.ComponentType<ListItemRendererProps<any>>;
   const label = templateData.label as string;
-  const isRequired = (templateData.validator as Validator)?.required;
+  const isRequired = templateData.validator?.required;
   const isDisabled = templateData.disabled as boolean;
   const isReadOnly = templateData.readonly as boolean;
   const asyncFiltering = !!widget.on?.filter;

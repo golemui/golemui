@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { GuiVisibleItem } from '@golemui/gui-components';
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useDebounceCallback, useInputWidget, useItemRenderer } from '@golemui/vue';
 import type {
   ListItem,
@@ -60,7 +60,7 @@ const pillItems = computed(() => {
   return selectedPills(currentValues.value, source, data.labelField as string, listItems.value);
 });
 
-const required = computed(() => (templateData.value.validator as Validator)?.required);
+const required = computed(() => templateData.value.validator?.required);
 const isDisabled = computed(() => templateData.value.disabled as boolean);
 const isReadOnly = computed(() => templateData.value.readonly as boolean);
 const asyncFiltering = computed(() => !!(props.widget as InputWidget<unknown>).on?.filter);
@@ -144,7 +144,7 @@ const handleTriggerKeyDown = (event: KeyboardEvent) => {
 
 const filterItems = (filterValue: string) => {
   const async = !!(props.widget as InputWidget<unknown>).on?.filter;
-  onFilter(filterValue as never);
+  onFilter(filterValue);
 
   if (filterValue && !async) {
     isFiltering.value = true;

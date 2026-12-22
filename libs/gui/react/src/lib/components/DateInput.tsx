@@ -1,4 +1,4 @@
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/react';
 import type { DatePickerProps } from '@golemui/gui-shared/internals';
 import { useCallback } from 'react';
@@ -42,7 +42,7 @@ export function DateInput(widgetInstance: WithWidget) {
   const icon = templateData.icon;
   const isDisabled = templateData.disabled as boolean;
   const isReadonly = templateData.readonly as boolean;
-  const isRequired = (templateData.validator as Validator)?.required;
+  const isRequired = templateData.validator?.required;
   const lang = templateData.lang;
 
   return (

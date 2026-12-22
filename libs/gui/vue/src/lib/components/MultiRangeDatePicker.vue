@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { InputWidget, Validator, WithWidget } from '@golemui/core';
+import type { InputWidget, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/vue';
 import type { DateRange, MultiRangeDatePickerProps } from '@golemui/gui-shared/internals';
 import { computed, onUnmounted, ref, watch } from 'vue';
@@ -10,7 +10,7 @@ const widget = props.widget as InputWidget<DateRange[]>;
 const { uid, formName, templateData, onValueChanged, onBlur, injectValidationIssues } =
   useInputWidget<DateRange[], MultiRangeDatePickerProps>(widget);
 
-const required = computed(() => (templateData.value.validator as Validator)?.required);
+const required = computed(() => templateData.value.validator?.required);
 const dayFormat = computed(() => templateData.value.dayFormat || 'numeric');
 const weekdayFormat = computed(() => templateData.value.weekdayFormat || 'narrow');
 const monthFormat = computed(() => templateData.value.monthFormat || 'long');
