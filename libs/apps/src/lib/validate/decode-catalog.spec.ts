@@ -5,7 +5,7 @@ import type { AppIssue, AppIssueCode } from '../issues/app-issue';
 import { decodeCatalog } from './decode-catalog';
 
 const SHAPE_KEYS =
-  'type, enum, const, anyOf, $ref, minLength, maxLength, pattern, minimum, maximum, ' +
+  'type, enum, const, anyOf, $ref, minLength, maxLength, pattern, format, minimum, maximum, ' +
   'exclusiveMinimum, exclusiveMaximum, items, minItems, maxItems, properties, required, ' +
   'additionalProperties, minProperties, maxProperties';
 const BOOLEAN_HINT = ' A shape is always an object, and {} allows every value.';
@@ -53,9 +53,11 @@ const MAP_PICKER: AppCatalogEntry = {
     extra: { additionalProperties: { type: 'boolean' } },
     open: { additionalProperties: true },
     any: {},
+    marker: { type: 'string', format: 'image-url' },
   },
   required: ['zoom'],
   dependentRequired: { fixed: ['zoom', 'mode'], name: [] },
+  defaultValue: { anyOf: [{ $ref: '#/$defs/layer' }, { type: 'null' }] },
   $defs: {
     layer: {
       type: 'object',
@@ -82,6 +84,8 @@ describe('decodeCatalog', () => {
         events: ['change'],
         required: ['a'],
         dependentRequired: { a: ['b'] },
+        minChildren: 2,
+        maxChildren: 2,
       },
       toString: BUTTON,
     };
@@ -156,7 +160,7 @@ describe('decodeCatalog', () => {
         issue(
           'UNKNOWN_KEY',
           '/x/prop',
-          'Unknown key "prop" on catalog entry "x". Allowed keys: kind, events, props, required, dependentRequired, $defs. Did you mean "props"?',
+          'Unknown key "prop" on catalog entry "x". Allowed keys: kind, events, props, required, dependentRequired, defaultValue, minChildren, maxChildren, $defs. Did you mean "props"?',
         ),
         issue('FORBIDDEN_KEY', '/x/__proto__', 'The key "__proto__" is forbidden. Remove it.'),
       ]);
@@ -348,7 +352,120 @@ describe('decodeCatalog', () => {
     });
   });
 
+  describe('the first value of an input', () => {
+    it.each(['action', 'display', 'layout'])('is a fault on an entry of the kind %s', (kind) => {
+      expect(issuesOfEntry({ kind, events: [], defaultValue: {} })).toStrictEqual([
+        issue(
+          'INVALID_VALUE',
+          '/x/defaultValue',
+          `Invalid key "defaultValue" on catalog entry "x": expected it only on an entry of the kind "input", got the kind "${kind}".`,
+        ),
+      ]);
+    });
+
+    it('reports a fault of the shape at its place', () => {
+      const withShape = (defaultValue: unknown) => {
+        return issuesOfEntry({ kind: 'input', events: [], defaultValue });
+      };
+      expect(withShape('boolean')).toStrictEqual([
+        issue(
+          'INVALID_TYPE',
+          '/x/defaultValue',
+          'Invalid value of "defaultValue" on catalog entry "x": expected a shape object, got the string "boolean".',
+        ),
+      ]);
+      expect(withShape({ items: { minimun: 1 } })).toStrictEqual([
+        issue(
+          'UNKNOWN_KEY',
+          '/x/defaultValue/items/minimun',
+          `Unknown key "minimun" on a shape. Allowed keys: ${SHAPE_KEYS}. Did you mean "minimum"?`,
+        ),
+      ]);
+    });
+
+    it('reports a reference to a name that the entry does not have, also with no props', () => {
+      const entry = {
+        kind: 'input',
+        events: [],
+        defaultValue: { items: { $ref: '#/$defs/layr' } },
+        $defs: { layer: { type: 'object' } },
+      };
+      expect(issuesOfEntry(entry)).toStrictEqual([
+        issue(
+          'INVALID_VALUE',
+          '/x/defaultValue/items/$ref',
+          'Invalid value of "$ref" on a shape: expected the name of a shape in "$defs" of the entry, got the string "#/$defs/layr". Did you mean "layer"?',
+        ),
+      ]);
+    });
+  });
+
+  describe('the number of children of a layout', () => {
+    const withNumbers = (numbers: object) => {
+      return issuesOfEntry({ kind: 'layout', events: [], ...numbers });
+    };
+
+    it.each(['minChildren', 'maxChildren'])('accepts %s alone, also 0', (key) => {
+      expect(withNumbers({ [key]: 0 })).toStrictEqual([]);
+      expect(withNumbers({ [key]: 3 })).toStrictEqual([]);
+    });
+
+    it.each(['minChildren', 'maxChildren'])(
+      'reports a value of %s that is no whole number of 0 or more',
+      (key) => {
+        const wrong = (code: AppIssueCode, got: string) => {
+          const message = `Invalid value of "${key}" on catalog entry "x": expected a whole number of 0 or more, got ${got}.`;
+          return [issue(code, `/x/${key}`, message)];
+        };
+        expect(withNumbers({ [key]: '2' })).toStrictEqual(wrong('INVALID_TYPE', 'the string "2"'));
+        expect(withNumbers({ [key]: -1 })).toStrictEqual(wrong('INVALID_VALUE', 'the number -1'));
+        expect(withNumbers({ [key]: 1.5 })).toStrictEqual(wrong('INVALID_VALUE', 'the number 1.5'));
+      },
+    );
+
+    it('reports a smallest number above the largest number, and accepts equal numbers', () => {
+      expect(withNumbers({ minChildren: 2, maxChildren: 2 })).toStrictEqual([]);
+      expect(withNumbers({ minChildren: 3, maxChildren: 2 })).toStrictEqual([
+        issue(
+          'INVALID_VALUE',
+          '/x/minChildren',
+          'Invalid value of "minChildren" on catalog entry "x": expected at most 2, the value of "maxChildren", got the number 3.',
+        ),
+      ]);
+    });
+
+    it.each(['input', 'action', 'display'])('is a fault on an entry of the kind %s', (kind) => {
+      const wrongKey = (key: string) => {
+        const message = `Invalid key "${key}" on catalog entry "x": expected it only on an entry of the kind "layout", got the kind "${kind}".`;
+        return issue('INVALID_VALUE', `/x/${key}`, message);
+      };
+      const entry = { kind, events: [], minChildren: 1, maxChildren: 2 };
+      expect(issuesOfEntry(entry)).toStrictEqual([
+        wrongKey('minChildren'),
+        wrongKey('maxChildren'),
+      ]);
+    });
+  });
+
   describe('a shape', () => {
+    it('accepts the format of the address of an image, and refuses each other one', () => {
+      expect(issuesOfShape({ format: 'image-url' })).toStrictEqual([]);
+      const start = 'Invalid value of "format" on a shape: expected one of "image-url"';
+      expect(issuesOfShape({ format: 'uri' })).toStrictEqual([
+        issue('INVALID_VALUE', '/x/props/zoom/format', `${start}, got the string "uri".`),
+      ]);
+      expect(issuesOfShape({ format: 'image_url' })).toStrictEqual([
+        issue(
+          'INVALID_VALUE',
+          '/x/props/zoom/format',
+          `${start}, got the string "image_url". Did you mean "image-url"?`,
+        ),
+      ]);
+      expect(issuesOfShape({ format: true })).toStrictEqual([
+        issue('INVALID_TYPE', '/x/props/zoom/format', `${start}, got the boolean true.`),
+      ]);
+    });
+
     it('reports a shape that is no object', () => {
       expect(issuesOfShape('integer')).toStrictEqual([
         issue(
@@ -377,7 +494,7 @@ describe('decodeCatalog', () => {
       ]);
     });
 
-    it.each(['minimun', '$comment', 'format', 'description', 'default', 'patternProperties'])(
+    it.each(['minimun', '$comment', 'multipleOf', 'description', 'default', 'patternProperties'])(
       'reports the keyword %s, which a shape does not have',
       (keyword) => {
         const hint = keyword === 'minimun' ? ' Did you mean "minimum"?' : '';

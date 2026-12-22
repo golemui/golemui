@@ -32,6 +32,7 @@ import { SHAPE_REFERENCE_START, shapeNameOf } from './check-shape.js';
 type TypeName = Extract<NonNullable<AppPropShape['type']>, string>;
 type Constant = NonNullable<AppPropShape['enum']>[number];
 type ShapeReference = NonNullable<AppPropShape['$ref']>;
+type Format = NonNullable<AppPropShape['format']>;
 type ShapesByName = { [name: string]: AppPropShape };
 
 /** The rule of a name that an entry gives to a prop, to an event or to a shape. */
@@ -55,6 +56,8 @@ const TYPE_NAMES: readonly TypeName[] = [
   'object',
   'null',
 ];
+
+const FORMATS: readonly Format[] = ['image-url'];
 
 const SHAPE_NAME_PATTERN = /^[A-Za-z0-9_.-]+$/;
 const SHAPE_NAME_CHARACTERS = 'A-Z, a-z, 0-9, "_", "." and "-"';
@@ -250,6 +253,7 @@ const shapeRules: ObjectRules<AppPropShape> = {
     minLength: optional(decodeCount),
     maxLength: optional(decodeCount),
     pattern: optional(decodePattern),
+    format: optional(oneOf(FORMATS)),
     minimum: optional(decodeLimit),
     maximum: optional(decodeLimit),
     exclusiveMinimum: optional(decodeLimit),
@@ -310,12 +314,22 @@ const entryRules: ObjectRules<AppCatalogEntry> = {
     props: optional(shapesByName('prop', nameWithNoDot)),
     required: optional(decodePropNames),
     dependentRequired: optional(mapOf('needed props of', decodePropNames)),
+    defaultValue: optional(decodeShape),
+    minChildren: optional(decodeCount),
+    maxChildren: optional(decodeCount),
     $defs: optional(shapesByName('shape', nameOfNamedShape)),
   },
 };
 
-/** The shapes that stand directly inside a shape, each with its JSON Pointer. */
-function innerShapesOf(
+/**
+ * Gives the shapes that stand directly inside a shape. A shape that a `$ref` names is not one of
+ * them.
+ *
+ * @param shape - The shape.
+ * @param pointer - The JSON Pointer of the shape.
+ * @returns Each inner shape with its JSON Pointer.
+ */
+export function innerShapesOf(
   shape: AppPropShape,
   pointer: string,
 ): { shape: AppPropShape; pointer: string }[] {
@@ -473,8 +487,46 @@ function reportUnknownProps(
   });
 }
 
+/** Reports a key that says something about a widget of another kind, so that no rule reads it. */
+function reportKeyOfOtherKind(
+  entry: AppCatalogEntry,
+  key: keyof AppCatalogEntry,
+  kindOfKey: AppWidgetKind,
+  entryPlace: Place,
+  context: DecodeContext,
+): void {
+  if (entry[key] === undefined || entry.kind === kindOfKey) {
+    return;
+  }
+  const place = {
+    pointer: childPointer(entryPlace.pointer, key),
+    name: `key ${quoteText(key)} on ${entryPlace.name}`,
+  };
+  const expected = `it only on an entry of the kind ${quoteText(kindOfKey)}`;
+  const got = `the kind ${quoteText(entry.kind)}`;
+  reportWrongValue(context, 'INVALID_VALUE', place, expected, got);
+}
+
+/** Reports a pair of numbers that no list of children fits, except the empty one. */
+function checkNumbersOfChildren(
+  { minChildren, maxChildren }: AppCatalogEntry,
+  entryPlace: Place,
+  context: DecodeContext,
+): void {
+  if (minChildren === undefined || maxChildren === undefined || minChildren <= maxChildren) {
+    return;
+  }
+  const place = {
+    pointer: childPointer(entryPlace.pointer, 'minChildren'),
+    name: `value of "minChildren" on ${entryPlace.name}`,
+  };
+  const expected = `at most ${maxChildren}, the value of "maxChildren"`;
+  reportWrongValue(context, 'INVALID_VALUE', place, expected, describeValue(minChildren));
+}
+
 /** The rules between two keys of an entry. They run on an entry whose keys have no issue. */
-function checkEntry(entry: AppCatalogEntry, entryPointer: string, context: DecodeContext): void {
+function checkEntry(entry: AppCatalogEntry, entryPlace: Place, context: DecodeContext): void {
+  const entryPointer = entryPlace.pointer;
   const namedShapes = entry.$defs ?? {};
   const props = entry.props;
   // An entry with no `props` says nothing about its props, so every prop name is allowed.
@@ -491,6 +543,14 @@ function checkEntry(entry: AppCatalogEntry, entryPointer: string, context: Decod
       reportUnknownProps(neededPropsOf[name], listPointer, props, context);
     }
   }
+  reportKeyOfOtherKind(entry, 'defaultValue', 'input', entryPlace, context);
+  if (entry.defaultValue !== undefined) {
+    const defaultValuePointer = childPointer(entryPointer, 'defaultValue');
+    reportMissingShapes(entry.defaultValue, defaultValuePointer, namedShapes, context);
+  }
+  reportKeyOfOtherKind(entry, 'minChildren', 'layout', entryPlace, context);
+  reportKeyOfOtherKind(entry, 'maxChildren', 'layout', entryPlace, context);
+  checkNumbersOfChildren(entry, entryPlace, context);
   const namedShapesPointer = childPointer(entryPointer, '$defs');
   reportMissingShapesOfEach(namedShapes, namedShapesPointer, namedShapes, context);
   reportShapesWithNoEnd(namedShapes, namedShapesPointer, context);
@@ -505,7 +565,7 @@ const decodeEntry: Decoder<AppCatalogEntry> = (input, place, context) => {
     return undefined;
   }
   const issueCountAtStart = context.issueCount;
-  checkEntry(entry, place.pointer, context);
+  checkEntry(entry, place, context);
   return context.issueCount === issueCountAtStart ? entry : undefined;
 };
 
@@ -526,6 +586,8 @@ const decodeCatalogEntries = mapOf('catalog entry', decodeEntry);
  * - A `$ref` names a shape in `$defs` of the same entry.
  * - `required` and each list of `dependentRequired` name a prop of the entry one time, when the
  *   entry has `props`.
+ * - Only an entry of the kind `input` has `defaultValue`. Only one of the kind `layout` has
+ *   `minChildren` and `maxChildren`, and `minChildren` is not above `maxChildren`.
  * - No shape leads back to itself through `$ref` and `anyOf` alone. A check of a value against
  *   such a shape never ends.
  *

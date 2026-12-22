@@ -7,10 +7,11 @@ type AppPropTypeName = 'string' | 'number' | 'integer' | 'boolean' | 'array' | '
 type AppPropConstant = string | number | boolean | null;
 
 /**
- * The shape of the value of a prop, written with keywords of JSON Schema. Each keyword has its
- * meaning of JSON Schema draft 2020-12. So a keyword for a text, a number, a list or an object
- * checks only a value of that type, and an empty shape allows every value. A shape has no other
- * keyword of JSON Schema. A shape is always an object and never a boolean.
+ * The shape of a value that a document writes: the value of a prop, or the first value of an input.
+ * It is written with keywords of JSON Schema, and each keyword has its meaning of JSON Schema draft
+ * 2020-12. So a keyword for a text, a number, a list or an object checks only a value of that type,
+ * and an empty shape allows every value. A shape has no other keyword of JSON Schema. A shape is
+ * always an object and never a boolean.
  *
  * The type accepts some values that are no valid shape. The validator refuses a catalog that has
  * one of them:
@@ -54,6 +55,22 @@ export type AppPropShape = {
    * no repetition inside a repetition, such as `^(a+)+$`. It can run for hours on a short text.
    */
   readonly pattern?: string;
+  /**
+   * What a text means. `image-url` is the address of an image that the widget loads. The format
+   * refuses no text. With the option `imageOrigins`, the validator checks the scheme and the server
+   * of the address.
+   *
+   * @example
+   * // Each person of an avatar group has a photo.
+   * const people: AppPropShape = {
+   *   type: 'array',
+   *   items: {
+   *     type: 'object',
+   *     properties: { name: { type: 'string' }, photo: { type: 'string', format: 'image-url' } },
+   *   },
+   * };
+   */
+  readonly format?: 'image-url';
 
   /** A number is this value or more. */
   readonly minimum?: number;
@@ -87,7 +104,8 @@ export type AppPropShape = {
 };
 
 /**
- * What a catalog says about one widget type: its kind, the events that it sends and its props.
+ * What a catalog says about one widget type: its kind, the events that it sends, its props, the
+ * first value of an input and the number of children of a layout.
  *
  * @example
  * const mapPicker: AppCatalogEntry = {
@@ -95,6 +113,7 @@ export type AppPropShape = {
  *   events: ['load', 'change', 'blur'],
  *   props: { zoom: { type: 'integer', minimum: 1, maximum: 20 } },
  *   required: ['zoom'],
+ *   defaultValue: { type: 'string' },
  * };
  */
 export type AppCatalogEntry = {
@@ -136,6 +155,41 @@ export type AppCatalogEntry = {
    * };
    */
   readonly dependentRequired?: { readonly [prop: string]: readonly string[] };
+  /**
+   * The shape of the `defaultValue` of an input. Only an entry of the kind `input` has this key. An
+   * entry with no such key says nothing about the first value.
+   *
+   * No `{{ }}` can stand in a `defaultValue`, because a form does not evaluate it there.
+   *
+   * @example
+   * const checkbox: AppCatalogEntry = {
+   *   kind: 'input',
+   *   events: ['load', 'change', 'blur'],
+   *   defaultValue: { type: 'boolean' },
+   * };
+   */
+  readonly defaultValue?: AppPropShape;
+  /**
+   * The smallest number of children of a layout. Only an entry of the kind `layout` has this key.
+   * An empty list of children is always valid, so the numbers 0 and 1 have no effect.
+   *
+   * Each child that the document writes counts, also a child that `include` or `exclude` hides.
+   *
+   * @example
+   * // A split view has a left side and a right side.
+   * const splitView: AppCatalogEntry = {
+   *   kind: 'layout',
+   *   events: [],
+   *   minChildren: 2,
+   *   maxChildren: 2,
+   * };
+   */
+  readonly minChildren?: number;
+  /**
+   * The largest number of children of a layout. Only an entry of the kind `layout` has this key.
+   * The children count as for `minChildren`.
+   */
+  readonly maxChildren?: number;
   /**
    * The named shapes of the entry. A shape refers to one of them with `$ref`, which lets a shape
    * contain itself. A name has only the characters `A-Z`, `a-z`, `0-9`, `_`, `.` and `-`.
