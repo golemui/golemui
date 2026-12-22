@@ -181,18 +181,12 @@ export interface BuildContext {
 /** One option of an enumeration. */
 export type EnumOption = { label: Localizable; value: string | number | boolean | null };
 
-/** Options of {@link Preset.group}. */
-export type GroupOptions = {
-  /** Set for conditional branches. Without it, the form assigns a position uid. */
-  uid?: string;
-  /** Visibility condition, for conditional branches. */
-  include?: { when: string };
-  /** The object title, when the preset renders one. */
-  title?: Localizable;
-};
-
-/** Builds one widget type for a node. */
-export type WidgetBuilder = (node: SchemaNode, context: BuildContext) => FormWidgetJson;
+/**
+ * Builds one widget type for a node. When it gives `undefined`, a rule that names the widget lets
+ * the next matching rule build the node. A hint or an override that names it does not: the node is
+ * left out with the diagnostic `unsupported-shape`, or with the diagnostic of its list item.
+ */
+export type WidgetBuilder = (node: SchemaNode, context: BuildContext) => BuildResult;
 
 /**
  * The widget-set-specific part of the converter. A widget set ships one, e.g. the gui preset in
@@ -207,8 +201,6 @@ export interface Preset {
   widgets: Record<string, WidgetBuilder>;
   /** The widget-set validator for a node, `undefined` when there is nothing to validate. */
   validator(node: SchemaNode): Record<string, unknown> | undefined;
-  /** Wraps widgets in a layout, for object groups and conditional branches. */
-  group(children: FormWidgetJson[], options: GroupOptions): FormWidgetJson;
   /** Builds the top-level widget list, e.g. adds a submit button. */
   root(children: FormWidgetJson[]): FormWidgetJson[];
   /** Written to `$schema` of the form definition. */
@@ -223,6 +215,9 @@ export interface ConvertOptions {
   /**
    * Patches by form data path (`''` for the root, `lines.items.quantity` inside arrays) or by
    * definition name (`$defs/Address`). A path override wins over a definition name override.
+   * The form shows the properties of the root and no widget for the root itself. So `order` applies
+   * to it, `skip` does not, and the other fields apply only when `widget` or a user rule builds a
+   * widget for the root.
    */
   overrides?: Record<string, WidgetPatch>;
   /** The document `$ref` pointers resolve against, e.g. an OpenAPI document. Defaults to the schema. */

@@ -48,6 +48,11 @@ export default defineConfig(() => ({
     globals: true,
     environment: 'node',
     include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
+    typecheck: {
+      enabled: true,
+      include: ['src/**/*.types.spec.ts'],
+      tsconfig: 'tsconfig.public-types.json',
+    },
     reporters: ['default'],
     coverage: {
       reportsDirectory: '../../coverage/libs/schemas',

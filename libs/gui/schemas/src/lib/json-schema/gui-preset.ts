@@ -2,7 +2,6 @@ import type {
   BuildContext,
   BuildResult,
   FormWidgetJson,
-  GroupOptions,
   Localizable,
   Preset,
   Rule,
@@ -76,12 +75,6 @@ export function guiPreset(options: GuiPresetOptions = {}): Preset {
   const radioThreshold = options.enumThresholds?.radio ?? 0;
   const selectThreshold = options.enumThresholds?.select ?? DEFAULT_SELECT_THRESHOLD;
   const objectTitle = options.objectTitle ?? 'none';
-
-  const group = (children: FormWidgetJson[], groupOptions: GroupOptions): FormWidgetJson =>
-    layout({ gap: 'sm' }, withTitle(children, groupOptions.title), {
-      uid: groupOptions.uid,
-      include: groupOptions.include,
-    });
 
   const withTitle = (children: FormWidgetJson[], title: Localizable | undefined) => {
     if (typeof title !== 'string' || title === '' || objectTitle === 'none') {
@@ -205,7 +198,7 @@ export function guiPreset(options: GuiPresetOptions = {}): Preset {
     const children = context.buildChildren(node);
     if (children.length === 0) {
       context.diagnostic({
-        severity: 'warning',
+        severity: 'error',
         code: 'empty-object',
         message: 'The object has no property the form can render, so it is left out.',
       });
@@ -213,9 +206,10 @@ export function guiPreset(options: GuiPresetOptions = {}): Preset {
     }
     // An array item gets the array title on the repeater instead.
     const title = isArrayItem(node) ? undefined : context.label(node);
-    return columns
-      ? layout({ columns: 'auto', gap: 'sm' }, withTitle(children, title))
-      : group(children, { title });
+    return layout(
+      columns ? { columns: 'auto', gap: 'sm' } : { gap: 'sm' },
+      withTitle(children, title),
+    );
   };
 
   const rules: Rule[] = [
@@ -324,15 +318,14 @@ export function guiPreset(options: GuiPresetOptions = {}): Preset {
     currency: (node, context) => input('currency', node, context),
     checkbox: (node, context) => booleanInput('checkbox', node, context),
     toggle: (node, context) => booleanInput('toggle', node, context),
-    select: (node, context) => choice(node, context, 'select') as FormWidgetJson,
-    radiogroup: (node, context) => choice(node, context, 'radiogroup') as FormWidgetJson,
-    dropdown: (node, context) => choice(node, context, 'dropdown') as FormWidgetJson,
-    multiList: (node, context) => multipleChoice(node, context, 'multiList') as FormWidgetJson,
-    multiDropdown: (node, context) =>
-      multipleChoice(node, context, 'multiDropdown') as FormWidgetJson,
-    tags: (node, context) => tags(node, context) as FormWidgetJson,
-    repeater: (node, context) => repeater(node, context) as FormWidgetJson,
-    grid: (node, context) => object(node, context, true) as FormWidgetJson,
+    select: (node, context) => choice(node, context, 'select'),
+    radiogroup: (node, context) => choice(node, context, 'radiogroup'),
+    dropdown: (node, context) => choice(node, context, 'dropdown'),
+    multiList: (node, context) => multipleChoice(node, context, 'multiList'),
+    multiDropdown: (node, context) => multipleChoice(node, context, 'multiDropdown'),
+    tags,
+    repeater,
+    grid: (node, context) => object(node, context, true),
     ...Object.fromEntries(
       [
         'dateInput',
@@ -384,7 +377,6 @@ export function guiPreset(options: GuiPresetOptions = {}): Preset {
     rules,
     widgets,
     validator: guiValidator,
-    group,
     root,
     schemaUrl: options.schemaUrl ?? DEFAULT_SCHEMA_URL,
   };
@@ -423,12 +415,8 @@ function booleanInput(type: string, node: SchemaNode, context: BuildContext): Fo
   return widget;
 }
 
-function layout(
-  props: Record<string, unknown>,
-  children: FormWidgetJson[],
-  fields: Partial<FormWidgetJson> = {},
-): FormWidgetJson {
-  return { kind: 'layout', type: 'grid', ...fields, props, children };
+function layout(props: Record<string, unknown>, children: FormWidgetJson[]): FormWidgetJson {
+  return { kind: 'layout', type: 'grid', props, children };
 }
 
 /** The node `default`, otherwise the value an enclosing object `default` has for it. */
