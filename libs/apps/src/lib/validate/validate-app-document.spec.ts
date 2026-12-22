@@ -24,6 +24,28 @@ const CATALOG: AppCatalog = {
   grid: { kind: 'layout', events: [], props: {} },
 };
 
+/** The catalog with first values, numbers of children and addresses of images. */
+const DETAILED_CATALOG: AppCatalog = {
+  ...CATALOG,
+  textinput: { ...CATALOG['textinput'], defaultValue: { type: 'string' } },
+  split: { kind: 'layout', events: [], minChildren: 2, maxChildren: 2 },
+  // The step of a handler can set the prop `variant` of a button and of an image.
+  image: {
+    kind: 'display',
+    events: [],
+    props: {
+      variant: { type: 'string', minLength: 1, format: 'image-url' },
+      photos: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { size: { type: 'number' }, src: { type: 'string', format: 'image-url' } },
+        },
+      },
+    },
+  },
+};
+
 const OPTIONS: ValidateAppDocumentOptions = {
   catalog: CATALOG,
   hostEvents: { exportStarted: { events: ['click'] }, customerSaved: { events: [] } },
@@ -2275,6 +2297,165 @@ describe('validateAppDocument, for a document that the rules allow', () => {
     expect(issuesOf(changes)).toEqual([]);
   });
 
+  it('checks the first values, the children and the images of each page and dialog', () => {
+    const changes = [
+      set('/pages/customer/body/0/defaultValue', 5),
+      set('/pages/customers/body/2', {
+        kind: 'layout',
+        type: 'split',
+        uid: 'box',
+        children: [{ kind: 'display', type: 'heading' }],
+      }),
+      set('/dialogs/confirmDelete/body/2', {
+        kind: 'display',
+        type: 'image',
+        uid: 'photo',
+        props: { variant: 'https://a.example.com/1.png' },
+      }),
+    ];
+
+    const issues = issuesOf(changes, { catalog: DETAILED_CATALOG, imageOrigins: [] });
+
+    expect(issues.map((found) => `${found.code} ${found.path}`).sort()).toEqual([
+      'INVALID_TYPE /pages/customer/body/0/defaultValue',
+      'INVALID_VALUE /pages/customers/body/2/children',
+      'ORIGIN_NOT_ALLOWED /dialogs/confirmDelete/body/2/props/variant',
+    ]);
+  });
+
+  describe('a step `formProp` that sets the address of an image', () => {
+    const ALLOWED =
+      ' Allowed origins: https://cdn.example.com. An address with no origin, such as "/photo.png", and a data: address of an image pass too.';
+
+    /** Runs one step on the page `customer`, which has an image with the uid `photo`. */
+    function issuesOfStep(step: object, imageOrigins?: string[], otherChanges: Change[] = []) {
+      const changes = [
+        set('/pages/customer/body/7', { kind: 'display', type: 'image', uid: 'photo' }),
+        set('/handlers/saveCustomer/4', { effect: 'formProp', uid: 'photo', ...step }),
+        ...otherChanges,
+      ];
+      return issuesOf(changes, { catalog: DETAILED_CATALOG, imageOrigins });
+    }
+
+    it.each([
+      ['a text', 'https://a.example.com/1.png'],
+      ['a text with an expression after the server', 'https://a.example.com/{{ $app.category }}'],
+    ])('gets an issue for %s', (_name, value) => {
+      const step = { prop: 'variant', value };
+
+      expect(issuesOfStep(step, ['https://cdn.example.com'])).toEqual([
+        issue(
+          'ORIGIN_NOT_ALLOWED',
+          '/handlers/saveCustomer/4/value',
+          `The image address in "value" of step "formProp" is not allowed: it has the origin "https://a.example.com".${ALLOWED} The step sets the prop "variant" of the widget "photo" of page "customer".`,
+        ),
+      ]);
+      expect(issuesOfStep(step)).toEqual([]);
+    });
+
+    it.each([
+      ['https://cdn.example.com/1.png'],
+      ['/1.png'],
+      ['{{ $app.category }}'],
+      ['https://{{ $app.category }}/1.png'],
+    ])('gets no issue for %s', (value) => {
+      expect(issuesOfStep({ prop: 'variant', value }, ['https://cdn.example.com'])).toEqual([]);
+    });
+
+    it('gets an issue for each address in a list, also beside a `{{ }}`', () => {
+      const value = [
+        { size: '{{ $app.category }}', src: 'https://a.example.com/1.png' },
+        { size: 5, src: 'blob:x' },
+      ];
+
+      const issues = issuesOfStep({ prop: 'photos', value }, ['https://cdn.example.com']);
+
+      expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
+        'ORIGIN_NOT_ALLOWED /handlers/saveCustomer/4/value/0/src',
+        'ORIGIN_NOT_ALLOWED /handlers/saveCustomer/4/value/1/src',
+      ]);
+    });
+
+    it('gets an issue for the type of a value and one for an address beside it', () => {
+      const value = [{ size: 'big', src: 'https://a.example.com/1.png' }];
+
+      const issues = issuesOfStep({ prop: 'photos', value }, []);
+
+      expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
+        'INVALID_TYPE /handlers/saveCustomer/4/value/0/size',
+        'ORIGIN_NOT_ALLOWED /handlers/saveCustomer/4/value/0/src',
+      ]);
+    });
+
+    describe('when another page has a button with the uid of the image', () => {
+      const buttonOnOtherPage = [
+        set('/pages/customers/body/1/on/click', 'handlers.saveCustomer'),
+        set('/pages/customers/body/2', { kind: 'action', type: 'button', uid: 'photo' }),
+      ];
+
+      it.each([
+        ['no `when`', {}],
+        ['a `when`', { when: 'true' }],
+      ])('gets one issue that names the page of the image, with %s', (_name, condition) => {
+        const step = { prop: 'variant', value: 'https://a.example.com/1.png', ...condition };
+
+        const issues = issuesOfStep(step, [], buttonOnOtherPage).filter((found) => {
+          return found.path.startsWith('/handlers/saveCustomer/4');
+        });
+
+        expect(issues).toEqual([
+          issue(
+            'ORIGIN_NOT_ALLOWED',
+            '/handlers/saveCustomer/4/value',
+            'The image address in "value" of step "formProp" is not allowed: it has the origin "https://a.example.com". The host allows no origin. An address with no origin, such as "/photo.png", and a data: address of an image pass. The step sets the prop "variant" of the widget "photo" of page "customer".',
+          ),
+        ]);
+      });
+
+      it('gets an issue for a prop that the button does not have, and one for the address', () => {
+        const value = [{ size: 5, src: 'https://a.example.com/1.png' }];
+
+        const issues = issuesOfStep({ prop: 'photos', value }, [], buttonOnOtherPage);
+
+        expect(
+          issues
+            .map((found) => `${found.code} ${found.path}`)
+            .filter((text) => text.includes('/handlers/saveCustomer/4')),
+        ).toEqual([
+          'UNKNOWN_KEY /handlers/saveCustomer/4/prop',
+          'ORIGIN_NOT_ALLOWED /handlers/saveCustomer/4/value/0/src',
+        ]);
+      });
+
+      it('gets one issue when the button loads the address too', () => {
+        const catalog: AppCatalog = {
+          ...DETAILED_CATALOG,
+          button: {
+            kind: 'action',
+            events: ['load', 'click'],
+            props: { variant: { type: 'string', format: 'image-url' } },
+          },
+        };
+        const changes = [
+          set('/pages/customer/body/7', { kind: 'display', type: 'image', uid: 'photo' }),
+          set('/handlers/saveCustomer/4', {
+            effect: 'formProp',
+            uid: 'photo',
+            prop: 'variant',
+            value: 'https://a.example.com/1.png',
+          }),
+          ...buttonOnOtherPage,
+        ];
+
+        const paths = issuesOf(changes, { catalog, imageOrigins: [] })
+          .filter((found) => found.code === 'ORIGIN_NOT_ALLOWED')
+          .map((found) => found.path);
+
+        expect(paths).toEqual(['/handlers/saveCustomer/4/value']);
+      });
+    });
+  });
+
   it('does not check a step `formProp` of a handler that no page and no dialog runs', () => {
     const changes = [
       set('/handlers/unused', [{ effect: 'formProp', uid: 'nothing', prop: 'a', value: 1 }]),
@@ -2518,6 +2699,22 @@ describe('validateAppDocument, for expressions that the rules allow', () => {
     ];
 
     expect(issuesOf(changes)).toEqual([]);
+  });
+
+  it('checks no prop of a step `formProp` for a widget type that the catalog does not have', () => {
+    const changes = [
+      set('/pages/customer/body/7', { kind: 'display', type: 'headin', uid: 'title' }),
+      set('/handlers/saveCustomer/4', {
+        effect: 'formProp',
+        uid: 'title',
+        prop: 'text',
+        value: 'a',
+      }),
+    ];
+
+    expect(issuesOf(changes).map((found) => `${found.code} ${found.path}`)).toEqual([
+      'UNKNOWN_WIDGET_TYPE /pages/customer/body/7/type',
+    ]);
   });
 
   it('checks no prop of a step `formProp` for a widget type with no `props` in the catalog', () => {
@@ -4084,7 +4281,7 @@ describe('validateAppDocument, for an option with a fault', () => {
   it('throws with its own name for an unknown key of the options', () => {
     expect(messageOfThrown({ catalog: CATALOG, request: {} })).toBe(
       'Invalid options of validateAppDocument.\n' +
-        '- at "/request": Unknown key "request" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, requests. Did you mean "requests"?',
+        '- at "/request": Unknown key "request" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, imageOrigins, requests. Did you mean "requests"?',
     );
   });
 
@@ -4095,10 +4292,17 @@ describe('validateAppDocument, for an option with a fault', () => {
     );
   });
 
+  it('throws with its own name for image origins with a fault', () => {
+    expect(messageOfThrown({ catalog: CATALOG, imageOrigins: ['https://a.example.com/'] })).toBe(
+      'Invalid option "imageOrigins" of validateAppDocument.\n' +
+        '- at "/0": Invalid image origin at index 0: expected an origin such as "https://cdn.example.com", got the string "https://a.example.com/". Write "https://a.example.com".',
+    );
+  });
+
   it('throws for the option `scopeRoots`, which only one page body has', () => {
     expect(messageOfThrown({ catalog: CATALOG, scopeRoots: ['meta'] })).toBe(
       'Invalid options of validateAppDocument.\n' +
-        '- at "/scopeRoots": Unknown key "scopeRoots" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, requests.',
+        '- at "/scopeRoots": Unknown key "scopeRoots" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, imageOrigins, requests.',
     );
   });
 

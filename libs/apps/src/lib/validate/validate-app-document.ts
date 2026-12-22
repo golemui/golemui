@@ -129,6 +129,26 @@ export type ValidateAppDocumentOptions = {
     };
   };
   /**
+   * The origins from which the images of a document can load, such as `https://cdn.example.com`. An
+   * origin is the scheme, the server and a port that is not the default one, with no path. The
+   * catalog marks each text that is the address of an image with `format: 'image-url'`.
+   *
+   * With the list, an address with a server has one of these origins. An address of the page
+   * itself, such as `/photo.png`, passes, and so does a `data:` address of an image. With an empty
+   * list, each address that writes out its server gets an issue. With no `imageOrigins`, the
+   * function checks no address.
+   *
+   * The function does not know the result of an expression. It checks an address such as
+   * `https://cdn.example.com/{{ $form.id }}.png`, because the text before the `{{` names the
+   * server. `{{ $form.photo }}` and `https://{{ $form.host }}/x.png` pass. Also no rule checks the
+   * images inside a Markdown text. So a host that shows a document from a source that it does not
+   * trust also sets the `img-src` of its Content Security Policy.
+   *
+   * @example
+   * const imageOrigins = ['https://cdn.example.com', 'http://localhost:4200'];
+   */
+  imageOrigins?: readonly string[];
+  /**
    * Not an option of this function: the document says which names each place reads. The function
    * throws when this key has a value. The type refuses the options of `validatePageBody` that have
    * it.
@@ -169,8 +189,10 @@ export type ValidateAppDocumentOptions = {
  *   suffix. The type of that widget has the prop, and a written `value` fits the shape of the
  *   prop. A value that is exactly one `{{ }}`, and a list or an object that holds a `{{ }}`, pass
  *   for every shape. A text with a `{{ }}` and other characters passes for each shape that allows
- *   a text. For a step with `when`, one page or dialog with such a widget is enough. The function
- *   compares the first 100 pages and dialogs.
+ *   a text. For a step with `when`, one page or dialog with such a widget is enough. With
+ *   `imageOrigins`, the host allows each address of an image in the `value`, for each widget with
+ *   that name, also when the step has a `when`. The function compares the first 100 pages and
+ *   dialogs.
  * - The `name` of a step `emit` holds no `{{ }}`, and it is an event of the host.
  * - An expression follows the rules of `validatePageBody`. It also stands in each `{{ }}` of the
  *   `title` of a page or dialog, of the args of a source and of the values of a step, at each
@@ -246,6 +268,7 @@ export function validateAppDocument(
     functions: checkedOptions.functions,
     catalog: checkedOptions.checkedCatalog.catalog,
     patterns: checkedOptions.checkedCatalog.patterns,
+    images: checkedOptions.images,
     scope,
     routes: new Map(),
     namesOfSurface: new Map(),

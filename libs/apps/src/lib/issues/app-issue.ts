@@ -23,6 +23,7 @@ export const validatorIssueCodes = [
   'INVALID_EXPRESSION',
   'ROOT_NOT_ALLOWED',
   'UNKNOWN_FUNCTION',
+  'ORIGIN_NOT_ALLOWED',
 ] as const;
 
 /** The codes that only the validator of a document gives. */
@@ -84,6 +85,8 @@ export const appIssueCodes = [
  *   in a handler, `$item` outside the row of a repeater, or `Math`.
  * - `UNKNOWN_FUNCTION`: an expression reads `$fn.<name>`, and the host has no function with that
  *   name.
+ * - `ORIGIN_NOT_ALLOWED`: the address of an image has an origin that the host does not allow, or a
+ *   form that the validators refuse, such as a `blob:` address.
  *
  * For an expression, the validators also give `INVALID_VALUE` for a `{{ }}` at a place where
  * nothing evaluates it and for a wrong number of args of a function. They give `INVALID_TYPE` for

@@ -87,6 +87,9 @@ describe('the entry @golemui/apps/validator without runtime code generation', ()
       expect(wrongResult.ok).toBe(false);
       expect(wrongResult.issues.map((issue) => [issue.code, issue.path])).toEqual([
         ['UNKNOWN_VALIDATOR', '/pages/slots/body/0/validator/before'],
+        ['INVALID_VALUE', '/pages/slots/body/0/defaultValue'],
+        ['INVALID_VALUE', '/pages/slots/body/1/children'],
+        ['ORIGIN_NOT_ALLOWED', '/pages/slots/body/1/children/0/props/src'],
         ['DUPLICATE_ROUTE', '/pages/otherSlot/path'],
         ['INVALID_VALUE', '/pages/week/path'],
         ['UNKNOWN_FUNCTION', '/pages/week/title'],

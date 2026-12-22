@@ -88,6 +88,123 @@ const TOOLBAR_CATALOG: AppCatalog = {
   },
 };
 
+/** A catalog with the first value of inputs and with the number of children of layouts. */
+const VALUE_CATALOG: AppCatalog = {
+  checkbox: { kind: 'input', events: [], defaultValue: { type: 'boolean' } },
+  rating: { kind: 'input', events: [], defaultValue: { type: 'integer', minimum: 1 } },
+  code: { kind: 'input', events: [], defaultValue: { type: 'string', pattern: '^[0-9]*$' } },
+  tags: { kind: 'input', events: [], defaultValue: { type: 'array', items: { type: 'string' } } },
+  period: {
+    kind: 'input',
+    events: [],
+    defaultValue: {
+      type: 'object',
+      properties: { start: { type: 'string', minLength: 5 }, end: { type: 'string' } },
+      required: ['start', 'end'],
+      additionalProperties: false,
+    },
+  },
+  file: {
+    kind: 'input',
+    events: [],
+    defaultValue: {
+      anyOf: [{ $ref: '#/$defs/upload' }, { $ref: '#/$defs/link' }, { type: 'null' }],
+    },
+    $defs: {
+      upload: { type: 'object', properties: { size: { type: 'number' } }, required: ['size'] },
+      link: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
+    },
+  },
+  repeater: {
+    kind: 'input',
+    events: [],
+    props: { template: { type: 'object' } },
+    defaultValue: { type: 'array', items: { type: 'object' } },
+  },
+  // An entry with none of the keys says nothing about the first value and the children.
+  free: { kind: 'input', events: [] },
+  grid: { kind: 'layout', events: [] },
+  split: { kind: 'layout', events: [], minChildren: 2, maxChildren: 2 },
+  card: { kind: 'layout', events: [], maxChildren: 3 },
+  columns: { kind: 'layout', events: [], minChildren: 3 },
+  gallery: { kind: 'layout', events: [], minChildren: 2, maxChildren: 4 },
+  note: { kind: 'layout', events: [], maxChildren: 1 },
+  line: { kind: 'display', events: [] },
+};
+
+/** A catalog with the address of an image in a text, in a list, in a union and in a first value. */
+const IMAGE_CATALOG: AppCatalog = {
+  image: {
+    kind: 'display',
+    events: [],
+    props: {
+      src: { type: 'string', minLength: 1, format: 'image-url' },
+      alt: { type: 'string' },
+    },
+  },
+  avatars: {
+    kind: 'display',
+    events: [],
+    props: {
+      people: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { name: { type: 'string' }, photo: { type: 'string', format: 'image-url' } },
+        },
+      },
+      photos: { additionalProperties: { $ref: '#/$defs/photo' } },
+      tree: { $ref: '#/$defs/node' },
+      picture: {
+        anyOf: [
+          {
+            type: 'object',
+            properties: { icon: { type: 'string' }, kind: { const: 'icon' } },
+            required: ['icon'],
+            additionalProperties: false,
+          },
+          {
+            type: 'object',
+            properties: {
+              kind: { const: 'image' },
+              icon: { type: 'string', format: 'image-url' },
+              size: { type: 'number' },
+            },
+            required: ['kind', 'icon'],
+          },
+        ],
+      },
+    },
+    $defs: {
+      photo: { type: 'string', format: 'image-url' },
+      // Both branches fit a node, so each level reads its children by two ways.
+      node: {
+        anyOf: [
+          {
+            type: 'object',
+            properties: {
+              photo: { $ref: '#/$defs/photo' },
+              nodes: { type: 'array', items: { $ref: '#/$defs/node' } },
+            },
+          },
+          {
+            properties: {
+              photo: { $ref: '#/$defs/photo' },
+              nodes: { type: 'array', items: { $ref: '#/$defs/node' } },
+            },
+          },
+        ],
+      },
+    },
+  },
+  photoPicker: {
+    kind: 'input',
+    events: [],
+    defaultValue: { type: 'string', format: 'image-url' },
+  },
+};
+const IMAGE_ORIGINS = ['https://cdn.example.com', 'http://localhost:4200'];
+
 const HOST_EVENTS = { saveStarted: {}, countriesNeeded: { events: ['load'] } };
 const FUNCTIONS = {
   today: {},
@@ -181,6 +298,27 @@ function repeaterWithTemplate(path: string, template: unknown) {
 /** A widget of `TOOLBAR_CATALOG` with the uid `tools`. */
 function toolbar(props: object) {
   return { kind: 'display', type: 'toolbar', uid: 'tools', props };
+}
+
+/** An input of `VALUE_CATALOG` with a first value. The path is `value`. */
+function inputWith(type: string, defaultValue: unknown) {
+  return { kind: 'input', type, path: 'value', defaultValue };
+}
+
+/** A layout of `VALUE_CATALOG` with the uid `box` and a number of children. */
+function layoutWith(type: string, childCount: number) {
+  const children = Array.from({ length: childCount }, () => ({ kind: 'display', type: 'line' }));
+  return { kind: 'layout', type, uid: 'box', children };
+}
+
+/** An image of `IMAGE_CATALOG` with the uid `logo`. */
+function image(src: string) {
+  return { kind: 'display', type: 'image', uid: 'logo', props: { src } };
+}
+
+/** Avatars of `IMAGE_CATALOG` with the uid `team`. */
+function avatars(props: object) {
+  return { kind: 'display', type: 'avatars', uid: 'team', props };
 }
 
 const wrongTypes: WrongPageBody[] = [
@@ -740,6 +878,473 @@ const wrongProps: WrongPageBody[] = [
         'INVALID_VALUE',
         '/body/0/props/items/1',
         'Invalid value at "/1" in prop "items" of widget "tools": expected an object, got an object that fits none of the 2 object shapes. Shape 1: unknown key "lable", missing key "label". Shape 2: unknown key "lable", unknown key "value", missing key "separator".',
+      ),
+    ],
+  },
+];
+
+const NO_FIRST_VALUE = ' Leave out the key "defaultValue" for an input with no first value.';
+const NO_BRACES_IN_VALUE = ' A form does not evaluate a {{ }} in a default value, which is data.';
+
+const wrongDefaultValues: WrongPageBody[] = [
+  {
+    name: 'a first value of another type',
+    pageBody: { body: [inputWith('checkbox', 'yes')] },
+    options: { catalog: VALUE_CATALOG },
+    issues: [
+      issue(
+        'INVALID_TYPE',
+        '/body/0/defaultValue',
+        'Invalid "defaultValue" of widget "value": expected a boolean, got the string "yes".',
+      ),
+    ],
+  },
+  {
+    name: 'a first value outside a limit',
+    pageBody: { body: [inputWith('rating', 0)] },
+    options: { catalog: VALUE_CATALOG },
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/body/0/defaultValue',
+        'Invalid "defaultValue" of widget "value": expected an integer of 1 or more, got the number 0.',
+      ),
+    ],
+  },
+  {
+    name: 'the first value null, with the way to write no first value',
+    pageBody: { body: [inputWith('checkbox', null)] },
+    options: { catalog: VALUE_CATALOG },
+    issues: [
+      issue(
+        'INVALID_TYPE',
+        '/body/0/defaultValue',
+        `Invalid "defaultValue" of widget "value": expected a boolean, got null.${NO_FIRST_VALUE}`,
+      ),
+    ],
+  },
+  {
+    name: 'null inside a first value, which is no missing first value',
+    pageBody: { body: [inputWith('tags', ['a', null])] },
+    options: { catalog: VALUE_CATALOG },
+    issues: [
+      issue(
+        'INVALID_TYPE',
+        '/body/0/defaultValue/1',
+        'Invalid value at "/1" in "defaultValue" of widget "value": expected a string, got null.',
+      ),
+    ],
+  },
+  {
+    name: 'three different faults of one first value',
+    pageBody: { body: [inputWith('period', { start: 5, finish: '12:00' })] },
+    options: { catalog: VALUE_CATALOG },
+    issues: [
+      issue(
+        'INVALID_TYPE',
+        '/body/0/defaultValue/start',
+        'Invalid value at "/start" in "defaultValue" of widget "value": expected a string of at least 5 characters, got the number 5.',
+      ),
+      issue(
+        'UNKNOWN_KEY',
+        '/body/0/defaultValue/finish',
+        'Unknown key "finish" on "defaultValue" of widget "value". Allowed keys: start, end.',
+      ),
+      issue(
+        'MISSING_KEY',
+        '/body/0/defaultValue/end',
+        'Missing required key "end" on "defaultValue" of widget "value".',
+      ),
+    ],
+  },
+  {
+    name: 'a first value that is one `{{ }}`: one issue, and none about its type or its pattern',
+    pageBody: {
+      body: [
+        { ...inputWith('checkbox', '{{ $form.a }}'), path: 'a' },
+        { ...inputWith('code', '{{ $form.a }}'), path: 'b' },
+      ],
+    },
+    options: { catalog: VALUE_CATALOG },
+    issues: ['a', 'b'].map((path, index) => {
+      return issue(
+        'INVALID_VALUE',
+        `/body/${index}/defaultValue`,
+        `Invalid "defaultValue" of widget "${path}": expected a text with no "{{", got the string "{{ $form.a }}".${NO_BRACES_IN_VALUE}`,
+      );
+    }),
+  },
+  {
+    name: 'a `{{ }}` inside a first value beside a value of another type',
+    pageBody: { body: [inputWith('period', { start: '{{', end: 5 })] },
+    options: { catalog: VALUE_CATALOG },
+    issues: [
+      issue(
+        'INVALID_TYPE',
+        '/body/0/defaultValue/end',
+        'Invalid value at "/end" in "defaultValue" of widget "value": expected a string, got the number 5.',
+      ),
+      issue(
+        'INVALID_VALUE',
+        '/body/0/defaultValue/start',
+        `Invalid text at "/start" in "defaultValue" of widget "value": expected a text with no "{{", got the string "{{".${NO_BRACES_IN_VALUE}`,
+      ),
+    ],
+  },
+  {
+    name: 'a `{{ }}` in place of a number inside a union: no issue about the union',
+    pageBody: { body: [inputWith('file', { size: '{{ $form.size }}' })] },
+    options: { catalog: VALUE_CATALOG },
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/body/0/defaultValue/size',
+        `Invalid text at "/size" in "defaultValue" of widget "value": expected a text with no "{{", got the string "{{ $form.size }}".${NO_BRACES_IN_VALUE}`,
+      ),
+    ],
+  },
+  {
+    name: 'a wrong first value of a repeater and of an input in its row',
+    pageBody: {
+      body: [
+        {
+          kind: 'input',
+          type: 'repeater',
+          path: 'lines',
+          defaultValue: [{ done: true }, 'second'],
+          props: { template: grid([{ ...inputWith('checkbox', 1), path: 'lines.items.done' }]) },
+        },
+      ],
+    },
+    options: { catalog: VALUE_CATALOG },
+    issues: [
+      issue(
+        'INVALID_TYPE',
+        '/body/0/defaultValue/1',
+        'Invalid value at "/1" in "defaultValue" of widget "lines": expected an object, got the string "second".',
+      ),
+      issue(
+        'INVALID_TYPE',
+        '/body/0/props/template/children/0/defaultValue',
+        'Invalid "defaultValue" of widget "lines.items.done": expected a boolean, got the number 1.',
+      ),
+    ],
+  },
+];
+
+const COUNTED_CHILDREN =
+  ' A widget that "include" or "exclude" hides counts too. One layout widget can hold several of them.';
+
+const wrongChildren: WrongPageBody[] = [
+  {
+    name: 'a layout with too few children, for each form of the limits',
+    pageBody: {
+      body: ['split', 'columns', 'gallery'].map((type) => ({ ...layoutWith(type, 1), uid: type })),
+    },
+    options: { catalog: VALUE_CATALOG },
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/body/0/children',
+        'Invalid "children" of widget "split": expected exactly 2 widgets, got 1 widget.',
+      ),
+      issue(
+        'INVALID_VALUE',
+        '/body/1/children',
+        'Invalid "children" of widget "columns": expected at least 3 widgets, got 1 widget.',
+      ),
+      issue(
+        'INVALID_VALUE',
+        '/body/2/children',
+        'Invalid "children" of widget "gallery": expected 2 to 4 widgets, got 1 widget.',
+      ),
+    ],
+  },
+  {
+    name: 'a layout with too many children, for each form of the limits',
+    pageBody: {
+      body: [
+        { ...layoutWith('split', 3), uid: 'split' },
+        { ...layoutWith('card', 4), uid: 'card' },
+        { ...layoutWith('gallery', 5), uid: 'gallery' },
+        { ...layoutWith('note', 2), uid: 'note' },
+      ],
+    },
+    options: { catalog: VALUE_CATALOG },
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/body/0/children',
+        `Invalid "children" of widget "split": expected exactly 2 widgets, got 3 widgets.${COUNTED_CHILDREN}`,
+      ),
+      issue(
+        'INVALID_VALUE',
+        '/body/1/children',
+        `Invalid "children" of widget "card": expected at most 3 widgets, got 4 widgets.${COUNTED_CHILDREN}`,
+      ),
+      issue(
+        'INVALID_VALUE',
+        '/body/2/children',
+        `Invalid "children" of widget "gallery": expected 2 to 4 widgets, got 5 widgets.${COUNTED_CHILDREN}`,
+      ),
+      issue(
+        'INVALID_VALUE',
+        '/body/3/children',
+        `Invalid "children" of widget "note": expected at most 1 widget, got 2 widgets.${COUNTED_CHILDREN}`,
+      ),
+    ],
+  },
+  {
+    name: 'a child that a state hides, in the count of a layout inside a layout',
+    pageBody: {
+      states: { editing: '$form.editing' },
+      body: [
+        {
+          ...layoutWith('grid', 0),
+          children: [
+            {
+              ...layoutWith('split', 2),
+              uid: 'inner',
+              children: [
+                { kind: 'display', type: 'line' },
+                { kind: 'display', type: 'line', include: { in: ['editing'] } },
+                { kind: 'display', type: 'line', exclude: { from: ['editing'] } },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    options: { catalog: VALUE_CATALOG },
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/body/0/children/0/children',
+        `Invalid "children" of widget "inner": expected exactly 2 widgets, got 3 widgets.${COUNTED_CHILDREN}`,
+      ),
+    ],
+  },
+  {
+    name: 'the number of children of a row template',
+    pageBody: { body: [repeaterWithTemplate('lines', layoutWith('split', 1))] },
+    options: { catalog: VALUE_CATALOG },
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/body/0/props/template/children',
+        'Invalid "children" of widget "box": expected exactly 2 widgets, got 1 widget.',
+      ),
+    ],
+  },
+  {
+    name: 'a type of another kind: only the issue about the kind',
+    pageBody: {
+      body: [
+        { kind: 'display', type: 'split', uid: 'a' },
+        { ...layoutWith('checkbox', 5), uid: 'b' },
+        { ...inputWith('split', 5), uid: 'c' },
+      ],
+    },
+    options: { catalog: VALUE_CATALOG },
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/body/0/kind',
+        'Invalid value of "kind" on widget "a": expected "layout", the kind of the widget type "split", got the string "display".',
+      ),
+      issue(
+        'INVALID_VALUE',
+        '/body/1/kind',
+        'Invalid value of "kind" on widget "b": expected "input", the kind of the widget type "checkbox", got the string "layout".',
+      ),
+      issue(
+        'INVALID_VALUE',
+        '/body/2/kind',
+        'Invalid value of "kind" on widget "c": expected "layout", the kind of the widget type "split", got the string "input".',
+      ),
+    ],
+  },
+];
+
+const ALLOWED_ORIGINS =
+  ' Allowed origins: https://cdn.example.com, http://localhost:4200. An address with no origin, such as "/photo.png", and a data: address of an image pass too.';
+
+/** The issue about the address of an image. */
+function imageIssue(path: string, owner: string, fault: string, allowed = ALLOWED_ORIGINS) {
+  const message = `The image address in ${owner} is not allowed: ${fault}.${allowed}`;
+  return issue('ORIGIN_NOT_ALLOWED', path, message);
+}
+
+const wrongImages: WrongPageBody[] = [
+  {
+    name: 'an image from an origin that the host does not list, with and without a state suffix',
+    pageBody: {
+      states: { dark: 'true' },
+      body: [
+        {
+          ...image('https://evil.example.com/x.png'),
+          props: {
+            src: 'https://evil.example.com/x.png',
+            'src.dark': 'http://cdn.example.com/x.png',
+          },
+        },
+      ],
+    },
+    options: { catalog: IMAGE_CATALOG, imageOrigins: IMAGE_ORIGINS },
+    issues: [
+      imageIssue(
+        '/body/0/props/src',
+        'prop "src" of widget "logo"',
+        'it has the origin "https://evil.example.com"',
+      ),
+      imageIssue(
+        '/body/0/props/src.dark',
+        'prop "src.dark" of widget "logo"',
+        'it has the origin "http://cdn.example.com"',
+      ),
+    ],
+  },
+  {
+    name: 'an image from another origin when the host allows none',
+    pageBody: { body: [image('//cdn.example.com/x.png')] },
+    options: { catalog: IMAGE_CATALOG, imageOrigins: [] },
+    issues: [
+      imageIssue(
+        '/body/0/props/src',
+        'prop "src" of widget "logo"',
+        'it has the origin "https://cdn.example.com"',
+        ' The host allows no origin. An address with no origin, such as "/photo.png", and a data: address of an image pass.',
+      ),
+    ],
+  },
+  {
+    name: 'an image with an expression after a server that the host does not list',
+    pageBody: { body: [image('https://evil.example.com/x.png?card={{ $form.card }}')] },
+    options: { catalog: IMAGE_CATALOG, imageOrigins: IMAGE_ORIGINS },
+    issues: [
+      imageIssue(
+        '/body/0/props/src',
+        'prop "src" of widget "logo"',
+        'it has the origin "https://evil.example.com"',
+      ),
+    ],
+  },
+  {
+    name: 'two images of one list, and a value of a wrong type beside them',
+    pageBody: {
+      body: [
+        avatars({
+          people: [
+            { name: 5, photo: 'https://a.example.com/1.png' },
+            { name: 'Eva', photo: '/2.png' },
+            { photo: 'blob:https://cdn.example.com/3' },
+          ],
+        }),
+      ],
+    },
+    options: { catalog: IMAGE_CATALOG, imageOrigins: IMAGE_ORIGINS },
+    issues: [
+      issue(
+        'INVALID_TYPE',
+        '/body/0/props/people/0/name',
+        'Invalid value at "/0/name" in prop "people" of widget "team": expected a string, got the number 5.',
+      ),
+      imageIssue(
+        '/body/0/props/people/0/photo',
+        'the value at "/0/photo" in prop "people" of widget "team"',
+        'it has the origin "https://a.example.com"',
+      ),
+      imageIssue(
+        '/body/0/props/people/2/photo',
+        'the value at "/2/photo" in prop "people" of widget "team"',
+        'it has the scheme "blob:"',
+      ),
+    ],
+  },
+  {
+    name: 'an image below a key that the shape does not name',
+    pageBody: { body: [avatars({ photos: { eva: 'https://a.example.com/1.png' } })] },
+    options: { catalog: IMAGE_CATALOG, imageOrigins: IMAGE_ORIGINS },
+    issues: [
+      imageIssue(
+        '/body/0/props/photos/eva',
+        'the value at "/eva" in prop "photos" of widget "team"',
+        'it has the origin "https://a.example.com"',
+      ),
+    ],
+  },
+  {
+    name: 'an image that two branches of a union read, one time',
+    pageBody: {
+      body: [avatars({ tree: { nodes: [{ photo: 'https://a.example.com/1.png' }] } })],
+    },
+    options: { catalog: IMAGE_CATALOG, imageOrigins: IMAGE_ORIGINS },
+    issues: [
+      imageIssue(
+        '/body/0/props/tree/nodes/0/photo',
+        'the value at "/nodes/0/photo" in prop "tree" of widget "team"',
+        'it has the origin "https://a.example.com"',
+      ),
+    ],
+  },
+  {
+    name: 'the branch of a union that the value fits, also with a `{{ }}` in place of a number',
+    pageBody: {
+      body: [
+        avatars({
+          picture: { kind: 'image', icon: 'https://a.example.com/1.png', size: '{{ 1 }}' },
+        }),
+      ],
+    },
+    options: { catalog: IMAGE_CATALOG, imageOrigins: IMAGE_ORIGINS },
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/body/0/props/picture',
+        'Invalid prop "picture" of widget "team": expected an object, got an object that fits none of the 2 object shapes. Shape 1: wrong value at "/kind" (expected "icon", got the string "image"), unknown key "size". Shape 2: wrong value at "/size" (expected a number, got the string "{{ 1 }}").',
+      ),
+      imageIssue(
+        '/body/0/props/picture/icon',
+        'the value at "/icon" in prop "picture" of widget "team"',
+        'it has the origin "https://a.example.com"',
+      ),
+      issue(
+        'INVALID_VALUE',
+        '/body/0/props/picture/size',
+        'Invalid text at "/size" in prop "picture" of widget "team": expected a text with no "{{", got the string "{{ 1 }}". A form does not evaluate a {{ }} inside a list or an object of a prop. Write the whole prop as one {{ }}.',
+      ),
+    ],
+  },
+  {
+    name: 'an image in the first value of an input',
+    pageBody: {
+      body: [
+        {
+          kind: 'input',
+          type: 'photoPicker',
+          path: 'photo',
+          defaultValue: 'https://a.example.com/1.png',
+        },
+      ],
+    },
+    options: { catalog: IMAGE_CATALOG, imageOrigins: IMAGE_ORIGINS },
+    issues: [
+      imageIssue(
+        '/body/0/defaultValue',
+        '"defaultValue" of widget "photo"',
+        'it has the origin "https://a.example.com"',
+      ),
+    ],
+  },
+  {
+    name: 'an empty address: only the issue about its length',
+    pageBody: { body: [image('')] },
+    options: { catalog: IMAGE_CATALOG, imageOrigins: [] },
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/body/0/props/src',
+        'Invalid prop "src" of widget "logo": expected a string of at least 1 character, got 0 characters.',
       ),
     ],
   },
@@ -2409,6 +3014,9 @@ const wrongExpressions: WrongPageBody[] = [
 const wrongPageBodies: WrongPageBody[] = [
   ...wrongTypes,
   ...wrongProps,
+  ...wrongDefaultValues,
+  ...wrongChildren,
+  ...wrongImages,
   ...wrongNames,
   ...wrongStates,
   ...wrongEvents,
@@ -2493,6 +3101,79 @@ describe('validatePageBody, for a page body that the rules allow', () => {
         'Unknown key "templte.compact" on the props of a widget. Allowed keys: template. Did you mean "template.compact"?',
       ),
     ]);
+  });
+
+  it.each<[string, unknown]>([
+    ['checkbox', false],
+    ['rating', 1],
+    ['code', ''],
+    ['tags', []],
+    ['tags', ['a', 'a']],
+    ['period', { start: '09:00', end: '' }],
+    ['file', null],
+    ['file', { size: 1 }],
+    ['free', null],
+    ['free', { a: [1] }],
+  ])('accepts a first value that fits the shape of the type %s: %j', (type, defaultValue) => {
+    const { issues } = validate(
+      { body: [inputWith(type, defaultValue)] },
+      { catalog: VALUE_CATALOG },
+    );
+
+    expect(issues).toEqual([]);
+  });
+
+  it('accepts an input with no first value for a shape that needs a value', () => {
+    const body = [{ kind: 'input', type: 'period', path: 'value' }];
+
+    expect(validate({ body }, { catalog: VALUE_CATALOG }).issues).toEqual([]);
+  });
+
+  it.each([
+    ['grid', [0, 1, 50]],
+    ['split', [0, 2]],
+    ['card', [0, 1, 3]],
+    ['columns', [0, 3, 50]],
+    ['gallery', [0, 2, 3, 4]],
+    ['note', [0, 1]],
+  ])('accepts a layout of the type %s with each of %j children', (type, childCounts) => {
+    for (const childCount of childCounts) {
+      const { issues } = validate(
+        { body: [layoutWith(type, childCount)] },
+        { catalog: VALUE_CATALOG },
+      );
+      expect(issues).toEqual([]);
+    }
+  });
+
+  it('checks no address of an image when the host gave no list of origins', () => {
+    const body = [image('https://evil.example.com/x.png'), avatars({ photos: { a: 'blob:x' } })];
+
+    expect(validate({ body }, { catalog: IMAGE_CATALOG }).issues).toEqual([]);
+  });
+
+  it('accepts the address of an image from a listed origin, from the page and from its data', () => {
+    const addresses = [
+      'https://cdn.example.com/x.png',
+      'http://localhost:4200/x.png',
+      '/x.png',
+      'data:image/png;base64,AAAA',
+      '{{ $form.photo }}',
+      'https://{{ $form.host }}/x.png',
+      'https://cdn.example.com{{ $form.path }}',
+      'https://cdn.example.com/{{ $form.name }}.png',
+    ];
+    const body = addresses.map((address, index) => ({ ...image(address), uid: `image${index}` }));
+    const options = { catalog: IMAGE_CATALOG, imageOrigins: IMAGE_ORIGINS };
+
+    expect(validate({ body }, options).issues).toEqual([]);
+  });
+
+  it('does not read a text as the address of an image when only another branch marks it', () => {
+    const body = [avatars({ picture: { kind: 'icon', icon: 'mdi:home' } })];
+    const options = { catalog: IMAGE_CATALOG, imageOrigins: [] };
+
+    expect(validate({ body }, options).issues).toEqual([]);
   });
 
   it('reads the prop `template` as a widget only for the type `repeater`', () => {
@@ -2861,6 +3542,87 @@ describe('validatePageBody, for a page body that the rules allow', () => {
     const pageBody = { body: [textOf('{{ $meta.user }}')] };
 
     expect(validate(pageBody, { scopeRoots: ['meta', 'meta'] }).issues).toEqual([]);
+  });
+
+  it.each([
+    [
+      'a value that is no list',
+      'https://cdn.example.com',
+      [
+        '- at "": Invalid option "imageOrigins": expected an array, got the string "https://cdn.example.com".',
+      ],
+    ],
+    [
+      'an origin that is no text',
+      ['https://cdn.example.com', null],
+      ['- at "/1": Invalid image origin at index 1: expected a string, got null.'],
+    ],
+    [
+      'origins in another form, with the right form',
+      ['https://cdn.example.com/', 'https://cdn.example.com:443', 'HTTPS://CDN.example.com/a'],
+      [
+        '- at "/0": Invalid image origin at index 0: %s "https://cdn.example.com/". Write "https://cdn.example.com".',
+        '- at "/1": Invalid image origin at index 1: %s "https://cdn.example.com:443". Write "https://cdn.example.com".',
+        '- at "/2": Invalid image origin at index 2: %s "HTTPS://CDN.example.com/a". Write "https://cdn.example.com".',
+      ],
+    ],
+    [
+      'texts that are no origin',
+      ['cdn.example.com', 'data:', "'self'", ''],
+      [
+        '- at "/0": Invalid image origin at index 0: %s "cdn.example.com". Write "https://cdn.example.com".',
+        '- at "/1": Invalid image origin at index 1: %s "data:".',
+        '- at "/2": Invalid image origin at index 2: %s "\'self\'".',
+        '- at "/3": Invalid image origin at index 3: %s "".',
+      ],
+    ],
+    [
+      'a wildcard',
+      ['*', 'https://*.example.com'],
+      [
+        '- at "/0": Invalid image origin at index 0: %s "*". The list has no wildcard. Write each origin.',
+        '- at "/1": Invalid image origin at index 1: %s "https://*.example.com". The list has no wildcard. Write each origin.',
+      ],
+    ],
+  ])('throws for `imageOrigins` with %s', (_name, imageOrigins, faults) => {
+    const options = { imageOrigins } as unknown as Options;
+
+    let thrown: unknown;
+    try {
+      validate({ body: [] }, options);
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(TypeError);
+    const lines = (thrown as TypeError).message.split('\n');
+    expect(lines).toEqual([
+      'Invalid option "imageOrigins" of validatePageBody.',
+      ...faults.map((fault) => {
+        return fault.replace(
+          '%s',
+          'expected an origin such as "https://cdn.example.com", got the string',
+        );
+      }),
+    ]);
+  });
+
+  it('accepts a list of image origins that names one origin two times', () => {
+    const imageOrigins = ['https://cdn.example.com', 'https://cdn.example.com'];
+    const pageBody = { body: [image('https://cdn.example.com/x.png')] };
+
+    expect(validate(pageBody, { catalog: IMAGE_CATALOG, imageOrigins }).issues).toEqual([]);
+  });
+
+  it('uses another list of image origins for the next call with one catalog', () => {
+    const pageBody = { body: [image('https://cdn.example.com/x.png')] };
+    const countWith = (imageOrigins?: string[]) => {
+      return validate(pageBody, { catalog: IMAGE_CATALOG, imageOrigins }).issues.length;
+    };
+
+    expect(countWith([])).toBe(1);
+    expect(countWith(['https://cdn.example.com'])).toBe(0);
+    expect(countWith()).toBe(0);
   });
 
   it('does not change the functions and the scope roots of the caller', () => {
@@ -3254,6 +4016,25 @@ describe('validatePageBody, for expressions that the rules allow', () => {
     expect(validate(pageBody, { functions: FUNCTIONS }).issues).toEqual([]);
   });
 
+  it('ends for a named shape that refers to itself and marks no image', () => {
+    const catalog: AppCatalog = {
+      tree: {
+        kind: 'display',
+        events: [],
+        props: { root: { $ref: '#/$defs/node' } },
+        $defs: {
+          node: {
+            type: 'object',
+            properties: { nodes: { type: 'array', items: { $ref: '#/$defs/node' } } },
+          },
+        },
+      },
+    };
+    const body = [{ kind: 'display', type: 'tree', props: { root: { nodes: [{}] } } }];
+
+    expect(validatePageBody({ body }, { catalog, imageOrigins: [] }).issues).toEqual([]);
+  });
+
   it('reads braces with no `{{` before them as text', () => {
     const pageBody = { body: [textinput('name', { label: 'a }} b { c } d', defaultValue: '}}' })] };
 
@@ -3378,6 +4159,36 @@ describe('validatePageBody, for a page body that a rule does not allow', () => {
       ]);
     },
   );
+
+  it('names only the upper limit of a layout with a lower limit of 1', () => {
+    const catalog: AppCatalog = {
+      ...VALUE_CATALOG,
+      pair: { kind: 'layout', events: [], minChildren: 1, maxChildren: 2 },
+    };
+
+    const { issues } = validatePageBody({ body: [layoutWith('pair', 3)] }, { catalog });
+
+    expect(issues.map((found) => found.message)).toEqual([
+      `Invalid "children" of widget "box": expected at most 2 widgets, got 3 widgets.${COUNTED_CHILDREN}`,
+    ]);
+  });
+
+  it('checks a first value against a named shape of the entry', () => {
+    const catalog: AppCatalog = {
+      code: {
+        kind: 'input',
+        events: [],
+        defaultValue: { $ref: '#/$defs/code' },
+        $defs: { code: { type: 'string' } },
+      },
+    };
+
+    const { issues } = validatePageBody({ body: [inputWith('code', 5)] }, { catalog });
+
+    expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
+      'INVALID_TYPE /body/0/defaultValue',
+    ]);
+  });
 
   it('refuses each name that every object has as a member', () => {
     const memberNames = Object.getOwnPropertyNames(Object.prototype);
@@ -3535,6 +4346,124 @@ describe('validatePageBody, for a large page body', () => {
     expect(manyItems.issues[99].message).toContain('Did you mean "name1"?');
     expect(manyItems.issues[100].message).toContain('found 10000 issues');
     expect(manyItems.quotedCount).toBe(fullList.quotedCount);
+  });
+
+  /** Counts the calls of a method during one call of the validator. */
+  function validateAndCount(
+    calls: { mock: { calls: unknown[] }; mockRestore: () => void },
+    body: unknown[],
+    options: Options,
+  ) {
+    try {
+      return { issues: validate({ body }, options).issues, count: calls.mock.calls.length };
+    } finally {
+      calls.mockRestore();
+    }
+  }
+
+  it.each<[string, (count: number, hasFault: boolean) => unknown[]]>([
+    [
+      'wrong first values',
+      (count, hasFault) => {
+        return [
+          inputWith(
+            'tags',
+            Array.from({ length: count }, () => (hasFault ? 5 : 'a')),
+          ),
+        ];
+      },
+    ],
+    [
+      'layouts with a wrong number of children',
+      (count, hasFault) => {
+        return Array.from({ length: count }, (_unused, index) => ({
+          ...layoutWith(hasFault ? 'split' : 'grid', 1),
+          uid: `box${index}`,
+        }));
+      },
+    ],
+  ])('builds no text of a message after the list is full, for %s', (_name, bodyOf) => {
+    const options = { catalog: VALUE_CATALOG };
+    // The first call with a catalog also checks the catalog.
+    validate({ body: [] }, options);
+    /** Counts the texts that only the messages quote. The names of the widgets are quoted too. */
+    const validateBody = (count: number) => {
+      const quote = () => vi.spyOn(JSON, 'stringify');
+      const wrong = validateAndCount(quote(), bodyOf(count, true), options);
+      const right = validateAndCount(quote(), bodyOf(count, false), options);
+      expect(right.issues).toEqual([]);
+      return { issues: wrong.issues, quotedCount: wrong.count - right.count };
+    };
+
+    const fullList = validateBody(101);
+    const manyFaults = validateBody(3000);
+
+    expect(fullList.quotedCount).toBeGreaterThanOrEqual(100);
+    expect(manyFaults.issues).toHaveLength(101);
+    expect(manyFaults.issues[100].message).toContain('found 3000 issues');
+    expect(manyFaults.quotedCount).toBe(fullList.quotedCount);
+  });
+
+  it('builds no list of the allowed origins after the list of issues is full', () => {
+    const options = { catalog: IMAGE_CATALOG, imageOrigins: IMAGE_ORIGINS };
+    validate({ body: [] }, options);
+    const validateImages = (count: number) => {
+      const photo = 'https://a.example.com/1.png';
+      const body = [avatars({ people: Array.from({ length: count }, () => ({ photo })) })];
+      return validateAndCount(vi.spyOn(Array.prototype, 'join'), body, options);
+    };
+
+    const fullList = validateImages(101);
+    const manyFaults = validateImages(3000);
+
+    expect(fullList.count).toBeGreaterThanOrEqual(100);
+    expect(manyFaults.issues).toHaveLength(101);
+    expect(manyFaults.issues[100].message).toContain('found 3000 issues');
+    expect(manyFaults.count).toBe(fullList.count);
+  });
+
+  it('does not copy a long key for each image below it', () => {
+    const catalog: AppCatalog = {
+      album: {
+        kind: 'display',
+        events: [],
+        props: {
+          photos: {
+            additionalProperties: { type: 'array', items: { type: 'string', format: 'image-url' } },
+          },
+        },
+      },
+    };
+    const photos = Array.from({ length: 5000 }, () => 'https://a.example.com/1.png');
+    const props = { photos: { ['a'.repeat(1_000_000)]: photos } };
+    const start = performance.now();
+
+    const { issues } = validatePageBody(
+      { body: [{ kind: 'display', type: 'album', props }] },
+      { catalog, imageOrigins: [] },
+    );
+
+    expect(performance.now() - start).toBeLessThan(2000);
+    // The path of the first issue fills the list.
+    expect(issues).toHaveLength(2);
+    expect(issues[1].message).toContain('found 5000 issues');
+  });
+
+  it('reads an image one time when two branches of a union lead to it at each level', () => {
+    let tree: object = { photo: 'https://a.example.com/1.png' };
+    // With two reads at each level, this value would need 2 ** 40 reads.
+    for (let level = 0; level < 40; level += 1) {
+      tree = { nodes: [tree] };
+    }
+
+    const { issues } = validate(
+      { body: [avatars({ tree })] },
+      { catalog: IMAGE_CATALOG, imageOrigins: [] },
+    );
+
+    expect(issues.map((found) => found.path)).toEqual([
+      `/body/0/props/tree${'/nodes/0'.repeat(40)}/photo`,
+    ]);
   });
 
   it('does not copy a long key for each wrong value below it', () => {
@@ -3958,17 +4887,17 @@ describe('validatePageBody, for an option with a fault', () => {
     [
       'a key that is near the name of an option',
       { allowedWidget: ['button'] },
-      '- at "/allowedWidget": Unknown key "allowedWidget" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, scopeRoots. Did you mean "allowedWidgets"?',
+      '- at "/allowedWidget": Unknown key "allowedWidget" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, imageOrigins, scopeRoots. Did you mean "allowedWidgets"?',
     ],
     [
       'a key that is near no name of an option',
       { strict: true },
-      '- at "/strict": Unknown key "strict" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, scopeRoots.',
+      '- at "/strict": Unknown key "strict" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, imageOrigins, scopeRoots.',
     ],
     [
       'an unknown key that has no value',
       { hostEvent: undefined },
-      '- at "/hostEvent": Unknown key "hostEvent" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, scopeRoots. Did you mean "hostEvents"?',
+      '- at "/hostEvent": Unknown key "hostEvent" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, imageOrigins, scopeRoots. Did you mean "hostEvents"?',
     ],
   ])('throws for the options with %s', (_name, otherKeys, fault) => {
     const options = otherKeys as unknown as Options;
@@ -3991,7 +4920,7 @@ describe('validatePageBody, for an option with a fault', () => {
     const options = { requests: {} } as unknown as Options;
 
     expect(() => validate({ body: [] }, options)).toThrow(
-      '- at "/requests": Unknown key "requests" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, scopeRoots.',
+      '- at "/requests": Unknown key "requests" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, imageOrigins, scopeRoots.',
     );
   });
 
@@ -4009,8 +4938,8 @@ describe('validatePageBody, for an option with a fault', () => {
     expect((thrown as TypeError).message).toBe(
       [
         'Invalid options of validatePageBody.',
-        '- at "/allowedWidget": Unknown key "allowedWidget" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, scopeRoots. Did you mean "allowedWidgets"?',
-        '- at "/hostEvent": Unknown key "hostEvent" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, scopeRoots. Did you mean "hostEvents"?',
+        '- at "/allowedWidget": Unknown key "allowedWidget" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, imageOrigins, scopeRoots. Did you mean "allowedWidgets"?',
+        '- at "/hostEvent": Unknown key "hostEvent" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, imageOrigins, scopeRoots. Did you mean "hostEvents"?',
       ].join('\n'),
     );
   });
@@ -4028,7 +4957,7 @@ describe('validatePageBody, for an option with a fault', () => {
     expect(thrown).toBeInstanceOf(TypeError);
     expect((thrown as TypeError).message).toBe(
       'Invalid options of validatePageBody.\n' +
-        '- at "/catalogue": Unknown key "catalogue" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, scopeRoots. Did you mean "catalog"?',
+        '- at "/catalogue": Unknown key "catalogue" on the options. Allowed keys: catalog, allowedWidgets, hostEvents, validators, functions, imageOrigins, scopeRoots. Did you mean "catalog"?',
     );
   });
 

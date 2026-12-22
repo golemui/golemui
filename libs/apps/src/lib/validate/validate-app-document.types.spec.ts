@@ -29,6 +29,7 @@ describe('the options of validateAppDocument', () => {
           }[];
         };
       };
+      imageOrigins?: readonly string[];
       scopeRoots?: never;
     }>();
   });
@@ -72,6 +73,13 @@ describe('the options of validateAppDocument', () => {
       catalog,
       requests: { 'customers.get': { args: schema } },
     });
+  });
+
+  it('accept a list of image origins that is read-only', () => {
+    const imageOrigins = ['https://cdn.example.com'] as const;
+
+    accept<ValidateAppDocumentOptions>({ catalog, imageOrigins });
+    accept<ValidatePageBodyOptions>({ catalog, imageOrigins });
   });
 
   it('accept requests and validator types that are read-only', () => {
