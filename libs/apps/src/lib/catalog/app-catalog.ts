@@ -20,6 +20,7 @@ type AppPropConstant = string | number | boolean | null;
  * - A count, such as `minLength` or `maxItems`, that is not a whole number of 0 or more.
  * - A `pattern` that is not a regular expression with the flag `u`.
  * - A `$ref` to a shape that `$defs` of the entry does not have.
+ * - A `format` on a shape with no `type` `string`, or with `array` or `object` beside it.
  * - A named shape that leads back to itself through `$ref` and `anyOf` alone. A shape that
  *   contains itself through `items` or `properties` is valid.
  *
@@ -59,6 +60,10 @@ export type AppPropShape = {
    * What a text means. `image-url` is the address of an image that the widget loads. The format
    * refuses no text. With the option `imageOrigins`, the validator checks the scheme and the server
    * of the address.
+   *
+   * The format stands on the shape of the text itself: a shape with the `type` `string`, or with a
+   * list of types that has `string`, no `array` and no `object`. JSON Schema does not have this
+   * format. Ajv needs the option `formats: { 'image-url': true }` for it.
    *
    * @example
    * // Each person of an avatar group has a photo.

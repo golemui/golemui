@@ -449,7 +449,7 @@ describe('decodeCatalog', () => {
 
   describe('a shape', () => {
     it('accepts the format of the address of an image, and refuses each other one', () => {
-      expect(issuesOfShape({ format: 'image-url' })).toStrictEqual([]);
+      expect(issuesOfShape({ type: 'string', format: 'image-url' })).toStrictEqual([]);
       const start = 'Invalid value of "format" on a shape: expected one of "image-url"';
       expect(issuesOfShape({ format: 'uri' })).toStrictEqual([
         issue('INVALID_VALUE', '/x/props/zoom/format', `${start}, got the string "uri".`),
@@ -463,6 +463,46 @@ describe('decodeCatalog', () => {
       ]);
       expect(issuesOfShape({ format: true })).toStrictEqual([
         issue('INVALID_TYPE', '/x/props/zoom/format', `${start}, got the boolean true.`),
+      ]);
+    });
+
+    it('accepts the format on a text that can also be null or a number', () => {
+      const types = ['string', 'null', 'number'];
+
+      expect(issuesOfShape({ type: types, format: 'image-url' })).toStrictEqual([]);
+    });
+
+    it.each([
+      ['a list', { type: 'array', items: { type: 'string' } }, 'the type "array"'],
+      ['a text or a list', { type: ['string', 'array'] }, 'the types "string", "array"'],
+      ['a text or an object', { type: ['string', 'object'] }, 'the types "string", "object"'],
+      ['a number', { type: 'number' }, 'the type "number"'],
+      ['a union', { anyOf: [{ type: 'string' }, { type: 'object' }] }, 'a shape with no "type"'],
+      ['a reference', { $ref: '#/$defs/address' }, 'a shape with no "type"'],
+      ['every value', {}, 'a shape with no "type"'],
+    ])('reports the format on the shape of %s', (_name, shape, got) => {
+      const namedShapes = { address: { type: 'string' } };
+      const message = `Invalid "format" on a shape: expected it only on a shape with the type "string", and with no type "array" and no type "object" beside it, got ${got}. Write the format on the shape of the text itself, such as the shape in "items", the shape of a key, or one branch of "anyOf".`;
+
+      expect(issuesOfShape({ ...shape, format: 'image-url' }, namedShapes)).toStrictEqual([
+        issue('INVALID_VALUE', '/x/props/zoom/format', message),
+      ]);
+    });
+
+    it('reports the format at each place of a shape, in a first value and in a named shape', () => {
+      const wrong = { format: 'image-url' };
+      const entry = {
+        kind: 'input',
+        events: [],
+        props: { photos: { type: 'array', items: { properties: { photo: wrong } } } },
+        defaultValue: { anyOf: [wrong, { type: 'null' }] },
+        $defs: { photo: { additionalProperties: wrong } },
+      };
+
+      expect(issuesOfEntry(entry).map((found) => found.path)).toEqual([
+        '/x/props/photos/items/properties/photo/format',
+        '/x/defaultValue/anyOf/0/format',
+        '/x/$defs/photo/additionalProperties/format',
       ]);
     });
 
