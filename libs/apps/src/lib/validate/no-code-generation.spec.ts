@@ -70,6 +70,8 @@ describe('the entry @golemui/apps/validator without runtime code generation', ()
         ['INVALID_EXPRESSION', '/body/1/props/template/children/0/label/params/count'],
         ['INVALID_EXPRESSION', '/body/1/props/template/children/0/include/when'],
       ]);
+      // The rule itself is right. Only its text for one row is too large.
+      expect(wrongResult.issues.at(-1)?.message).toContain('a form reads a row by its index');
       // The child process gives the same results as a process that allows code generation.
       expect(report.results).toEqual(
         report.pageBodies.map((pageBody) =>
