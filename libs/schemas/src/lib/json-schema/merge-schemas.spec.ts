@@ -138,4 +138,16 @@ describe('mergeSchemaParts', () => {
     expect(first).toEqual({ properties: { a: { type: 'string' } }, required: ['a'] });
     expect(second).toEqual({ properties: { b: { type: 'string' } }, required: ['b'] });
   });
+
+  it('keeps a property whose name every object has', () => {
+    const merged = merge(
+      { properties: { a: { type: 'string' } } },
+      { properties: { toString: { type: 'string' } } },
+    );
+
+    expect(merged.schema['properties']).toEqual({
+      a: { type: 'string' },
+      toString: { type: 'string' },
+    });
+  });
 });
