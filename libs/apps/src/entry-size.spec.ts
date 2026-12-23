@@ -13,6 +13,7 @@ const LIBRARY_DIRECTORY = join(__dirname, '..');
 const ENTRY_LIMITS: Record<string, number> = {
   '.': 8 * 1024,
   './validator': 52 * 1024,
+  './operations': 56 * 1024,
 };
 
 /** The keys of `exports` in `package.json` that hold code. The other entries are JSON files. */
