@@ -4,43 +4,34 @@ import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
-type EntryLimit = {
-  /** The name that a host imports. */
-  entry: string;
-  /** The source file of the entry, below the folder of the package. */
-  sourceFile: string;
-  /** The most bytes that a browser downloads for the entry: minified, with gzip. */
-  gzipLimit: number;
-};
-
 const LIBRARY_DIRECTORY = join(__dirname, '..');
 
-// Each limit leaves space above the size of the entry for small changes. A change that goes over it
-// makes the entry smaller, or raises the limit and gives the reason in its pull request.
-const ENTRY_LIMITS: EntryLimit[] = [
-  { entry: '@golemui/apps', sourceFile: 'src/index.ts', gzipLimit: 8 * 1024 },
-  { entry: '@golemui/apps/validator', sourceFile: 'src/validator.ts', gzipLimit: 52 * 1024 },
-];
+// The most bytes of each entry in a browser: bundled from source, minified, with gzip. The keys are
+// the keys of `exports` in `package.json`. Each limit leaves space above the size of the entry for
+// small changes. A change that goes over it must make the entry smaller, or raise the limit and
+// give the reason in its pull request.
+const ENTRY_LIMITS: Record<string, number> = {
+  '.': 8 * 1024,
+  './validator': 52 * 1024,
+};
 
-/** The names of the entries of `package.json` that hold code. The other entries are JSON files. */
+/** The keys of `exports` in `package.json` that hold code. The other entries are JSON files. */
 function codeEntries(): string[] {
-  const manifest: { name: string; exports: Record<string, unknown> } = JSON.parse(
+  const manifest: { exports: Record<string, unknown> } = JSON.parse(
     readFileSync(join(LIBRARY_DIRECTORY, 'package.json'), 'utf8'),
   );
-  return Object.keys(manifest.exports)
-    .filter((path) => !path.endsWith('.json'))
-    .map((path) => posix.join(manifest.name, path));
+  return Object.keys(manifest.exports).filter((entry) => !entry.endsWith('.json'));
 }
 
-/** Bundles a source file with everything that it imports, as the build of a web page does. */
-async function sizeInBrowser(
-  sourceFile: string,
-): Promise<{ minifiedBytes: number; gzipBytes: number }> {
+/** Bundles an entry with everything that it imports, as the build of a web page does. */
+async function sizeInBrowser(entry: string): Promise<{ minifiedBytes: number; gzipBytes: number }> {
+  // The source file has the name of the entry: `./validator` is `src/validator.ts`.
+  const sourceFile = entry === '.' ? 'index.ts' : `${entry}.ts`;
   const result = await build({
-    entryPoints: [join(LIBRARY_DIRECTORY, sourceFile)],
+    entryPoints: [join(LIBRARY_DIRECTORY, 'src', sourceFile)],
     bundle: true,
     minify: true,
-    // The build fails for an import of a Node module, because nothing is external.
+    // An import of a module such as `node:fs` fails the build, because nothing is external.
     platform: 'browser',
     format: 'esm',
     target: 'es2022',
@@ -57,15 +48,21 @@ async function sizeInBrowser(
 }
 
 describe('the size of the entries of @golemui/apps in a browser', () => {
-  it('checks each entry with code', () => {
-    expect(ENTRY_LIMITS.map((limit) => limit.entry)).toEqual(codeEntries());
+  it('has a limit for each entry with code', () => {
+    expect(Object.keys(ENTRY_LIMITS).sort()).toEqual(codeEntries().sort());
   });
 
-  it.each(ENTRY_LIMITS)('$entry is not larger than its limit', async (limit) => {
-    const { minifiedBytes, gzipBytes } = await sizeInBrowser(limit.sourceFile);
-    const size = `${limit.entry}: ${minifiedBytes} bytes minified, ${gzipBytes} bytes with gzip, limit ${limit.gzipLimit}`;
+  const entries = Object.entries(ENTRY_LIMITS).map(([entry, limit]) => ({
+    name: posix.join('@golemui/apps', entry),
+    entry,
+    limit,
+  }));
+
+  it.each(entries)('$name is not larger than its limit', async ({ name, entry, limit }) => {
+    const { minifiedBytes, gzipBytes } = await sizeInBrowser(entry);
+    const size = `${name}: ${minifiedBytes} bytes minified, ${gzipBytes} bytes with gzip, limit ${limit}`;
     console.info(size);
 
-    expect(gzipBytes, size).toBeLessThanOrEqual(limit.gzipLimit);
+    expect(gzipBytes, size).toBeLessThanOrEqual(limit);
   });
 });
