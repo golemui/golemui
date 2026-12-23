@@ -351,9 +351,10 @@ describe('gui-table', () => {
     it('ignores the repeats of a key held down', () => {
       mountPickable();
 
-      row(1).trigger('keydown', { key: 'Enter', repeat: true });
+      // `force` sends the key to the row, as the focus does, and not to the cell at its center.
+      row(1).trigger('keydown', { key: 'Enter', repeat: true, force: true });
       expectPicked([]);
-      row(1).trigger('keydown', { key: 'Enter' });
+      row(1).trigger('keydown', { key: 'Enter', force: true });
       expectPicked([1]);
     });
 

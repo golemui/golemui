@@ -220,7 +220,8 @@ export const runTableComponentTests = (baseMountFn: MountComponentFn) => {
         const formEvent = mountOrders({ click: 'openOrder' });
 
         row(0).should('have.attr', 'tabindex', '0').click();
-        row(1).trigger('keydown', { key: 'Enter' });
+        // `force` sends the key to the row, as the focus does, and not to the cell at its center.
+        row(1).trigger('keydown', { key: 'Enter', force: true });
 
         cy.get('@formEvent').should(() => {
           const details = eventsNamed(formEvent, 'openOrder').map((event) => event.detail);
@@ -263,7 +264,8 @@ export const runTableComponentTests = (baseMountFn: MountComponentFn) => {
         const formEvent = mountOrders({ click: 'openOrder' }, []);
 
         text(table('orders').find('tbody td'), 'None');
-        row(0).should('not.have.attr', 'tabindex').click();
+        row(0).should('not.have.attr', 'tabindex');
+        row(0).click();
         cy.get('@formEvent').should(() =>
           expect(eventsNamed(formEvent, 'openOrder')).to.have.length(0),
         );
