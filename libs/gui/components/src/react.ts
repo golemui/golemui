@@ -105,7 +105,7 @@ import {
 } from './lib/components/range-slider.js';
 import { GuiSlider as GuiSliderElement, GuiSliderEvents } from './lib/components/slider.js';
 import { GuiSpinner as GuiSpinnerElement } from './lib/components/spinner.js';
-import { GuiTable as GuiTableElement } from './lib/components/table.js';
+import { GuiTable as GuiTableElement, GuiTableEvents } from './lib/components/table.js';
 import { GuiRating as GuiRatingElement, GuiRatingEvents } from './lib/components/rating.js';
 import {
   GuiRangeCalendar as GuiRangeCalendarElement,
@@ -390,7 +390,7 @@ export const GuiRangeSlider = wrap('gui-range-slider', GuiRangeSliderElement, Gu
 export const GuiRating = wrap('gui-rating', GuiRatingElement, GuiRatingEvents);
 export const GuiSlider = wrap('gui-slider', GuiSliderElement, GuiSliderEvents);
 export const GuiSpinner = wrap('gui-spinner', GuiSpinnerElement);
-export const GuiTable = wrap('gui-table', GuiTableElement);
+export const GuiTable = wrap('gui-table', GuiTableElement, GuiTableEvents);
 export const GuiRangeCalendar = wrap(
   'gui-range-calendar',
   GuiRangeCalendarElement,

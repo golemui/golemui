@@ -8,6 +8,7 @@
       "uid": "ordersTable",
       "kind": "display",
       "type": "table",
+      "on": { "click": "orderPicked" },
       "props": {
         "caption": "Open orders",
         "columns": [

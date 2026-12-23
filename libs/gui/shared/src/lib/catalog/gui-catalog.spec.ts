@@ -253,7 +253,7 @@ describe('the catalog of the gui widgets', () => {
   describe('the events of an entry', () => {
     const typesThatFilter = ['dropdown', 'multiDropdown'];
     const layoutsThatChange = ['accordion', 'sidebar', 'tabs'];
-    const displaysThatClick = ['chart'];
+    const displaysThatClick = ['chart', 'table'];
 
     it('are load, change and blur for an input', () => {
       for (const widgetType of inputWidgets) {
@@ -283,7 +283,7 @@ describe('the catalog of the gui widgets', () => {
       }
     });
 
-    it('are click for chart', () => {
+    it('are click for chart and table', () => {
       for (const widgetType of displaysThatClick) {
         expect(entryOf(widgetType).events, widgetType).toEqual(['click']);
       }

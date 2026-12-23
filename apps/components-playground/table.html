@@ -6,7 +6,7 @@
     <title>Table · GolemUI Components playground</title>
     <link rel="stylesheet" href="/src/styles.scss" />
   </head>
-  <body>
+  <body data-pg-events="gui-select">
     <main class="pg-main">
       <section class="pg-section">
         <h1>gui-table</h1>
@@ -93,6 +93,46 @@
             </table>
           </gui-table>
         </div>
+      </section>
+
+      <section class="pg-section">
+        <h2>Rows the user can pick</h2>
+        <p>
+          The page gives the element the data of the rows. Tab enters the table at one row, the
+          arrows, Home and End move from row to row, and Enter, Space or a click picks one. A drag
+          that selects text picks nothing.
+        </p>
+        <gui-table id="pickable">
+          <table>
+            <caption>
+              Open orders
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Order</th>
+                <th scope="col">Customer</th>
+                <th scope="col" class="gui-table__cell--end">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>A-1042</td>
+                <td>Ada Lovelace</td>
+                <td class="gui-table__cell--end">1,280.50</td>
+              </tr>
+              <tr>
+                <td>A-1043</td>
+                <td>Grace Hopper</td>
+                <td class="gui-table__cell--end">310.00</td>
+              </tr>
+              <tr>
+                <td>A-1044</td>
+                <td>Alan Turing</td>
+                <td class="gui-table__cell--end">95.20</td>
+              </tr>
+            </tbody>
+          </table>
+        </gui-table>
       </section>
 
       <section class="pg-section">

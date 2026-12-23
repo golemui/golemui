@@ -141,7 +141,7 @@ export {
 } from './lib/utils/layout-ids.js';
 export { repeaterIndexSuffix } from './lib/utils/repeater.js';
 export { imageClasses, typographyClasses, typographyTag } from './lib/utils/content.js';
-export { tableCellClass, tableCellText } from './lib/utils/table.js';
+export { pickableRows, tableCellClass, tableCellText } from './lib/utils/table.js';
 export { findRepeaterRowFocus, focusAfterRowRemoval } from './lib/utils/repeater-focus.js';
 export type { RepeaterRowFocus } from './lib/utils/repeater-focus.js';
 export {

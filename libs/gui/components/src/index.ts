@@ -95,7 +95,7 @@ export { GuiRating, GuiRatingEvents } from './lib/components/rating.js';
 export { GuiSlider, GuiSliderEvents } from './lib/components/slider.js';
 export type { GuiSliderMark, GuiSliderRange, GuiSliderValuePlacement } from './lib/utils/slider.js';
 export { GuiSpinner } from './lib/components/spinner.js';
-export { GuiTable } from './lib/components/table.js';
+export { GuiTable, GuiTableEvents } from './lib/components/table.js';
 export {
   GuiMultiRangeCalendar,
   GuiMultiRangeCalendarEvents,

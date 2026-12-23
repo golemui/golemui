@@ -41,6 +41,21 @@ gui-table {
     th {
       @include gui-content-table-header;
     }
+
+    // The rows the user can pick: the element gives them a tabindex.
+    > tbody > tr[tabindex] {
+      cursor: pointer;
+
+      &:hover {
+        background-color: var(--gui-bg-surface-hover);
+      }
+
+      // Inside the row: the region would cut a ring around it.
+      &:focus-visible {
+        outline: 2px solid var(--gui-border-focus);
+        outline-offset: -2px;
+      }
+    }
   }
 
   @each $align in start, center, end {
