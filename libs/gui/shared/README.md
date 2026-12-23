@@ -8,6 +8,19 @@
 npm install @golemui/gui-shared
 ```
 
+npm and pnpm also install the peer dependencies of this package. Yarn does not, so name them:
+
+```bash
+yarn add @golemui/gui-shared @golemui/core @golemui/gui-components @golemui/gui-validators lit rxjs zod
+```
+
+A TypeScript app that imports `guiCatalog` from `@golemui/gui-shared/catalog` loses the type of this
+constant when it does not install `@golemui/apps`:
+
+```bash
+npm install @golemui/gui-shared @golemui/apps
+```
+
 ## Documentation
 
 - Website: https://golemui.com
