@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AppIssue } from '@golemui/apps';
+import type { AppDocument, AppIssue, JsonValue } from '@golemui/apps';
 import { decodeAppDocument } from '@golemui/apps';
+import type { AppOperation } from '@golemui/apps/operations';
+import { applyOperations } from '@golemui/apps/operations';
 import type { ValidateAppDocumentOptions } from '@golemui/apps/validator';
 import { validateAppDocument } from '@golemui/apps/validator';
 import { describe, expect, it } from 'vitest';
@@ -32,6 +34,9 @@ type ExampleApp = {
 
 // `@golemui/apps` holds the examples and knows no widget set, so this spec reads them by path.
 const FIXTURES_DIRECTORY = join(__dirname, '../../../../../apps/src/lib/fixtures/valid');
+
+// The test applies thousands of batches for one app, and a computer of a CI service can be slow.
+const EVERY_PLACE_TIMEOUT = 60_000;
 
 const ID_ARGS = {
   type: 'object',
@@ -164,9 +169,40 @@ function replaceAt(document: JsonObject, pointer: string, value: unknown): void 
   parent[lastKey] = value;
 }
 
-function validateExample(document: JsonObject, host: HostDeclarations) {
+function optionsFor(host: HostDeclarations): ValidateAppDocumentOptions {
   // The examples must pass for a host that allows images of no other server.
-  return validateAppDocument(document, { catalog: guiCatalog, imageOrigins: [], ...host });
+  return { catalog: guiCatalog, imageOrigins: [], ...host };
+}
+
+function validateExample(document: JsonObject, host: HostDeclarations) {
+  return validateAppDocument(document, optionsFor(host));
+}
+
+/** The JSON Pointer of each place of a value with the value there. The keys need no escape. */
+function placesIn(value: JsonValue, pointer = ''): [pointer: string, value: JsonValue][] {
+  const isContainer = typeof value === 'object' && value !== null;
+  const inside = isContainer ? Object.entries(value) : [];
+  return [
+    [pointer, value],
+    ...inside.flatMap(([key, child]) => placesIn(child, `${pointer}/${key}`)),
+  ];
+}
+
+/** The operations that the test applies at one place, with each kind one time or more. */
+function operationsAt(pointer: string, value: JsonValue): AppOperation[] {
+  const newPlace = Array.isArray(value) ? `${pointer}/-` : `${pointer}/newKey`;
+  return [
+    { op: 'test', path: pointer, value },
+    { op: 'test', path: pointer, value: 'other text' },
+    { op: 'remove', path: pointer },
+    { op: 'replace', path: pointer, value: null },
+    { op: 'replace', path: pointer, value: 'text' },
+    { op: 'add', path: newPlace, value: 'text' },
+    { op: 'copy', from: pointer, path: newPlace },
+    Array.isArray(value)
+      ? { op: 'move', from: `${pointer}/0`, path: newPlace }
+      : { op: 'move', from: pointer, path: '/pages/newPage' },
+  ];
 }
 
 /** Each card of a value, at each depth. */
@@ -206,6 +242,33 @@ describe('the example apps of @golemui/apps with guiCatalog', () => {
       expect(result.ok).toBe(false);
       expect(result.issues.map((issue) => [issue.code, issue.path])).toEqual(mistake.issues);
     });
+
+    it(
+      'stays valid after each accepted operation at each of its places',
+      () => {
+        const acceptedOperations = new Set<string>();
+        const refusedOperations = new Set<string>();
+        const document = readExample(name) as AppDocument;
+        const operations = placesIn(document as JsonValue).flatMap(([pointer, value]) =>
+          operationsAt(pointer, value),
+        );
+
+        for (const operation of operations) {
+          const result = applyOperations(document, [operation], optionsFor(host));
+          (result.ok ? acceptedOperations : refusedOperations).add(operation.op);
+          if (result.ok) {
+            const isValid = validateExample(result.value, host).ok;
+            expect(isValid, JSON.stringify(operation)).toBe(true);
+          }
+        }
+
+        expect(document).toEqual(readExample(name));
+        const operationNames = ['add', 'copy', 'move', 'remove', 'replace', 'test'];
+        expect([...acceptedOperations].sort()).toEqual(operationNames);
+        expect([...refusedOperations].sort()).toEqual(operationNames);
+      },
+      EVERY_PLACE_TIMEOUT,
+    );
   });
 
   // A card does not render a child that none of its regions names. The catalog cannot express that
