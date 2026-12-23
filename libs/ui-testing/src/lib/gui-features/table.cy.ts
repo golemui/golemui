@@ -260,6 +260,31 @@ export const runTableComponentTests = (baseMountFn: MountComponentFn) => {
         );
       });
 
+      it('keeps the focus in the table when a state leaves it with fewer rows', () => {
+        mountFn({
+          localization: identityTranslator('en-US'),
+          formDef: defineForm({
+            states: { closed: "$form.view === 'closed'" },
+            form: [
+              { uid: 'view', kind: 'input', type: 'textinput', path: 'view' },
+              {
+                uid: 'orders',
+                kind: 'display',
+                type: 'table',
+                on: { click: 'openOrder' },
+                props: { caption: 'Open orders', columns, rows, 'rows.closed': [rows[0]] },
+              },
+            ],
+          }),
+        });
+
+        row(1).focus();
+        // The value changes with no focus in the input, as an answer of a server does.
+        cy.get('[data-cy="view_textinput"]').invoke('val', 'closed').trigger('input');
+        table('orders').find('tbody tr').should('have.length', 1);
+        row(0).should('have.focus').and('have.attr', 'tabindex', '0');
+      });
+
       it('sends nothing from the row that says the table is empty', () => {
         const formEvent = mountOrders({ click: 'openOrder' }, []);
 
