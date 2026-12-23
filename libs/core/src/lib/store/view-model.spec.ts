@@ -641,6 +641,33 @@ describe('createWidgetViewModelReader', () => {
     expect(secondRowAfter.widget?.props?.['text']).toBe('Row 2: 9');
   });
 
+  it('keeps the view model of an input when a change of a validator does not change its widget', () => {
+    const reduce = makeReducer();
+    const read = createWidgetViewModelReader();
+    const before = drive([
+      init({
+        states: { company: 'true', export: 'true' },
+        form: [
+          {
+            uid: 'code',
+            kind: 'input',
+            type: 'textinput',
+            path: 'code',
+            'validator.company': { pattern: '{{ $form.prefix }}' },
+            'validator.export': { pattern: '-' },
+          },
+        ],
+      }),
+      setData({ prefix: 'ES' }),
+    ]);
+    const viewModel = read(before, 'code');
+
+    const after = reduce(before, setWidgetData('prefix', 'FR'));
+
+    expect(calculatedOf(after, 'code')).not.toBe(calculatedOf(before, 'code'));
+    expect(read(after, 'code')).toBe(viewModel);
+  });
+
   it('keeps the view model of a layout when a widget below it gets a new computed widget', () => {
     const reduce = makeReducer();
     const formDef = {

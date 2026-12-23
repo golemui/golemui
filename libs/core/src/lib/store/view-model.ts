@@ -9,7 +9,7 @@ import {
 } from '../instances/widget-instance.js';
 import { type DotPath, type Uid, type ValidationStatus } from '../shared.js';
 import { get } from '../utils/object.js';
-import { type DerivedWidget, type State } from './model.js';
+import { type State } from './model.js';
 
 /**
  * One render-ready snapshot of everything a widget component needs from the store, so a binding
@@ -181,7 +181,7 @@ type CacheEntry = {
  * model.
  */
 type Slices = [
-  derived: DerivedWidget<FormWidget<string>> | undefined,
+  widget: FormWidget<string> | undefined,
   lang: string,
   value: unknown,
   validation: State['validations'][DotPath] | undefined,
@@ -202,7 +202,8 @@ function collectSlices(state: State, instance: WidgetInstance | undefined): Slic
   const path = instance?.path;
   const { errors } = state.instances;
   return [
-    instance?.calculated,
+    // Not `calculated`: it is also a new object when only a validator that no widget shows changed.
+    instance?.calculated?.current,
     state.lang,
     path === undefined ? undefined : get(state.data, path),
     path !== undefined && state.touched ? statusOf(state.validations, path) : null,
@@ -245,14 +246,14 @@ function listsTheSameRows(cached: CacheEntry, slices: Slices): boolean {
   if (!onlyRowInstancesChanged) {
     return false;
   }
-  const [derived, , value, , , , , , rowInstances] = slices;
+  const [widget, , value, , , , , , rowInstances] = slices;
   const rows = cached.viewModel.rows;
-  return rowsInValue(derived?.current, value, rowInstances, rows) === rows;
+  return rowsInValue(widget, value, rowInstances, rows) === rows;
 }
 
 function buildViewModel(uid: Uid, slices: Slices, cached: CacheEntry | undefined): WidgetViewModel {
   const [
-    derived,
+    widget,
     lang,
     value,
     validation,
@@ -264,7 +265,7 @@ function buildViewModel(uid: Uid, slices: Slices, cached: CacheEntry | undefined
     widgetError,
   ] = slices;
 
-  const derivedChanged = cached === undefined || !Object.is(cached.slices[0], derived);
+  const widgetChanged = cached === undefined || !Object.is(cached.slices[0], widget);
   const valueChanged = cached === undefined || !Object.is(cached.slices[2], value);
   const rowInstancesChanged = cached === undefined || !Object.is(cached.slices[8], rowInstances);
   const validationChanged =
@@ -272,17 +273,15 @@ function buildViewModel(uid: Uid, slices: Slices, cached: CacheEntry | undefined
     !Object.is(cached.slices[3], validation) ||
     !Object.is(cached.slices[4], injectedValidation);
 
-  const current = derived?.current;
-
   return {
     uid,
-    widget: current,
+    widget,
     widgetError,
     // The same computed widget gives the same list, so this needs no cache.
-    children: childrenOf(current),
+    children: childrenOf(widget),
     rows:
-      derivedChanged || valueChanged || rowInstancesChanged
-        ? rowsInValue(current, value, rowInstances, cached?.viewModel.rows)
+      widgetChanged || valueChanged || rowInstancesChanged
+        ? rowsInValue(widget, value, rowInstances, cached?.viewModel.rows)
         : (cached as CacheEntry).viewModel.rows,
     lang,
     value,
