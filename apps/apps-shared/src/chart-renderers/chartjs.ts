@@ -10,7 +10,13 @@
  * const config = { formDef, dependencies: { charts: chartJsRenderer } };
  * ```
  */
-import type { ChartContext, ChartHandle, ChartRenderer, ChartSpec } from '@golemui/gui-components';
+import type {
+  ChartContext,
+  ChartHandle,
+  ChartPick,
+  ChartRenderer,
+  ChartSpec,
+} from '@golemui/gui-components';
 import { Chart, registerables, type ChartConfiguration } from 'chart.js';
 import { color } from 'chart.js/helpers';
 
@@ -158,7 +164,7 @@ function toCartesianConfig(
 }
 
 /** The row and the series of the point, bar or slice under the pointer. */
-function pick(event: unknown, chart: Chart, spec: ChartSpec) {
+function pick(event: unknown, chart: Chart, spec: ChartSpec): ChartPick | undefined {
   // One point, the nearest, even on a line where the pointer is not on it. A pie and a bar need
   // the pointer on them.
   const [picked] = chart.getElementsAtEventForMode(
@@ -171,10 +177,10 @@ function pick(event: unknown, chart: Chart, spec: ChartSpec) {
   if (spec.chartType === 'pie') {
     const slice = toSlices(spec)[picked.index];
     const series = spec.series[0];
-    return slice && series ? { row: slice.row, series } : undefined;
+    return slice && series ? { index: slice.row, key: series.key } : undefined;
   }
   const series = spec.series[picked.datasetIndex];
-  return series ? { row: picked.index, series } : undefined;
+  return series ? { index: picked.index, key: series.key } : undefined;
 }
 
 export const chartJsRenderer: ChartRenderer = {
@@ -193,12 +199,7 @@ export const chartJsRenderer: ChartRenderer = {
           ...config.options,
           onClick: (event, _elements, chart) => {
             const picked = pick(event, chart, current.spec);
-            if (!picked) return;
-            current.context.onSelect({
-              row: picked.row,
-              seriesKey: picked.series.key,
-              value: current.spec.rows[picked.row]?.[picked.series.key],
-            });
+            if (picked) current.context.onSelect(picked);
           },
         },
       } as ChartConfiguration);

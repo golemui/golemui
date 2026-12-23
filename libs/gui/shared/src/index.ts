@@ -12,6 +12,7 @@ export type { GuiFormInitConfig } from './lib/form-init-config.js';
 export type {
   ChartContext,
   ChartHandle,
+  ChartPick,
   ChartRenderer,
   ChartSelectDetail,
   ChartSpec,
@@ -19,6 +20,7 @@ export type {
   FileItem,
   FileStatus,
   MarkdownParser,
+  RowPickDetail,
   SanitizedHtml,
   UploadService,
 } from './lib/shared.js';

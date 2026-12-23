@@ -84,9 +84,9 @@ function toBaseOptions(element: HTMLElement, spec: ChartSpec, context: ChartCont
       seriesNodeClick: (event: { yKey?: unknown; angleKey?: unknown; datum: unknown }) => {
         const picked = event.yKey ?? event.angleKey;
         const key = typeof picked === 'string' ? picked : undefined;
-        const row = rowIndex.get(event.datum as ChartSpec['rows'][number]);
-        if (key === undefined || row === undefined) return;
-        context.onSelect({ row, seriesKey: key, value: spec.rows[row]?.[key] });
+        const index = rowIndex.get(event.datum as ChartSpec['rows'][number]);
+        if (key === undefined || index === undefined) return;
+        context.onSelect({ index, key });
       },
     },
   };

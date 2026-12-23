@@ -4,12 +4,14 @@ import type { ChartRenderer, MarkdownParser, UploadService } from '@golemui/gui-
 export type {
   ChartContext,
   ChartHandle,
+  ChartPick,
   ChartRenderer,
   ChartSelectDetail,
   ChartSpec,
   FileItem,
   FileStatus,
   MarkdownParser,
+  RowPickDetail,
   SanitizedHtml,
   UploadService,
 } from '@golemui/gui-components';

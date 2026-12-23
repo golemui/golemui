@@ -35,9 +35,7 @@ const fakeRenderer = (): FakeRenderer => {
         point.type = 'button';
         point.dataset['point'] = `${index}-${series.key}`;
         point.textContent = `${series.name} ${String(row[spec.x])}: ${String(row[series.key])}`;
-        point.addEventListener('click', () =>
-          context.onSelect({ row: index, seriesKey: series.key, value: row[series.key] }),
-        );
+        point.addEventListener('click', () => context.onSelect({ index, key: series.key }));
       }
     });
   };
@@ -186,9 +184,9 @@ export const runChartComponentTests = (baseMountFn: MountComponentFn) => {
         const events = eventsNamed(formEvent, 'pickChannel');
         expect(events).to.have.length(1);
         expect(events[0].detail).to.deep.equal({
-          row: 1,
-          seriesKey: 'sales',
-          value: 31,
+          row: { channel: 'Shops', sales: 31 },
+          index: 1,
+          key: 'sales',
         } satisfies ChartSelectDetail);
       });
     });
@@ -278,9 +276,9 @@ export const runChartComponentTests = (baseMountFn: MountComponentFn) => {
         const events = eventsNamed(formEvent, 'pickQuarter');
         expect(events).to.have.length(1);
         expect(events[0].detail).to.deep.equal({
-          row: 1,
-          seriesKey: 'y2026',
-          value: 21,
+          row: { quarter: 'Q2', y2025: 18, y2026: 21 },
+          index: 1,
+          key: 'y2026',
         } satisfies ChartSelectDetail);
       });
     });

@@ -1510,7 +1510,9 @@ A display widget keeps `on` with one event name, `click`, also with a state suff
 display widget sends it when its component calls a click function: `onClick()` with no detail, or
 `emitClick(detail)`, of the hook in React and Vue and of the adapter in Lit and Angular. The
 form event names the display as rule 39 says, with no `path`. The event of a display never
-validates the form, also with `validateOn: 'eager'`. The GolemUI display widgets send no event.
+validates the form, also with `validateOn: 'eager'`. Of the GolemUI display widgets, only `chart`
+sends an event. Its detail is `{ row, index, key }`: the object of `rows` that the user picked, its
+position in `rows` from 0, and the key of the series.
 
 - Scenario: a custom list of customers opens a customer when the user clicks a row. The host gets
   the event and the key of the row, and the inputs of the form show no new error.
