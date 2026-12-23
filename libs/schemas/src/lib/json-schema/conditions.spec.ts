@@ -47,6 +47,10 @@ describe('compileCondition', () => {
     expect(expressionOf({ properties: { x: schema }, required: ['x'] })).toBe(expression);
   });
 
+  it('tests the presence of a required name that every object has', () => {
+    expect(expressionOf({ required: ['toString'] })).toBe('$form.toString !== undefined');
+  });
+
   it('compiles required names without a property schema as presence tests', () => {
     expect(expressionOf({ required: ['card', 'cvc'] })).toBe(
       '$form.card !== undefined && $form.cvc !== undefined',

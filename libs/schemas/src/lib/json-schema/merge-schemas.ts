@@ -1,3 +1,4 @@
+import { hasOwnKey } from './own-key.js';
 import { type JsonSchema, type JsonType } from './types.js';
 
 /** One schema taking part in a merge. `allowedTypes` is `undefined` when it allows any type. */
@@ -149,6 +150,30 @@ function intersectTypes(
   return intersection.length > 0 ? intersection : CONFLICT;
 }
 
+/**
+ * The one of two limits that a value must pass to pass both: the higher lower bound, or the lower
+ * upper bound.
+ *
+ * @param keyword - The name of the limit, such as `maxLength`.
+ * @param first - One value of the limit.
+ * @param second - The other value of the limit.
+ * @returns The stricter value. `undefined` when the keyword is no bound, or when one of the values is
+ *   no number.
+ */
+export function stricterLimit(
+  keyword: string,
+  first: unknown,
+  second: unknown,
+): number | undefined {
+  if (typeof first !== 'number' || typeof second !== 'number') {
+    return undefined;
+  }
+  if (LOWER_BOUNDS.has(keyword)) {
+    return Math.max(first, second);
+  }
+  return UPPER_BOUNDS.has(keyword) ? Math.min(first, second) : undefined;
+}
+
 function combineKeyword(
   keyword: string,
   existing: unknown,
@@ -158,13 +183,9 @@ function combineKeyword(
   if (jsonEqual(existing, value)) {
     return existing;
   }
-  if (typeof existing === 'number' && typeof value === 'number') {
-    if (LOWER_BOUNDS.has(keyword)) {
-      return Math.max(existing, value);
-    }
-    if (UPPER_BOUNDS.has(keyword)) {
-      return Math.min(existing, value);
-    }
+  const limit = stricterLimit(keyword, existing, value);
+  if (limit !== undefined) {
+    return limit;
   }
   if (keyword === 'required' && Array.isArray(existing) && Array.isArray(value)) {
     return [...existing, ...value.filter((name) => !existing.includes(name))];
@@ -197,7 +218,9 @@ function mergeSubschemaMaps(
 ): Record<string, unknown> {
   const merged = { ...existing };
   for (const [name, subschema] of Object.entries(added)) {
-    merged[name] = name in merged ? allOfWrapper(merged[name], subschema, pointers) : subschema;
+    merged[name] = hasOwnKey(merged, name)
+      ? allOfWrapper(merged[name], subschema, pointers)
+      : subschema;
   }
   return merged;
 }

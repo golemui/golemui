@@ -177,7 +177,7 @@ describe('the compiled fields of a widget', () => {
       expect(baseValueOf(compiled.coreFields, 'validator').kind).toBe('translation');
     });
 
-    it('reads the flag of the condition for a disabled or readonly rule with when', () => {
+    it('compiles the condition of a disabled or readonly rule with when', () => {
       const compiled = widgetOf(
         compile({
           form: [
@@ -187,13 +187,15 @@ describe('the compiled fields of a widget', () => {
         'name',
       );
 
-      expect(baseValueOf(compiled.coreFields, 'disabled')).toEqual({
+      expect(baseValueOf(compiled.coreFields, 'disabled')).toMatchObject({
         kind: 'flag',
         flag: 'disabled',
+        condition: { source: '$form.locked' },
       });
-      expect(baseValueOf(compiled.coreFields, 'readonly')).toEqual({
+      expect(baseValueOf(compiled.coreFields, 'readonly')).toMatchObject({
         kind: 'flag',
         flag: 'readonly',
+        condition: { source: '$form.sent' },
       });
     });
 
@@ -683,9 +685,9 @@ describe('the compiled fields of a widget', () => {
   });
 
   describe('state suffixes', () => {
-    const states = { on: 'true', longer: 'true', b: 'true', a: 'true' };
+    const states = { 'on:deep': 'true', on: 'true', longer: 'true', b: 'true', a: 'true' };
 
-    it('lists the value of each declared state, the longest state name first, and then the value without a suffix', () => {
+    it('lists the value of each declared state, the most parts first and then the last declared first, and then the value without a suffix', () => {
       const compiled = widgetOf(
         compile({
           states,
@@ -694,6 +696,7 @@ describe('the compiled fields of a widget', () => {
               label: 'base',
               'label.a': 'A',
               'label.on': 'ON',
+              'label.on:deep': 'ON_DEEP',
               'label.b': 'B',
               'label.longer': 'LONGER',
             }),
@@ -702,17 +705,18 @@ describe('the compiled fields of a widget', () => {
         'name',
       );
 
-      // `b` is declared before `a`, so it comes first among the names of one length.
+      // `a` is declared last, so it comes first among the names with one part.
       expect(statesOf(fieldOf(compiled.coreFields, 'label'))).toEqual([
+        'on:deep',
+        'a',
+        'b',
         'longer',
         'on',
-        'b',
-        'a',
         undefined,
       ]);
       expect(fieldOf(compiled.coreFields, 'label').candidates[0].value).toEqual({
         kind: 'constant',
-        value: 'LONGER',
+        value: 'ON_DEEP',
       });
     });
 
@@ -754,7 +758,7 @@ describe('the compiled fields of a widget', () => {
       ]);
     });
 
-    it('reads the flag of the condition without a suffix for a suffixed when rule', () => {
+    it('compiles the condition of a suffixed when rule', () => {
       const compiled = widgetOf(
         compile({
           states,
@@ -763,12 +767,12 @@ describe('the compiled fields of a widget', () => {
         'name',
       );
 
-      expect(fieldOf(compiled.coreFields, 'disabled').candidates).toEqual([
-        { state: 'a', value: { kind: 'flag', flag: 'disabled' } },
+      const disabled = fieldOf(compiled.coreFields, 'disabled');
+      expect(disabled.candidates).toMatchObject([
+        { state: 'a', value: { kind: 'flag', flag: 'disabled', condition: { source: '$form.x' } } },
         { state: undefined, value: { kind: 'constant', value: false } },
       ]);
-      // Only the rule without a suffix is a condition.
-      expect(compiled.conditions).toEqual({});
+      expect(compiled.conditions).toEqual({ disabled });
     });
   });
 

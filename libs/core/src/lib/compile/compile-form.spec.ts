@@ -3,7 +3,14 @@ import { formDefDecoder } from '../form';
 import { ExpressionRejectedError } from '../utils/justin';
 import { ROW_INDEXES_SCOPE_KEY } from './compile-expression';
 import { compileForm } from './compile-form';
-import { type CompiledForm, type CompiledWidget, pathInRow } from './compiled-form';
+import {
+  type CompiledExpression,
+  type CompiledField,
+  type CompiledForm,
+  type CompiledWidget,
+  pathInRow,
+  pickCandidate,
+} from './compiled-form';
 
 /**
  * The compiled form of a definition: its widgets, the paths of its inputs, the rows of its
@@ -37,6 +44,12 @@ const allWidgets = (widget: CompiledWidget | undefined): CompiledWidget[] => {
     ...widget.children.flatMap(allWidgets),
     ...allWidgets(widget.repeater?.rowLayout),
   ];
+};
+
+/** The condition of the key without a state suffix. */
+const baseConditionOf = (field: CompiledField | undefined): CompiledExpression | undefined => {
+  const value = field === undefined ? undefined : pickCandidate(field, new Set()).value;
+  return value?.kind === 'flag' ? value.condition : undefined;
 };
 
 const widgetOf = (compiled: CompiledForm, uid: string): CompiledWidget => {
@@ -326,11 +339,11 @@ describe('compileForm', () => {
       const sources = [
         include !== undefined && 'when' in include ? include.when.source : undefined,
         exclude !== undefined && 'when' in exclude ? exclude.when.source : undefined,
-        disabled?.source,
-        readonly?.source,
+        baseConditionOf(disabled)?.source,
+        baseConditionOf(readonly)?.source,
       ];
       expect(sources).toEqual(['$form.show', '$form.hide', '$form.locked', '$form.sent']);
-      expect(disabled?.evaluate({ $form: { locked: true } })).toBe(true);
+      expect(baseConditionOf(disabled)?.evaluate({ $form: { locked: true } })).toBe(true);
     });
 
     it('compiles the disabled rule of an action', () => {
@@ -340,7 +353,8 @@ describe('compileForm', () => {
         ],
       });
 
-      expect(widgetOf(compiled, 'save').conditions.disabled?.source).toBe('$formIsInvalid');
+      const { disabled } = widgetOf(compiled, 'save').conditions;
+      expect(baseConditionOf(disabled)?.source).toBe('$formIsInvalid');
     });
 
     it.each(['display', 'layout'])('has no disabled rule for a %s widget', (kind) => {
@@ -374,7 +388,7 @@ describe('compileForm', () => {
       });
       const $form = { users: [{ locked: false }, { locked: true }] };
 
-      const disabled = widgetOf(compiled, 'name').conditions.disabled;
+      const disabled = baseConditionOf(widgetOf(compiled, 'name').conditions.disabled);
 
       expect(disabled?.source).toBe('$form.users.items.locked');
       expect(disabled?.evaluate({ $form, [ROW_INDEXES_SCOPE_KEY]: [0] })).toBe(false);

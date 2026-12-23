@@ -139,7 +139,13 @@ export function normalizeNode(
   delete own.schema['allOf'];
   if (Array.isArray(allOf)) {
     const nodes = allOf.map((branch, index) => {
-      const branchPointer = appendPointer(pointer, 'allOf', index);
+      // The converter also joins schemas of different places in an `allOf` of its own. Each of them
+      // has the pointer of its place in the input.
+      const pointerInInput =
+        branch !== null && typeof branch === 'object'
+          ? environment.pointers.get(branch)
+          : undefined;
+      const branchPointer = pointerInInput ?? appendPointer(pointer, 'allOf', index);
       const node = normalizeNode(branch, branchPointer, refTrail, environment, parentRefs);
       if (node !== undefined) {
         addPart(node, branchPointer);

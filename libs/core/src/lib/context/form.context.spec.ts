@@ -336,7 +336,7 @@ describe('FormContext.emitEvent', () => {
       emitFrom('click', 'save');
 
       expect(events.map((event) => event.name)).toEqual(['onA', 'onBB']);
-      // The calculated widget holds the handler of the longest state name only.
+      // The calculated widget holds only the handler of the state that is declared later.
       // An event is still sent for every active state that has a handler.
       const calculated = calculatedOf(context.store.getState(), 'save')
         .current as ActionWidget<string>;

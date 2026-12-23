@@ -1,4 +1,5 @@
 import { equalsAny, literal, type LiteralValue } from './expressions.js';
+import { hasOwnKey } from './own-key.js';
 
 /**
  * An `if` schema written as a reactive expression, or the keyword that has no expression
@@ -100,7 +101,7 @@ function objectTests(
     }
   }
   for (const name of required) {
-    if (!(name in properties)) {
+    if (!hasOwnKey(properties, name)) {
       tests.push(`${reference([...basePath, name])} !== undefined`);
     }
   }

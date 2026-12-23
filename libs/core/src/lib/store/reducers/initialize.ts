@@ -427,8 +427,11 @@ function warnAboutExpressions(
         ? conditions.exclude.when
         : undefined,
     );
-    collect(conditions.disabled);
-    collect(conditions.readonly);
+    for (const field of [conditions.disabled, conditions.readonly]) {
+      for (const { value } of field?.candidates ?? []) {
+        collect(value.kind === 'flag' ? value.condition : undefined);
+      }
+    }
   });
   forEachCompiledWidget(compiled.root, (widget) => {
     if (!isReported(widget)) {

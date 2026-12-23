@@ -84,7 +84,7 @@ const fakePreset = (overrides: Partial<Preset> = {}): Preset => {
     },
     validator: (node) => {
       const validator: Record<string, unknown> = node.required ? { required: true } : {};
-      for (const keyword of ['pattern', 'maxLength']) {
+      for (const keyword of ['pattern', 'minLength', 'maxLength']) {
         if (keyword in node.schema) {
           validator[keyword] = node.schema[keyword];
         }
@@ -1097,23 +1097,504 @@ describe('fromJsonSchema: conditionals', () => {
     expect(result.formDefinition.form[2]['validator.required01']).toEqual({ required: true });
   });
 
-  it('applies only the first condition when two add constraints to one field', () => {
-    const result = convert(
+  describe('several conditions that constrain one field', () => {
+    /** The schema of `code`, with a text `a`, `b` and `c` for the conditions. */
+    const withConditions = (allOf: unknown[], code: Record<string, unknown> = {}) =>
       objectOf(
-        { a: { type: 'string' }, b: { type: 'string' }, code: { type: 'string' } },
         {
-          allOf: [
+          a: { type: 'string' },
+          b: { type: 'string' },
+          c: { type: 'string' },
+          code: { type: 'string', ...code },
+        },
+        { allOf },
+      );
+
+    it('writes one state and one validator for each condition, each with the rules of the field', () => {
+      const result = convert(
+        withConditions(
+          [
             { if: { required: ['a'] }, then: { properties: { code: { pattern: '^a' } } } },
             { if: { required: ['b'] }, then: { properties: { code: { maxLength: 3 } } } },
+          ],
+          { minLength: 1 },
+        ),
+      );
+
+      expect(result.formDefinition.states).toEqual({
+        if01: '$form.a !== undefined',
+        if02: '$form.b !== undefined',
+      });
+      expect(result.formDefinition.form[3]).toEqual(
+        input('code', {
+          label: 'Code',
+          validator: { minLength: 1 },
+          'validator.if01': { minLength: 1, pattern: '^a' },
+          'validator.if02': { minLength: 1, maxLength: 3 },
+        }),
+      );
+      expect(result.diagnostics).toEqual([]);
+    });
+
+    it('joins the constraints of two conditionals with the same condition into one validator', () => {
+      const result = convert(
+        withConditions([
+          { if: { required: ['a'] }, then: { properties: { code: { minLength: 2 } } } },
+          { if: { required: ['a'] }, then: { properties: { code: { maxLength: 3 } } } },
+          { if: { required: ['a'] }, then: { required: ['code'] } },
+        ]),
+      );
+
+      expect(result.formDefinition.states).toEqual({ if01: '$form.a !== undefined' });
+      expect(result.formDefinition.form[3]).toEqual(
+        input('code', {
+          label: 'Code',
+          'validator.if01': { required: true, minLength: 2, maxLength: 3 },
+        }),
+      );
+      expect(result.diagnostics).toEqual([]);
+    });
+
+    it('joins only the conditions that add nothing but required', () => {
+      const result = convert(
+        withConditions([
+          { if: { required: ['a'] }, then: { required: ['code'] } },
+          { if: { required: ['b'] }, then: { properties: { code: { maxLength: 3 } } } },
+          { if: { required: ['c'] }, then: { required: ['code'] } },
+        ]),
+      );
+
+      expect(result.formDefinition.states).toEqual({
+        required01: '($form.a !== undefined) || ($form.c !== undefined)',
+        if01: '$form.b !== undefined',
+      });
+      expect(result.formDefinition.form[3]).toEqual(
+        input('code', {
+          label: 'Code',
+          'validator.required01': { required: true },
+          'validator.if01': { maxLength: 3 },
+        }),
+      );
+      expect(result.diagnostics).toEqual([]);
+    });
+
+    it('applies every branch of two conditionals with then and else', () => {
+      const result = convert(
+        withConditions([
+          {
+            if: { required: ['a'] },
+            then: { properties: { code: { minLength: 1 } } },
+            else: { properties: { code: { minLength: 2 } } },
+          },
+          {
+            if: { required: ['b'] },
+            then: { properties: { code: { maxLength: 8 } } },
+            else: { properties: { code: { maxLength: 9 } } },
+          },
+        ]),
+      );
+
+      expect(result.formDefinition.form[3]).toEqual(
+        input('code', {
+          label: 'Code',
+          'validator.if01': { minLength: 1 },
+          'validator.if02': { minLength: 2 },
+          'validator.if03': { maxLength: 8 },
+          'validator.if04': { maxLength: 9 },
+        }),
+      );
+      expect(result.diagnostics).toEqual([]);
+    });
+  });
+
+  it('keeps the first of two patterns that one condition adds, and reports the other one', () => {
+    const result = convert(
+      objectOf(
+        { a: { type: 'string' }, code: { type: 'string' } },
+        {
+          allOf: [
+            { if: { required: ['a'] }, then: { properties: { code: { pattern: '^x' } } } },
+            { if: { required: ['a'] }, then: { properties: { code: { pattern: 'y$' } } } },
           ],
         },
       ),
     );
 
-    expect(Object.keys(result.formDefinition.form[2])).toContain('validator.if01');
-    expect(Object.keys(result.formDefinition.form[2])).not.toContain('validator.if02');
+    expect(result.formDefinition.form[1]['validator.if01']).toEqual({ pattern: '^x' });
     expect(result.diagnostics).toEqual([
-      expect.objectContaining({ severity: 'warning', code: 'overlay-limit', path: 'code' }),
+      expect.objectContaining({
+        code: 'allof-conflict',
+        path: 'code',
+        pointer: '/allOf/1/then/properties/code',
+      }),
+    ]);
+  });
+
+  it('points at each branch that disagrees with the field', () => {
+    const result = convert(
+      objectOf(
+        { a: { type: 'string' }, b: { type: 'string' }, code: { type: 'string', pattern: '^E' } },
+        {
+          allOf: [
+            { if: { required: ['a'] }, then: { properties: { code: { pattern: '^x' } } } },
+            { if: { required: ['b'] }, then: { properties: { code: { pattern: 'y$' } } } },
+          ],
+        },
+      ),
+    );
+
+    expect(result.diagnostics.map(({ code, pointer }) => [code, pointer])).toEqual([
+      ['allof-conflict', '/allOf/0/then/properties/code'],
+      ['allof-conflict', '/allOf/1/then/properties/code'],
+    ]);
+  });
+
+  describe('a field whose validator is set by an option, a hint or a rule', () => {
+    const schemaWith = (code: JsonSchema = {}, branch: JsonSchema = { maxLength: 30 }) =>
+      objectOf(
+        {
+          a: { type: 'string' },
+          b: { type: 'string' },
+          code: { type: 'string', minLength: 1, ...code },
+        },
+        {
+          allOf: [
+            { if: { required: ['a'] }, then: { required: ['code'] } },
+            { if: { required: ['b'] }, then: { properties: { code: branch } } },
+          ],
+        },
+      );
+    const validator = { pattern: '^ES', messages: { pattern: 'Starts with ES' } };
+
+    it.each([
+      ['a path override', {}, { overrides: { code: { validator } } }],
+      ['the vendor keyword', { 'x-golemui': { validator } }, {}],
+      ['a declarative rule', {}, { rules: [{ match: { $name: 'code' }, validator }] }],
+    ])('has the rules of %s in each state validator', (_, code, options) => {
+      const result = convert(schemaWith(code), options);
+
+      expect(result.formDefinition.form[2]).toEqual(
+        input('code', {
+          label: 'Code',
+          validator,
+          'validator.if01': { ...validator, required: true },
+          'validator.if02': { ...validator, maxLength: 30 },
+        }),
+      );
+      expect(result.diagnostics).toEqual([]);
+    });
+
+    it.each([
+      [{ maxLength: 20 }, { maxLength: 30 }, { maxLength: 20 }],
+      [{ maxLength: 40 }, { maxLength: 30 }, { maxLength: 30 }],
+      [{ minLength: 5 }, { minLength: 3 }, { minLength: 5 }],
+      [{ minLength: 2 }, { minLength: 3 }, { minLength: 3 }],
+    ])('has the stricter limit of %j and the condition %j', (own, branch, expected) => {
+      const result = convert(schemaWith({}, branch), { overrides: { code: { validator: own } } });
+
+      expect(result.formDefinition.form[2]['validator.if02']).toEqual(expected);
+      expect(result.diagnostics).toEqual([]);
+    });
+
+    it('requires a value under the condition, also when the option does not', () => {
+      const result = convert(schemaWith(), {
+        overrides: { code: { validator: { required: false } } },
+      });
+
+      expect(result.formDefinition.form[2]['validator.if01']).toEqual({ required: true });
+    });
+
+    it('adds the limit of the condition when the option has the limit null', () => {
+      const result = convert(schemaWith(), {
+        overrides: { code: { validator: { maxLength: null } } },
+      });
+
+      expect(result.formDefinition.form[2]['validator.if02']).toEqual({ maxLength: 30 });
+    });
+
+    it('has the rules of the property when the widget is built without a validator', () => {
+      const result = convert(schemaWith(), { overrides: { code: { widget: 'textarea' } } });
+
+      expect(result.formDefinition.form[2]).toEqual(
+        input('code', {
+          type: 'textarea',
+          label: 'Code',
+          'validator.if01': { required: true, minLength: 1 },
+          'validator.if02': { minLength: 1, maxLength: 30 },
+        }),
+      );
+      expect(result.diagnostics).toEqual([]);
+    });
+
+    it('adds the rules of the condition when the property has no rule of its own', () => {
+      const schema = objectOf(
+        { b: { type: 'string' }, code: { type: 'string' } },
+        { if: { required: ['b'] }, then: { properties: { code: { maxLength: 30 } } } },
+      );
+      const result = convert(schema, { overrides: { code: { validator } } });
+
+      expect(result.formDefinition.form[1]['validator.if01']).toEqual({
+        ...validator,
+        maxLength: 30,
+      });
+    });
+
+    it('joins two validators with the same type', () => {
+      const preset = fakePreset({
+        validator: (node) => ({ type: node.type, maxLength: node.schema['maxLength'] }),
+      });
+      const result = convert(schemaWith(), {
+        preset,
+        overrides: { code: { validator: { type: 'string', pattern: '^ES' } } },
+      });
+
+      expect(result.formDefinition.form[2]['validator.if02']).toEqual({
+        type: 'string',
+        pattern: '^ES',
+        maxLength: 30,
+      });
+      expect(result.diagnostics).toEqual([]);
+    });
+
+    it('keeps a limit that is a text with an expression, and reports the one of the condition', () => {
+      const own = { maxLength: '{{ $form.limit }}' };
+      const result = convert(schemaWith(), { overrides: { code: { validator: own } } });
+
+      expect(result.formDefinition.form[2]['validator.if02']).toEqual(own);
+      expect(codesOf(result.diagnostics)).toEqual(['overlay-limit']);
+    });
+
+    it('keeps the rule of the option when a condition has another value, and reports it', () => {
+      const result = convert(schemaWith({}, { pattern: '[0-9]$' }), {
+        overrides: { code: { validator } },
+      });
+
+      expect(result.formDefinition.form[2]['validator.if02']).toEqual(validator);
+      expect(result.diagnostics).toEqual([
+        {
+          severity: 'warning',
+          code: 'overlay-limit',
+          message:
+            'The validator that is set for `code` and a condition have a different `pattern`. The one of the condition is not applied.',
+          path: 'code',
+          pointer: '/properties/code',
+        },
+      ]);
+    });
+
+    it.each([
+      ['a text with an expression', '{{ $form.rules }}' as const],
+      ['another type', { type: 'custom', digits: true }],
+    ])('writes no state validator for %s, and reports it one time', (_, own) => {
+      const result = convert(schemaWith(), { overrides: { code: { validator: own } } });
+
+      expect(result.formDefinition.states).toBeUndefined();
+      expect(result.formDefinition.form[2]).toEqual(
+        input('code', { label: 'Code', validator: own }),
+      );
+      expect(result.diagnostics).toEqual([
+        {
+          severity: 'warning',
+          code: 'overlay-limit',
+          message:
+            'The validator that is set for `code` cannot be joined with the constraints of a condition, so they are not applied.',
+          path: 'code',
+          pointer: '/properties/code',
+        },
+      ]);
+    });
+  });
+
+  describe('a condition on the property that chooses the branch of a union', () => {
+    const branchOf = (method: string) => ({
+      type: 'object',
+      properties: { method: { const: method } },
+      required: ['method'],
+    });
+    const union = {
+      oneOf: [branchOf('card'), branchOf('iban')],
+      allOf: [
+        { if: { required: ['a'] }, then: { properties: { method: { maxLength: 4 } } } },
+        { if: { required: ['b'] }, then: { properties: { method: { minLength: 4 } } } },
+      ],
+    };
+    const texts = { a: { type: 'string' }, b: { type: 'string' } };
+
+    it.each([
+      ['next to the union', { method: { type: 'string' } }],
+      ['only in the branches', {}],
+    ])('keeps the selector required when it is declared %s', (_, declared) => {
+      const result = convert(objectOf({ ...texts, ...declared }, union));
+
+      expect(result.formDefinition.form.slice(2, -1)).toEqual([
+        {
+          kind: 'input',
+          type: 'choice',
+          path: 'method',
+          label: 'Method',
+          validator: { required: true },
+          'validator.if01': { required: true, maxLength: 4 },
+          'validator.if02': { required: true, minLength: 4 },
+          props: {
+            options: [
+              { label: 'Card', value: 'card' },
+              { label: 'Iban', value: 'iban' },
+            ],
+          },
+        },
+      ]);
+      expect(result.diagnostics).toEqual([]);
+    });
+  });
+
+  it.each([
+    ['with a discriminator', { const: 'card' }, { const: 'iban' }],
+    ['without a discriminator', { type: 'string' }, { type: 'string' }],
+  ])('applies a condition to a field next to a union %s', (_, first, second) => {
+    const branchOf = (method: JsonSchema) => ({ type: 'object', properties: { method } });
+    const result = convert(
+      objectOf(
+        { a: { type: 'string' }, code: { type: 'string' } },
+        {
+          oneOf: [branchOf(first), branchOf(second)],
+          if: { required: ['a'] },
+          then: { required: ['code'] },
+        },
+      ),
+    );
+
+    expect(result.formDefinition.form[1]).toEqual(
+      input('code', { label: 'Code', 'validator.if01': { required: true } }),
+    );
+  });
+
+  it('builds no selector when the schema has more nodes than maxNodes', () => {
+    const branchOf = (method: string) => ({
+      type: 'object',
+      properties: { method: { const: method } },
+    });
+    const result = convert(
+      objectOf({ a: { type: 'string' } }, { oneOf: [branchOf('card'), branchOf('iban')] }),
+      { maxNodes: 1 },
+    );
+
+    expect(result.formDefinition.form.map((widget) => widget.path)).toEqual(['a', undefined]);
+    expect(codesOf(result.diagnostics)).toEqual(['max-nodes']);
+  });
+
+  it('gives one warning for a required field when the if has no expression', () => {
+    const result = convert(
+      objectOf(
+        { a: { type: 'string' } },
+        { if: { properties: { a: { pattern: '^x' } } }, then: { required: ['x'] } },
+      ),
+    );
+
+    expect(codesOf(result.diagnostics)).toEqual(['if-unsupported']);
+  });
+
+  it('reports a branch that forbids a field, and applies the other conditions', () => {
+    const result = convert(
+      objectOf(
+        { a: { type: 'string' }, b: { type: 'string' }, code: { type: 'string' } },
+        {
+          allOf: [
+            { if: { required: ['a'] }, then: { properties: { code: false } } },
+            { if: { required: ['b'] }, then: { properties: { code: { pattern: '^x' } } } },
+          ],
+        },
+      ),
+    );
+
+    expect(result.formDefinition.states).toEqual({ if01: '$form.b !== undefined' });
+    expect(result.formDefinition.form[2]['validator.if01']).toEqual({ pattern: '^x' });
+    expect(result.diagnostics).toEqual([
+      {
+        severity: 'warning',
+        code: 'overlay-limit',
+        message:
+          'A condition forbids `code`. The form cannot check that a field has no value, so it does not apply this.',
+        path: 'code',
+        pointer: '/properties/code',
+      },
+    ]);
+  });
+
+  it.each([
+    ['another branch defines', { x: { type: 'string' } }],
+    ['nothing defines', {}],
+  ])('reports a required field that %s', (_, properties) => {
+    const result = convert(
+      objectOf(
+        { a: { type: 'string' }, b: { type: 'string' } },
+        {
+          allOf: [
+            { if: { required: ['a'] }, then: { properties } },
+            { if: { required: ['b'] }, then: { required: ['x'] } },
+          ],
+        },
+      ),
+    );
+
+    expect(result.diagnostics).toEqual([
+      {
+        severity: 'warning',
+        code: 'overlay-limit',
+        message:
+          'A condition makes `x` required, but `x` is not declared next to the condition, so the form does not require it.',
+        path: 'x',
+        pointer: '/allOf/1/then',
+      },
+    ]);
+  });
+
+  it('makes a field required whose name every object has', () => {
+    const result = convert(
+      objectOf(
+        { a: { type: 'string' }, toString: { type: 'string' } },
+        { if: { required: ['a'] }, then: { required: ['toString'] } },
+      ),
+    );
+
+    expect(result.formDefinition.form[1]).toEqual(
+      input('toString', { label: 'To String', 'validator.if01': { required: true } }),
+    );
+  });
+
+  it('writes a state only when a validator uses it', () => {
+    const result = convert(
+      objectOf(
+        {
+          a: { type: 'string' },
+          b: { type: 'string' },
+          c: { type: 'string' },
+          address: objectOf({ city: { type: 'string' } }),
+          code: { type: 'string' },
+        },
+        {
+          allOf: [
+            { if: { required: ['a'] }, then: { required: ['address'] } },
+            { if: { required: ['b'] }, then: { properties: { code: { title: 'Code' } } } },
+            { if: { required: ['c'] }, then: { required: ['code'] } },
+          ],
+        },
+      ),
+    );
+
+    expect(result.formDefinition.states).toEqual({ if01: '$form.c !== undefined' });
+    expect(result.formDefinition.form[4]).toHaveProperty(['validator.if01'], { required: true });
+  });
+
+  it('reports the constraints of a field that is not built as one input', () => {
+    const result = convert(
+      objectOf(
+        { a: { type: 'string' }, address: objectOf({ city: { type: 'string' } }) },
+        { if: { required: ['a'] }, then: { required: ['address'] } },
+      ),
+    );
+
+    expect(result.diagnostics).toEqual([
+      expect.objectContaining({ severity: 'warning', code: 'overlay-limit', path: 'address' }),
     ]);
   });
 

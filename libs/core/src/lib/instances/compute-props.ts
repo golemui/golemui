@@ -10,6 +10,7 @@ import {
   type CompiledValue,
   type CompiledWidget,
   type ExpressionScope,
+  pickCandidate,
 } from '../compile/compiled-form.js';
 import { errorCodes, errorMessage } from '../errors.js';
 import { type FormWidget, isLayoutWidget } from '../form-widget.js';
@@ -19,7 +20,7 @@ import { type DerivedWidget } from '../store/model.js';
 import { isSameComputedValue } from '../store/reducers/utils.js';
 import { type ExpressionPolicy } from '../utils/check-expression.js';
 import { ExpressionRejectedError } from '../utils/justin.js';
-import { forbiddenPathSegmentIssue, get, set, setOwnKey } from '../utils/object.js';
+import { forbiddenPathSegmentIssue, get, isPlainObject, set, setOwnKey } from '../utils/object.js';
 import { forgetKeptResults, keepResult, keptResultOf, NO_KEPT_RESULT } from './kept-results.js';
 import { scopeOfRow } from './row-scope.js';
 import {
@@ -325,6 +326,8 @@ type Computation = {
   previous: Values;
   current: Values;
   hasChanged: boolean;
+  /** See `validators` of {@link DerivedWidget}. */
+  validators: readonly unknown[] | undefined;
 };
 
 /**
@@ -346,6 +349,7 @@ function computeWidget(
     previous: (instance.calculated?.current ?? {}) as Values,
     current: {},
     hasChanged: false,
+    validators: undefined,
   };
   const { source } = instance;
   const { current, previous } = computation;
@@ -358,6 +362,12 @@ function computeWidget(
   try {
     for (const field of widget.coreFields) {
       fieldName = field.key;
+      // Two states can have a value only when there are three candidates. Few fields have them,
+      // so the comparison of the name runs for few fields.
+      if (field.candidates.length > 2 && field.key === 'validator') {
+        writeValidatorOfStates(field, computation);
+        continue;
+      }
       const value = resolve(pickCandidate(field, context.activeStates).value, computation);
       writeValue(computation, current, previous, field.key, value);
     }
@@ -370,10 +380,16 @@ function computeWidget(
     computeChildren(computation);
   }
 
-  if (!computation.hasChanged && instance.calculated !== undefined) {
-    return instance.calculated;
+  const { validators } = computation;
+  const before = computation.hasChanged ? undefined : instance.calculated;
+  if (before !== undefined && before.validators === validators) {
+    return before;
   }
-  return { source, current: current as FormWidget<string> };
+  // When only the list of the validators changed, the widget that is rendered keeps its object.
+  const widgetNow = before?.current ?? (current as FormWidget<string>);
+  return validators === undefined
+    ? { source, current: widgetNow }
+    : { source, current: widgetNow, validators };
 }
 
 /**
@@ -400,15 +416,135 @@ function writeValue(
   computation.hasChanged = true;
 }
 
-/** The candidates are in the order in which they are tried, and the last one has no state. */
-function pickCandidate(field: CompiledField, activeStates: ReadonlySet<string>): CompiledCandidate {
-  const { candidates } = field;
+// -----------------------------------------------------------------------------
+// The validators of two or more active states
+// -----------------------------------------------------------------------------
+
+/** Writes the field `validator` of an input that has a validator for two or more states. */
+function writeValidatorOfStates(field: CompiledField, computation: Computation): void {
+  const { instance, current, previous } = computation;
+  const validator = resolveValidatorsOfStates(field, computation);
+  const wasOnlyShown = instance.calculated?.validators !== undefined;
+  if (wasOnlyShown && computation.validators === undefined) {
+    // From now on this validator checks the value. The previous object was joined for the widget
+    // alone, and it can miss a part of the validator, so it is not kept, also when it is equal.
+    current[field.key] = validator;
+    computation.hasChanged = true;
+    return;
+  }
+  writeValue(computation, current, previous, field.key, validator);
+}
+
+/**
+ * Resolves the field `validator` of an input that has a validator for two or more states. All the
+ * validators that apply check the value, so two or more of them go into the list of the
+ * computation.
+ *
+ * @returns The validator that the widget shows.
+ */
+function resolveValidatorsOfStates(field: CompiledField, computation: Computation): unknown {
+  const applying = validatorsThatApply(field, computation.context.activeStates);
+  if (applying.length === 1) {
+    return resolve(applying[0].value, computation);
+  }
+  // A state with `null` turns the validation off, and it adds nothing to another state.
+  const validators = applying.map(({ value }) => resolve(value, computation)).filter(Boolean);
+  if (validators.length < 2) {
+    return validators[0] ?? null;
+  }
+  const validatorsBefore = computation.instance.calculated?.validators;
+  if (validatorsBefore !== undefined && isSameComputedValue(validatorsBefore, validators)) {
+    computation.validators = validatorsBefore;
+    // The same validators give the same object, and to make it again costs time.
+    return computation.previous['validator'];
+  }
+  computation.validators = validators;
+  return shownValidatorOf(validators);
+}
+
+/**
+ * The validator of a state replaces the ones of its parent states and the one without a state
+ * suffix. The validators of the other active states apply too.
+ */
+function validatorsThatApply(
+  { candidates }: CompiledField,
+  activeStates: ReadonlySet<string>,
+): CompiledCandidate[] {
+  const applying: CompiledCandidate[] = [];
   for (const candidate of candidates) {
-    if (candidate.state !== undefined && activeStates.has(candidate.state)) {
-      return candidate;
+    const { state } = candidate;
+    if (state === undefined || !activeStates.has(state)) {
+      continue;
+    }
+    // A child state has more parts than its parent, so it comes first in the candidates.
+    const isReplaced = applying.some((child) => child.state?.startsWith(`${state}:`));
+    if (!isReplaced) {
+      applying.push(candidate);
     }
   }
-  return candidates[candidates.length - 1];
+  return applying.length > 0 ? applying : [candidates[candidates.length - 1]];
+}
+
+/**
+ * A widget shows one validator object, for example with the mark of a required input and with the
+ * limit of a counter. It gets the rules of all the validators. For a rule that two of them have,
+ * see {@link shownRule}.
+ *
+ * @param validators - The validators that apply, the one of the state that wins first.
+ * @returns The joined rules. A validator whose rules are not known adds nothing, and the first
+ *   validator is the result when no rules are known.
+ */
+function shownValidatorOf(validators: readonly unknown[]): unknown {
+  const knownRules = validators.filter(isObjectOfRules);
+  if (knownRules.length === 0) {
+    return validators[0];
+  }
+  const shown: Values = {};
+  for (const rules of knownRules) {
+    for (const name of Object.keys(rules)) {
+      const value = rules[name];
+      // A rule with no value is no rule, so it must not hide the value of another validator.
+      if (value === undefined || value === null) {
+        continue;
+      }
+      const hasRule = Object.prototype.hasOwnProperty.call(shown, name);
+      setOwnKey(shown, name, hasRule ? shownRule(name, shown[name], value) : value);
+    }
+  }
+  return shown;
+}
+
+/**
+ * The value must pass both validators, so the widget shows the stricter rule: `required` when one
+ * of them has it, the smaller number of a rule such as `maxLength`, and the larger number of a rule
+ * such as `minimum`. Every other rule has no order, and it gets the value of the state that wins.
+ */
+function shownRule(name: string, winning: unknown, other: unknown): unknown {
+  if (name === 'required') {
+    return winning || other;
+  }
+  if (typeof winning === 'number' && typeof other === 'number') {
+    if (name.startsWith('max')) {
+      return Math.min(winning, other);
+    }
+    if (name.startsWith('min')) {
+      return Math.max(winning, other);
+    }
+  }
+  return winning;
+}
+
+/**
+ * A schema of a validation library can be a plain object too. Then it has the key `~standard`, a
+ * symbol key or a function, and its keys are no rules.
+ */
+function isObjectOfRules(validator: unknown): validator is Values {
+  return (
+    isPlainObject(validator) &&
+    !Object.prototype.hasOwnProperty.call(validator, '~standard') &&
+    Object.getOwnPropertySymbols(validator).length === 0 &&
+    !Object.values(validator).some((value) => typeof value === 'function')
+  );
 }
 
 // -----------------------------------------------------------------------------
