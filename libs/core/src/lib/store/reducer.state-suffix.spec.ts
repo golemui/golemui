@@ -26,6 +26,9 @@ type Rules = {
   /** A text that the value must have. */
   has?: string;
   minimum?: number;
+  maximum?: number;
+  maxLength?: number;
+  minLength?: number;
   /** Replaces the message of every rule. */
   message?: string;
   /** The function of the validators throws this text. */
@@ -187,6 +190,11 @@ describe('reducer: the keys with a state suffix', () => {
     it('uses the state that is declared later among states with the same number of parts', () => {
       expect(labelWith('register', 'register:adult', 'register:company')).toBe('register:company');
       expect(labelWith('register', 'register:company', 'register:adult')).toBe('register:adult');
+    });
+
+    it('counts a state whose name is a whole number as declared before the other names', () => {
+      expect(labelWith('a', '100')).toBe('a');
+      expect(labelWith('100', 'a')).toBe('a');
     });
 
     it('uses the same order for a prop and for the computed event name', () => {
@@ -543,6 +551,71 @@ describe('reducer: the keys with a state suffix', () => {
       expect(currentOf(state, 'code')['validator']).not.toHaveProperty('required');
     });
 
+    it.each([
+      ['maxLength', 20, 500, 20],
+      ['maxLength', 500, 20, 20],
+      ['maximum', 5, 10, 5],
+      ['minLength', 3, 1, 3],
+      ['minimum', 1, 3, 3],
+    ])('has the stricter %s of %d and %d', (rule, company, exportRules, stricter) => {
+      const { state } = start({
+        ...makeForm({ [rule]: company }, { [rule]: exportRules }),
+        data: bothActive,
+      });
+
+      expect(currentOf(state, 'code')['validator']).toEqual({ [rule]: stricter });
+    });
+
+    it.each([
+      ['multipleOf', 5, 2],
+      ['maximum', 5, 'ten'],
+      ['minimum', 'ten', 5],
+    ])(
+      'has the %s of the state that is declared later for %j and %j',
+      (rule, company, exportRules) => {
+        const { state } = start({
+          ...makeForm({ [rule]: company }, { [rule]: exportRules }),
+          data: bothActive,
+        });
+
+        expect(currentOf(state, 'code')['validator']).toEqual({ [rule]: exportRules });
+      },
+    );
+
+    it.each([null, undefined])(
+      'has the limit of one state when the other one has the limit %s',
+      (limit) => {
+        const { state } = start({
+          ...makeForm({ maximum: 10 }, { required: true, maximum: limit }),
+          data: bothActive,
+        });
+
+        expect(currentOf(state, 'code')['validator']).toEqual({ required: true, maximum: 10 });
+      },
+    );
+
+    it.each([
+      ['the state that is declared later', { required: true }, new RuleOfLibrary('-')],
+      ['the state that is declared first', new RuleOfLibrary('-'), { required: true }],
+    ])('is required when the validator of %s is no plain object', (_name, company, exportRules) => {
+      const { state, send } = start({ ...makeForm(company, exportRules), data: bothActive });
+
+      expect(currentOf(state, 'code')['validator']).toEqual({ required: true });
+      expect(send(state, validateAllAction).validations['code']).toEqual(['required']);
+    });
+
+    it.each([
+      ['a key ~standard', { '~standard': { version: 1 } }],
+      ['a symbol key', { [Symbol('kind')]: 'String' }],
+      ['a function', { check: () => true }],
+    ])('is the validator of one state when both are schemas with %s', (_name, schema) => {
+      const company = { ...schema, has: 'ES' };
+      const exportSchema = { ...schema, has: '-' };
+      const { state } = start({ ...makeForm(company, exportSchema), data: bothActive });
+
+      expect(currentOf(state, 'code')['validator']).toBe(exportSchema);
+    });
+
     it('changes no validator of the definition', () => {
       const company = { required: true };
       const exportRules = { has: '-' };
@@ -557,7 +630,7 @@ describe('reducer: the keys with a state suffix', () => {
       const { state } = start({ ...makeForm(company, { minimum: 1 }), data: bothActive });
 
       const computed = currentOf(state, 'code')['validator'];
-      expect(Object.keys(computed)).toEqual(['__proto__', 'minimum']);
+      expect(Object.keys(computed).sort()).toEqual(['__proto__', 'minimum']);
       expect(Object.getPrototypeOf(computed)).toBe(Object.prototype);
     });
 
@@ -602,7 +675,7 @@ describe('reducer: the keys with a state suffix', () => {
       expect(calculatedOf(next, 'code')).toBe(calculatedOf(state, 'code'));
     });
 
-    it('keeps the widget that is rendered when only a validator behind it changes', () => {
+    it('keeps the rendered widget when a change of a validator does not change the computed validator', () => {
       // The value of `has` that the widget shows is the one of `export`.
       const { state, send } = start({
         ...makeForm({ has: '{{ $form.prefix }}' }, { has: '-' }),
@@ -616,7 +689,7 @@ describe('reducer: the keys with a state suffix', () => {
       expect(send(next, validateAllAction).validations['code']).toEqual(['has -', 'has FR']);
     });
 
-    it('validates again after a new definition that changes only a validator behind it', () => {
+    it('validates again when a new definition changes a validator but not the computed validator', () => {
       const definition = makeForm({ has: 'ES' }, { has: '-' });
       const { state, send } = start({ ...definition, data: { ...bothActive, code: 'x' } });
       const validated = send(state, validateAllAction);
@@ -625,6 +698,68 @@ describe('reducer: the keys with a state suffix', () => {
       const next = send(validated, replaceWith(makeForm({ has: 'FR' }, { has: '-' })));
 
       expect(next.validations['code']).toEqual(['has -', 'has FR']);
+    });
+  });
+
+  describe('the validator after one of two active states ends', () => {
+    const states = { company: '$form.company === true', export: '$form.export === true' };
+
+    it('is the validator of the definition, the same object, also when the computed one was equal', () => {
+      const company = { has: 'ES' };
+      const { state, send } = start({
+        states,
+        form: [textInput('code', { 'validator.company': company, 'validator.export': {} })],
+        data: { company: true, export: true },
+      });
+      expect(currentOf(state, 'code')['validator']).toEqual(company);
+
+      const next = send(state, setWidgetData('export', false));
+
+      expect(currentOf(next, 'code')['validator']).toBe(company);
+      expect(Object.keys(calculatedOf(next, 'code'))).toEqual(['source', 'current']);
+    });
+
+    it('is the validator of a new definition, also when the computed one was equal', () => {
+      const keys = { 'validator.company': { has: 'ES' }, 'validator.export': {} };
+      const { state, send } = start({
+        states,
+        form: [textInput('code', keys)],
+        data: { company: true, export: true },
+      });
+      const validator = { has: 'ES', [Symbol('kind')]: 'String' };
+
+      const next = send(state, replaceWith({ states, form: [textInput('code', { validator })] }));
+
+      expect(currentOf(next, 'code')['validator']).toBe(validator);
+      expect(Object.keys(calculatedOf(next, 'code'))).toEqual(['source', 'current']);
+    });
+
+    it('checks the value, also when the computed validator had no symbol key of the definition', () => {
+      const company = { has: 'ES', [Symbol('kind')]: 'String' };
+      const checked: unknown[] = [];
+      const reduce = reducer({
+        validators: (rules: object): StandardSchemaV1 => {
+          checked.push(rules);
+          return validators(rules as Rules);
+        },
+        validateOn: 'eager',
+        localization: identityTranslator('en-US'),
+        functions: {},
+      });
+      const keys = { 'validator.company': company, 'validator.export': { has: 'ES' } };
+      const actions: Action[] = [
+        {
+          type: 'INITIALIZE',
+          payload: { formName: 'form', formDef: { states, form: [textInput('code', keys)] } },
+        },
+        setData({ company: true, export: true }),
+        setWidgetData('export', false),
+        validateAllAction,
+      ];
+      actions.reduce(reduce, createInitialState('en-US'));
+
+      expect(checked).toHaveLength(1);
+      expect(checked[0]).toBe(company);
     });
   });
 
@@ -831,19 +966,26 @@ describe('reducer: the keys with a state suffix', () => {
       expect(Object.keys(unlocked.instances.errors)).toEqual(['name']);
     });
 
-    it('keeps an input disabled when a condition fails after the state that disabled it ends', () => {
-      const { state, send } = start({
-        states: locked,
-        form: [textInput('name', { disabled: { when: '$form.a.b.c' }, 'disabled.locked': true })],
-        data: { locked: true },
-      });
-      expect(currentOf(state, 'name')['disabled']).toBe(true);
+    it.each([true, false])(
+      'keeps the value %s of a state when the state ends and the base condition fails',
+      (fixed) => {
+        const { state, send } = start({
+          states: locked,
+          form: [
+            textInput('name', { disabled: { when: '$form.a.b.c' }, 'disabled.locked': fixed }),
+          ],
+          data: { locked: true },
+        });
+        expect(currentOf(state, 'name')['disabled']).toBe(fixed);
 
-      const unlocked = send(state, setWidgetData('locked', false));
+        const unlocked = send(state, setWidgetData('locked', false));
 
-      expect(unlocked.instances.errors['name' as never]).toMatchObject({ field: 'disabled.when' });
-      expect(currentOf(unlocked, 'name')['disabled']).toBe(true);
-    });
+        expect(unlocked.instances.errors['name' as never]).toMatchObject({
+          field: 'disabled.when',
+        });
+        expect(currentOf(unlocked, 'name')['disabled']).toBe(fixed);
+      },
+    );
 
     // Dev mode cannot be turned off again, so this test runs last in this file.
     describe('in dev mode', () => {

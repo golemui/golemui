@@ -364,10 +364,11 @@ function computeWidget(
       fieldName = field.key;
       // Two states can have a value only when there are three candidates. Few fields have them,
       // so the comparison of the name runs for few fields.
-      const value =
-        field.candidates.length > 2 && field.key === 'validator'
-          ? resolveValidatorsOfStates(field, computation)
-          : resolve(pickCandidate(field, context.activeStates).value, computation);
+      if (field.candidates.length > 2 && field.key === 'validator') {
+        writeValidatorOfStates(field, computation);
+        continue;
+      }
+      const value = resolve(pickCandidate(field, context.activeStates).value, computation);
       writeValue(computation, current, previous, field.key, value);
     }
   } catch (thrown) {
@@ -418,6 +419,21 @@ function writeValue(
 // -----------------------------------------------------------------------------
 // The validators of two or more active states
 // -----------------------------------------------------------------------------
+
+/** Writes the field `validator` of an input that has a validator for two or more states. */
+function writeValidatorOfStates(field: CompiledField, computation: Computation): void {
+  const { instance, current, previous } = computation;
+  const validator = resolveValidatorsOfStates(field, computation);
+  const wasOnlyShown = instance.calculated?.validators !== undefined;
+  if (wasOnlyShown && computation.validators === undefined) {
+    // From now on this validator checks the value. The previous object was joined for the widget
+    // alone, and it can miss a part of the validator, so it is not kept, also when it is equal.
+    current[field.key] = validator;
+    computation.hasChanged = true;
+    return;
+  }
+  writeValue(computation, current, previous, field.key, validator);
+}
 
 /**
  * Resolves the field `validator` of an input that has a validator for two or more states. All the
@@ -470,27 +486,65 @@ function validatorsThatApply(
 }
 
 /**
- * A widget shows one validator object, for example with the mark of a required input. It gets the
- * rules of all the validators. A rule that two of them have gets the value of the first one, but
- * the input is required when any of them requires a value.
+ * A widget shows one validator object, for example with the mark of a required input and with the
+ * limit of a counter. It gets the rules of all the validators. For a rule that two of them have,
+ * see {@link shownRule}.
  *
- * @returns The first validator when one of them is no plain object: its rules are not known.
+ * @param validators - The validators that apply, the one of the state that wins first.
+ * @returns The joined rules. A validator whose rules are not known adds nothing, and the first
+ *   validator is the result when no rules are known.
  */
-function shownValidatorOf(validators: unknown[]): unknown {
-  if (!validators.every(isPlainObject)) {
+function shownValidatorOf(validators: readonly unknown[]): unknown {
+  const knownRules = validators.filter(isObjectOfRules);
+  if (knownRules.length === 0) {
     return validators[0];
   }
-  const shown: Record<string, unknown> = {};
-  for (const validator of [...validators].reverse()) {
-    for (const rule of Object.keys(validator)) {
-      setOwnKey(shown, rule, validator[rule]);
+  const shown: Values = {};
+  for (const rules of knownRules) {
+    for (const name of Object.keys(rules)) {
+      const value = rules[name];
+      // A rule with no value is no rule, so it must not hide the value of another validator.
+      if (value === undefined || value === null) {
+        continue;
+      }
+      const hasRule = Object.prototype.hasOwnProperty.call(shown, name);
+      setOwnKey(shown, name, hasRule ? shownRule(name, shown[name], value) : value);
     }
   }
-  const requiring = validators.find((validator) => validator['required']);
-  if (requiring !== undefined) {
-    shown['required'] = requiring['required'];
-  }
   return shown;
+}
+
+/**
+ * The value must pass both validators, so the widget shows the stricter rule: `required` when one
+ * of them has it, the smaller number of a rule such as `maxLength`, and the larger number of a rule
+ * such as `minimum`. Every other rule has no order, and it gets the value of the state that wins.
+ */
+function shownRule(name: string, winning: unknown, other: unknown): unknown {
+  if (name === 'required') {
+    return winning || other;
+  }
+  if (typeof winning === 'number' && typeof other === 'number') {
+    if (name.startsWith('max')) {
+      return Math.min(winning, other);
+    }
+    if (name.startsWith('min')) {
+      return Math.max(winning, other);
+    }
+  }
+  return winning;
+}
+
+/**
+ * A schema of a validation library can be a plain object too. Then it has the key `~standard`, a
+ * symbol key or a function, and its keys are no rules.
+ */
+function isObjectOfRules(validator: unknown): validator is Values {
+  return (
+    isPlainObject(validator) &&
+    !Object.prototype.hasOwnProperty.call(validator, '~standard') &&
+    Object.getOwnPropertySymbols(validator).length === 0 &&
+    !Object.values(validator).some((value) => typeof value === 'function')
+  );
 }
 
 // -----------------------------------------------------------------------------

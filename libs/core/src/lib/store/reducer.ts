@@ -512,8 +512,8 @@ function hasVisibleInputWithNewValidation(
 }
 
 /**
- * @returns True when an input that is visible in both trees, with one uid, has another computed
- *   validator or another path. An instance without a computed widget is hidden.
+ * @returns True when an input that is visible in both trees, with one uid, has other validators or
+ *   another path. An instance without a computed widget is hidden.
  */
 function hasInputThatStaysWithNewValidation(
   previousInstances: WidgetInstanceTree,
