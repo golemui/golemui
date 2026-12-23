@@ -77,5 +77,8 @@ lit-test-app
 # release tool rewrites. Every template README says npm install.
 templates/*/package-lock.json
 
+# The stylesheet of gui-angular, built by the nx target compile-styles
+/libs/gui/angular/styles.css
+
 # gui-mcp validators, built by the nx target generate-validators
 /libs/gui/mcp/src/json/schemas/generated/**/*.js

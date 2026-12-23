@@ -14,6 +14,7 @@
   "targets": {
     "build": {
       "executor": "@nx/angular:package",
+      "dependsOn": ["^build", "compile-styles"],
       "outputs": ["{workspaceRoot}/dist/{projectRoot}"],
       "options": {
         "project": "libs/gui/angular/ng-package.json",
@@ -26,6 +27,22 @@
         "development": {}
       },
       "defaultConfiguration": "production"
+    },
+    "compile-styles": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/libs/gui/components/src/styles/**/*",
+        "{workspaceRoot}/libs/gui/shared/src/styles/**/*",
+        {
+          "externalDependencies": ["sass"]
+        }
+      ],
+      "outputs": ["{projectRoot}/styles.css"],
+      "options": {
+        "command": "sass --no-source-map libs/gui/shared/src/styles/styles.scss libs/gui/angular/styles.css",
+        "cwd": "{workspaceRoot}"
+      }
     },
     "nx-release-publish": {
       "options": {

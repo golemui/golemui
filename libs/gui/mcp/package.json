@@ -51,7 +51,8 @@
     "@golemui/gui-schemas": "*",
     "@golemui/schemas": "*",
     "@golemui/core": "*",
-    "@modelcontextprotocol/sdk": "^1.0.0"
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "ts.data.json": "^4.4.0"
   },
   "engines": {
     "node": ">=18.0.0"

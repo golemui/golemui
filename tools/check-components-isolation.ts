@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url';
 /**
  * Standalone install check for @golemui/gui-components.
  *
- * GolemUI Components must work without the form engine: it needs `lit`, its own
- * @golemui/lit-utils helpers and @lit/react for its React components, nothing else; react, vue
- * and @lit-labs/ssr are optional peers. This script packs both built packages, installs
+ * GolemUI Components must work without the form engine. It needs only `lit` and its own
+ * @golemui/lit-utils helpers. react, @lit/react, vue and @lit-labs/ssr are optional peers, so an
+ * app without React gets no React package. This script packs both built packages, installs
  * them in an empty project next to `lit` and `@lit-labs/ssr`, then imports the package root, one
  * component entry point, server-renders that component and resolves the stylesheets. An import of
  * any other @golemui package fails there, because none is installed.
@@ -69,8 +69,10 @@ const { existsSync } = await import('node:fs');
 for (const file of ['react.js', 'react.umd.cjs', 'react.d.ts', 'vue.d.ts']) {
   if (!existsSync(join(packageDir, file))) throw new Error(\`the package does not ship \${file}\`);
 }
-if (existsSync(join('node_modules', 'react')) || existsSync(join('node_modules', 'vue'))) {
-  throw new Error('installing gui-components pulled in react or vue');
+for (const name of ['react', '@types/react', '@lit/react', 'vue']) {
+  if (existsSync(join('node_modules', name))) {
+    throw new Error(\`installing gui-components pulled in \${name}\`);
+  }
 }
 `;
 
@@ -94,7 +96,12 @@ function main() {
       JSON.stringify({ name: 'gui-components-isolation', private: true, type: 'module' }),
     );
     const tarballArgs = tarballs.map((tarball) => `"./${tarball}"`).join(' ');
-    run(`npm install --no-audit --no-fund ${tarballArgs} lit@^3 @lit-labs/ssr@^4.1.0`, scratch);
+    // The .npmrc of this repository has legacy-peer-deps, and npm gives its settings to a script in
+    // the environment. An app does not have this setting, so npm installs the required peers there.
+    run(
+      `npm install --legacy-peer-deps=false --no-audit --no-fund ${tarballArgs} lit@^3 @lit-labs/ssr@^4.1.0`,
+      scratch,
+    );
 
     const golemuiPackages = readdirSync(join(scratch, 'node_modules/@golemui')).sort();
     if (golemuiPackages.join() !== packages.join()) {
