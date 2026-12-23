@@ -35,6 +35,7 @@ const config = {
     'libs/**/src/internals.ts',
     'libs/gui/shared/src/catalog.ts',
     'libs/apps/src/validator.ts',
+    'libs/apps/src/operations.ts',
     // MCP server CLI (not exported through index.ts)
     'libs/**/src/cli.ts',
     // Test setup, skill checks and Cypress support files

@@ -29,6 +29,7 @@ export default defineConfig(() => ({
       entry: {
         index: 'src/index.ts',
         validator: 'src/validator.ts',
+        operations: 'src/operations.ts',
       },
       // ES modules only. The condition `default` of the entry lets `require()` load it on a Node
       // version that can require an ES module.

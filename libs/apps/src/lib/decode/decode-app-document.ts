@@ -10,6 +10,7 @@ import { appFormatVersion } from '../format/app-document.js';
 import type { AppResult } from '../issues/app-issue.js';
 import { decodeStep } from './decode-steps.js';
 import { decodeWidget } from './decode-widget.js';
+import type { OtherNames, Shape } from './decoders.js';
 import {
   arrayOf,
   decodeBoolean,
@@ -48,61 +49,104 @@ const decodePageEvents = strictObject<AppPageEvents>({
   shape: { submit: optional(reference('handlers')) },
 });
 
+/** Wrong names for a key of a page or of a dialog, each with the right one. */
+const otherKeysOfSurface: OtherNames = { form: 'body' };
+
+const pageShape: Shape<AppPage> = {
+  path: required(decodeString),
+  title: optional(decodeString),
+  uses: optional(decodeUses),
+  draft: optional(decodeDraft),
+  on: optional(decodePageEvents),
+  states: optional(decodeStates),
+  body: required(decodeBody),
+};
+
 const decodePage = strictObject<AppPage>({
   expected: 'a page object',
-  shape: {
-    path: required(decodeString),
-    title: optional(decodeString),
-    uses: optional(decodeUses),
-    draft: optional(decodeDraft),
-    on: optional(decodePageEvents),
-    states: optional(decodeStates),
-    body: required(decodeBody),
-  },
-  otherNames: { form: 'body' },
+  shape: pageShape,
+  otherNames: otherKeysOfSurface,
 });
+
+const dialogShape: Shape<AppDialog> = {
+  title: optional(decodeString),
+  uses: optional(decodeUses),
+  states: optional(decodeStates),
+  body: required(decodeBody),
+};
 
 const decodeDialog = strictObject<AppDialog>({
   expected: 'a dialog object',
-  shape: {
-    title: optional(decodeString),
-    uses: optional(decodeUses),
-    states: optional(decodeStates),
-    body: required(decodeBody),
-  },
-  otherNames: { form: 'body' },
+  shape: dialogShape,
+  otherNames: otherKeysOfSurface,
 });
 
-const decodeSource = strictObject<AppSource>({
-  expected: 'a source object',
-  shape: {
-    request: required(reference('requests')),
-    auto: optional(decodeBoolean),
-    ssr: optional(decodeBoolean),
-    pick: optional(arrayOf('item', decodeString)),
-    args: optional(mapOf('arg', decodeJson)),
-  },
-});
+const sourceShape: Shape<AppSource> = {
+  request: required(reference('requests')),
+  auto: optional(decodeBoolean),
+  ssr: optional(decodeBoolean),
+  pick: optional(arrayOf('item', decodeString)),
+  args: optional(mapOf('arg', decodeJson)),
+};
+
+const decodeSource = strictObject<AppSource>({ expected: 'a source object', shape: sourceShape });
+
+/** Wrong names for a key of the document, each with the right one. */
+const otherKeysOfDocument: OtherNames = { state: 'app', version: 'formatVersion' };
+
+const documentShape: Shape<AppDocument> = {
+  $schema: optional(decodeString),
+  formatVersion: required(
+    formatVersion(appFormatVersion),
+    ` Add "formatVersion": ${appFormatVersion}.`,
+  ),
+  start: required(reference('pages')),
+  app: optional(mapOf('app value', decodeJson)),
+  sources: optional(mapOf('source', decodeSource)),
+  handlers: optional(mapOf('handler', arrayOf('step', decodeStep))),
+  pages: required(mapOf('page', decodePage)),
+  dialogs: optional(mapOf('dialog', decodeDialog)),
+};
 
 /** Checks the form of a document and builds its copy. It checks no rule of the validator. */
 export const decodeDocument = strictObject<AppDocument>({
   expected: 'an app document object',
   owner: 'the app document',
-  shape: {
-    $schema: optional(decodeString),
-    formatVersion: required(
-      formatVersion(appFormatVersion),
-      ` Add "formatVersion": ${appFormatVersion}.`,
-    ),
-    start: required(reference('pages')),
-    app: optional(mapOf('app value', decodeJson)),
-    sources: optional(mapOf('source', decodeSource)),
-    handlers: optional(mapOf('handler', arrayOf('step', decodeStep))),
-    pages: required(mapOf('page', decodePage)),
-    dialogs: optional(mapOf('dialog', decodeDialog)),
-  },
-  otherNames: { state: 'app', version: 'formatVersion' },
+  shape: documentShape,
+  otherNames: otherKeysOfDocument,
 });
+
+/** The keys that the format allows on an object with fixed keys. */
+export type FixedKeys = {
+  names: readonly string[];
+  /** Wrong names that authors often write, each with the right one. */
+  otherNames: OtherNames;
+};
+
+/**
+ * Gives the allowed keys of the document, of a page, of a dialog or of a source.
+ *
+ * @param parts - The path of the object, as its keys from the document on.
+ * @returns `undefined` for each other place.
+ */
+export function fixedKeysAt(parts: readonly string[]): FixedKeys | undefined {
+  if (parts.length === 0) {
+    return { names: Object.keys(documentShape), otherNames: otherKeysOfDocument };
+  }
+  if (parts.length !== 2) {
+    return undefined;
+  }
+  switch (parts[0]) {
+    case 'pages':
+      return { names: Object.keys(pageShape), otherNames: otherKeysOfSurface };
+    case 'dialogs':
+      return { names: Object.keys(dialogShape), otherNames: otherKeysOfSurface };
+    case 'sources':
+      return { names: Object.keys(sourceShape), otherNames: {} };
+    default:
+      return undefined;
+  }
+}
 
 /**
  * Checks a parsed JSON value against the format of an app document.

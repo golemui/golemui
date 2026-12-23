@@ -2,7 +2,7 @@
 
 [GolemUI](https://golemui.com): dynamic forms from JSON for React, Angular, Vue, Lit and vanilla JS.
 
-The format of a GolemUI app document: an app with its pages, dialogs, data sources and handlers as one JSON object. The package has the TypeScript types of the document, a decoder that checks a JSON value against the format, the JSON Schema of the format, and the types of a widget catalog. The entry `@golemui/apps/validator` has two validators: `validatePageBody` checks the widgets of one page against a catalog, and `validateAppDocument` checks a whole document.
+The format of a GolemUI app document: an app with its pages, dialogs, data sources and handlers as one JSON object. The package has the TypeScript types of the document, a decoder that checks a JSON value against the format, the JSON Schema of the format, and the types of a widget catalog. The entry `@golemui/apps/validator` has two validators: `validatePageBody` checks the widgets of one page against a catalog, and `validateAppDocument` checks a whole document. The entry `@golemui/apps/operations` has `applyOperations`, which changes a document with a batch of JSON Patch operations.
 
 ## Install
 
@@ -218,6 +218,68 @@ The function reports a read that is always `undefined`. Only a key that the expr
 A submit button on a page with no `on.submit` gets the issue `SUBMIT_NOT_HANDLED` with `severity: 'warning'`. A dialog has no `on.submit`, so a submit button of a dialog gets this warning when its `on` has no event other than `load`. A document with warnings and no error has `ok: true`, and its warnings are in `issues`. With errors, the warnings come after the errors. The issue `TOO_MANY_ISSUES` is always the last one.
 
 The option `requests` lists the requests of the host. A key is the id of a request, as in `requests.customers.get`. The optional key `args` of a request is the JSON Schema of its args, such as the input schema of a tool or the result of `z.toJSONSchema(type, { io: 'input' })`. The function checks the rules of the keywords `type`, `enum`, `properties`, `required`, `items` and `additionalProperties`, and of `nullable` from OpenAPI 3.0. It checks no rule of another keyword. An arg is a key of `properties` or a name in `required`, unless `additionalProperties` is `true` or a schema, or another keyword can declare more args, such as `allOf`. With no `requests`, the function compares no id and no args with a request. A reference to a request still holds no `{{ }}`, and the function still checks the expressions of the args.
+
+## The operations
+
+`applyOperations` of the entry `@golemui/apps/operations` changes a document with a batch of operations. It is for a tool or a language model that changes a part of an app and does not write the whole document again. Its input is a document, a list of operations that nobody checked, and the options of `validateAppDocument`.
+
+```ts
+import { applyOperations } from '@golemui/apps/operations';
+
+const result = applyOperations(
+  document,
+  [
+    { op: 'test', path: '/pages/customer/title', value: 'Customer' },
+    { op: 'replace', path: '/pages/customer/title', value: 'Client' },
+    { op: 'add', path: '/sources/orders', value: { request: 'requests.orders.list' } },
+  ],
+  { catalog, requests, hostEvents, functions, validators, imageOrigins },
+);
+
+if (result.ok) {
+  save(result.value);
+} else {
+  console.log(result.issues.map((issue) => `${issue.path}: ${issue.message}`));
+}
+```
+
+All operations of a batch apply, or none does. The function first checks the form of every operation. Then it applies them in their order, and the first operation that cannot apply ends the batch. Between two operations the document can be invalid. At the end, the rules of `validateAppDocument` run on the whole document, and an error refuses the batch. So a document that had an error before the batch needs an operation that corrects it. A warning does not refuse the batch.
+
+The operations are the ones of JSON Patch (RFC 6902): `add`, `replace`, `remove`, `move`, `copy` and `test`. `path` and `from` are JSON Pointers with the ids of the document, such as `/handlers/save/0/text`. A `test` ignores the order of the keys. A `replace` with only another order of the keys changes the document, because the order of `states` has a meaning. The function has three differences from the RFC:
+
+- An unknown key of an operation is an error. The RFC ignores it.
+- An `add` at a key that exists is an error (`EXISTING_PATH`), and so is such a target of a `move` or a `copy`. Use `replace` to change a value. The RFC replaces the value, and then an operation can remove a page that its author did not know. In one case, an `add`, a `move` and a `copy` replace the value here too: a page whose `body` is an empty list, such as the start page of a new app. A `move` of a value to its own place is accepted and changes nothing.
+- Some paths are never written (`FORBIDDEN_PATH`), and they cannot be the `from` of a `move` or a `copy`. A `test` reads each of them except the last kind:
+  - The whole document, `/$schema` and `/formatVersion`.
+  - A place below the `body` of a page or a dialog, such as `/pages/customer/body/0`, because a wrong position changes another widget. An operation can replace the whole `body`.
+  - A path with a part `__proto__`, `constructor` or `prototype`.
+
+With `ok: true`, `value` is the new document. It shares every part that no operation wrote with the old document. When no operation changed anything, for example with only `test` operations, `value` is the old document itself. The function never changes its arguments.
+
+An issue has the keys of an issue of the validator, and these keys:
+
+- `pathIn` says what the `path` starts at. With `'document'`, it is a place of the document as it is after the batch. With `'operations'`, it is a place in the list of operations, such as `/3/path`.
+- `operation` is the index of the operation, which counts from 0. For a place of the document, it is the last operation that wrote the place. For an issue about a whole object or list, the cause can also be another operation that wrote or removed something inside it. `operation` is missing when no operation wrote the place. The document can have had the issue before, or an operation at another place is the cause: a new route of one page can give an issue at a second page. It is also missing for a fault of the whole batch, such as a batch that is not a list.
+- `page` or `dialog` is the reference of the page or the dialog of the place, such as `pages.customer`. `uid` is the name of the widget: its `uid`, or the `path` of an input with no `uid`.
+
+Six codes are only for operations: `INVALID_POINTER`, `FORBIDDEN_PATH`, `UNKNOWN_PATH`, `EXISTING_PATH`, `TEST_FAILED` and `LIMIT_EXCEEDED`. An operation that cannot apply gives one issue. A batch with a wrong form gives an issue for each fault, up to the limits of the decoder.
+
+The work of one batch has a limit. A batch that counts more than 1,000,000 places is refused (`LIMIT_EXCEEDED`). These things count:
+
+- The parts of the paths, and one place for each 256 characters of a path.
+- The values that an operation compares or copies, and the characters of the copied texts and keys.
+- The items that move in a list.
+- All keys of an object, for each new key that is a whole number, such as `/app/years/2026`. So add many of these keys with one `replace` of the object.
+- The removals of the same key, when a batch removes it more than 16 times.
+
+A batch has at most 1,000,000 items and keys, and 100 levels of nesting. The list of operations and the operation are two of these levels, so a `value` has at most 98.
+
+A host that applies the operations of a language model must know these points:
+
+- The function makes a document valid, not harmless. A valid app can still show a wrong text or connect a button to another handler.
+- The function checks a name against a list only when the host gives the list. So give the lists of the requests, the host events, the functions, the validators and the origins of images.
+- The new document shares parts with the old one. Do not write into either of them, and give the newest document to the next batch.
+- The function cannot know which document the model read. When a person can change the document at the same time, compare the two documents before the call, or start the batch with a `test`.
 
 ## Documentation
 
