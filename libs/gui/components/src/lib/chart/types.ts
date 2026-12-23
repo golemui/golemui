@@ -4,6 +4,8 @@
 // host's own code that drives the charts library the host chose. These types are the whole
 // contract between the element and that object.
 
+import type { RowPickDetail } from '../utils/events.js';
+
 /** The kinds of chart `gui-chart` can show. */
 export type ChartType = 'bar' | 'line' | 'area' | 'pie';
 
@@ -78,22 +80,26 @@ export type ChartContext = {
    */
   dir: 'ltr' | 'rtl';
   /**
-   * Call it when the user picks a point, a bar, a segment or a slice: the element fires
-   * `gui-select` with this detail. `row` is the index of the row in `spec.rows`. A slice of a pie
-   * gives the key of the first series.
+   * Call it when the user picks a point, a bar, a segment or a slice, with the position of its row
+   * and the key of its series. The element adds the row and fires `gui-select`, see
+   * `ChartSelectDetail`. A position with no row fires nothing.
    */
-  onSelect(detail: ChartSelectDetail): void;
+  onSelect(pick: ChartPick): void;
 };
 
-/** The detail of `gui-select`: the point the user picked. */
-export type ChartSelectDetail = {
-  /** The index of the picked row in `rows`. */
-  row: number;
-  /** The `key` of the picked series. */
-  seriesKey: string;
-  /** The picked value: `rows[row][seriesKey]`. */
-  value: unknown;
+/** The point the user picked, as a renderer reports it to `ChartContext.onSelect()`. */
+export type ChartPick = {
+  /** The position of the picked row in `spec.rows`, from 0. */
+  index: number;
+  /** The `key` of the picked series. A slice of a pie gives the key of the first series. */
+  key: string;
 };
+
+/**
+ * The detail of `gui-select`: the row of the point the user picked, its position in `rows` and the
+ * `key` of its series. The picked value is `row[key]`.
+ */
+export type ChartSelectDetail = RowPickDetail & { key: string };
 
 /** A mounted chart, which `ChartRenderer.mount()` returns. The element calls it, never the host. */
 export type ChartHandle = {

@@ -224,6 +224,7 @@ export type {
   ChartCell,
   ChartContext,
   ChartHandle,
+  ChartPick,
   ChartRenderer,
   ChartRendererSource,
   ChartRow,
@@ -254,6 +255,7 @@ export type {
   GuiToggleEventDetail,
   GuiValueEvent,
   GuiValueEventDetail,
+  RowPickDetail,
 } from './lib/utils/events.js';
 
 // ─── Controllers ───
