@@ -2,7 +2,9 @@ import { compileCondition } from './conditions.js';
 import { isDeclarativeRule, matchesDeclarativeRule } from './declarative-rules.js';
 import { enumOptionsOf, isConstUnion } from './enum-options.js';
 import { dataReference, equalsAny, innermostItemNode } from './expressions.js';
+import { stricterLimit } from './merge-schemas.js';
 import { normalizeNode, type NormalizedNode, type NormalizeEnvironment } from './normalize.js';
+import { hasOwnKey } from './own-key.js';
 import { appendPointer } from './pointer.js';
 import { humanize } from './text.js';
 import { discriminatorOf, type Discriminator } from './unions.js';
@@ -401,10 +403,19 @@ class Conversion {
   private buildChildren(node: SchemaNode): FormWidgetJson[] {
     const children = this.childrenOf(node);
     const union = this.objectUnions.get(node.schema);
-    const widgets = union
-      ? this.buildUnionChildren(node, children, union)
-      : children.flatMap((child) => asWidgetList(this.buildNode(child)));
-    return this.applyConditionals(node, children, widgets);
+    if (!union) {
+      const widgets = children.flatMap((child) => asWidgetList(this.buildNode(child)));
+      return this.applyConditionals(node, children, widgets);
+    }
+    const selector = this.selectorNode(node, union);
+    const widgets = this.buildUnionChildren(node, children, union, selector);
+    // A condition on the discriminator constrains the selector and not the declared property,
+    // because the branches can make the selector required.
+    const constrained =
+      selector === undefined
+        ? children
+        : [...children.filter((child) => child.name !== selector.name), selector];
+    return this.applyConditionals(node, constrained, widgets);
   }
 
   /**
@@ -450,8 +461,19 @@ class Conversion {
         }
       }
       for (const name of required) {
-        if (!(name in properties) && declared.has(name)) {
+        if (hasOwnKey(properties, name)) {
+          continue;
+        }
+        if (declared.has(name)) {
           add(overlays, name, { branch, raw: undefined, required: true });
+        } else if (branch.condition !== undefined) {
+          this.diagnostics.push({
+            severity: 'warning',
+            code: 'overlay-limit',
+            message: `A condition makes \`${name}\` required, but \`${name}\` is not declared next to the condition, so the form does not require it.`,
+            path: joinPath(owner.path, name),
+            pointer: branch.schemaPointer,
+          });
         }
       }
     }
@@ -554,6 +576,9 @@ class Conversion {
    * checks a value with the validators of all the active states, as JSON Schema applies every
    * branch whose condition holds. A validator of a state replaces the one of the property, so each
    * one also has the constraints of the property.
+   *
+   * Two branches with one condition share a state, so their constraints are merged. For a keyword
+   * such as `pattern`, the merge keeps the first value and reports the other one.
    */
   private applyOverlays(
     owner: SchemaNode,
@@ -561,7 +586,7 @@ class Conversion {
     overlays: Map<string, Overlay[]>,
     widgets: FormWidgetJson[],
   ): FormWidgetJson[] {
-    let updated = widgets;
+    const updated = [...widgets];
     for (const [name, list] of overlays) {
       const child = declared.get(name) as SchemaNode;
       const compiled = list.filter((overlay) => overlay.branch.condition !== undefined);
@@ -577,16 +602,6 @@ class Conversion {
         continue;
       }
 
-      const validators: Record<string, unknown> = {};
-      for (const overlay of overlaysByCondition(compiled)) {
-        const state = this.stateFor(overlay.statePrefix, overlay.condition);
-        const validator = this.preset.validator(
-          this.derivedNode(child, overlay.raws, overlay.required || child.required),
-        );
-        if (validator !== undefined) {
-          validators[`validator.${state}`] = validator;
-        }
-      }
       const index = updated.findIndex(
         (widget) => widget.kind === 'input' && widget.path === child.path,
       );
@@ -598,10 +613,69 @@ class Conversion {
         });
         continue;
       }
-      updated = [...updated];
-      updated[index] = { ...updated[index], ...validators };
+      const applicable = compiled.filter((overlay) => overlay.raw !== false);
+      if (applicable.length < compiled.length) {
+        this.report(child, {
+          severity: 'warning',
+          code: 'overlay-limit',
+          message: `A condition forbids \`${name}\`. The form cannot check that a field has no value, so it does not apply this.`,
+        });
+      }
+      updated[index] = {
+        ...updated[index],
+        ...this.validatorsOfStates(child, updated[index]['validator'], applicable),
+      };
     }
     return updated;
+  }
+
+  /**
+   * The key `validator.<state>` with its validator, for each condition that adds a constraint.
+   *
+   * @param child - The property.
+   * @param builtValidator - The validator of the widget. An option, a hint or a rule can have
+   *   replaced the one that the preset gives for the property. Then each state validator has the
+   *   rules of that validator, because the one of a state replaces it. A widget that was built
+   *   without a validator gets the constraints of the property in each state validator.
+   */
+  private validatorsOfStates(
+    child: SchemaNode,
+    builtValidator: unknown,
+    overlays: Overlay[],
+  ): Record<string, unknown> {
+    const ofProperty = this.preset.validator(child);
+    const isReplaced = builtValidator !== undefined && !jsonEqual(builtValidator, ofProperty);
+    const validators: Record<string, unknown> = {};
+    for (const overlay of overlaysByCondition(overlays)) {
+      const ofCondition = this.preset.validator(
+        this.derivedNode(child, overlay.raws, overlay.required || child.required),
+      );
+      if (ofCondition === undefined) {
+        continue;
+      }
+      let validator = ofCondition;
+      if (isReplaced) {
+        if (!isObject(builtValidator) || builtValidator['type'] !== ofCondition['type']) {
+          this.report(child, {
+            severity: 'warning',
+            code: 'overlay-limit',
+            message: `The validator that is set for \`${child.name}\` cannot be joined with the constraints of a condition, so they are not applied.`,
+          });
+          return {};
+        }
+        const joined = withRulesOfCondition(builtValidator, ofProperty ?? {}, ofCondition);
+        for (const rule of joined.conflicts) {
+          this.report(child, {
+            severity: 'warning',
+            code: 'overlay-limit',
+            message: `The validator that is set for \`${child.name}\` and a condition have a different \`${rule}\`. The one of the condition is not applied.`,
+          });
+        }
+        validator = joined.validator;
+      }
+      validators[`validator.${this.stateFor(overlay.statePrefix, overlay.condition)}`] = validator;
+    }
+    return validators;
   }
 
   /** The node with the constraints of its branches merged in, for the validator of one state. */
@@ -709,13 +783,16 @@ class Conversion {
     owner: SchemaNode,
     children: SchemaNode[],
     union: ObjectUnion,
+    selector: SchemaNode | undefined,
   ): FormWidgetJson[] {
     const { discriminator } = union;
     const widgets: FormWidgetJson[] = [];
+    const buildSelector = () =>
+      selector === undefined ? [] : asWidgetList(this.buildNode(selector));
     let selectorBuilt = false;
     for (const child of children) {
       if (discriminator !== undefined && child.name === discriminator.property) {
-        widgets.push(...this.buildSelector(owner, union, discriminator));
+        widgets.push(...buildSelector());
         selectorBuilt = true;
       } else {
         widgets.push(...asWidgetList(this.buildNode(child)));
@@ -728,7 +805,7 @@ class Conversion {
         message: `No property tells the \`${union.keyword}\` branches apart (a \`const\` in every branch, or \`discriminator.propertyName\`). Every branch property is rendered, optional and always visible.`,
       });
     } else if (!selectorBuilt) {
-      widgets.push(...this.buildSelector(owner, union, discriminator));
+      widgets.push(...buildSelector());
     }
     widgets.push(...this.buildUnionProperties(owner, union));
     return widgets;
@@ -737,13 +814,14 @@ class Conversion {
   /**
    * The discriminator as an enumeration of the branch values, labelled by the branch titles. A
    * declaration next to the union keeps its annotations, e.g. its title.
+   *
+   * @returns `undefined` for a union that has no discriminator.
    */
-  private buildSelector(
-    owner: SchemaNode,
-    union: ObjectUnion,
-    discriminator: Discriminator,
-  ): FormWidgetJson[] {
-    const { property, values } = discriminator;
+  private selectorNode(owner: SchemaNode, union: ObjectUnion): SchemaNode | undefined {
+    if (union.discriminator === undefined) {
+      return undefined;
+    }
+    const { property, values } = union.discriminator;
     const declared = recordOf(owner.schema['properties'])[property];
     const firstBranchDeclaration = recordOf(union.branches[0].normalized.schema['properties'])[
       property
@@ -758,7 +836,7 @@ class Conversion {
       declared !== undefined
         ? { allOf: [declared, choices] }
         : { title: recordOf(firstBranchDeclaration)['title'], ...choices };
-    const node = this.createNode(raw, {
+    return this.createNode(raw, {
       parent: owner,
       name: property,
       path: joinPath(owner.path, property),
@@ -772,7 +850,6 @@ class Conversion {
       repeaterDepth: owner.repeaterDepth,
       refTrail: this.refTrailOf(owner),
     });
-    return node === undefined ? [] : asWidgetList(this.buildNode(node));
   }
 
   /** Builds each branch property once, see {@link Conversion.buildUnionChildren}. */
@@ -787,7 +864,7 @@ class Conversion {
           continue;
         }
         const pointer = this.pointerOf(raw) ?? appendPointer(branch.pointer, 'properties', name);
-        if (name in declared) {
+        if (hasOwnKey(declared, name)) {
           if (!jsonEqual(raw, declared[name])) {
             this.diagnostics.push({
               severity: 'warning',
@@ -1272,6 +1349,40 @@ function overlaysByCondition(overlays: Overlay[]): ConditionOverlay[] {
     .map((overlay) => (overlay === first ? requiredWhenAnyHolds : overlay));
 }
 
+/**
+ * Adds the rules of a condition to a validator that an option, a hint or a rule set.
+ *
+ * @param own - The validator that was set.
+ * @param ofProperty - The validator that the preset gives for the property. `own` replaced it, so a
+ *   rule that the property has without the condition is not added.
+ * @param ofCondition - The validator that the preset gives for the property under the condition.
+ * @returns The joined validator, and the names of the rules that have no common value. For them it
+ *   has the value of `own`.
+ */
+function withRulesOfCondition(
+  own: Record<string, unknown>,
+  ofProperty: Record<string, unknown>,
+  ofCondition: Record<string, unknown>,
+): { validator: Record<string, unknown>; conflicts: string[] } {
+  const validator = { ...own };
+  const conflicts: string[] = [];
+  for (const [rule, value] of Object.entries(ofCondition)) {
+    if (jsonEqual(value, ofProperty[rule]) || jsonEqual(value, own[rule])) {
+      continue;
+    }
+    // The validators read a rule with the value `null` as no rule.
+    const isNoRule = own[rule] === undefined || own[rule] === null;
+    // A condition can only make a property required, never optional.
+    const joined = isNoRule || rule === 'required' ? value : stricterLimit(rule, own[rule], value);
+    if (joined === undefined) {
+      conflicts.push(rule);
+    } else {
+      validator[rule] = joined;
+    }
+  }
+  return { validator, conflicts };
+}
+
 /** A condition that holds when any of `conditions` holds. */
 function orConditions(conditions: string[]): string {
   return conditions.length === 1
@@ -1302,10 +1413,12 @@ function branchTitle(branch: UnionBranch, value: unknown): string {
   return typeof value === 'string' ? humanize(value) : String(value);
 }
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function recordOf(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+  return isObject(value) ? value : {};
 }
 
 function requiredOf(schema: JsonSchema): unknown[] {

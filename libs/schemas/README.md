@@ -216,8 +216,18 @@ object are compiled too:
   becomes a form state (`if01`, `dep01`, ...) and the constraints a `validator.<state>` entry.
   A field that several conditions constrain gets one state validator for each condition, and the
   form checks the value with those of all the active states. The conditions that only make the
-  field required share one state, which joins them with `||`. A property that is not built as
-  one input, such as an object, gives an `overlay-limit` warning.
+  field required share one state, which joins them with `||`.
+- Two branches with the same condition share one state too, so their constraints are merged into one
+  validator. When they disagree on a keyword such as `pattern`, it has the first value, and an
+  `allof-conflict` warning names the other one.
+- When `overrides`, the vendor keyword or a rule sets the `validator` of the field, each state
+  validator has the rules of that validator and the ones that the condition adds. For a limit that
+  both have, it has the stricter one.
+- An `overlay-limit` warning names a constraint of a condition that the form does not have: on a
+  property that is not built as one input, such as an object, on a property that the condition
+  forbids with `false`, on a `required` name that is not declared next to the condition, and on a
+  field whose own validator is a text with `{{ }}`, has another `type` or has another value for a
+  keyword such as `pattern`.
 - Inside an array, a condition can show and hide widgets through `$item`, but states cannot
   read the row, so conditional constraints there give a `conditional-validator-in-repeater`
   warning.

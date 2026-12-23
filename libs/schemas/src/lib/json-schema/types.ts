@@ -99,7 +99,8 @@ export type WidgetPatch = {
   props?: Record<string, unknown>;
   /**
    * Replaces the validator that the preset builds: a validator object, or a text that is exactly
-   * one `{{ }}`, whose result is the validator.
+   * one `{{ }}`, whose result is the validator. The rules that a condition of the schema adds are
+   * joined with the object. They cannot be joined with a text, which gives a warning.
    */
   validator?: Record<string, unknown> | `{{${string}}}`;
   defaultValue?: JsonValue;
