@@ -3,6 +3,8 @@ import { nxViteTsPaths } from '@nx/vite/plugins/nx-tsconfig-paths.plugin';
 import { defineConfig } from 'vite';
 import dts from 'vite-plugin-dts';
 import { join } from 'path';
+import { compileStyles } from '../../../tools/vite/compile-styles';
+import { importTypesFromLit } from '../../../tools/vite/lit-type-imports';
 
 export default defineConfig(() => ({
   root: __dirname,
@@ -14,7 +16,12 @@ export default defineConfig(() => ({
       entryRoot: 'src',
       tsconfigPath: join(__dirname, 'tsconfig.lib.json'),
       pathsToAliases: false,
+      beforeWriteFile: (filePath, content) => ({
+        filePath,
+        content: importTypesFromLit(content),
+      }),
     }),
+    compileStyles(__dirname, { '../shared/src/styles/styles.scss': 'styles.css' }),
   ],
   // Configuration for building your library.
   build: {
