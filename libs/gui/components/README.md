@@ -28,6 +28,12 @@ import '@golemui/gui-components/textinput';
 <gui-textinput label="Email" name="email" required></gui-textinput>
 ```
 
+The React components of `@golemui/gui-components/react` also need `@lit/react`:
+
+```bash
+npm install @golemui/gui-components lit @lit/react
+```
+
 ## Documentation
 
 - [Installation and framework setup](https://golemui.com/components/docs/getting-started/installation/)

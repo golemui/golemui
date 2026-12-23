@@ -471,11 +471,11 @@
     "*.md"
   ],
   "dependencies": {
-    "@golemui/lit-utils": "*",
-    "@lit/react": "^1.0.8"
+    "@golemui/lit-utils": "*"
   },
   "peerDependencies": {
     "@lit-labs/ssr": "^4.1.0",
+    "@lit/react": "^1.0.8",
     "@nuxt/kit": ">=3.0.0",
     "lit": "^3.3.1",
     "react": ">=18.0.0",
@@ -483,6 +483,9 @@
   },
   "peerDependenciesMeta": {
     "@lit-labs/ssr": {
+      "optional": true
+    },
+    "@lit/react": {
       "optional": true
     },
     "@nuxt/kit": {

@@ -51,7 +51,7 @@
     "url": "https://github.com/golemui/golemui.git",
     "directory": "libs/apps"
   },
-  "dependencies": {
+  "peerDependencies": {
     "@golemui/core": "*"
   }
 }

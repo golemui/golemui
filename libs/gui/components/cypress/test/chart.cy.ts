@@ -592,7 +592,8 @@ describe('gui-chart', () => {
   });
 
   describe('gui-select', () => {
-    it('fires the detail the renderer reports when the user picks a point', () => {
+    /** Mounts a chart, and stubs a `gui-select` listener on its container as `@select`. */
+    const mountWithListener = () => {
       const fake = mountChart();
       const onSelect = cy.stub().as('select');
       cy.get('#container').then(([container]) =>
@@ -601,16 +602,31 @@ describe('gui-chart', () => {
         ),
       );
       cy.wrap(fake).its('calls').should('have.length.at.least', 1);
+      return fake;
+    };
 
-      cy.then(() =>
-        fake.last('mount')?.context.onSelect({ row: 1, seriesKey: 'y2026', value: 21 }),
-      );
+    it('fires the row, its position and the series when the user picks a point', () => {
+      const fake = mountWithListener();
+
+      cy.then(() => fake.last('mount')?.context.onSelect({ index: 1, key: 'y2026' }));
 
       cy.get('@select').should('have.been.calledOnceWith', {
-        row: 1,
-        seriesKey: 'y2026',
-        value: 21,
+        row: rows[1],
+        index: 1,
+        key: 'y2026',
       });
+      // The object of the host, not a copy.
+      cy.get<sinon.SinonStub>('@select').should((select) =>
+        expect(select.firstCall.args[0].row).to.equal(rows[1]),
+      );
+    });
+
+    it('fires nothing for a position with no row', () => {
+      const fake = mountWithListener();
+
+      cy.then(() => fake.last('mount')?.context.onSelect({ index: rows.length, key: 'y2026' }));
+
+      cy.get('@select').should('not.have.been.called');
     });
   });
 });

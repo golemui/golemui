@@ -60,11 +60,16 @@
     "*.md",
     "forms.css"
   ],
-  "dependencies": {
+  "peerDependencies": {
+    "@golemui/apps": "*",
     "@golemui/core": "*",
-    "@golemui/gui-validators": "*",
     "@golemui/gui-components": "*",
-    "@golemui/apps": "*"
+    "@golemui/gui-validators": "*"
+  },
+  "peerDependenciesMeta": {
+    "@golemui/apps": {
+      "optional": true
+    }
   },
   "repository": {
     "type": "git",

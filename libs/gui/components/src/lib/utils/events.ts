@@ -21,6 +21,19 @@ export type GuiToggleEventDetail = { open: boolean };
 export type GuiActionEventDetail = { value: string; item: HTMLElement };
 
 /**
+ * The detail of an event that picks a row of data: the row itself, and where it is. A chart sends
+ * it in `gui-select`.
+ */
+export type RowPickDetail = {
+  /** The picked row: the object of `rows`, as the host gave it. */
+  row: Readonly<Record<string, string | number | boolean | null>>;
+  /** The position of the row in `rows`, from 0. */
+  index: number;
+  /** The key of the picked value in the row, `row[key]`: in a chart, the `key` of the series. */
+  key?: string;
+};
+
+/**
  * The detail of `gui-input-error`: why the element rejected what the user entered, or `''` when
  * that error clears.
  */

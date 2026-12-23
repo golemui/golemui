@@ -10,6 +10,12 @@ The format of a GolemUI app document: an app with its pages, dialogs, data sourc
 npm install @golemui/apps
 ```
 
+npm and pnpm also install the peer dependencies of this package. Yarn does not, so name them:
+
+```bash
+yarn add @golemui/apps @golemui/core rxjs
+```
+
 ## Usage
 
 `decodeAppDocument` checks a parsed JSON value. It returns the typed document, or the issues of the value. Each issue has a code, a message and the JSON Pointer of the wrong value.

@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 type PackageManifest = {
   exports: { [entry: string]: unknown };
   files: string[];
-  dependencies: { [name: string]: string };
+  dependencies?: { [name: string]: string };
+  peerDependencies: { [name: string]: string };
+  peerDependenciesMeta: { [name: string]: { optional: boolean } };
 };
 
 function readSource(path: string): string {
@@ -37,8 +39,12 @@ describe('the entry @golemui/gui-shared/catalog', () => {
     );
   });
 
-  it('has @golemui/apps as a dependency, because its types name the catalog type', () => {
-    expect(manifest.dependencies['@golemui/apps']).toBe('*');
+  // Only the types of this entry need @golemui/apps. As a dependency with the peer @golemui/core, it
+  // makes npm refuse the upgrade of an app that names only the package of its framework.
+  it('has @golemui/apps as an optional peer, because its types name the catalog type', () => {
+    expect(manifest.peerDependencies['@golemui/apps']).toBe('*');
+    expect(manifest.peerDependenciesMeta['@golemui/apps']).toEqual({ optional: true });
+    expect(manifest.dependencies).toBeUndefined();
   });
 
   it('is only a new export of the generated module', () => {

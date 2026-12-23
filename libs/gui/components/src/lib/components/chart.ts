@@ -70,7 +70,8 @@ export const GuiChartEvents = {
  * and the size of the text from `--gui-chart-font-size`. The element reads them when it mounts the
  * chart and before every update.
  *
- * @fires gui-select - The user picked a point of the chart: `{ row, seriesKey, value }`.
+ * @fires gui-select - The user picked a point of the chart: `{ row, index, key }`, the row object,
+ * its position in `rows` and the key of the series. The picked value is `row[key]`.
  * @cssprop --gui-chart-color-1 - The color of the first series or slice. `-2` to `-12` color the
  * next ones.
  * @cssprop --gui-chart-text-color - The color of the axis labels and the legend.
@@ -353,7 +354,11 @@ export class GuiChart extends GuiElement {
       },
       locale: this.localeId || 'en',
       dir: style.direction === 'rtl' ? 'rtl' : 'ltr',
-      onSelect: (detail) => dispatch<ChartSelectDetail>(this, 'gui-select', detail),
+      onSelect: ({ index, key }) => {
+        const row = this.rowList[index];
+        if (!row) return;
+        dispatch<ChartSelectDetail>(this, 'gui-select', { row, index, key });
+      },
     };
   }
 }

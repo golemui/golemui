@@ -8,7 +8,7 @@ import {
 import { formContext, inputContext, InputWidgetAdapter, type LitFormContext } from '@golemui/lit';
 import { consume, provide } from '@lit/context';
 import { html, LitElement, nothing } from 'lit';
-import { repeat } from 'lit-html/directives/repeat.js';
+import { repeat } from 'lit/directives/repeat.js';
 import { property, query, state } from 'lit/decorators.js';
 import { safeDefine, unsubscribeAll } from '@golemui/lit/internals';
 import { type Subscription } from 'rxjs';

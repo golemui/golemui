@@ -35,5 +35,12 @@
     "url": "https://github.com/golemui/golemui.git",
     "directory": "libs/gui/angular"
   },
-  "sideEffects": false
+  "exports": {
+    "./styles.css": {
+      "default": "./styles.css"
+    }
+  },
+  "sideEffects": [
+    "*.css"
+  ]
 }

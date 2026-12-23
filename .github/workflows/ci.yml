@@ -60,6 +60,10 @@ jobs:
       - name: Build affected
         run: npx nx affected --target=build
 
+      # Lint compares only the source with each package.json. This step reads the built files.
+      - name: Check the imports of the built packages
+        run: npm run test:package-imports
+
       - name: Test affected
         run: npx nx affected --target=vite:test --exclude=skillunit-tests
 
