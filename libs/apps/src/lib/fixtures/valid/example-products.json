@@ -200,6 +200,9 @@
           "type": "list",
           "path": "product",
           "label": "Open a product",
+          "include": {
+            "when": "$sources.products.data?.length > 0"
+          },
           "on": {
             "change": "handlers.openProduct"
           },

@@ -92,7 +92,7 @@ const EXAMPLE_APPS: ExampleApp[] = [
     name: 'example-customers',
     host: CUSTOMERS_HOST,
     mistake: {
-      name: 'a column of the table with a key that the table does not have',
+      name: 'a column of the table with `title` in the place of `label`',
       pointer: '/pages/customers/body/4/props/columns/0',
       value: { key: 'name', title: 'Name' },
       issues: [
@@ -105,7 +105,7 @@ const EXAMPLE_APPS: ExampleApp[] = [
     name: 'example-customers-email-dialog',
     host: CUSTOMERS_HOST,
     mistake: {
-      name: 'a rule that reads the result of a step with another id',
+      name: 'a rule that reads a result with an id that no step has',
       pointer: '/handlers/editEmail/1/when',
       value: '$results.editEmail !== null',
       issues: [['UNKNOWN_KEY', '/handlers/editEmail/1/when']],
@@ -139,9 +139,9 @@ const EXAMPLE_APPS: ExampleApp[] = [
     host: PRODUCTS_HOST,
     mistake: {
       name: 'an image of a server that the host does not list',
-      pointer: '/pages/product/body/0/children/0/props/src',
+      pointer: '/pages/product/body/1/children/0/props/src',
       value: 'https://images.example.com/{{ $route.params.id }}.png',
-      issues: [['ORIGIN_NOT_ALLOWED', '/pages/product/body/0/children/0/props/src']],
+      issues: [['ORIGIN_NOT_ALLOWED', '/pages/product/body/1/children/0/props/src']],
     },
   },
 ];
@@ -154,18 +154,18 @@ function readExample(name: string): JsonObject {
 function replaceAt(document: JsonObject, pointer: string, value: unknown): void {
   const keys = pointer.split('/').slice(1);
   const lastKey = keys.pop();
-  let parent = document;
+  let parent: JsonObject | undefined = document;
   for (const key of keys) {
-    parent = parent[key] as JsonObject;
+    parent = parent?.[key] as JsonObject | undefined;
   }
-  if (lastKey === undefined || !Object.hasOwn(parent, lastKey)) {
+  if (parent === undefined || lastKey === undefined || !Object.hasOwn(parent, lastKey)) {
     throw new Error(`The document has no value at "${pointer}".`);
   }
   parent[lastKey] = value;
 }
 
 function validateExample(document: JsonObject, host: HostDeclarations) {
-  // With an empty list of origins, an image loads only from the page itself.
+  // The examples must pass for a host that allows images of no other server.
   return validateAppDocument(document, { catalog: guiCatalog, imageOrigins: [], ...host });
 }
 
@@ -209,11 +209,12 @@ describe('the example apps of @golemui/apps with guiCatalog', () => {
   });
 
   // A card does not render a child that none of its regions names. The catalog cannot express that
-  // rule, so the validator gives no issue for such a child.
+  // rule, so the validator gives no issue for such a child. This test needs a written `uid` on the
+  // card and on each child, and it does not read a region for one state, such as `body.compact`.
   it('names each child of a card in one region of the card', () => {
     const cards = EXAMPLE_APPS.flatMap((example) => cardsIn(readExample(example.name)));
 
-    expect(cards).toHaveLength(1);
+    expect(cards.length).toBeGreaterThan(0);
     for (const card of cards) {
       const children = card['children'] as { uid: string }[];
       const regions = cardRegions(

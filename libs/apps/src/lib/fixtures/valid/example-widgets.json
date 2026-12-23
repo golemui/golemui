@@ -35,6 +35,12 @@
           "id": "{{ $event.detail.value }}"
         }
       }
+    ],
+    "backToList": [
+      {
+        "effect": "navigate",
+        "page": "pages.products"
+      }
     ]
   },
   "pages": {
@@ -64,9 +70,12 @@
         },
         {
           "kind": "action",
-          "type": "menu",
+          "type": "menuButton",
           "uid": "open",
           "label": "Open a product",
+          "include": {
+            "when": "$sources.products.data?.length > 0"
+          },
           "on": {
             "click": "handlers.openProduct"
           },
@@ -105,14 +114,22 @@
       "uses": ["sources.product"],
       "body": [
         {
+          "kind": "display",
+          "type": "typography",
+          "uid": "title",
+          "props": {
+            "text": "Product {{ $sources.product.data?.name ?? '' }}",
+            "variant": "h1"
+          }
+        },
+        {
           "kind": "layout",
           "type": "card",
           "uid": "details",
           "props": {
-            "title": "{{ $sources.product.data?.name ?? '' }}",
             "media": "photo",
             "body": "stock",
-            "footer": "self"
+            "footer": "dataSheet"
           },
           "children": [
             {
@@ -120,8 +137,9 @@
               "type": "image",
               "uid": "photo",
               "props": {
-                "src": "/favicon.ico",
-                "alt": ""
+                "src": "/images/products/{{ $route.params.id }}.jpg",
+                "alt": "",
+                "ratio": "16/9"
               }
             },
             {
@@ -135,21 +153,21 @@
             {
               "kind": "action",
               "type": "link",
-              "uid": "self",
-              "label": "Link to this product",
+              "uid": "dataSheet",
+              "label": "Data sheet (PDF)",
               "props": {
-                "href": "/products/{{ $route.params.id }}"
+                "href": "/data-sheets/{{ $route.params.id }}.pdf"
               }
             }
           ]
         },
         {
           "kind": "action",
-          "type": "link",
+          "type": "button",
           "uid": "back",
           "label": "All products",
-          "props": {
-            "href": "/products"
+          "on": {
+            "click": "handlers.backToList"
           }
         }
       ]
