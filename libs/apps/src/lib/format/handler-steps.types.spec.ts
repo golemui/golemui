@@ -66,7 +66,7 @@ describe('the steps of a handler', () => {
     acceptStep<NavigateStep>({
       effect: 'navigate',
       page: 'pages.customer',
-      params: { id: '{{ $event.detail.key }}' },
+      params: { id: '{{ $event.detail.value }}' },
       query: { tab: 'orders' },
       replace: true,
     });

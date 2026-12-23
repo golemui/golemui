@@ -41,9 +41,50 @@ const catalog: AppCatalog = {
     },
     defaultValue: { $ref: '#/$defs/time' },
   },
+  repeater: {
+    kind: 'input',
+    events: ['change'],
+    props: { template: { type: 'object' } },
+    required: ['template'],
+  },
+  grid: { kind: 'layout', events: [], props: {} },
   split: { kind: 'layout', events: [], minChildren: 2, maxChildren: 2 },
   photo: { kind: 'display', events: [], props: { src: { type: 'string', format: 'image-url' } } },
 };
+
+/**
+ * A repeater whose row has one input. The rule of that input runs the code for the index of a row,
+ * and the param of its label runs the code for a param of a translation.
+ */
+function breaksRepeater(rule: string, count: string) {
+  return {
+    kind: 'input',
+    type: 'repeater',
+    path: 'breaks',
+    props: {
+      template: {
+        kind: 'layout',
+        type: 'grid',
+        children: [
+          {
+            kind: 'input',
+            type: 'timeinput',
+            path: 'breaks.items.start',
+            label: { key: 'slots.break', params: { count } },
+            include: { when: rule },
+          },
+        ],
+      },
+    },
+  };
+}
+
+// A form writes the index of the row in the place of each `items`. Then this rule has more parts
+// than a form accepts.
+const RULE_TOO_LARGE_IN_A_ROW = Array.from(
+  { length: 11 },
+  (_item, index) => `$form.breaks.items.f${index}===1`,
+).join('||');
 
 const validPageBody = {
   states: { compact: "$form.size === 'small'" },
@@ -61,6 +102,7 @@ const validPageBody = {
         presets: [{ label: 'Morning', time: '09:30' }],
       },
     },
+    breaksRepeater("$form.breaks.items.start !== ''", '$form.breaks.length'),
   ],
 };
 
@@ -79,6 +121,7 @@ const wrongPageBody = {
         presets: [{ label: 'Morning', time: '9:30' }],
       },
     },
+    breaksRepeater(RULE_TOO_LARGE_IN_A_ROW, '$form.breaks.'),
   ],
 };
 

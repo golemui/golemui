@@ -26,14 +26,20 @@
       {
         "effect": "set",
         "path": "app.opened",
-        "value": "{{ $event.detail.row.name }}"
+        "value": "{{ $sources.products.data?.find((product) => product.id === $event.detail.value)?.name ?? '' }}"
       },
       {
         "effect": "navigate",
         "page": "pages.product",
         "params": {
-          "id": "{{ $event.detail.key }}"
+          "id": "{{ $event.detail.value }}"
         }
+      }
+    ],
+    "backToList": [
+      {
+        "effect": "navigate",
+        "page": "pages.products"
       }
     ]
   },
@@ -44,16 +50,16 @@
       "body": [
         {
           "kind": "display",
-          "type": "heading",
+          "type": "typography",
           "uid": "title",
           "props": {
             "text": "Products",
-            "level": 1
+            "variant": "h1"
           }
         },
         {
           "kind": "display",
-          "type": "text",
+          "type": "typography",
           "uid": "opened",
           "include": {
             "when": "$app.opened !== ''"
@@ -63,30 +69,42 @@
           }
         },
         {
+          "kind": "action",
+          "type": "menuButton",
+          "uid": "open",
+          "label": "Open a product",
+          "include": {
+            "when": "$sources.products.data?.length > 0"
+          },
+          "on": {
+            "click": "handlers.openProduct"
+          },
+          "props": {
+            "items": "{{ $sources.products.data?.map((product) => ({ label: product.name, value: product.id })) ?? [] }}"
+          }
+        },
+        {
           "kind": "display",
           "type": "table",
           "uid": "list",
-          "on": {
-            "rowClick": "handlers.openProduct"
-          },
           "props": {
-            "label": "Products",
-            "rowKey": "id",
-            "rows": "{{ $sources.products.data ?? [] }}",
+            "caption": "Products",
             "columns": [
               {
-                "field": "name",
+                "key": "name",
                 "label": "Name"
               },
               {
-                "field": "category",
+                "key": "category",
                 "label": "Category"
               },
               {
-                "field": "stock",
-                "label": "Stock"
+                "key": "stock",
+                "label": "Stock",
+                "type": "number"
               }
-            ]
+            ],
+            "rows": "{{ $sources.products.data ?? [] }}"
           }
         }
       ]
@@ -96,57 +114,60 @@
       "uses": ["sources.product"],
       "body": [
         {
+          "kind": "display",
+          "type": "typography",
+          "uid": "title",
+          "props": {
+            "text": "Product {{ $sources.product.data?.name ?? '' }}",
+            "variant": "h1"
+          }
+        },
+        {
           "kind": "layout",
           "type": "card",
           "uid": "details",
+          "props": {
+            "media": "photo",
+            "body": "stock",
+            "footer": "dataSheet"
+          },
           "children": [
             {
               "kind": "display",
-              "type": "heading",
-              "uid": "name",
+              "type": "image",
+              "uid": "photo",
               "props": {
-                "text": "{{ $sources.product.data?.name ?? '' }}",
-                "level": 1
+                "src": "/images/products/{{ $route.params.id }}.jpg",
+                "alt": "",
+                "ratio": "16/9"
               }
             },
             {
               "kind": "display",
-              "type": "text",
+              "type": "typography",
               "uid": "stock",
               "props": {
                 "text": "In stock: {{ $sources.product.data?.stock ?? '' }}"
               }
             },
             {
-              "kind": "display",
-              "type": "image",
-              "uid": "photo",
-              "props": {
-                "src": "/favicon.ico",
-                "alt": "",
-                "width": 32,
-                "height": 32
-              }
-            },
-            {
-              "kind": "display",
+              "kind": "action",
               "type": "link",
-              "uid": "self",
+              "uid": "dataSheet",
+              "label": "Data sheet (PDF)",
               "props": {
-                "text": "Link to this product",
-                "page": "pages.product",
-                "params": "{{ ({ id: $route.params.id }) }}"
+                "href": "/data-sheets/{{ $route.params.id }}.pdf"
               }
             }
           ]
         },
         {
-          "kind": "display",
-          "type": "link",
+          "kind": "action",
+          "type": "button",
           "uid": "back",
-          "props": {
-            "text": "All products",
-            "page": "pages.products"
+          "label": "All products",
+          "on": {
+            "click": "handlers.backToList"
           }
         }
       ]
