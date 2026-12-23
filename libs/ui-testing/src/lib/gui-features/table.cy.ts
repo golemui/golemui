@@ -1,5 +1,11 @@
 import { defineForm, identityTranslator } from '@golemui/core';
-import { dictionaryTranslator, type MountComponentFn, testDomId, withTestFormName } from '../utils';
+import {
+  dictionaryTranslator,
+  eventsNamed,
+  type MountComponentFn,
+  testDomId,
+  withTestFormName,
+} from '../utils';
 
 // Behavior tests for the table widget: a native table in gui-table, its cells formatted in the
 // form's language.
@@ -181,6 +187,87 @@ export const runTableComponentTests = (baseMountFn: MountComponentFn) => {
       text(table('orders').find('caption'), 'Offene Bestellungen');
       text(table('orders').find('thead th'), 'Summe');
       cells('orders', [['1.280,5']]);
+    });
+
+    describe('the pick of a row', () => {
+      const mountOrders = (
+        on: Record<string, string> | undefined,
+        tableRows: typeof rows = rows,
+      ) => {
+        const formEvent = cy.stub().as('formEvent');
+        mountFn({
+          localization: identityTranslator('en-US'),
+          formEvent,
+          formDef: defineForm({
+            states: { closed: "$form.view === 'closed'" },
+            form: [
+              { uid: 'view', kind: 'input', type: 'textinput', path: 'view' },
+              {
+                uid: 'orders',
+                kind: 'display',
+                type: 'table',
+                ...(on ? { on } : {}),
+                props: { caption: 'Open orders', columns, rows: tableRows, emptyMessage: 'None' },
+              },
+            ],
+          }),
+        });
+        return formEvent;
+      };
+      const row = (index: number) => table('orders').find('tbody tr').eq(index);
+
+      it('sends the row object and its position, with a click and with Enter', () => {
+        const formEvent = mountOrders({ click: 'openOrder' });
+
+        row(0).should('have.attr', 'tabindex', '0').click();
+        row(1).trigger('keydown', { key: 'Enter' });
+
+        cy.get('@formEvent').should(() => {
+          const details = eventsNamed(formEvent, 'openOrder').map((event) => event.detail);
+          // The whole row, also with the keys that no column shows.
+          expect(details).to.deep.equal([
+            { row: rows[0], index: 0 },
+            { row: rows[1], index: 1 },
+          ]);
+          // Plain data of the form, not a framework's proxy: it can be copied.
+          expect(() => structuredClone(details)).to.not.throw();
+        });
+      });
+
+      it('has no row to pick when `on` has no click', () => {
+        const formEvent = mountOrders(undefined);
+
+        row(0).should('not.have.attr', 'tabindex');
+        table('orders').find('table').should('not.have.attr', 'role');
+        row(0).click();
+        cy.get('@formEvent').should(() =>
+          expect(eventsNamed(formEvent, 'openOrder')).to.have.length(0),
+        );
+      });
+
+      it('sends the click of the active state', () => {
+        const formEvent = mountOrders({ 'click.closed': 'openClosedOrder' });
+
+        row(0).should('have.attr', 'tabindex', '0').click();
+        cy.get('[data-cy="view_textinput"]').type('closed');
+        row(1).click();
+
+        cy.get('@formEvent').should(() =>
+          expect(
+            eventsNamed(formEvent, 'openClosedOrder').map((event) => event.detail),
+          ).to.deep.equal([{ row: rows[1], index: 1 }]),
+        );
+      });
+
+      it('sends nothing from the row that says the table is empty', () => {
+        const formEvent = mountOrders({ click: 'openOrder' }, []);
+
+        text(table('orders').find('tbody td'), 'None');
+        row(0).should('not.have.attr', 'tabindex').click();
+        cy.get('@formEvent').should(() =>
+          expect(eventsNamed(formEvent, 'openOrder')).to.have.length(0),
+        );
+      });
     });
   });
 };

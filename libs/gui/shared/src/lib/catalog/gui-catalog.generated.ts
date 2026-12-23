@@ -1354,7 +1354,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
   spinner: { kind: 'display', events: [], props: { label: localizable } },
   table: {
     kind: 'display',
-    events: [],
+    events: ['click'],
     props: {
       caption: localizable,
       columns: {

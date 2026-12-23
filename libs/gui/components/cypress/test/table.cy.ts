@@ -1,5 +1,12 @@
 import { html, type TemplateResult } from 'lit';
-import { realPress, takesRealInput } from '../support/real-input';
+import {
+  realClick,
+  realHover,
+  realMouseDown,
+  realMouseUp,
+  realPress,
+  takesRealInput,
+} from '../support/real-input';
 
 const element = () => cy.get('gui-table');
 
@@ -229,6 +236,207 @@ describe('gui-table', () => {
       realPress('ArrowLeft');
       // Right to left, the scroll position runs from 0 at the start into negative numbers.
       element().should(([el]) => expect(el.scrollLeft).to.be.lessThan(0));
+    });
+  });
+
+  describe('a table whose rows the user can pick', () => {
+    const data = [{ id: 'A-1040' }, { id: 'A-1041' }, { id: 'A-1042' }];
+
+    /** Mounts a table with `data` as its rows, and stubs a `gui-select` listener as `@select`. */
+    const mountPickable = ({
+      width = 600,
+      wide = false,
+      rows = data,
+      content = orders({ rows: 3, wide }),
+    }: {
+      width?: number;
+      wide?: boolean;
+      rows?: typeof data;
+      content?: TemplateResult;
+    } = {}) => {
+      const onSelect = cy.stub().as('select');
+      cy.mount(
+        html`<div style="inline-size: ${width}px">
+          <button id="before">Before</button>
+          <gui-table .rows=${rows} @gui-select=${(event: CustomEvent) => onSelect(event.detail)}
+            >${content}</gui-table
+          >
+          <button id="after">After</button>
+        </div>`,
+      );
+    };
+    const row = (index: number) => cy.get('gui-table tbody tr').eq(index);
+    /** Asserts, retrying, the `tabindex` of each body row. */
+    const expectTabindexes = (expected: (string | null)[]) =>
+      cy
+        .get('gui-table tbody tr')
+        .should(($rows) =>
+          expect($rows.toArray().map((tr) => tr.getAttribute('tabindex'))).to.deep.equal(expected),
+        );
+    /** Asserts, retrying, the positions of the rows picked so far. */
+    const expectPicked = (expected: number[]) =>
+      cy
+        .get<sinon.SinonStub>('@select')
+        .should((select) =>
+          expect(select.getCalls().map((call) => call.args[0].index)).to.deep.equal(expected),
+        );
+
+    it('makes the table a grid with one tab stop, its first row', () => {
+      mountPickable();
+
+      cy.get('gui-table table').should('have.attr', 'role', 'grid');
+      expectTabindexes(['0', '-1', '-1']);
+      expectNotRegion();
+    });
+
+    it('fires the object and the position of the row that the user clicks', () => {
+      mountPickable();
+
+      row(1).find('td').first().click();
+
+      cy.get('@select').should('have.been.calledOnceWith', { row: data[1], index: 1 });
+      // The object of the host, not a copy.
+      cy.get<sinon.SinonStub>('@select').should((select) =>
+        expect(select.firstCall.args[0].row).to.equal(data[1]),
+      );
+    });
+
+    it('moves the focus with the arrows, Home and End, and stops at the ends', function () {
+      if (!takesRealInput()) this.skip();
+      mountPickable();
+
+      cy.get('#before').focus();
+      realPress('Tab');
+      row(0).should('have.focus');
+      realPress('ArrowUp');
+      row(0).should('have.focus');
+      realPress('ArrowDown');
+      row(1).should('have.focus');
+      expectTabindexes(['-1', '0', '-1']);
+      realPress('End');
+      row(2).should('have.focus');
+      realPress('ArrowDown');
+      row(2).should('have.focus');
+      realPress('Home');
+      row(0).should('have.focus');
+      expectPicked([]);
+    });
+
+    it('leaves with Tab, and comes back to the last row', function () {
+      if (!takesRealInput()) this.skip();
+      mountPickable();
+
+      cy.get('#before').focus();
+      realPress('Tab');
+      realPress('ArrowDown');
+      row(1).should('have.focus');
+      realPress('Tab');
+      cy.get('#after').should('have.focus');
+      cy.get('#before').focus();
+      realPress('Tab');
+      row(1).should('have.focus');
+    });
+
+    it('picks the row with the focus with Enter and with Space, once each', function () {
+      if (!takesRealInput()) this.skip();
+      mountPickable();
+
+      row(1).focus();
+      realPress('Enter');
+      expectPicked([1]);
+      realPress('Space');
+      expectPicked([1, 1]);
+    });
+
+    it('ignores the repeats of a key held down', () => {
+      mountPickable();
+
+      row(1).trigger('keydown', { key: 'Enter', repeat: true });
+      expectPicked([]);
+      row(1).trigger('keydown', { key: 'Enter' });
+      expectPicked([1]);
+    });
+
+    it('picks nothing when a drag selects text', function () {
+      if (!takesRealInput()) this.skip();
+      mountPickable();
+
+      row(1)
+        .find('td')
+        .first()
+        .then(([cell]) => {
+          const range = cell.ownerDocument.createRange();
+          range.selectNodeContents(cell);
+          const { left, right, top, height } = range.getBoundingClientRect();
+          realMouseDown(left + 2, top + height / 2);
+          realHover(right - 2, top + height / 2);
+          realMouseUp(right - 2, top + height / 2);
+        });
+      cy.window().should((win) => expect(win.getSelection()?.toString()).to.not.equal(''));
+      expectPicked([]);
+
+      // Clear the selection with a click outside the table, and a click picks again.
+      cy.window().then((win) => win.getSelection()?.removeAllRanges());
+      row(1).then(([tr]) => {
+        const { left, top, height } = tr.getBoundingClientRect();
+        realClick(left + 4, top + height / 2);
+      });
+      expectPicked([1]);
+    });
+
+    it('picks nothing from the header, nor from a row with no data', () => {
+      mountPickable({ rows: data.slice(0, 2) });
+
+      expectTabindexes(['0', '-1', null]);
+      cy.get('gui-table th').first().click();
+      row(2).click();
+      expectPicked([]);
+    });
+
+    it('leaves a control in a cell to itself', () => {
+      mountPickable({
+        content: html`<table>
+          <caption>
+            Open orders
+          </caption>
+          <tbody>
+            <tr>
+              <td>A-1040</td>
+              <td><button id="print">Print</button></td>
+            </tr>
+          </tbody>
+        </table>`,
+      });
+
+      cy.get('#print').click();
+      cy.get('#print').trigger('keydown', { key: 'Enter' });
+      expectPicked([]);
+    });
+
+    it('has one tab stop when it overflows, and scrolls from a row', function () {
+      mountPickable({ width: 240, wide: true });
+
+      expectAttributes({ role: 'region', 'aria-label': 'Open orders', tabindex: null });
+      expectTabindexes(['0', '-1', '-1']);
+      if (!takesRealInput()) return;
+
+      row(0).focus();
+      realPress('ArrowRight');
+      element().should(([el]) => expect(el.scrollLeft).to.be.greaterThan(0));
+    });
+
+    it('goes back to a plain table when it loses its rows', () => {
+      mountPickable({ width: 240, wide: true });
+      expectTabindexes(['0', '-1', '-1']);
+
+      element().then(([el]) => {
+        (el as HTMLElement & { rows?: typeof data }).rows = undefined;
+      });
+      expectTabindexes([null, null, null]);
+      cy.get('gui-table table').should('not.have.attr', 'role');
+      expectAttributes({ role: 'region', tabindex: '0' });
+      row(0).click();
+      expectPicked([]);
     });
   });
 

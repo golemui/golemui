@@ -269,14 +269,6 @@ describe('Custom widget schema validation', () => {
       { type: 'markdownText', props: { md: '# Hi' } },
       { type: 'progress', props: { label: 'Loading' } },
       { type: 'spinner', props: undefined },
-      {
-        type: 'table',
-        props: {
-          caption: 'Customers',
-          columns: [{ key: 'name', label: 'Name' }],
-          rows: [{ name: 'Ada' }],
-        },
-      },
       { type: 'typography', props: { text: 'Hi' } },
     ])('should keep rejecting on on the built-in display $type', ({ type, props }) => {
       const widget = { kind: 'display', type, ...(props === undefined ? {} : { props }) };

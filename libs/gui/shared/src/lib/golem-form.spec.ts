@@ -760,7 +760,6 @@ describe('on of a display widget', () => {
             columns: [{ key: 'name', label: 'Name' }],
             rows: [{ name: 'Ada' }],
           },
-          // @ts-expect-error A gui display widget sends no event.
           on: { click: 'open' },
         },
         {

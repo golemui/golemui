@@ -50,6 +50,7 @@ export {
   GuiOtp as GuiOtpReact,
   GuiSlider as GuiSliderReact,
   GuiSpinner as GuiSpinnerReact,
+  GuiTable as GuiTableReact,
   GuiTabs as GuiTabsReact,
   GuiTags as GuiTagsReact,
   GuiTextarea as GuiTextareaReact,
