@@ -38,6 +38,7 @@ describe('@golemui/core entry points', () => {
       'Debug',
       'EXPRESSION_LIMITS',
       'ValueTooLargeError',
+      'WidgetRegistry',
       'assertNoPropCollisions',
       'buildWidgetSetForm',
       'checkExpression',

@@ -78,6 +78,19 @@ describe('the package files of @golemui/apps', () => {
     expect(manifest['peerDependenciesMeta']).toEqual({ rxjs: { optional: true } });
   });
 
+  it('names one ES module file as the entry `./internals`, for import and for require', () => {
+    const manifest: { exports: Record<string, unknown>; files: string[] } = JSON.parse(
+      readFileSync(join(LIBRARY_DIRECTORY, 'package.json'), 'utf8'),
+    );
+
+    expect(manifest.exports['./internals']).toEqual({
+      types: './internals.d.ts',
+      import: './internals.js',
+      default: './internals.js',
+    });
+    expect(manifest.files).toEqual(expect.arrayContaining(['internals.d.ts', 'internals.js']));
+  });
+
   it('gives each JSON Schema file as a raw file below `schemas`', () => {
     const manifest: { exports: Record<string, unknown>; files: string[] } = JSON.parse(
       readFileSync(join(LIBRARY_DIRECTORY, 'package.json'), 'utf8'),
@@ -98,5 +111,55 @@ describe('the package files of @golemui/apps', () => {
 
     expect(modulePaths.length).toBeGreaterThan(0);
     expect(modulePaths.filter((modulePath) => !modulePath.endsWith('.js'))).toEqual([]);
+  });
+});
+
+describe('the code that the component of each framework shares', () => {
+  const componentFiles = sourceFilePaths()
+    .filter((file) => file === 'internals.ts' || file.startsWith(join('lib', 'component')))
+    .filter((file) => !file.endsWith('.spec.utils.ts'))
+    .map((file) => ({ file, text: readFileSync(join(SOURCE_DIRECTORY, file), 'utf8') }));
+
+  /** The types of the gui widget set. The spec reads its file, so it has no list to update. */
+  function guiWidgetTypes(): string[] {
+    const catalogText = readFileSync(
+      join(LIBRARY_DIRECTORY, '../gui/shared/src/lib/catalog/gui-catalog.generated.ts'),
+      'utf8',
+    );
+    const entries = catalogText.slice(catalogText.indexOf('export const guiCatalog'));
+    return Array.from(entries.matchAll(/^ {2}(\w+): \{/gm), (match) => match[1]);
+  }
+
+  it('is found', () => {
+    expect(componentFiles.map(({ file }) => file)).toEqual(
+      expect.arrayContaining(['internals.ts', join('lib', 'component', 'connect-app-root.ts')]),
+    );
+  });
+
+  it('has no element and no import of a widget set', () => {
+    const found = componentFiles.flatMap(({ file, text }) =>
+      Array.from(text.matchAll(/toaster|gui-dialog|@golemui\/gui-[\w-]*/gi), ([match]) => ({
+        file,
+        match,
+      })),
+    );
+
+    expect(found).toEqual([]);
+  });
+
+  it('has no text that is a type of a gui widget', () => {
+    // Core itself reserves these two types, for each widget set.
+    const coreTypes = ['grid', 'repeater'];
+    const types = guiWidgetTypes();
+    expect(types).toEqual(expect.arrayContaining([...coreTypes, 'textinput', 'button', 'menu']));
+
+    const guiTypes = new Set(types.filter((type) => !coreTypes.includes(type)));
+    const found = componentFiles.flatMap(({ file, text }) =>
+      Array.from(text.matchAll(/(['"])([\w-]+)\1/g), ([, , quoted]) => quoted)
+        .filter((quoted) => guiTypes.has(quoted))
+        .map((type) => ({ file, type })),
+    );
+
+    expect(found).toEqual([]);
   });
 });

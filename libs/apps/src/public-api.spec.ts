@@ -96,3 +96,23 @@ describe('the entry @golemui/apps/runtime', () => {
     `);
   });
 });
+
+describe('the entry @golemui/apps/internals', () => {
+  it('exports exactly these values', async () => {
+    const internals = await import('./internals');
+
+    expect(Object.keys(internals).sort()).toMatchInlineSnapshot(`
+      [
+        "appTexts",
+        "connectAppRoot",
+        "createAppFormConfig",
+        "createAppViewSource",
+        "dialogTitleId",
+        "leaveTitleId",
+        "loadSurfaceWidgets",
+        "pageErrorContent",
+        "widgetErrorContent",
+      ]
+    `);
+  });
+});

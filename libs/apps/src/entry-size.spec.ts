@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { build } from 'esbuild';
+import { build, type BuildOptions } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
 const LIBRARY_DIRECTORY = join(__dirname, '..');
@@ -15,6 +15,7 @@ const ENTRY_LIMITS: Record<string, number> = {
   './validator': 52 * 1024,
   './operations': 61 * 1024,
   './runtime': 112 * 1024,
+  './internals': 18 * 1024,
 };
 
 /** The keys of `exports` in `package.json` that hold code. The other entries are JSON files. */
@@ -25,12 +26,15 @@ function codeEntries(): string[] {
   return Object.keys(manifest.exports).filter((entry) => !entry.endsWith('.json'));
 }
 
-/** Bundles an entry with everything that it imports, as the build of a web page does. */
-async function sizeInBrowser(entry: string): Promise<{ minifiedBytes: number; gzipBytes: number }> {
-  // The source file has the name of the entry: `./validator` is `src/validator.ts`.
-  const sourceFile = entry === '.' ? 'index.ts' : `${entry}.ts`;
+/** The source file of an entry has the name of the entry: `./validator` is `src/validator.ts`. */
+function sourceFileOf(entry: string): string {
+  return join(LIBRARY_DIRECTORY, 'src', entry === '.' ? 'index.ts' : `${entry}.ts`);
+}
+
+/** Bundles code with everything that it imports, as the build of a web page does. */
+async function bundleForBrowser(code: Pick<BuildOptions, 'entryPoints' | 'stdin'>) {
   const result = await build({
-    entryPoints: [join(LIBRARY_DIRECTORY, 'src', sourceFile)],
+    ...code,
     bundle: true,
     minify: true,
     // An import of a module such as `node:fs` fails the build, because nothing is external.
@@ -42,7 +46,11 @@ async function sizeInBrowser(entry: string): Promise<{ minifiedBytes: number; gz
     write: false,
     logLevel: 'silent',
   });
-  const [bundle] = result.outputFiles;
+  return result.outputFiles[0];
+}
+
+async function sizeInBrowser(entry: string): Promise<{ minifiedBytes: number; gzipBytes: number }> {
+  const bundle = await bundleForBrowser({ entryPoints: [sourceFileOf(entry)] });
   return {
     minifiedBytes: bundle.contents.byteLength,
     gzipBytes: gzipSync(bundle.contents).byteLength,
@@ -52,6 +60,18 @@ async function sizeInBrowser(entry: string): Promise<{ minifiedBytes: number; gz
 describe('the size of the entries of @golemui/apps in a browser', () => {
   it('has a limit for each entry with code', () => {
     expect(Object.keys(ENTRY_LIMITS).sort()).toEqual(codeEntries().sort());
+  });
+
+  // A package that exports the names of an entry again imports the entry in each page. The key
+  // `sideEffects` of `package.json` lets the bundler drop the code when the page uses no name.
+  it('leaves no code of an entry in a page that uses no name of it', async () => {
+    const imports = codeEntries().map((entry) => `import ${JSON.stringify(sourceFileOf(entry))};`);
+
+    const bundle = await bundleForBrowser({
+      stdin: { contents: imports.join('\n'), resolveDir: LIBRARY_DIRECTORY },
+    });
+
+    expect(bundle.text.slice(0, 200)).toBe('');
   });
 
   const entries = Object.entries(ENTRY_LIMITS).map(([entry, limit]) => ({
