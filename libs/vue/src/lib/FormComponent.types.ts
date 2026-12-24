@@ -8,6 +8,7 @@ import type {
   WidgetErrors,
   WithWidget,
 } from '@golemui/core';
+import type { FormStore } from '@golemui/core/internals';
 import type { Component } from 'vue';
 
 export interface FormComponentHandle {
@@ -44,6 +45,19 @@ export interface FormComponentProps {
    * @internal
    */
   formOnlyWithSubmit?: boolean;
+  /**
+   * A form store that the host created and started. The form shows this store: it creates no store,
+   * and it sends no action of its own when it starts or goes away. A widget can still report an
+   * error of its value, or that it cannot be loaded. Of the `config`, the form reads only
+   * `widgetLoaders`, `itemRenderers`, `localization` and `dependencies`. The form name and the
+   * language come from the store.
+   *
+   * After a change to another store, the exposed methods act on the store of before until the next
+   * update of the component.
+   *
+   * @internal
+   */
+  startedStore?: FormStore;
 }
 
 /** Props a {@link FormComponentProps.formHealthBoundary} component receives. */

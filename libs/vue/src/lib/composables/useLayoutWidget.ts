@@ -6,6 +6,7 @@ import {
 } from '@golemui/core';
 import { toDomId } from '@golemui/core/internals';
 import { onScopeDispose, ref, type Ref } from 'vue';
+import { endWithServerRender } from '../end-with-server-render.js';
 import { useVueFormContext } from '../provideFormContext.js';
 import { useLatestWidget } from './latest-widget.js';
 import { applyViewModelToTemplateData, type WithFlattenedProps } from './template-data.js';
@@ -51,6 +52,7 @@ export function useLayoutWidget<
         vm.widget !== undefined ? { children: vm.children } : {},
       );
     });
+  endWithServerRender(formContext, viewModelSub);
 
   // Same teardown race as `useInputWidget`.
   let disposed = false;

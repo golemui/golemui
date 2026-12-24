@@ -7,6 +7,7 @@ import {
 } from '@golemui/core';
 import { toDomId } from '@golemui/core/internals';
 import { onMounted, onScopeDispose, ref, type Ref } from 'vue';
+import { endWithServerRender } from '../end-with-server-render.js';
 import { useVueFormContext } from '../provideFormContext.js';
 import { useLatestWidget } from './latest-widget.js';
 import { applyViewModelToTemplateData, type WithFlattenedProps } from './template-data.js';
@@ -94,6 +95,7 @@ export function useInputWidget<
         ...(vm.widget !== undefined ? { rows: vm.rows } : {}),
       }));
     });
+  endWithServerRender(formContext, viewModelSub);
 
   onMounted(() => formContext.emitEvent('load', latestWidget()));
 
@@ -108,47 +110,52 @@ export function useInputWidget<
     viewModelSub.unsubscribe();
   });
 
-  const onValueChanged = (newValue: T) => {
-    if (disposed) return;
-    formContext.store.dispatch({
-      type: 'SET_WIDGET_DATA',
-      payload: { path: latestWidget().path, data: newValue },
+  // The form context can run the call later, so the check for a removed widget is inside.
+  const callForm = (call: () => void) =>
+    formContext.callFromWidget(() => {
+      if (!disposed) {
+        call();
+      }
     });
-    formContext.emitEvent('change', latestWidget());
-  };
 
-  const onRowRemoved = (newRows: T, index: number) => {
-    if (disposed) {
-      return;
-    }
-    formContext.store.dispatch({
-      type: 'SET_WIDGET_DATA',
-      payload: { path: latestWidget().path, data: newRows, rowChange: { type: 'removed', index } },
+  const onValueChanged = (newValue: T) =>
+    callForm(() => {
+      formContext.store.dispatch({
+        type: 'SET_WIDGET_DATA',
+        payload: { path: latestWidget().path, data: newValue },
+      });
+      formContext.emitEvent('change', latestWidget());
     });
-    formContext.emitEvent('change', latestWidget());
-  };
 
-  const onFilter = (filterText: string) => {
-    if (disposed) return;
-    formContext.emitEvent('filter', latestWidget(), filterText);
-  };
-
-  const injectValidationIssues = (issues: string[] | null) => {
-    if (disposed) return;
-    formContext.store.dispatch({
-      type: 'INJECT_VALIDATION_ISSUES',
-      payload: { path: latestWidget().path, issues, reportedByWidget: true },
+  const onRowRemoved = (newRows: T, index: number) =>
+    callForm(() => {
+      const { path } = latestWidget();
+      formContext.store.dispatch({
+        type: 'SET_WIDGET_DATA',
+        payload: { path, data: newRows, rowChange: { type: 'removed', index } },
+      });
+      formContext.emitEvent('change', latestWidget());
     });
-  };
 
-  const onBlur = () => {
-    if (disposed) return;
-    formContext.store.dispatch({
-      type: 'ATTEMPT_VALIDATION',
-      payload: { reason: 'blur', path: latestWidget().path, uid: widget.uid },
+  const onFilter = (filterText: string) =>
+    callForm(() => formContext.emitEvent('filter', latestWidget(), filterText));
+
+  const injectValidationIssues = (issues: string[] | null) =>
+    callForm(() =>
+      formContext.store.dispatch({
+        type: 'INJECT_VALIDATION_ISSUES',
+        payload: { path: latestWidget().path, issues, reportedByWidget: true },
+      }),
+    );
+
+  const onBlur = () =>
+    callForm(() => {
+      formContext.store.dispatch({
+        type: 'ATTEMPT_VALIDATION',
+        payload: { reason: 'blur', path: latestWidget().path, uid: widget.uid },
+      });
+      formContext.emitEvent('blur', latestWidget());
     });
-    formContext.emitEvent('blur', latestWidget());
-  };
 
   return {
     uid,
