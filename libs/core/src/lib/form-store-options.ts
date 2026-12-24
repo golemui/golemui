@@ -95,7 +95,32 @@ export type FormStoreOptions = {
    * invalid until the app removes it.
    */
   readonly injectedIssuesDoNotBlock?: boolean;
+  /**
+   * Changes the value of a prop before the widget gets it, such as the address of a link. An
+   * expression still reads the value of before. The label, the events and the other keys outside
+   * `props` do not go through it.
+   *
+   * The form calls it for each prop of each visible widget in each computation. So it must be fast,
+   * and it must give an equal value for equal arguments. When it throws, the widget gets an error.
+   *
+   * @example
+   * ```ts
+   * const changeProp: ChangeProp = (widgetType, propName, value) =>
+   *   widgetType === 'link' && propName === 'href' ? `/crm${value}` : value;
+   * ```
+   */
+  readonly changeProp?: ChangeProp;
 };
+
+/**
+ * Gives the value that a widget gets for one of its props.
+ *
+ * @param widgetType - The type of the widget.
+ * @param propName - The name of the prop, with no state suffix.
+ * @param value - The computed value, or the value of an override of the prop.
+ * @returns The value for the widget: the same one, or another one in its place.
+ */
+export type ChangeProp = (widgetType: string, propName: string, value: unknown) => unknown;
 
 /** The options with a value for each key, as the reducer reads them. */
 export type ResolvedStoreOptions = {
@@ -105,6 +130,8 @@ export type ResolvedStoreOptions = {
   /** `undefined` for a form without the limits. */
   maxValuePlaces: number | undefined;
   injectedIssuesDoNotBlock: boolean;
+  /** `undefined` for a form that keeps each value. */
+  changeProp: ChangeProp | undefined;
 };
 
 /**
@@ -115,7 +142,12 @@ export type ResolvedStoreOptions = {
  * @returns A value for each option.
  */
 export function resolveStoreOptions(
-  { missingReadsGiveUndefined = false, limits, injectedIssuesDoNotBlock = false }: FormStoreOptions,
+  {
+    missingReadsGiveUndefined = false,
+    limits,
+    injectedIssuesDoNotBlock = false,
+    changeProp,
+  }: FormStoreOptions,
   expressionPolicy: ExpressionPolicy,
 ): ResolvedStoreOptions {
   const { steps, builtSize, valuePlaces } = DEFAULT_FORM_LIMITS;
@@ -127,5 +159,6 @@ export function resolveStoreOptions(
         : { steps: limits.steps ?? steps, builtSize: limits.builtSize ?? builtSize },
     maxValuePlaces: limits === undefined ? undefined : (limits.valuePlaces ?? valuePlaces),
     injectedIssuesDoNotBlock,
+    changeProp,
   };
 }

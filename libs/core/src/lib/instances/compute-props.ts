@@ -13,6 +13,7 @@ import {
   pickCandidate,
 } from '../compile/compiled-form.js';
 import { errorCodes, errorMessage } from '../errors.js';
+import { type ChangeProp } from '../form-store-options.js';
 import { type FormWidget, isLayoutWidget } from '../form-widget.js';
 import { type I18nParams, type I18nTranslator } from '../i18n.js';
 import { type DotPath, type Uid } from '../shared.js';
@@ -71,6 +72,8 @@ export type ComputeWidgetsContext = {
    * value gets an error. `undefined` for no limit.
    */
   maxValuePlaces?: number;
+  /** Changes the value of a prop before the widget gets it. `undefined` keeps each value. */
+  changeProp?: ChangeProp;
   /**
    * The language of the translator in this computation. The result of a value that is exactly
    * one `{{ }}` is used again only in the language of its evaluation.
@@ -664,13 +667,18 @@ function resolveProp(field: CompiledPropField, computation: Computation): unknow
 function writeProp(
   computation: Computation,
   name: string,
-  value: unknown,
+  computedValue: unknown,
   nameError: Error | undefined,
 ): void {
   if (nameError !== undefined) {
     throw nameError;
   }
-  const { current, previous } = computation;
+  const { current, previous, context, instance } = computation;
+  const { changeProp } = context;
+  const value =
+    changeProp === undefined
+      ? computedValue
+      : changeProp(instance.source.type, name, computedValue);
   const previousProps = previous['props'];
   // The path helpers read an array by index, also for a name that is no index.
   if (Array.isArray(previousProps) || name === '' || startsWithDigit(name)) {
