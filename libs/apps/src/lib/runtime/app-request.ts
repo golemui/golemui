@@ -33,11 +33,19 @@ export type AppRequest = {
    * the app and nothing else. The app has no time limit for it, see `AbortSignal.timeout`.
    */
   run(args: JsonObject, context: AppRequestContext): unknown;
-  /** The JSON Schema of the args. The app calls `run` only with args that fit it. */
+  /**
+   * The JSON Schema of the args. The app checks `type`, `enum`, `properties`, `required`, `items`,
+   * `additionalProperties` and `nullable` before it calls `run`. It checks no other keyword, such
+   * as `pattern` or `maxLength`, so `run` checks them. An arg can come from the address of the
+   * browser or from an agent. An input with no value gives `null`, so its schema needs
+   * `nullable: true`.
+   */
   args?: object;
   /**
-   * Who can cause a call of the request. The default is `['user']`, so an agent reaches only a
-   * request that the host opened for it.
+   * Who can cause a call of the request. The default is `['user']`, so a step of an agent reaches
+   * only a request that the host opened for it. The app loads the sources of a page for the user.
+   * After an allowed request of an agent, a source loads again with the caller `agent`, also when
+   * its request has no `agent` here.
    */
   callers?: readonly ('user' | 'agent')[];
   /**
@@ -52,7 +60,8 @@ export type AppRequest = {
   userGesture?: boolean;
   /**
    * The ids of the requests whose data this one makes out of date. After a success, the sources of
-   * these requests load again. It cannot stand beside `readOnly: true`.
+   * these requests load again when they have `auto: true` or give a `draft` its values. Another
+   * source needs a step `reload`. The key cannot stand beside `readOnly: true`.
    */
   invalidates?: readonly string[];
 };
