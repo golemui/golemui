@@ -6,6 +6,13 @@ import {
   ExpressionRejectedError,
   expressionWarning,
 } from './check-expression.js';
+import {
+  chargeStepsOfForm,
+  type ComputationBudget,
+  type ComputationTooLargeError,
+  currentBudget,
+  stopComputation,
+} from './computation-budget.js';
 import { isDevMode } from './dev-mode.js';
 import { isLiteral, listItems, withoutGroups } from './expression-ast.js';
 
@@ -159,6 +166,9 @@ const NUMBER_ARGUMENTS_OF_METHOD = new Map([
   ['toFixed', 1],
 ]);
 
+// The characters that the form keeps of the message of an error with the `strict` policy.
+const LONGEST_ERROR_MESSAGE = 1000;
+
 // The prototype with the methods of every typed array.
 const TYPED_ARRAY_PROTOTYPE: unknown = Object.getPrototypeOf(Uint8Array.prototype);
 
@@ -207,7 +217,27 @@ type ExpressionRun = {
    */
   thousandthsOfAStep: number;
   /** The error of the first limit that the evaluation reached with the `strict` policy. */
-  failure: ExpressionRejectedError | undefined;
+  failure: ExpressionRejectedError | ComputationTooLargeError | undefined;
+  /** The part of a budget that the evaluation can use, in a computation with a budget. */
+  share: BudgetShare | undefined;
+};
+
+/**
+ * What one evaluation takes from the budget of its computation. `stepsLeft` and `builtSizeLeft` of
+ * the evaluation never allow more than the budget. So the count of a step compares one number, also
+ * in a computation with a budget.
+ */
+type BudgetShare = {
+  budget: ComputationBudget;
+  /** What the limits of the evaluation itself allow more than the budget. */
+  stepsAboveBudget: number;
+  builtSizeAboveBudget: number;
+  /**
+   * `stepsLeft` and `builtSizeLeft` after the last {@link limitToBudget}, so that
+   * {@link chargeBudget} takes only what the evaluation used since then.
+   */
+  chargedStepsLeft: number;
+  chargedBuiltSizeLeft: number;
 };
 
 // One current evaluation for each policy. A `warn` expression has limit code only in dev mode, so
@@ -1043,10 +1073,11 @@ function limitArrowFunction(engineOperator: Operator, config: ExpressionRunConfi
       const arrowFunction = functionOf(scope) as (...args: unknown[]) => unknown;
       return (...args: unknown[]): unknown => {
         const run = current.run;
-        if (run === undefined) {
+        if (run === undefined || isInOuterComputation(run)) {
           // No evaluation with the policy of this expression runs: a host, such as a widget,
-          // calls the function later, or only an evaluation with the other policy runs. The
-          // call gets a count of its own, and the call counts in it.
+          // calls the function later, or only an evaluation with the other policy runs. Or the
+          // evaluation that runs belongs to another form, which called this one. The call gets a
+          // count of its own, and the call counts in it.
           return runWithLimits(
             config,
             () => {
@@ -1737,7 +1768,7 @@ function measureTextOfList(
       }
       if (length > run.builtSizeLeft) {
         // The text passes the limit already. A read of the other items would only cost time.
-        reachLimit(run, 'EXPRESSION_BUILDS_TOO_MUCH');
+        countBuiltSize(run, length);
       }
     }
   } finally {
@@ -1767,7 +1798,7 @@ function lengthAsText(run: ExpressionRun, value: unknown): number {
 // -----------------------------------------------------------------------------
 
 // One evaluation with a count of its own. The count of an outer evaluation of the same policy
-// goes on after it.
+// goes on after it. The two use one budget when they are in one computation.
 function runWithLimits<Argument, Result>(
   config: ExpressionRunConfig,
   evaluate: (argument: Argument) => Result,
@@ -1776,6 +1807,11 @@ function runWithLimits<Argument, Result>(
   const { current } = config;
   const outerRun = current.run;
   const isStrict = config.policy === 'strict';
+  const budget = isStrict ? currentBudget() : undefined;
+  if (budget !== undefined) {
+    // It throws after a limit.
+    chargeStepsOfForm(1);
+  }
   // A `warn` expression prints one warning. After it, a count has no use. Outside dev mode it has
   // no count, so it has none while a `strict` evaluation runs.
   const hasCount = !config.warned && (isStrict || CURRENT_STRICT_RUN.run === undefined);
@@ -1786,8 +1822,23 @@ function runWithLimits<Argument, Result>(
         builtSizeLeft: config.limits.maxBuiltSize,
         thousandthsOfAStep: 0,
         failure: undefined,
+        share: undefined,
       }
     : undefined;
+  const outerShare = outerRun?.share?.budget === budget ? outerRun?.share : undefined;
+  if (budget !== undefined && run !== undefined) {
+    if (outerRun !== undefined && outerShare !== undefined) {
+      chargeBudget(outerRun, outerShare);
+    }
+    run.share = {
+      budget,
+      stepsAboveBudget: 0,
+      builtSizeAboveBudget: 0,
+      chargedStepsLeft: 0,
+      chargedBuiltSizeLeft: 0,
+    };
+    limitToBudget(run, run.share);
+  }
   // A `strict` evaluation hides the `warn` evaluation that runs, until it ends.
   const outerWarnRun = CURRENT_WARN_RUN.run;
   if (isStrict) {
@@ -1799,8 +1850,14 @@ function runWithLimits<Argument, Result>(
     result = evaluate(argument);
   } catch (error) {
     // A host function can catch the error of a limit and throw another error.
-    throw run?.failure ?? error;
+    throw run?.failure ?? budget?.failure ?? (isStrict ? withShortMessage(error) : error);
   } finally {
+    if (run?.share !== undefined) {
+      chargeBudget(run, run.share);
+      if (outerRun !== undefined && outerShare !== undefined) {
+        limitToBudget(outerRun, outerShare);
+      }
+    }
     current.run = outerRun;
     if (isStrict) {
       CURRENT_WARN_RUN.run = outerWarnRun;
@@ -1810,7 +1867,65 @@ function runWithLimits<Argument, Result>(
     // A host function caught the error of a limit and returned a value.
     throw run.failure;
   }
+  if (budget?.failure !== undefined) {
+    // A host function ran another evaluation, and it caught the error of the budget.
+    throw budget.failure;
+  }
   return result;
+}
+
+/** True when a host function of the evaluation started the computation that runs now. */
+function isInOuterComputation(run: ExpressionRun): boolean {
+  return run.share !== undefined && run.share.budget !== currentBudget();
+}
+
+/**
+ * JavaScript writes a property key into the message of an error, and the key can be a long text of
+ * the data. Each widget with an error keeps its message.
+ */
+function withShortMessage(error: unknown): unknown {
+  if (error instanceof ExpressionRejectedError) {
+    // The form reads the code of this error. Its message quotes the definition and not the data.
+    return error;
+  }
+  try {
+    if (error instanceof Error && error.message.length > LONGEST_ERROR_MESSAGE) {
+      // `join` writes a new text. The text of `slice` alone keeps the complete message in memory.
+      const start = Array.from(error.message.slice(0, LONGEST_ERROR_MESSAGE)).join('');
+      return new Error(`${start}...`);
+    }
+  } catch {
+    // Code of the host can throw a value whose reads throw.
+  }
+  return error;
+}
+
+/** Takes from the budget what the evaluation used since the last charge. */
+function chargeBudget(run: ExpressionRun, share: BudgetShare): void {
+  const { budget } = share;
+  budget.stepsLeft -= share.chargedStepsLeft - countThatIsLeft(run.stepsLeft);
+  budget.builtSizeLeft -= share.chargedBuiltSizeLeft - countThatIsLeft(run.builtSizeLeft);
+}
+
+/**
+ * An evaluation that a limit stopped has used all that it had, and not the work that it did not
+ * start. Its count is below zero, -Infinity or `NaN`.
+ */
+function countThatIsLeft(count: number): number {
+  return count >= 0 ? count : 0;
+}
+
+/** Lowers what the evaluation can still use to what the budget has. */
+function limitToBudget(run: ExpressionRun, share: BudgetShare): void {
+  const { budget } = share;
+  const ownStepsLeft = run.stepsLeft + share.stepsAboveBudget;
+  const ownBuiltSizeLeft = run.builtSizeLeft + share.builtSizeAboveBudget;
+  run.stepsLeft = Math.min(ownStepsLeft, budget.stepsLeft);
+  run.builtSizeLeft = Math.min(ownBuiltSizeLeft, budget.builtSizeLeft);
+  share.stepsAboveBudget = ownStepsLeft - run.stepsLeft;
+  share.builtSizeAboveBudget = ownBuiltSizeLeft - run.builtSizeLeft;
+  share.chargedStepsLeft = countThatIsLeft(run.stepsLeft);
+  share.chargedBuiltSizeLeft = countThatIsLeft(run.builtSizeLeft);
 }
 
 // The steps of a read of `size` characters or items.
@@ -1865,6 +1980,12 @@ function reachLimit(
   if (run.failure !== undefined) {
     throw run.failure;
   }
+  const { share } = run;
+  if (share !== undefined && !isOverOwnLimit(run, share)) {
+    const limit = code === 'EXPRESSION_TOO_MANY_STEPS' ? 'steps' : 'builtSize';
+    run.failure = stopComputation(share.budget, limit);
+    throw run.failure;
+  }
   const { maxSteps, maxBuiltSize } = config.limits;
   const message =
     code === 'EXPRESSION_TOO_MANY_STEPS'
@@ -1878,4 +1999,12 @@ function reachLimit(
   }
   run.failure = new ExpressionRejectedError(issue);
   throw run.failure;
+}
+
+/** False when the evaluation used only the rest of the budget, and no limit of its own. */
+function isOverOwnLimit(run: ExpressionRun, share: BudgetShare): boolean {
+  return !(
+    run.stepsLeft + share.stepsAboveBudget >= 0 &&
+    run.builtSizeLeft + share.builtSizeAboveBudget >= 0
+  );
 }
