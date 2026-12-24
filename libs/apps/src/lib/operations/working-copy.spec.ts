@@ -4,7 +4,18 @@ import { applyPatchOperation } from './apply-patch';
 import type { Json } from './operations.spec.utils';
 import { deepFreeze } from './operations.spec.utils';
 import { partsOfPointer } from './parse-pointer';
-import { newWorkingCopy, writerOfPlace } from './working-copy';
+import { valueOfPart } from './walk-value';
+import {
+  copyOfPart,
+  isNewValue,
+  newWorkingCopy,
+  noteBringerOfPart,
+  noteBroughtValue,
+  noteKeptPart,
+  removeValue,
+  writeValue,
+  writerOfPlace,
+} from './working-copy';
 
 /** Applies a batch, and gives the operation that wrote each of the places. */
 function writersOf(document: Json, operations: AppPatchOperation[], places: string[]): unknown[] {
@@ -234,5 +245,136 @@ describe('writerOfPlace', () => {
     ],
   ])('gives %s', (_name, document, operations, places, writers) => {
     expect(writersOf(document, operations, places)).toEqual(writers);
+  });
+});
+
+describe('noteKeptPart', () => {
+  it('gives no operation inside a kept value of the old document, and one for a later write', () => {
+    const copy = newWorkingCopy(deepFreeze({ box: { size: 1, list: [{ a: 1 }] } }));
+    const kept = (copy.root.document as Json).box.list;
+
+    noteKeptPart(copy, ['box', 'list']);
+    const box = { size: 2, list: kept };
+    noteBroughtValue(copy, box);
+    writeValue(copy, ['box'], box);
+    copy.operation = 1;
+    writeValue(copy, ['box', 'list', '0', 'a'], 2);
+
+    const places = [
+      ['box', 'size'],
+      ['box', 'list', '0'],
+      ['box', 'list', '0', 'a'],
+    ];
+    expect(places.map((place) => writerOfPlace(copy, place))).toEqual([0, undefined, 1]);
+    // An issue about the list itself can come from another key of the new object.
+    expect(writerOfPlace(copy, ['box', 'list'])).toBe(0);
+    expect(kept).toEqual([{ a: 1 }]);
+  });
+
+  it('keeps the operation that added the kept value', () => {
+    const copy = newWorkingCopy(deepFreeze({}));
+    const list = [{ a: 1 }];
+    const oldBox = { list };
+    noteBroughtValue(copy, oldBox);
+    writeValue(copy, ['box'], oldBox);
+
+    copy.operation = 1;
+    noteKeptPart(copy, ['box', 'list']);
+    const box = { list };
+    noteBroughtValue(copy, box);
+    writeValue(copy, ['box'], box);
+
+    expect(writerOfPlace(copy, ['box'])).toBe(1);
+    expect(writerOfPlace(copy, ['box', 'list', '0'])).toBe(0);
+  });
+});
+
+describe('isNewValue', () => {
+  const BODY = ['pages', 'home', 'body'];
+  const documentWithPage = () =>
+    deepFreeze({ pages: { home: { body: [{ a: 1 }] } }, app: { list: [{ a: 1 }] } });
+
+  const valueAtParts = (copy: ReturnType<typeof newWorkingCopy>, parts: string[]): unknown =>
+    parts.reduce(valueOfPart, copy.root.document);
+
+  /** Says for each value on a path if the batch has brought it. */
+  function newnessOf(copy: ReturnType<typeof newWorkingCopy>, parts: string[]): boolean[] {
+    let value: unknown = copy.root.document;
+    let isNew = false;
+    return parts.map((part) => {
+      value = valueOfPart(value, part);
+      isNew = isNewValue(copy, value, isNew);
+      return isNew;
+    });
+  }
+
+  it('is `false` for a value of the old document, also after a write into it', () => {
+    const copy = newWorkingCopy(documentWithPage());
+    writeValue(copy, [...BODY, '0', 'b'], 1);
+
+    expect(newnessOf(copy, [...BODY, '0'])).toEqual([false, false, false, false]);
+  });
+
+  it('is `true` for a value of the batch and for the values inside it', () => {
+    const copy = newWorkingCopy(documentWithPage());
+    const value = { inner: [{}] };
+    noteBroughtValue(copy, value);
+    writeValue(copy, ['pages', 'more'], value);
+
+    expect(newnessOf(copy, ['pages', 'more', 'inner', '0'])).toEqual([false, true, true, true]);
+  });
+
+  it('is `false` for a kept value inside a value of the batch', () => {
+    const copy = newWorkingCopy(documentWithPage());
+    const { body } = (copy.root.document as Json).pages.home;
+    noteKeptPart(copy, BODY);
+    const page = { body };
+    noteBroughtValue(copy, page);
+    writeValue(copy, ['pages', 'home'], page);
+
+    expect(newnessOf(copy, [...BODY, '0'])).toEqual([false, true, false, false]);
+    // The first write replaces the frozen list with a copy, which is an old value too.
+    writeValue(copy, [...BODY, '0', 'b'], 1);
+    expect(newnessOf(copy, [...BODY, '0'])).toEqual([false, true, false, false]);
+  });
+
+  it('is the same for a copied value as for the original, at each level', () => {
+    const copy = newWorkingCopy(documentWithPage());
+    const value = { a: {} };
+    noteBroughtValue(copy, value);
+    writeValue(copy, [...BODY, '0', 'more'], value);
+
+    const page = copyOfPart(copy, ['pages', 'home']);
+    writeValue(copy, ['copied'], page);
+    const more = copyOfPart(copy, [...BODY, '0', 'more', 'a']);
+    writeValue(copy, ['part'], more);
+
+    expect(newnessOf(copy, ['copied', 'body', '0', 'more', 'a'])).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(newnessOf(copy, ['part'])).toEqual([true]);
+    removeValue(copy, ['copied']);
+    expect(newnessOf(copy, BODY)).toEqual([false, false, false]);
+  });
+
+  it.each([
+    [['app', 'list'], true],
+    [['app', 'list', '0'], true],
+    [['pages'], false],
+    [['pages', 'home'], false],
+    [BODY, false],
+    [[...BODY, '0'], false],
+  ])('of a value that an operation takes from %j is %j', (from, isNew) => {
+    const copy = newWorkingCopy(documentWithPage());
+    writeValue(copy, ['copied'], copyOfPart(copy, from));
+    expect(newnessOf(copy, ['copied'])).toEqual([isNew]);
+
+    noteBringerOfPart(copy, from);
+    writeValue(copy, ['moved'], valueAtParts(copy, from));
+    expect(newnessOf(copy, ['moved'])).toEqual([isNew]);
   });
 });

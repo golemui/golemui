@@ -27,6 +27,9 @@ export type Difference = {
   got: unknown;
 };
 
+/** To read so many characters of a text costs as much time as one place. */
+const CHARACTERS_OF_ONE_PLACE = 256;
+
 /** The place in a copy that holds one value. */
 type Slot = { container: Container; key: KeyOfValue };
 
@@ -56,6 +59,34 @@ export function countPlaces(work: BatchWork, count: number): void {
       `The batch causes too much work: its operations visit more than ${MOST_PLACES} places. ` +
       'Send smaller batches. In place of a "copy" of a very large value, use an "add" with the ' +
       'value.';
+    throw new OperationFault('LIMIT_EXCEEDED', undefined, message);
+  }
+}
+
+/**
+ * Counts the characters of a path, of a name or of a compared text. A batch that code built can
+ * hold one long text many times, so the size of the batch is not enough.
+ *
+ * @param work - The work of the batch.
+ * @param text - The text that an operation reads.
+ * @throws An `OperationFault` when the batch visits more places than the limit.
+ */
+export function countCharacters(work: BatchWork, text: string): void {
+  countPlaces(work, Math.floor(text.length / CHARACTERS_OF_ONE_PLACE));
+}
+
+/**
+ * Checks the level of an object or of a list. Between two operations, a `move` can put one value
+ * into another one, so the working copy can have more levels than a document.
+ *
+ * @param levelCount - The number of the objects and lists around it.
+ * @throws An `OperationFault` for a value with too many levels.
+ */
+export function checkLevel(levelCount: number): void {
+  if (levelCount >= MOST_NESTING_LEVELS) {
+    const message =
+      `The operation reads a value with more than ${MOST_NESTING_LEVELS} levels of nesting. ` +
+      'Use a value with fewer levels.';
     throw new OperationFault('LIMIT_EXCEEDED', undefined, message);
   }
 }
@@ -137,7 +168,7 @@ export function keysWithValue(object: PlainObject): string[] {
  * @param value - The value.
  * @param partner - What the caller holds for the value, such as the value to compare it with.
  * @param visit - Gets a value and its partner. It returns the function that gives the partner of
- * each value inside, or `undefined` to end the walk.
+ * each value inside, `'skip'` to leave out the values inside, or `undefined` to end the walk.
  * @param trail - The keys from the first value to the visited one. At the end of a walk that
  * `visit` ended, it has the keys of the last visited value.
  * @returns `true` when the walk visited everything.
@@ -147,7 +178,7 @@ export function walkValue<Partner>(
   work: BatchWork,
   value: unknown,
   partner: Partner,
-  visit: (value: unknown, partner: Partner) => ((key: KeyOfValue) => Partner) | undefined,
+  visit: (value: unknown, partner: Partner) => ((key: KeyOfValue) => Partner) | 'skip' | undefined,
   trail: KeyOfValue[] = [],
 ): boolean {
   countPlaces(work, 1);
@@ -155,15 +186,10 @@ export function walkValue<Partner>(
   if (partnerOf === undefined) {
     return false;
   }
-  if (!isContainer(value)) {
+  if (partnerOf === 'skip' || !isContainer(value)) {
     return true;
   }
-  if (trail.length >= MOST_NESTING_LEVELS) {
-    const message =
-      `The operation reads a value with more than ${MOST_NESTING_LEVELS} levels of nesting. ` +
-      'Use a value with fewer levels.';
-    throw new OperationFault('LIMIT_EXCEEDED', undefined, message);
-  }
+  checkLevel(trail.length);
   for (const key of Array.isArray(value) ? value.keys() : keysWithValue(value)) {
     trail.push(key);
     const valueInside = (value as { [key: KeyOfValue]: unknown })[key];
@@ -181,24 +207,31 @@ export function walkValue<Partner>(
  *
  * @param work - The work of the batch.
  * @param value - The value to copy.
+ * @param onCopy - Gets each object and each list with its copy.
  * @returns A value that shares no object and no list with the original.
  * @throws An `OperationFault` for a value above a limit.
  */
-export function copyOfValue(work: BatchWork, value: unknown): unknown {
+export function copyOfValue(
+  work: BatchWork,
+  value: unknown,
+  onCopy: (container: Container, itsCopy: Container) => void = () => undefined,
+): unknown {
   const result = [value];
   walkValue<Slot>(work, value, { container: result, key: 0 }, (part, slot) => {
     if (typeof part === 'string') {
       countPlaces(work, part.length);
     }
-    const copy = isContainer(part) ? shallowCopyOf(part) : undefined;
-    if (copy !== undefined) {
-      setValue(slot.container, slot.key, copy);
+    if (!isContainer(part)) {
+      return 'skip';
     }
+    const copy = shallowCopyOf(part);
+    setValue(slot.container, slot.key, copy);
+    onCopy(part, copy);
     return (key) => {
       if (typeof key === 'string') {
         countPlaces(work, key.length);
       }
-      return { container: copy ?? slot.container, key };
+      return { container: copy, key };
     };
   });
   return result[0];
@@ -228,6 +261,14 @@ export function differenceOf(
     value,
     other,
     (part, otherPart) => {
+      if (typeof part === 'string') {
+        // The next line reads each character of two equal texts.
+        countCharacters(work, part);
+      }
+      if (part === otherPart) {
+        // One object at both places has no difference inside.
+        return 'skip';
+      }
       if (isPlainObject(part) && isPlainObject(otherPart)) {
         const keys = keysWithValue(part);
         const otherKeys = keysWithValue(otherPart);
@@ -247,8 +288,8 @@ export function differenceOf(
         return (key) => valueOfKey(otherPart, String(key));
       }
       const areLists = Array.isArray(part) && Array.isArray(otherPart);
-      if (areLists ? part.length === otherPart.length : part === otherPart) {
-        return (key) => (areLists ? otherPart[Number(key)] : undefined);
+      if (areLists && part.length === otherPart.length) {
+        return (key) => otherPart[Number(key)];
       }
       difference = { expected: part, got: otherPart };
       return undefined;

@@ -2,6 +2,7 @@ import type { PlainObject } from '../decode/describe-value.js';
 import { hasKey } from '../decode/describe-value.js';
 import type { BatchWork, Container } from './walk-value.js';
 import {
+  copyOfValue,
   countPlaces,
   isContainer,
   newBatchWork,
@@ -14,6 +15,9 @@ import {
 /** The index of an operation in its batch. */
 type OperationIndex = number;
 
+/** The writer of a place that no operation wrote, although one wrote the value around the place. */
+const NO_OPERATION = 'none';
+
 /** So many earlier removals of a key cost as much time as one place. */
 const REMOVALS_OF_ONE_PLACE = 16;
 
@@ -23,6 +27,20 @@ type WritersOfList = {
   ofList: OperationIndex | undefined;
   /** The operation that wrote each item. It has one entry for each item of the list. */
   ofItems: (OperationIndex | undefined)[];
+};
+
+/**
+ * Where an object or a list comes from. It belongs to the value and not to its place, so it stays
+ * right when an operation moves the value.
+ */
+type OriginOfValue = {
+  /**
+   * The operation that an issue inside the value names. `undefined` when it is the one that wrote
+   * the place of the value.
+   */
+  writer: OperationIndex | typeof NO_OPERATION | undefined;
+  /** `false` for an old page, an old body and the values inside them, and for their copies. */
+  isNew: boolean;
 };
 
 /**
@@ -46,8 +64,8 @@ export type WorkingCopy = {
   readonly writersOfLists: Map<unknown[], WritersOfList>;
   /** For each own object, the number of the removals of a key. */
   readonly removalsOfKeys: Map<PlainObject, Map<string, number>>;
-  /** For each object and list that is the whole value of an `add`, a `replace` or a `copy`. */
-  readonly bringers: Map<Container, OperationIndex>;
+  /** For each object and list that an operation put, moved, copied or kept as one value. */
+  readonly origins: Map<Container, OriginOfValue>;
 };
 
 /** The container that holds a place, and the last part of the path. */
@@ -69,7 +87,7 @@ export function newWorkingCopy(document: unknown): WorkingCopy {
     writersOfKeys: new Map(),
     writersOfLists: new Map(),
     removalsOfKeys: new Map(),
-    bringers: new Map(),
+    origins: new Map(),
   };
 }
 
@@ -84,6 +102,10 @@ function ownContainerOf(copy: WorkingCopy, parent: Container, key: string): Cont
   const ownContainer = shallowCopyOf(container);
   setValue(parent, key, ownContainer);
   copy.ownContainers.add(ownContainer);
+  const origin = copy.origins.get(container);
+  if (origin !== undefined) {
+    copy.origins.set(ownContainer, origin);
+  }
   return ownContainer;
 }
 
@@ -131,7 +153,7 @@ function noteWriter(copy: WorkingCopy, { container, key }: PlaceInContainer): vo
 export function noteBroughtValue(copy: WorkingCopy, value: unknown): void {
   if (isContainer(value)) {
     copy.ownContainers.add(value);
-    copy.bringers.set(value, copy.operation);
+    copy.origins.set(value, { writer: copy.operation, isNew: true });
   }
 }
 
@@ -148,30 +170,115 @@ function writerOfPart(
 }
 
 /**
- * Notes who added a value that a `move` takes out of a larger one. An issue inside the value then
- * still names the operation that added the larger value.
+ * Says if a path names a part of the document that has widgets: every page, one page, its body, or
+ * a place in the body. The same holds for the dialogs.
+ */
+function hasWidgets([collection, , keyOfSurface]: readonly string[]): boolean {
+  const isInSurfaces = collection === 'pages' || collection === 'dialogs';
+  return isInSurfaces && (keyOfSurface === undefined || keyOfSurface === 'body');
+}
+
+/** Finds the value of a path, and where it comes from: from itself or from a value around it. */
+function originOfPart(
+  copy: WorkingCopy,
+  parts: readonly string[],
+): { value: unknown; origin: OriginOfValue } {
+  let value = copy.root.document;
+  // An old list of `app` can come into a body. Its items were no widgets before, so they are new.
+  let origin: OriginOfValue = { writer: undefined, isNew: !hasWidgets(parts) };
+  for (const part of parts) {
+    const container = value as Container;
+    if (writerOfPart(copy, container, part) !== undefined) {
+      // A later operation wrote this value, so the larger one did not have it.
+      origin = { ...origin, writer: undefined };
+    }
+    value = valueOfPart(container, part);
+    const ownOrigin = isContainer(value) ? copy.origins.get(value) : undefined;
+    if (ownOrigin !== undefined) {
+      origin = { writer: ownOrigin.writer ?? origin.writer, isNew: ownOrigin.isNew };
+    }
+  }
+  return { value, origin };
+}
+
+/**
+ * Notes where a value comes from that a `move` takes out of a larger one. An issue inside the value
+ * then still names the operation that added the larger value.
  *
  * @param copy - The working copy, before the `move` changes it.
  * @param parts - The path of the value. The value exists.
  */
 export function noteBringerOfPart(copy: WorkingCopy, parts: readonly string[]): void {
-  let value = copy.root.document;
-  let bringer: OperationIndex | undefined;
-  for (const part of parts) {
-    const container = value as Container;
-    if (writerOfPart(copy, container, part) !== undefined) {
-      // A later operation wrote this value, so the larger one did not have it.
-      bringer = undefined;
-    }
-    value = valueOfPart(container, part);
-    if (isContainer(value)) {
-      bringer = copy.bringers.get(value) ?? bringer;
-    }
+  const { value, origin } = originOfPart(copy, parts);
+  if (isContainer(value)) {
+    copy.origins.set(value, origin);
   }
-  if (bringer !== undefined && isContainer(value)) {
-    copy.ownContainers.add(value);
-    copy.bringers.set(value, bringer);
+}
+
+/**
+ * Notes where a value comes from that stays when an operation replaces the widget around it. An old
+ * issue inside the value then does not name this operation.
+ *
+ * @param copy - The working copy, before the operation replaces the widget.
+ * @param parts - The path of the value.
+ */
+export function noteKeptPart(copy: WorkingCopy, parts: readonly string[]): void {
+  const { value, origin } = originOfPart(copy, parts);
+  if (isContainer(value)) {
+    copy.origins.set(value, { ...origin, writer: origin.writer ?? NO_OPERATION });
   }
+}
+
+/**
+ * Notes where a value comes from that moves together with the widget around it. An issue inside an
+ * old value then names this operation, because the new place can be the cause. An issue inside a
+ * value of the batch still names the operation that brought it.
+ *
+ * @param copy - The working copy, before the operation moves the widget.
+ * @param parts - The path of the value.
+ */
+export function noteMovedPart(copy: WorkingCopy, parts: readonly string[]): void {
+  const { value, origin } = originOfPart(copy, parts);
+  if (isContainer(value)) {
+    copy.origins.set(value, { ...origin, writer: origin.isNew ? origin.writer : copy.operation });
+  }
+}
+
+/**
+ * Copies the value at a path for a `copy`. An issue inside the copy names the present operation. A
+ * widget of the old document stays an old widget in the copy.
+ *
+ * @param copy - The working copy.
+ * @param parts - The path of the value. The value exists.
+ * @returns A value that shares no object and no list with the original.
+ * @throws An `OperationFault` for a value above a limit.
+ */
+export function copyOfPart(copy: WorkingCopy, parts: readonly string[]): unknown {
+  const { value, origin } = originOfPart(copy, parts);
+  const newValue = copyOfValue(copy.work, value, (container, itsCopy) => {
+    const originInside = copy.origins.get(container);
+    if (originInside !== undefined) {
+      copy.origins.set(itsCopy, { writer: undefined, isNew: originInside.isNew });
+    }
+  });
+  if (isContainer(newValue)) {
+    copy.ownContainers.add(newValue);
+    copy.origins.set(newValue, { writer: copy.operation, isNew: origin.isNew });
+  }
+  return newValue;
+}
+
+/**
+ * Says if the batch has a value, or if it comes from the old document.
+ *
+ * @param copy - The working copy.
+ * @param value - A value of the new document.
+ * @param isNewAround - The answer for the value around it.
+ * @returns `true` for a value of the batch, also after a `move` and after a `copy` of it. It is
+ * `true` too for an old value that an operation took from a place that has no widgets.
+ */
+export function isNewValue(copy: WorkingCopy, value: unknown, isNewAround: boolean): boolean {
+  return (isContainer(value) ? copy.origins.get(value)?.isNew : undefined) ?? isNewAround;
 }
 
 /**
@@ -278,23 +385,41 @@ export function writerOfPlace(
 ): OperationIndex | undefined {
   let value = copy.root.document;
   let writer: OperationIndex | undefined;
+  // An old part that an operation kept is inside a new widget, which did not write the part.
+  let writerOfOldContent: OperationIndex | undefined;
+  let isInNewValue = false;
   for (const [index, part] of parts.entries()) {
     if (!isContainer(value)) {
-      return writer;
+      break;
     }
     const writerOfThisPart = writerOfPart(copy, value, part);
+    // The operation that brought a layout and kept the list of its children.
+    const writerOfContainer = copy.origins.get(value)?.writer;
+    const bringerOfContainer = writerOfContainer === NO_OPERATION ? undefined : writerOfContainer;
+    const writerAround = writer;
     writer = writerOfThisPart ?? writer;
     value = valueOfPart(value, part);
     if (!isContainer(value)) {
       continue;
     }
     if (index < parts.length - 1) {
-      writer = copy.bringers.get(value) ?? writer;
+      const origin = copy.origins.get(value);
+      if (origin?.writer === NO_OPERATION) {
+        writer = writerOfOldContent;
+        isInNewValue = false;
+        continue;
+      }
+      if (origin?.isNew === true && !isInNewValue) {
+        writerOfOldContent = writerAround;
+      }
+      isInNewValue = origin?.isNew ?? isInNewValue;
+      writer = origin?.writer ?? writer;
     } else if (Array.isArray(value)) {
       // An issue about the list itself, such as a wrong number of items.
       const writerOfItems = copy.writersOfLists.get(value)?.ofList;
-      writer =
-        writerOfItems === undefined ? writer : Math.max(writerOfItems, writerOfThisPart ?? 0);
+      if (writerOfItems !== undefined) {
+        writer = Math.max(writerOfItems, writerOfThisPart ?? 0, bringerOfContainer ?? 0);
+      }
     }
   }
   return writer;

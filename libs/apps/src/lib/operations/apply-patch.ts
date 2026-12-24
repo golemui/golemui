@@ -13,7 +13,7 @@ import {
   wordsOfPlace,
 } from './unknown-path.js';
 import {
-  copyOfValue,
+  countCharacters,
   countPlaces,
   differenceOf,
   isContainer,
@@ -22,6 +22,7 @@ import {
 } from './walk-value.js';
 import type { WorkingCopy } from './working-copy.js';
 import {
+  copyOfPart,
   insertItem,
   noteBringerOfPart,
   noteBroughtValue,
@@ -33,8 +34,6 @@ import { refusalOfPath } from './writable-paths.js';
 
 const REPLACE_HINT = 'Use the operation "replace" to change it.';
 const OTHER_TARGET_HINT = 'Remove it first, or use another path.';
-/** To read so many characters of a path costs as much time as one place. */
-const CHARACTERS_OF_ONE_PLACE = 256;
 
 type OperationOf<Name extends AppPatchOperation['op']> = Extract<AppPatchOperation, { op: Name }>;
 
@@ -52,8 +51,7 @@ function checkedPartsOf(
   key: KeyOfOperation,
   use: UseOfPath,
 ): readonly string[] {
-  // A batch that code built can hold one long text many times, so its length is not enough.
-  countPlaces(copy.work, Math.floor(pointer.length / CHARACTERS_OF_ONE_PLACE));
+  countCharacters(copy.work, pointer);
   const expected = faultOfPointer(pointer);
   if (expected !== undefined) {
     const message = `Invalid value of "${key}": expected ${expected}, got ${describeValue(pointer)}.`;
@@ -244,9 +242,8 @@ function applyMove(copy: WorkingCopy, operation: OperationOf<'move'>): void {
 function applyCopy(copy: WorkingCopy, operation: OperationOf<'copy'>): void {
   const from = checkedPartsOf(copy, operation.from, 'from', 'write');
   const path = checkedPartsOf(copy, operation.path, 'path', 'write');
-  const value = copyOfValue(copy.work, valueAt(copy, from, 'from'));
-  noteBroughtValue(copy, value);
-  addValue(copy, path, value, { op: 'copy' });
+  valueAt(copy, from, 'from');
+  addValue(copy, path, copyOfPart(copy, from), { op: 'copy' });
 }
 
 /**

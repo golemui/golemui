@@ -75,7 +75,7 @@ describe('the places that a batch visits', { timeout: LARGE_BATCH_TIMEOUT }, () 
 
     expect(
       placesOfBatch(
-        { list: value },
+        { list: [...value] },
         times(1_000, () => ({ op: 'test', path: '/list', value })),
       ),
     ).toBe(1_000 * (1 + 501));
@@ -193,7 +193,7 @@ describe('the limit of a batch', { timeout: LARGE_BATCH_TIMEOUT }, () => {
   /** A batch that visits a number of places: a `test` of one list. */
   function batchWithPlaces(count: number): [Json, AppPatchOperation[]] {
     const value = new Array(count - 2).fill(0);
-    return [{ list: value }, [{ op: 'test', path: '/list', value }]];
+    return [{ list: [...value] }, [{ op: 'test', path: '/list', value }]];
   }
 
   it('accepts exactly 1,000,000 places, and refuses one more', () => {
