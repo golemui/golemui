@@ -159,4 +159,72 @@ describe('the evaluator', () => {
       error: { message: 'An expression needs too much work.' },
     });
   });
+
+  describe('with one limit for many calls', () => {
+    const list = { $app: { rows: Array.from({ length: 30 }, (_, index) => index) } };
+    const count = '{{ $app.rows.filter(row => row > 1).length }}';
+
+    it('counts their work together, and each call after the limit fails', () => {
+      const { evaluate, isTrue, inOneComputation } = evaluator({ limits: { steps: 150 } });
+      const resultOf = (compute: () => unknown) => {
+        const result = failureOf(compute);
+        return result === 'no failure' ? result : (result as { code: string }).code;
+      };
+
+      const results = inOneComputation(() => [
+        ...Array.from({ length: 6 }, () => resultOf(() => evaluate(count, list))),
+        resultOf(() => isTrue('$app.rows.some(row => row > 1)', list)),
+      ]);
+
+      expect(results.slice(0, 2)).toEqual(['no failure', 'no failure']);
+      expect(results.slice(-2)).toEqual(['COMPUTATION_TOO_LARGE', 'COMPUTATION_TOO_LARGE']);
+      expect(evaluate(count, list)).toBe(28);
+      // One time, because each call after the limit has the same cause.
+      expect(console.error).toHaveBeenCalledTimes(1);
+    });
+
+    it('writes a cause one time for each function, and one time for each call outside', () => {
+      const cause = new Error('no access');
+      const functions = {
+        fail: () => {
+          throw cause;
+        },
+      };
+      const { evaluate, inOneComputation } = evaluator({ functions });
+      const failTwoTimes = () =>
+        [1, 2].map(() => failureOf(() => evaluate('{{ $fn.fail() }}', scope)));
+
+      failTwoTimes();
+      expect(console.error).toHaveBeenCalledTimes(2);
+      inOneComputation(failTwoTimes);
+      expect(console.error).toHaveBeenCalledTimes(3);
+      inOneComputation(failTwoTimes);
+      expect(console.error).toHaveBeenCalledTimes(4);
+    });
+
+    it('uses the limit of the outer function for a function inside it', () => {
+      const { evaluate, inOneComputation } = evaluator({ limits: { steps: 150 } });
+      const inner = () => inOneComputation(() => evaluate(count, list));
+
+      expect(inner()).toBe(28);
+      expect(failureOf(() => inOneComputation(() => Array.from({ length: 10 }, inner)))).toEqual({
+        kind: 'stepFailure',
+        code: 'COMPUTATION_TOO_LARGE',
+        error: { message: 'An expression needs too much work.' },
+      });
+    });
+
+    it('ends with an error of the function, and the next call has a new limit', () => {
+      const { evaluate, inOneComputation } = evaluator({ limits: { steps: 150 } });
+      const fail = () =>
+        inOneComputation(() => {
+          evaluate([count, count], list);
+          throw new Error('no access');
+        });
+
+      expect(fail).toThrow('no access');
+      expect(fail).toThrow('no access');
+      expect(evaluate([count, count], list)).toEqual([28, 28]);
+    });
+  });
 });

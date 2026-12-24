@@ -94,7 +94,7 @@ function createReader(valuePlaces: number): (value: unknown, scope: Scope) => un
  * request, the value of a step, a title.
  *
  * @param options - The functions and the limits of the host.
- * @returns The two functions of `RuntimeCore`.
+ * @returns The three functions of `RuntimeCore`.
  * @example
  * const { evaluate } = createEvaluator(options);
  * evaluate({ id: '{{ $route.params.id }}' }, { $route: { params: { id: '42' } } }); // { id: '42' }
@@ -102,21 +102,42 @@ function createReader(valuePlaces: number): (value: unknown, scope: Scope) => un
 export function createEvaluator({
   functions,
   limits,
-}: CheckedSharedOptions): Pick<RuntimeCore, 'evaluate' | 'isTrue'> {
+}: CheckedSharedOptions): Pick<RuntimeCore, 'evaluate' | 'isTrue' | 'inOneComputation'> {
   const { valuePlaces, ...computation } = limits;
   const valueOf = createReader(valuePlaces);
+  let isComputing = false;
+  let writtenCause: unknown;
+
+  function inOneComputation<Result>(work: () => Result): Result {
+    if (isComputing) {
+      return work();
+    }
+    isComputing = true;
+    try {
+      return runComputation(computation, work);
+    } finally {
+      isComputing = false;
+      writtenCause = undefined;
+    }
+  }
+
   function compute<Result>(scope: Scope, read: (complete: Scope) => Result): Result {
     try {
-      return runComputation(computation, () =>
+      return inOneComputation(() =>
         withinPlaces(read({ ...scope, $fn: functions, $log: Debug.log }), valuePlaces),
       );
     } catch (cause) {
-      // The issue of the caller names no cause, so a developer finds it here.
-      console.error(cause);
+      // The issue of the caller names no cause, so a developer finds it here. After the limit, each
+      // later value has the same cause.
+      if (cause !== writtenCause) {
+        console.error(cause);
+        writtenCause = isComputing ? cause : undefined;
+      }
       throw failureOf(cause);
     }
   }
   return {
+    inOneComputation,
     evaluate: (value: TemplateValue, scope) =>
       compute(scope, (complete) => valueOf(value, complete)),
     isTrue: (expression, scope) =>
