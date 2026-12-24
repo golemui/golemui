@@ -98,11 +98,11 @@ const EXAMPLE_APPS: ExampleApp[] = [
     host: CUSTOMERS_HOST,
     mistake: {
       name: 'a column of the table with `title` in the place of `label`',
-      pointer: '/pages/customers/body/4/props/columns/0',
+      pointer: '/pages/customers/body/3/props/columns/0',
       value: { key: 'name', title: 'Name' },
       issues: [
-        ['UNKNOWN_KEY', '/pages/customers/body/4/props/columns/0/title'],
-        ['MISSING_KEY', '/pages/customers/body/4/props/columns/0/label'],
+        ['UNKNOWN_KEY', '/pages/customers/body/3/props/columns/0/title'],
+        ['MISSING_KEY', '/pages/customers/body/3/props/columns/0/label'],
       ],
     },
   },
