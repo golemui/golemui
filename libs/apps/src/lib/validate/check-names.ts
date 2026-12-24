@@ -9,7 +9,8 @@ import { MEMBER_NAMES, NO_MEMBER_NAME } from './member-names.js';
 import type { PlacedWidget } from './page-body.js';
 import type { Surface, Validation } from './validation.js';
 
-const NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]*$/;
+/** The characters of a uid. A uid is also not the name of a member that every object has. */
+export const NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]*$/;
 
 const SEGMENT_SEPARATOR = ':';
 const UID_CHARACTERS = 'the characters A-Z, a-z, 0-9, "_" and "-" with a letter first';
