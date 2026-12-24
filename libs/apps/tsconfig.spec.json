@@ -2,10 +2,10 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "outDir": "../../dist/out-tsc",
-    // The library files use es2022 functions, and the specs run in Node. No spec needs the
-    // DOM types.
+    // The library files use es2022 functions, and the specs run in Node. The DOM types are here
+    // because the specs of the runtime import the form engine of core.
     "target": "es2022",
-    "lib": ["es2022"],
+    "lib": ["es2022", "dom", "dom.iterable"],
     "types": ["vitest/globals", "vitest/importMeta", "vite/client", "node", "vitest"]
   },
   "include": [

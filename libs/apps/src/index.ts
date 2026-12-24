@@ -50,7 +50,7 @@ export type {
   ToastStep,
   ValidateStep,
 } from './lib/format/handler-steps.js';
-export type { JsonValue, TemplateValue } from './lib/format/json-value.js';
+export type { JsonObject, JsonValue, TemplateValue } from './lib/format/json-value.js';
 export { appReferencePrefixes } from './lib/format/references.js';
 export type {
   AppReferencePrefix,
