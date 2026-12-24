@@ -1,3 +1,4 @@
+import type { AppPropShape } from '@golemui/apps';
 import { describeLocation, type SchemaLocation } from './schema-documents';
 
 /** The names of some props of each widget type. */
@@ -5,9 +6,14 @@ type PropsByWidgetType = Readonly<Record<string, readonly string[]>>;
 
 /** The props of a widget set that hold an address, by widget type. */
 export type AddressTables = {
-  /** The props that hold the address of an image that the widget loads. */
+  /** The props that hold the address of an image that the widget loads, with `image-url`. */
   readonly images: PropsByWidgetType;
-  /** The props that hold another address, such as the page that a link opens. */
+  /** The props that hold the address that a link opens, with the format `link-url`. */
+  readonly links: PropsByWidgetType;
+  /**
+   * The other props whose name has a word of an address, such as the address of an upload. They get
+   * no mark, because an app changes only the address of a link.
+   */
   readonly others: PropsByWidgetType;
 };
 
@@ -17,25 +23,46 @@ export type AddressTables = {
 /** The props of the gui widgets that hold an address. */
 export const guiAddressTables: AddressTables = {
   images: { image: ['src'] },
-  others: { link: ['href'] },
+  links: { link: ['href'] },
+  others: {},
 };
 
 /** The words of a message for each table. */
 const tableNames: Readonly<Record<keyof AddressTables, string>> = {
   images: 'The table of the image addresses',
+  links: 'The table of the link addresses',
   others: 'The table of the other addresses',
 };
 
+/** The mark that the shape of an address gets. */
+export type AddressFormat = NonNullable<AppPropShape['format']>;
+
+const formats: Readonly<Record<keyof AddressTables, AddressFormat | undefined>> = {
+  images: 'image-url',
+  links: 'link-url',
+  others: undefined,
+};
+
+const tableKeys = ['images', 'links', 'others'] as const;
+
 /**
- * Tells whether a table names a prop.
+ * Finds the table that names a prop.
  *
- * @param table - One of the tables of the addresses.
+ * @param tables - The props that hold an address.
  * @param widgetType - The widget type of the prop.
  * @param propName - The name of the prop.
- * @returns True when the table has the prop for the widget type.
+ * @returns The format for the prop. It has no `format` for a prop of the table `others`, and it is
+ * undefined when no table names the prop.
  */
-export function namesProp(table: PropsByWidgetType, widgetType: string, propName: string): boolean {
-  return Object.hasOwn(table, widgetType) && table[widgetType].includes(propName);
+export function addressMarkOf(
+  tables: AddressTables,
+  widgetType: string,
+  propName: string,
+): { readonly format: AddressFormat | undefined } | undefined {
+  const tableKey = tableKeys.find(
+    (key) => Object.hasOwn(tables[key], widgetType) && tables[key][widgetType].includes(propName),
+  );
+  return tableKey && { format: formats[tableKey] };
 }
 
 /**
@@ -49,7 +76,7 @@ export function checkTypesWithAnAddress(
   widgetTypes: readonly string[],
   tables: AddressTables,
 ): void {
-  for (const tableKey of ['images', 'others'] as const) {
+  for (const tableKey of tableKeys) {
     for (const widgetType of Object.keys(tables[tableKey])) {
       if (!widgetTypes.includes(widgetType)) {
         throw new Error(`${tableNames[tableKey]} names "${widgetType}", which is no widget type.`);
@@ -73,7 +100,7 @@ export function checkPropsWithAnAddress(
   tables: AddressTables,
   location: SchemaLocation,
 ): void {
-  for (const tableKey of ['images', 'others'] as const) {
+  for (const tableKey of tableKeys) {
     const table = tables[tableKey];
     const namesOfTheTable = Object.hasOwn(table, widgetType) ? table[widgetType] : [];
     for (const propName of namesOfTheTable) {

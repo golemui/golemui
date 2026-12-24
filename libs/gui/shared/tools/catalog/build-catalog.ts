@@ -1,15 +1,15 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { AppCatalogEntry, AppPropShape, AppWidgetKind } from '@golemui/apps';
 import {
+  addressMarkOf,
   type AddressTables,
   checkPropsWithAnAddress,
   checkTypesWithAnAddress,
-  namesProp,
 } from './address-props';
 import { checkDateTimeTypes, type DateTimeTable, dateTimeOf } from './date-time-inputs';
 import {
   annotationKeywords,
-  asImageAddress,
+  asAddress,
   checkedCount,
   checkObjectLiteralKey,
   checkReferenceIsAlone,
@@ -32,6 +32,7 @@ import {
   type SchemaDocuments,
   type SchemaLocation,
 } from './schema-documents';
+import { checkSensitiveTypes, sensitiveOf } from './sensitive-inputs';
 import {
   checkEventsAreInATable,
   checkTypesThatSendAnEvent,
@@ -760,10 +761,7 @@ function checkAddressIsInATable(
   documents: SchemaDocuments,
   tables: AddressTables,
 ): void {
-  if (
-    namesProp(tables.images, widgetType, propName) ||
-    namesProp(tables.others, widgetType, propName)
-  ) {
+  if (addressMarkOf(tables, widgetType, propName) !== undefined) {
     return;
   }
   const placeInTheSchema = findAddressWordPlace(schema, location, documents);
@@ -777,8 +775,8 @@ function checkAddressIsInATable(
     throw new Error(
       `${describeLocation(place.location)}: ${place.holder} the prop "${propName}" of the widget ` +
         `type "${widgetType}" has the word "${place.word}", but no table of the addresses names the ` +
-        'prop. Add the prop to the table of the image addresses or to the table of the other ' +
-        'addresses in tools/catalog/address-props.ts.',
+        'prop. Add the prop to one of the tables in tools/catalog/address-props.ts: "images" for ' +
+        'the address of an image, "links" for an address that a click opens, and "others".',
     );
   }
 }
@@ -817,6 +815,8 @@ export type CatalogEntryInput = {
   readonly addressTables: AddressTables;
   /** The inputs whose value is a date with a time. */
   readonly dateTimeTable: DateTimeTable;
+  /** The inputs whose value is secret. */
+  readonly sensitiveTypes: readonly string[];
   /** Receives the `$defs` name of the source of each generated shape. */
   readonly sourceNames: WeakMap<AppPropShape, string>;
 };
@@ -824,11 +824,11 @@ export type CatalogEntryInput = {
 /**
  * Builds the catalog entry of one widget type from its schema file.
  *
- * @param input - The widget type, its kind, its schema file, and the tables of the events, of the
- * addresses and of the date-time inputs.
+ * @param input - The widget type, its kind, its schema file, the tables of the events, of the
+ * addresses and of the date-time inputs, and the list of the secret inputs.
  * @returns The entry, with the keys `kind`, `events`, `props`, `required`, `dependentRequired`,
- * `defaultValue`, `dateTime`, `minChildren`, `maxChildren` and `$defs`, in this order. An entry has
- * a key after `props` only with content.
+ * `defaultValue`, `dateTime`, `sensitive`, `minChildren`, `maxChildren` and `$defs`, in this order.
+ * An entry has a key after `props` only with content.
  */
 export function buildCatalogEntry(input: CatalogEntryInput): AppCatalogEntry {
   const { widgetType, kind, document, documents, addressTables, dateTimeTable } = input;
@@ -900,8 +900,9 @@ export function buildCatalogEntry(input: CatalogEntryInput): AppCatalogEntry {
     const [name, schema, location] = propSchema;
     const shape = convertPropSchema(schema, location, context);
     checkAddressIsInATable(widgetType, propSchema, documents, addressTables);
-    const isImageAddress = namesProp(addressTables.images, widgetType, name);
-    props[name] = isImageAddress ? asImageAddress(shape, location, context.sourceNames) : shape;
+    const format = addressMarkOf(addressTables, widgetType, name)?.format;
+    props[name] =
+      format === undefined ? shape : asAddress(shape, format, location, context.sourceNames);
   }
   // The conversion can add a named shape, so it is before the read of `namedShapes`.
   const defaultValue =
@@ -933,6 +934,7 @@ export function buildCatalogEntry(input: CatalogEntryInput): AppCatalogEntry {
     ...(Object.keys(dependentRequired).length > 0 ? { dependentRequired } : {}),
     ...(defaultValue === undefined ? {} : { defaultValue }),
     ...dateTimeOf(widgetType, dateTimeTable),
+    ...sensitiveOf(widgetType, input.sensitiveTypes),
     ...childrenLimits,
     ...(context.namedShapes.size > 0 ? { $defs: Object.fromEntries(context.namedShapes) } : {}),
   };
@@ -950,6 +952,8 @@ export type CatalogInput = {
   readonly addressTables: AddressTables;
   /** The inputs whose value is a date with a time. */
   readonly dateTimeTable: DateTimeTable;
+  /** The inputs whose value is secret. */
+  readonly sensitiveTypes: readonly string[];
 };
 
 /**
@@ -966,17 +970,19 @@ export type CatalogInput = {
  *   componentSchemasFolder: 'libs/gui/schemas/src/lib/components',
  *   eventTables: guiEventTables,
  *   // A table names only widget types of the lists. These two types have no address.
- *   addressTables: { images: {}, others: {} },
+ *   addressTables: { images: {}, links: {}, others: {} },
  *   dateTimeTable: {},
+ *   sensitiveTypes: [],
  * });
  */
 export function buildCatalog(input: CatalogInput): BuiltCatalog {
   const { widgetLists, documents, componentSchemasFolder, eventTables, addressTables } = input;
-  const { dateTimeTable } = input;
+  const { dateTimeTable, sensitiveTypes } = input;
   const widgetTypes = widgetLists.flatMap((list) => list.types);
   checkTypesThatSendAnEvent(widgetTypes, eventTables);
   checkTypesWithAnAddress(widgetTypes, addressTables);
   checkDateTimeTypes(widgetLists, dateTimeTable);
+  checkSensitiveTypes(widgetLists, sensitiveTypes);
   const sourceNames = new WeakMap<AppPropShape, string>();
   const catalog: Record<string, AppCatalogEntry> = {};
   for (const { kind, types } of widgetLists) {
@@ -999,6 +1005,7 @@ export function buildCatalog(input: CatalogInput): BuiltCatalog {
         eventTables,
         addressTables,
         dateTimeTable,
+        sensitiveTypes,
         sourceNames,
       });
     }

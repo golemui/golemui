@@ -224,6 +224,12 @@ describe('the catalog of the gui widgets', () => {
     });
   });
 
+  it('marks the value of password and otp as secret, and no other one', () => {
+    const sensitiveTypes = widgetTypes.filter((widgetType) => entryOf(widgetType).sensitive);
+
+    expect([...sensitiveTypes].sort()).toEqual(['otp', 'password']);
+  });
+
   describe('the date with a time', () => {
     it('is on the nine inputs with such a value, with the form of the value', () => {
       const dateTimeOfTypes = Object.fromEntries(
@@ -360,6 +366,7 @@ describe('the catalog of the gui widgets', () => {
         'dependentRequired',
         'defaultValue',
         'dateTime',
+        'sensitive',
         'minChildren',
         'maxChildren',
         '$defs',
@@ -445,7 +452,7 @@ describe('the catalog of the gui widgets', () => {
       expect(entryOf('timePicker').props?.['minuteStep']).toEqual({ type: 'number', minimum: 1 });
     });
 
-    it('has the format image-url in the prop src of image only, the one image address', () => {
+    it('has a format in the image address of image and in the address of link only', () => {
       const isMarked = (shape: AppPropShape) => shape.format !== undefined;
       const markedProps = widgetTypes.flatMap((widgetType) =>
         Object.entries(entryOf(widgetType).props ?? {})
@@ -456,8 +463,10 @@ describe('the catalog of the gui widgets', () => {
         everyShapeOf(entryOf(widgetType)).filter(isMarked),
       );
 
-      expect(markedProps).toEqual(['image.src']);
-      expect(markedShapes).toEqual([{ type: 'string', minLength: 1, format: 'image-url' }]);
+      expect(markedProps.sort()).toEqual(['image.src', 'link.href']);
+      expect(entryOf('image').props?.['src'].format).toBe('image-url');
+      expect(entryOf('link').props?.['href'].format).toBe('link-url');
+      expect(markedShapes).toHaveLength(2);
     });
 
     it('is any object for the row template of a repeater, which is a widget', () => {

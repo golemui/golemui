@@ -8,7 +8,12 @@ import { dialogsApp } from '../src/lib/runtime/fixtures/dialogs-app';
 import { showForm } from '../src/lib/runtime/testing/show-form';
 import { CATALOG, validator } from '../src/lib/runtime/testing/spec-catalog';
 import { button, input, repeater, text } from '../src/lib/runtime/testing/widgets';
-import { createAppRuntime, createMemoryRouter, createPageRuntime } from '../src/runtime';
+import {
+  createAppRuntime,
+  createHistoryRouter,
+  createMemoryRouter,
+  createPageRuntime,
+} from '../src/runtime';
 
 function isCodeGenerationBlocked(): boolean {
   try {
@@ -51,6 +56,8 @@ async function sentByPage(): Promise<unknown[]> {
 }
 
 function shownByApp(): unknown[] {
+  // This process has no history. The call only runs the code that creates the router.
+  createHistoryRouter({ basePath: '/crm' });
   const app = createAppRuntime(dialogsApp(), {
     catalog: CATALOG,
     router: createMemoryRouter('/customer'),

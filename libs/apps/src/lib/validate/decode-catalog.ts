@@ -3,6 +3,7 @@ import type { DecodeContext, Decoder, ObjectRules, Place } from '../decode/decod
 import {
   arrayOf,
   countInFullList,
+  decodeBoolean,
   decodeEntries,
   decodeKeys,
   decodeString,
@@ -57,7 +58,7 @@ const TYPE_NAMES: readonly TypeName[] = [
   'null',
 ];
 
-const FORMATS: readonly Format[] = ['image-url'];
+const FORMATS: readonly Format[] = ['image-url', 'link-url'];
 
 const SHAPE_NAME_PATTERN = /^[A-Za-z0-9_.-]+$/;
 const SHAPE_NAME_CHARACTERS = 'A-Z, a-z, 0-9, "_", "." and "-"';
@@ -316,6 +317,7 @@ const entryRules: ObjectRules<AppCatalogEntry> = {
     dependentRequired: optional(mapOf('needed props of', decodePropNames)),
     defaultValue: optional(decodeShape),
     dateTime: optional(oneOf(['value', 'range', 'ranges'])),
+    sensitive: optional(decodeBoolean),
     minChildren: optional(decodeCount),
     maxChildren: optional(decodeCount),
     $defs: optional(shapesByName('shape', nameOfNamedShape)),
@@ -582,6 +584,7 @@ function checkEntry(entry: AppCatalogEntry, entryPlace: Place, context: DecodeCo
     checkShape(entry.defaultValue, defaultValuePointer, namedShapes, context);
   }
   reportKeyOfOtherKind(entry, 'dateTime', 'input', entryPlace, context);
+  reportKeyOfOtherKind(entry, 'sensitive', 'input', entryPlace, context);
   reportKeyOfOtherKind(entry, 'minChildren', 'layout', entryPlace, context);
   reportKeyOfOtherKind(entry, 'maxChildren', 'layout', entryPlace, context);
   checkNumbersOfChildren(entry, entryPlace, context);
@@ -622,8 +625,9 @@ const decodeCatalogEntries = mapOf('catalog entry', decodeEntry);
  *   `object` beside it.
  * - `required` and each list of `dependentRequired` name a prop of the entry one time, when the
  *   entry has `props`.
- * - Only an entry of the kind `input` has `defaultValue` and `dateTime`. Only one of the kind
- *   `layout` has `minChildren` and `maxChildren`, and `minChildren` is not above `maxChildren`.
+ * - Only an entry of the kind `input` has `defaultValue`, `dateTime` and `sensitive`. Only one of
+ *   the kind `layout` has `minChildren` and `maxChildren`, and `minChildren` is not above
+ *   `maxChildren`.
  * - No shape leads back to itself through `$ref` and `anyOf` alone. A check of a value against
  *   such a shape never ends.
  *

@@ -800,7 +800,7 @@ describe('the generator of the widget catalog', () => {
         [{ kind: 'input', types: ['textinput'] }],
         [widgetSchema('textinput', 'input', { photo, hint: { type: 'string' } })],
         undefined,
-        { images: { textinput: ['photo'] }, others: {} },
+        { images: { textinput: ['photo'] }, links: {}, others: {} },
       ).catalog['textinput'];
 
     it('gives the format image-url to the shape of the prop that the table names, and to no other', () => {
@@ -861,17 +861,23 @@ describe('the generator of the widget catalog', () => {
       const props = {
         photo: { type: 'string', description },
         page: { type: 'string', description },
+        upload: { type: 'string', description },
       };
       const { catalog } = catalogOf(
         [{ kind: 'input', types: ['textinput'] }],
         [widgetSchema('textinput', 'input', props)],
         undefined,
-        { images: { textinput: ['photo'] }, others: { textinput: ['page'] } },
+        {
+          images: { textinput: ['photo'] },
+          links: { textinput: ['page'] },
+          others: { textinput: ['upload'] },
+        },
       );
 
       expect(catalog['textinput']?.props).toEqual({
         photo: { type: 'string', format: 'image-url' },
-        page: { type: 'string' },
+        page: { type: 'string', format: 'link-url' },
+        upload: { type: 'string' },
       });
     });
 
@@ -1218,7 +1224,7 @@ describe('the generator of the widget catalog', () => {
           ),
         ],
         undefined,
-        { images: { textinput: ['front', 'back'] }, others: {} },
+        { images: { textinput: ['front', 'back'] }, links: {}, others: {} },
       );
 
       expect(findSharedShapes(built)).toEqual([
@@ -1246,7 +1252,7 @@ describe('the generator of the widget catalog', () => {
         [{ kind: 'layout', types: ['splitView'] }],
         [widgetSchema('splitView', 'layout', { photo: { type: 'string' } }, { children })],
         undefined,
-        { images: { splitView: ['photo'] }, others: {} },
+        { images: { splitView: ['photo'] }, links: {}, others: {} },
       );
 
       expect(renderCatalogModule(built)).toContain(

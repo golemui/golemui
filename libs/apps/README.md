@@ -49,8 +49,8 @@ The JSON Schema of the format is the raw file `@golemui/apps/schemas/app.schema.
 A catalog lists the widget types that an app can use. Three types describe it:
 
 - `AppCatalog` maps each widget type to its entry.
-- `AppCatalogEntry` is the entry of one widget type: its `kind`, the `events` that the widget sends, the shape of each prop in `props`, the `required` props, the props that another prop needs in `dependentRequired`, and the named shapes in `$defs`. An entry with no `props` says nothing about the props of its type. The entry of an input can also have `defaultValue`, the shape of its first value, and `dateTime`, which says that the value is a date with a time and no time zone: one text (`value`), an object with `start` and `end` (`range`), or a list of such objects (`ranges`). The entry of a layout can also have `minChildren` and `maxChildren`, the limits for the number of its children. An entry with none of these keys says nothing about them.
-- `AppPropShape` is the shape of a value that a document writes: the value of a prop, or the first value of an input. It uses keywords of JSON Schema, each with its meaning of draft 2020-12: `type`, `enum`, `const`, `anyOf`, `$ref`, `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `items`, `minItems`, `maxItems`, `properties`, `required`, `additionalProperties`, `minProperties`, `maxProperties` and `format`. The only `format` is `image-url`, which marks a text as the address of an image. It stands on the shape of the text itself, which has the `type` `string` and no `array` and no `object` beside it. A list of addresses has it in `items`. JSON Schema does not have this format, so a host that also reads the shapes with Ajv adds the option `formats: { 'image-url': true }`. A shape has no other keyword. A `$ref` names a shape in `$defs` of the same entry, so a shape can contain itself.
+- `AppCatalogEntry` is the entry of one widget type: its `kind`, the `events` that the widget sends, the shape of each prop in `props`, the `required` props, the props that another prop needs in `dependentRequired`, and the named shapes in `$defs`. An entry with no `props` says nothing about the props of its type. The entry of an input can also have `defaultValue`, the shape of its first value, and `dateTime`, which says that the value is a date with a time and no time zone: one text (`value`), an object with `start` and `end` (`range`), or a list of such objects (`ranges`). `sensitive: true` in the entry of an input says that its value is secret, such as a password, so a runtime does not keep it for a later visit of the page. The entry of a layout can also have `minChildren` and `maxChildren`, the limits for the number of its children. An entry with none of these keys says nothing about them.
+- `AppPropShape` is the shape of a value that a document writes: the value of a prop, or the first value of an input. It uses keywords of JSON Schema, each with its meaning of draft 2020-12: `type`, `enum`, `const`, `anyOf`, `$ref`, `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `items`, `minItems`, `maxItems`, `properties`, `required`, `additionalProperties`, `minProperties`, `maxProperties` and `format`. The `format` `image-url` marks a text as the address of an image, and `link-url` marks it as the address of a link, see [Addresses](#addresses). A format stands on the shape of the text itself, which has the `type` `string` and no `array` and no `object` beside it. A list of images has it in `items`. JSON Schema does not have these formats, so a host that also reads the shapes with Ajv adds the option `formats: { 'image-url': true, 'link-url': true }`. A shape has no other keyword. A `$ref` names a shape in `$defs` of the same entry, so a shape can contain itself.
 
 Two rules hold for every prop, and an entry does not repeat them. A text that is exactly one `{{ }}` can stand in place of the value. A key with a state suffix, such as `zoom.compact`, has the shape of `zoom`. The prop `template` of a `repeater` follows neither rule, because its value is always a layout widget.
 
@@ -621,7 +621,71 @@ The open dialog stays after `stop()`, and the next `start()` shows it again. Whe
 
 ### Addresses
 
-This version finds a page only by its complete `path` with no param, and it opens the page `start` for each other address. It reads the address one time, at the creation, and it does not follow a later change of the router. `createHistoryRouter` throws an error.
+The address decides which page is open. The option `router` gives it:
+
+- `createHistoryRouter()` keeps the address in the history of the browser. The buttons "back" and "forward" open the pages of the app.
+- `createMemoryRouter(address)` keeps the address in memory. A server uses it with the address of the request. An app inside another page uses it when the address of the browser does not change. With no `router`, the app has one with the address `/`.
+- A host with the router of a framework writes an `AppRouter` for it. The app never ends a router of the host. It ends only its own listeners.
+
+```ts
+import type { AppRouter } from '@golemui/apps/runtime';
+
+// `hostRouter` is the router of the framework, here Vue Router.
+const router: AppRouter = {
+  location: () => hostRouter.currentRoute.value.fullPath,
+  push: (address, options) =>
+    options?.replace ? hostRouter.replace(address) : hostRouter.push(address),
+  subscribe: (listener) =>
+    hostRouter.afterEach((_to, _from, failure) => {
+      // After a navigation that failed, the router still has the old address.
+      if (failure === undefined) {
+        listener();
+      }
+    }),
+  onBeforeLeave: (check) => hostRouter.beforeEach((to) => check(to.fullPath)),
+  hrefOf: (address) => hostRouter.resolve(address).href,
+};
+```
+
+`push` gives the promise of the router here. So the app keeps its page and the typed text until the router has the new address, and also when the router refuses it. The run of a step `navigate` ends then, with no next step. With no promise, the app opens the page at once. The app also asks about unsaved changes before an address with no page, because the host can have a page there.
+
+When the host serves the app below a path, give this path to the router: `createHistoryRouter({ basePath: '/crm' })`. The document does not have it. Its page `/customers/:id` is `/crm/customers/42` in the browser. A server cuts the path from the address of the request, and it gives its links the same path:
+
+```ts
+const { hrefOf } = createHistoryRouter({ basePath: '/crm' });
+const router: AppRouter = { ...createMemoryRouter('/customers/42'), hrefOf };
+```
+
+These rules choose the page:
+
+- When two pages have an address, the page with fewer params wins. With an equal number of params, the first part that is fixed in one path and a param in the other one decides. So `/orders/:id` wins against `/:kind/new` for `/orders/new`. The order of `pages` does not count.
+- An address with no page opens the page `start`. So does an address that cannot be decoded, and `onIssue` gets the warning `INVALID_ADDRESS`.
+- The same page with other params is a new page with a new form. Another query keeps the page and its form, and only `$route.query` changes. There is one exception: when the source of the `draft` reads the query and gets other args, the form is a new one, because it shows another record.
+- A step `navigate` fails when a param is no text and no number, when it is empty, `.` or `..`, and when the params make the address of another page. A value `null` in `query` leaves its key out. A text that was cut inside a character, such as an emoji, fails as a param, and in `query` the cut character becomes `\uFFFD`.
+
+**Links.** A link to a page of the app needs no key in the document: a `link` with the `href` `/customers/42` is enough. The component gives a click to `view.openAddress(href)`. It returns `true` when the app opens a page for the address, and then the component stops the browser. It returns `false` for a link to a place in a page, such as `/customers/42#notes`, because only the browser can go there. With `hrefOf` in the router, the link shows the address of the browser, so it also works in a new tab. The event `click` then has this address too, such as `/crm/customers/42` in `detail.href`. To know which link the user clicked, compare `$event.widget.uid`. A menu of the host calls `view.openAddress(address)` too, because `push` of `createHistoryRouter` asks nothing about unsaved changes. For another widget set, the entry of the catalog marks the prop with `format: 'link-url'`.
+
+**Unsaved changes.** The key `leave` in the `draft` of a page says what happens when the user leaves the page with typed text:
+
+- `confirm`, the default, asks. The question is `view.leaveQuestion()`. The component shows it, and gives the answer to `view.answerLeave('leave')` or `view.answerLeave('stay')`.
+- `keep` keeps the text in memory for the next visit of the same page with the same params and the same record, for the last 100 pages. The page before them loses its text, and `onIssue` gets the warning `KEPT_DATA_DROPPED`. The app never keeps a secret value, such as the one of a `password`. At the next visit, the input has the value of the new data. In a list whose rows have no `id`, it is empty when the row can be another record, or when the user changed the secret value.
+- `discard` asks nothing, and the text is lost. The same holds for a page with no `draft`.
+
+The buttons "back" and "forward" ask too, when the router has `onBeforeLeave`. With `createHistoryRouter`, the browser returns to the page while the question is open. So the dialog for this question must add no entry of its own to the history of the browser. A browser with no Navigation API, such as Safari before 26.2 and Firefox before 147, then forgets the pages after this one, so its button "forward" does nothing. A tab that the user closes asks with the text of the browser, when the router has `onBeforeUnload`. It also asks while the app keeps the text of a page with `keep`.
+
+After a save, the text of the user is no unsaved change any more. A request is a save when it changes the record of the form. The option `requests` says this with `invalidates`, which names the request that loads the record:
+
+```ts
+requests: {
+  'customers.get': { readOnly: true, run: ({ id }) => api.get('/customers', { id }) },
+  // The page with `draft: { from: 'sources.customer' }` loads `customers.get`, so this is its save.
+  'customers.update': { invalidates: ['customers.get'], run: ({ customer }) => api.put(customer) },
+  // This one changes no customer, so typed text is still an unsaved change after it.
+  'customers.sendEmail': { run: ({ id }) => api.post('/customers/email', { id }) },
+}
+```
+
+A text that the user typed after the click on the button of the save is still an unsaved change.
 
 ## Documentation
 

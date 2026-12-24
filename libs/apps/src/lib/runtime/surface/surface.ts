@@ -56,11 +56,10 @@ export type Surface = {
   /**
    * What the user changed, for a later visit of the page. It is empty when nothing changed. A part
    * keeps it and does not read it: the form of the later visit gets it as `typedText` of its page. It
-   * never has the value of an input whose `autocomplete` names a secret value. An input of the type
-   * `otp` or `password` with no such `autocomplete` counts as each other input. The later visit
-   * takes a secret value that the user did not change from its new data. It is `null` there when
-   * nothing says which record a row is: a changed row with no `id`, in a list where the user also
-   * added or removed a row.
+   * never has a secret value: the one of an input that the catalog marks as `sensitive`, or whose
+   * `autocomplete` names a secret value. The later visit takes a secret value that the user did not
+   * change from its new data. It is `null` there when nothing says which record a row is: a changed
+   * row with no `id`, when the new data has another row at its index.
    */
   typedText(): JsonObject;
   /**

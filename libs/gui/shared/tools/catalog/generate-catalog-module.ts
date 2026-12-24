@@ -6,6 +6,7 @@ import { buildCatalog, type WidgetList } from './build-catalog';
 import { guiDateTimeTable } from './date-time-inputs';
 import { renderCatalogModule } from './render-catalog-module';
 import { readSchemaDocuments } from './schema-documents';
+import { guiSensitiveTypes } from './sensitive-inputs';
 import { guiEventTables } from './widget-events';
 
 /** The folder of the gui schema files, relative to the repository root. */
@@ -56,6 +57,7 @@ export async function generateCatalogModule(repositoryRoot: string): Promise<str
     eventTables: guiEventTables,
     addressTables: guiAddressTables,
     dateTimeTable: guiDateTimeTable,
+    sensitiveTypes: guiSensitiveTypes,
   });
   return formatModule(renderCatalogModule(built), join(repositoryRoot, catalogModuleFile));
 }

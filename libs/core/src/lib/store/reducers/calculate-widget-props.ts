@@ -97,7 +97,7 @@ function computeIntoState(
   functions: ExpressionFunctions,
   expressionPolicy: ExpressionPolicy,
   metaScopeRoots: readonly string[],
-  { missingReadsGiveUndefined, maxValuePlaces }: ComputeOptions,
+  { missingReadsGiveUndefined, maxValuePlaces, changeProp }: ComputeOptions,
   onlyComputedWidgets: boolean,
 ): State {
   try {
@@ -130,6 +130,7 @@ function computeIntoState(
         metaScopeRoots,
         missingReadsGiveUndefined,
         maxValuePlaces,
+        changeProp,
         // Not `state.lang`: a host function and a translation give the language of the
         // translator, also when the form got no language change for it.
         lang: localization.lang,

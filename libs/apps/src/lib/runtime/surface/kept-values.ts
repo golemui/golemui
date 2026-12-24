@@ -28,42 +28,59 @@ type KeptValue = {
   readonly emptiedPaths?: string[];
 };
 
+function hasSecret({ isSecret, row, keys }: ValueShape): boolean {
+  return (
+    isSecret === true || (row !== undefined && hasSecret(row)) || [...keys.values()].some(hasSecret)
+  );
+}
+
+/** Adds the secret values of an input at a fixed index, such as `cards.0.number`, to a row. */
+function withSecretsOf(row: ValueShape, item: ValueShape): ValueShape {
+  if (!hasSecret(item)) {
+    return row;
+  }
+  // The rows of a repeater with this path in one row only have no shape in the other rows.
+  const hasSecretRow = item.row !== undefined && hasSecret(item.row);
+  if (row.isInput || item.isSecret === true || hasSecretRow) {
+    return { ...row, isSecret: true };
+  }
+  const keys = new Map(row.keys);
+  for (const [key, below] of item.keys) {
+    const known = keys.get(key);
+    if (known !== undefined) {
+      keys.set(key, withSecretsOf(known, below));
+    } else if (hasSecret(below)) {
+      keys.set(key, below);
+    }
+  }
+  return { ...row, keys };
+}
+
 /**
- * Adds each value that has a secret one in it and that cannot leave out only this one: a list with
- * a secret item, and an input whose own value has the secret one.
+ * Copies the shape of a page and marks each value that a later visit does not get. Beside the
+ * secret values, this is each value that cannot leave out only the secret one in it: a list with a
+ * secret item, and an input whose own value has the secret one. A secret input at a fixed index
+ * makes the value secret in each row, because its row can move to another index.
+ *
+ * @param shape - The shape of the data of the page.
+ * @param secretValues - The values that are secret since a step changed a prop of their input.
+ * @returns The shape for the values that `keptValuesOf` gives and `withKeptValues` reads.
  */
-function withListsOfSecrets(
-  page: ValueShape,
-  secretValues: ReadonlySet<ValueShape>,
-): ReadonlySet<ValueShape> {
-  const secret = new Set(secretValues);
-  const isSecret = (shape: ValueShape) => shape.isSecret === true || secret.has(shape);
-  const hasSecret = (shape: ValueShape): boolean =>
-    isSecret(shape) ||
-    (shape.row !== undefined && hasSecret(shape.row)) ||
-    [...shape.keys.values()].some(hasSecret);
-  const isUnkept = (shape: ValueShape): boolean => {
-    const { row, keys, isInput } = shape;
-    // An input can have the path of one item, such as `codes.0` or `cards.0.number`.
-    const items = [...keys].filter(([key]) => isRowIndex(key)).map(([, item]) => item);
-    return (
-      isSecret(shape) ||
-      (row !== undefined && (isSecret(row) || items.some(hasSecret))) ||
-      items.some(isSecret) ||
-      (isInput && [...keys.values()].some(isSecret))
-    );
-  };
-  const visit = (shape: ValueShape): void => {
-    shape.keys.forEach(visit);
-    if (shape.row !== undefined) {
-      visit(shape.row);
-    }
-    if (isUnkept(shape)) {
-      secret.add(shape);
-    }
-  };
-  visit(page);
-  return secret;
+export function shapeToKeep(shape: ValueShape, secretValues: ReadonlySet<ValueShape>): ValueShape {
+  const keys = new Map(
+    [...shape.keys].map(([key, below]) => [key, shapeToKeep(below, secretValues)]),
+  );
+  // An input can have the path of one item, such as `codes.0` or `cards.0.number`.
+  const items = [...keys].filter(([key]) => isRowIndex(key)).map(([, item]) => item);
+  const row = shape.row && items.reduce(withSecretsOf, shapeToKeep(shape.row, secretValues));
+  // The value of an input has each key below its path in it.
+  const parts = shape.isInput ? [...keys.values()] : items;
+  const isSecret =
+    shape.isSecret === true ||
+    secretValues.has(shape) ||
+    row?.isSecret === true ||
+    parts.some((part) => part.isSecret === true);
+  return { ...shape, keys, row, isSecret };
 }
 
 /** Says for the path of a value if each row around it has an `id`. */
@@ -124,7 +141,7 @@ function placeToKeep({ path }: TypedValue, shape: SurfaceShape): string {
  * Gives the values that the user changed, so that a later visit of the page can have them again.
  *
  * @param state - The state of the form.
- * @param shape - The shape of the page.
+ * @param surfaceShape - The shape of the page.
  * @param startData - The data that the user changed.
  * @param times - The texts of the times that entered.
  * @param secretValues - The values that are secret since a step changed a prop of their input.
@@ -136,14 +153,14 @@ function placeToKeep({ path }: TypedValue, shape: SurfaceShape): string {
  */
 export function keptValuesOf(
   state: State,
-  shape: SurfaceShape,
+  surfaceShape: SurfaceShape,
   startData: FormData,
   times: EnteredTimes,
   secretValues: ReadonlySet<ValueShape>,
 ): JsonObject {
-  const secret = withListsOfSecrets(shape.data, secretValues);
+  const shape = { ...surfaceShape, data: shapeToKeep(surfaceShape.data, secretValues) };
   const isUnkept = (valueShape: ValueShape, path: string) =>
-    secret.has(valueShape) ||
+    valueShape.isSecret === true ||
     (Object.hasOwn(state.widgetReportedIssuePaths, path) && isEmpty(get(state.data, path)));
   const typed = typedValuesOf({
     shape: shape.data,
@@ -217,16 +234,16 @@ function entriesToKeep(
  * Removes the values that got secret after they were kept, because a step changed a prop.
  *
  * @param kept - The result of `keptValuesOf`.
- * @param shape - The shape of the page.
+ * @param surfaceShape - The shape of the page.
  * @param secretValues - The values that are secret since a step changed a prop of their input.
  * @returns The kept values with no secret one.
  */
 export function withoutSecretValues(
   kept: JsonObject,
-  shape: SurfaceShape,
+  surfaceShape: SurfaceShape,
   secretValues: ReadonlySet<ValueShape>,
 ): JsonObject {
-  const secret = withListsOfSecrets(shape.data, secretValues);
+  const shape = { ...surfaceShape, data: shapeToKeep(surfaceShape.data, secretValues) };
   let data: FormData = {};
   let startData: FormData = {};
   const emptiedPaths = new Set<string>();
@@ -236,7 +253,7 @@ export function withoutSecretValues(
     startData = copyOnWriteSet(startData, path, startRows);
     emptied.forEach((emptiedPath) => emptiedPaths.add(emptiedPath));
   }
-  const isUnkept = (valueShape: ValueShape) => secret.has(valueShape);
+  const isUnkept = (valueShape: ValueShape) => valueShape.isSecret === true;
   const versions = { shape, data, startData, times: new Map(), isUnkept, emptiedPaths };
   return entriesToKeep(Object.keys(kept), versions);
 }

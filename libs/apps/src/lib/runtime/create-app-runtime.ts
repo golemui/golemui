@@ -13,6 +13,7 @@ import { missingValidatorMessage, pointerOfFirstValidator } from './compile/find
 import { createDialogs } from './dialogs/create-dialogs.js';
 import { createHandlers } from './handlers/create-handlers.js';
 import { createRoutes } from './routes/create-routes.js';
+import { createLinkProps } from './routes/link-props.js';
 import type { AppState, Cause, RuntimeCore, RuntimeParts } from './runtime-core.js';
 import { createSources } from './sources/create-sources.js';
 import { createAppForms } from './state/app-forms.js';
@@ -130,6 +131,7 @@ export function createAppWithParts(
     options: checked,
     getState,
     ...evaluator,
+    changeProp: createLinkProps(checked.catalog, (address) => parts.routes.hrefOf(address)),
     report: (issue) => base.report(issue),
     onChange: () => base.changed(),
     busy: () => base.busy(),
@@ -161,6 +163,7 @@ export function createAppWithParts(
       }
       appForms.follow();
       if (base.isStarted()) {
+        parts.routes.formsChanged();
         parts.sources.loadWhatIsNeeded();
       }
     },

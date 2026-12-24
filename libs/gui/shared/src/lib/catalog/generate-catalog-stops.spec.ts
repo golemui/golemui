@@ -332,11 +332,11 @@ describe('the generator of the widget catalog', () => {
       expectStop(build, propPlace('photo'), '"format"');
     });
 
-    it('says in the message of that stop what the only format of a prop shape is', () => {
+    it('says in the message of that stop what the formats of a prop shape are', () => {
       expect(() => inputEntry({ date: { type: 'string', format: 'date' } })).toThrow(
-        `${propPlace('date')}: the generator reads no "format" from a schema file. The only format ` +
-          'of a prop shape is "image-url", for the address of an image, and the table of the image ' +
-          'addresses in tools/catalog/address-props.ts gives it.',
+        `${propPlace('date')}: the generator reads no "format" from a schema file. The formats of ` +
+          'a prop shape are "image-url" and "link-url", and the tables of the addresses in ' +
+          'tools/catalog/address-props.ts give them.',
       );
     });
 
@@ -1600,11 +1600,74 @@ describe('the generator of the widget catalog', () => {
     });
   });
 
+  describe('the secret value of an input', () => {
+    const buildWith = (kind: 'input' | 'display', widgetType: string, types: readonly string[]) => {
+      return () =>
+        catalogOf(
+          [{ kind, types: [widgetType] }],
+          [widgetSchema(widgetType, kind, {})],
+          undefined,
+          undefined,
+          undefined,
+          types,
+        );
+    };
+
+    it('is in the entry of an input of the list, and in no other entry', () => {
+      const { catalog } = buildWith('input', 'password', ['password'])();
+      const { catalog: withNoList } = buildWith('input', 'textinput', [])();
+
+      expect(catalog['password']?.sensitive).toBe(true);
+      expect(withNoList['textinput']).not.toHaveProperty('sensitive');
+    });
+
+    it.each([
+      'newPassword',
+      'passcodeInput',
+      'passwordinput',
+      'secretKey',
+      'otp',
+      'otpinput',
+      'smsotp',
+      'smsOtpInput',
+      'emailOTPInput',
+    ])('stops at the input %s that the list does not name', (widgetType) => {
+      expect(buildWith('input', widgetType, [])).toThrow(
+        `The name of the input "${widgetType}" says that its value is secret, but the list in ` +
+          'tools/catalog/sensitive-inputs.ts does not name it. Add it to the list. When its ' +
+          'value is not secret, change the words of this check.',
+      );
+    });
+
+    it.each([
+      'hotpink',
+      'footprint',
+      'timeSlotPicker',
+      'robotPicker',
+      'laptop',
+      'optionlist',
+      'desktop',
+    ])('accepts the input %s, because the letters "otp" are no word there', (widgetType) => {
+      expect(buildWith('input', widgetType, [])).not.toThrow();
+    });
+
+    it('accepts a widget with such a name that is no input', () => {
+      expect(buildWith('display', 'passwordRules', [])).not.toThrow();
+    });
+
+    it('stops when the list names a type that does not exist or that is no input', () => {
+      const message = 'The list of the secret inputs names "pin", which is no input.';
+
+      expect(buildWith('input', 'textinput', ['pin'])).toThrow(message);
+      expect(buildWith('display', 'pin', ['pin'])).toThrow(message);
+    });
+  });
+
   describe('the address of an image', () => {
     const localizableReference = { $ref: '../core/common.schema.json#/$defs/localizable' };
     const buildWith = (
       props: { readonly [name: string]: unknown },
-      addressTables: AddressTables = { images: {}, others: {} },
+      addressTables: AddressTables = { images: {}, links: {}, others: {} },
       $defs: { readonly [name: string]: unknown } = {},
     ) => {
       return () =>
@@ -1618,14 +1681,18 @@ describe('the generator of the widget catalog', () => {
 
     it('stops when a table names a widget type that does not exist', () => {
       const props = { hint: { type: 'string' } };
-      const inTheImages = buildWith(props, { images: { image: ['src'] }, others: {} });
-      const inTheOthers = buildWith(props, { images: {}, others: { link: ['href'] } });
+      const inTheImages = buildWith(props, { images: { image: ['src'] }, links: {}, others: {} });
+      const inTheLinks = buildWith(props, { images: {}, links: { link: ['href'] }, others: {} });
+      const inTheOthers = buildWith(props, { images: {}, links: {}, others: { video: ['src'] } });
 
       expect(inTheImages).toThrow(
         'The table of the image addresses names "image", which is no widget type.',
       );
+      expect(inTheLinks).toThrow(
+        'The table of the link addresses names "link", which is no widget type.',
+      );
       expect(inTheOthers).toThrow(
-        'The table of the other addresses names "link", which is no widget type.',
+        'The table of the other addresses names "video", which is no widget type.',
       );
     });
 
@@ -1633,10 +1700,13 @@ describe('the generator of the widget catalog', () => {
       'stops when a table names a prop that does not exist: %s',
       (name) => {
         const props = { hint: { type: 'string' } };
-        const inTheImages = buildWith(props, { images: { textinput: [name] }, others: {} });
-        const inTheOthers = buildWith(props, { images: {}, others: { textinput: [name] } });
+        const names = { textinput: [name] };
+        const inTheImages = buildWith(props, { images: names, links: {}, others: {} });
+        const inTheLinks = buildWith(props, { images: {}, links: names, others: {} });
+        const inTheOthers = buildWith(props, { images: {}, links: {}, others: names });
 
         expectStop(inTheImages, `${propsPlace}/properties`, `image addresses names "${name}"`);
+        expectStop(inTheLinks, `${propsPlace}/properties`, `link addresses names "${name}"`);
         expectStop(inTheOthers, `${propsPlace}/properties`, `other addresses names "${name}"`);
       },
     );
@@ -1667,7 +1737,7 @@ describe('the generator of the widget catalog', () => {
       const node = { type: 'object', properties: { next: { $ref: '#/$defs/node' } } };
       const build = buildWith(
         { photo },
-        { images: { textinput: ['photo'] }, others: {} },
+        { images: { textinput: ['photo'] }, links: {}, others: {} },
         { node },
       );
 
@@ -1677,11 +1747,11 @@ describe('the generator of the widget catalog', () => {
     it('says in the message of that stop which schema the prop needs', () => {
       const build = buildWith(
         { photo: localizableReference },
-        { images: { textinput: ['photo'] }, others: {} },
+        { images: { textinput: ['photo'] }, links: {}, others: {} },
       );
 
       expect(build).toThrow(
-        `${propPlace('photo')}: the table of the image addresses names this prop, but its shape is ` +
+        `${propPlace('photo')}: a table of the addresses names this prop, but its shape is ` +
           'not a plain text, so the catalog cannot mark it. Give the prop the type "string", or a ' +
           'list of types with "string" and with no "array" and no "object", and no union such as a ' +
           'translation. The mark of an address inside a union, a list or an object needs a change ' +
@@ -1781,7 +1851,7 @@ describe('the generator of the widget catalog', () => {
       const build = buildWith({ [name]: text });
       const buildWithTheTable = buildWith(
         { [name]: text },
-        { images: {}, others: { textinput: [name] } },
+        { images: {}, links: {}, others: { textinput: [name] } },
       );
 
       expectStop(build, propPlace(name), `the name of the prop "${name}"`);
@@ -1816,21 +1886,21 @@ describe('the generator of the widget catalog', () => {
       );
     });
 
-    it('says in the message of a stop for a name to add the prop to one of the two tables', () => {
+    it('says in the message of a stop for a name to add the prop to one of the tables', () => {
       expect(buildWith({ coverPhoto: text })).toThrow(
         `${propPlace('coverPhoto')}: the name of the prop "coverPhoto" of the widget type ` +
           '"textinput" has the word "photo", but no table of the addresses names the prop. Add ' +
-          'the prop to the table of the image addresses or to the table of the other addresses in ' +
-          'tools/catalog/address-props.ts.',
+          'the prop to one of the tables in tools/catalog/address-props.ts: "images" for the ' +
+          'address of an image, "links" for an address that a click opens, and "others".',
       );
     });
 
-    it('says in the message of that stop to add the prop to one of the two tables', () => {
+    it('says in the message of that stop to add the prop to one of the tables', () => {
       expect(buildWith({ photo: urlText })).toThrow(
         `${propPlace('photo')}/description: this description of the prop "photo" of the widget ` +
           'type "textinput" has the word "URL", but no table of the addresses names the prop. Add ' +
-          'the prop to the table of the image addresses or to the table of the other addresses in ' +
-          'tools/catalog/address-props.ts.',
+          'the prop to one of the tables in tools/catalog/address-props.ts: "images" for the ' +
+          'address of an image, "links" for an address that a click opens, and "others".',
       );
     });
 
@@ -1843,7 +1913,7 @@ describe('the generator of the widget catalog', () => {
             widgetSchema('dropdown', 'input', { photo: urlText }),
           ],
           undefined,
-          { images: { textinput: ['photo'] }, others: {} },
+          { images: { textinput: ['photo'] }, links: {}, others: {} },
         );
 
       expectStop(

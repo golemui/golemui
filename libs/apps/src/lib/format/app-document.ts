@@ -25,7 +25,7 @@ export type AppPageEvents = {
 
 /**
  * What happens to changes that are not saved when the user leaves the page. `confirm` asks the
- * user. `keep` holds the changes until a submit succeeds, and the next visit starts with them.
+ * user. `keep` holds the changes until a save succeeds, and the next visit starts with them.
  * `discard` drops them.
  */
 export type AppDraftLeave = 'confirm' | 'keep' | 'discard';

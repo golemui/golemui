@@ -30,7 +30,7 @@ describe('a prop shape', () => {
       readonly minLength?: number;
       readonly maxLength?: number;
       readonly pattern?: string;
-      readonly format?: 'image-url';
+      readonly format?: 'image-url' | 'link-url';
       readonly minimum?: number;
       readonly maximum?: number;
       readonly exclusiveMinimum?: number;
@@ -117,6 +117,10 @@ describe('a prop shape', () => {
       type: 'array',
       items: { properties: { photo: { type: 'string', format: 'image-url' } } },
     });
+  });
+
+  it('marks a text that is the address of a link', () => {
+    accept<AppPropShape>({ type: 'string', format: 'link-url' });
   });
 
   it('rejects each other format', () => {
@@ -244,6 +248,7 @@ describe('a catalog entry', () => {
       readonly dependentRequired?: { readonly [prop: string]: readonly string[] };
       readonly defaultValue?: AppPropShape;
       readonly dateTime?: 'value' | 'range' | 'ranges';
+      readonly sensitive?: boolean;
       readonly minChildren?: number;
       readonly maxChildren?: number;
       readonly $defs?: { readonly [name: string]: AppPropShape };
@@ -366,6 +371,12 @@ describe('a catalog entry', () => {
     accept<AppCatalogEntry>({ kind: 'input', events: [], dateTime: 'ranges' });
     // @ts-expect-error the key has one of three texts
     accept<AppCatalogEntry>({ kind: 'input', events: [], dateTime: true });
+  });
+
+  it('says that the value of an input is secret', () => {
+    accept<AppCatalogEntry>({ kind: 'input', events: [], sensitive: true });
+    // @ts-expect-error the key has a boolean
+    accept<AppCatalogEntry>({ kind: 'input', events: [], sensitive: 'password' });
   });
 
   it('has the smallest and the largest number of children, each one alone or both', () => {

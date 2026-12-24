@@ -57,13 +57,18 @@ export type AppPropShape = {
    */
   readonly pattern?: string;
   /**
-   * What a text means. `image-url` is the address of an image that the widget loads. The format
-   * refuses no text. With the option `imageOrigins`, the validator checks the scheme and the server
-   * of the address.
+   * What a text means. A format refuses no text.
+   *
+   * - `image-url` is the address of an image that the widget loads. With the option `imageOrigins`,
+   *   the validator checks the scheme and the server of the address.
+   * - `link-url` is the address that a link opens. The validator does not check it. In a running
+   *   app, the widget gets the address of the browser for a page of the app, as `hrefOf` of the
+   *   router gives it. This works for the text of a prop, and not for a text inside a list or an
+   *   object.
    *
    * The format stands on the shape of the text itself: a shape with the `type` `string`, or with a
-   * list of types that has `string`, no `array` and no `object`. JSON Schema does not have this
-   * format. Ajv needs the option `formats: { 'image-url': true }` for it.
+   * list of types that has `string`, no `array` and no `object`. JSON Schema does not have these
+   * formats. Ajv needs the option `formats: { 'image-url': true, 'link-url': true }` for them.
    *
    * @example
    * // Each person of an avatar group has a photo.
@@ -75,7 +80,7 @@ export type AppPropShape = {
    *   },
    * };
    */
-  readonly format?: 'image-url';
+  readonly format?: 'image-url' | 'link-url';
 
   /** A number is this value or more. */
   readonly minimum?: number;
@@ -194,6 +199,18 @@ export type AppCatalogEntry = {
    * };
    */
   readonly dateTime?: 'value' | 'range' | 'ranges';
+  /**
+   * `true` says that the value of an input is secret, such as a password or a one-time code. Only
+   * an entry of the kind `input` has this key. An input of another type is secret when its prop
+   * `autocomplete` names a password, a one-time code, a card number or a card code.
+   *
+   * A runtime of `@golemui/apps/runtime` does not keep the typed text of a secret input for a later
+   * visit of the page.
+   *
+   * @example
+   * const pinCode: AppCatalogEntry = { kind: 'input', events: ['change'], sensitive: true };
+   */
+  readonly sensitive?: boolean;
   /**
    * The smallest number of children of a layout. Only an entry of the kind `layout` has this key.
    * An empty list of children is always valid, so the numbers 0 and 1 have no effect.

@@ -160,7 +160,7 @@ describe('decodeCatalog', () => {
         issue(
           'UNKNOWN_KEY',
           '/x/prop',
-          'Unknown key "prop" on catalog entry "x". Allowed keys: kind, events, props, required, dependentRequired, defaultValue, dateTime, minChildren, maxChildren, $defs. Did you mean "props"?',
+          'Unknown key "prop" on catalog entry "x". Allowed keys: kind, events, props, required, dependentRequired, defaultValue, dateTime, sensitive, minChildren, maxChildren, $defs. Did you mean "props"?',
         ),
         issue('FORBIDDEN_KEY', '/x/__proto__', 'The key "__proto__" is forbidden. Remove it.'),
       ]);
@@ -378,6 +378,32 @@ describe('decodeCatalog', () => {
     });
   });
 
+  describe('the secret value of an input', () => {
+    it.each([true, false])('accepts %s on an input', (sensitive) => {
+      const catalog = { x: { kind: 'input', events: [], sensitive } };
+
+      expect(decodeCatalog(catalog)).toStrictEqual({ ok: true, value: catalog, issues: [] });
+    });
+
+    it.each(['action', 'display', 'layout'])('is a fault on an entry of the kind %s', (kind) => {
+      expect(issuesOfEntry({ kind, events: [], sensitive: true })).toStrictEqual([
+        issue(
+          'INVALID_VALUE',
+          '/x/sensitive',
+          `Invalid key "sensitive" on catalog entry "x": expected it only on an entry of the kind "input", got the kind "${kind}".`,
+        ),
+      ]);
+    });
+
+    it('refuses each other value', () => {
+      for (const sensitive of ['true', 1, null]) {
+        const issues = issuesOfEntry({ kind: 'input', events: [], sensitive });
+
+        expect(issues.map(({ path }) => path)).toEqual(['/x/sensitive']);
+      }
+    });
+  });
+
   describe('the first value of an input', () => {
     it.each(['action', 'display', 'layout'])('is a fault on an entry of the kind %s', (kind) => {
       expect(issuesOfEntry({ kind, events: [], defaultValue: {} })).toStrictEqual([
@@ -474,9 +500,10 @@ describe('decodeCatalog', () => {
   });
 
   describe('a shape', () => {
-    it('accepts the format of the address of an image, and refuses each other one', () => {
+    it('accepts the format of the address of an image and of a link, and refuses each other one', () => {
       expect(issuesOfShape({ type: 'string', format: 'image-url' })).toStrictEqual([]);
-      const start = 'Invalid value of "format" on a shape: expected one of "image-url"';
+      expect(issuesOfShape({ type: 'string', format: 'link-url' })).toStrictEqual([]);
+      const start = 'Invalid value of "format" on a shape: expected one of "image-url", "link-url"';
       expect(issuesOfShape({ format: 'uri' })).toStrictEqual([
         issue('INVALID_VALUE', '/x/props/zoom/format', `${start}, got the string "uri".`),
       ]);

@@ -706,6 +706,12 @@ describe('the text of an earlier visit', () => {
       ({ form }) => form.type('all', { codes: ['secret'], other: 1 }),
     ],
     [
+      'one key in the value of another input',
+      [input('all'), secret('all.code')],
+      { all: { code: null } },
+      ({ form }) => form.type('all', { code: 'secret', other: 1 }),
+    ],
+    [
       'an input beside the repeater of its row, when the user types in the row',
       [
         repeater('cards', [input('cards.items.name')]),
@@ -732,14 +738,200 @@ describe('the text of an earlier visit', () => {
     expect(JSON.stringify(opened.surface.typedText())).not.toContain('secret');
   });
 
+  describe('with a secret input at a fixed index of a repeater', () => {
+    const FIRST = secret('cards.0.number', { uid: 'first' });
+    const NAMES = [repeater('cards', [input('cards.items.name')]), FIRST];
+
+    it('keeps the other values of the list, and takes the secret one from the new data', () => {
+      const cards = [
+        { id: 1, number: '**** 1111', name: 'A' },
+        { id: 2, number: '**** 2222', name: 'B' },
+      ];
+      const first = draftWith(NAMES, { cards });
+      first.form.type('first', 'secret');
+      first.form.type('cards.items.name[0]', 'typed');
+      const typedText = first.surface.typedText();
+      expect(typedText).toEqual({
+        cards: {
+          value: [
+            { id: 1, name: 'typed' },
+            { id: 2, name: 'B' },
+          ],
+          startRows: [
+            { id: 1, name: 'A' },
+            { id: 2, name: 'B' },
+          ],
+        },
+      });
+      const { surface } = openSurface(NAMES, { typedText });
+
+      surface.fill({ cards: [cards[1], { ...cards[0], number: '**** 3333' }] });
+
+      expect(surface.data()['cards']).toEqual([
+        cards[1],
+        { id: 1, number: '**** 3333', name: 'typed' },
+      ]);
+    });
+
+    it('keeps the text of a repeater when no input at a fixed index is secret', () => {
+      const codes = draftWith([repeater('codes', [input('codes.items')]), input('codes.0')], {
+        codes: ['a', 'b'],
+      });
+      const cards = draftWith(
+        [...NAMES, repeater('cards.0.subs', [input('cards.0.subs.items.label')])],
+        { cards: [{ id: 1, name: 'A', number: null, subs: [{ label: 'x' }] }] },
+      );
+
+      codes.form.type('codes', ['a', 'typed']);
+      cards.form.type('cards.items.name[0]', 'typed');
+
+      expect(JSON.stringify(codes.surface.typedText())).toContain('typed');
+      expect(JSON.stringify(cards.surface.typedText())).toContain('typed');
+    });
+
+    it('is empty when the user changed only the secret value', () => {
+      const { surface, form } = draftWith(NAMES, { cards: [{ id: 1, number: null, name: 'A' }] });
+
+      form.type('first', 'secret');
+
+      expect(surface.typedText()).toEqual({});
+      expect(surface.hasUnsavedChanges()).toBe(true);
+    });
+
+    it('has no secret value of a row that moved to another index', () => {
+      const { surface, form } = draftWith(NAMES, { cards: [{ id: 1, number: null, name: 'A' }] });
+      form.type('first', 'secret');
+      const [card] = surface.store.getState().data['cards'];
+
+      form.type('cards', [{ name: 'New' }, card]);
+
+      expect(Object.keys(surface.typedText())).toEqual(['cards']);
+      expect(JSON.stringify(surface.typedText())).not.toContain('secret');
+    });
+
+    it.each([
+      ['the same row', { number: '**** 1111', name: 'A' }],
+      ['another record', { number: '**** 2222', name: 'B' }],
+    ])('is empty for %s when the row has no id and the user changed the secret', (_name, card) => {
+      const first = draftWith(NAMES, { cards: [{ number: '**** 1111', name: 'A' }] });
+      first.form.type('first', 'secret');
+      first.form.type('cards.items.name[0]', 'typed');
+      const { surface } = openSurface(NAMES, { typedText: first.surface.typedText() });
+
+      surface.fill({ cards: [card] });
+
+      expect(surface.data()['cards']).toEqual([{ number: null, name: 'typed' }]);
+    });
+
+    it.each<[string, Json[], Json, (opened: ReturnType<typeof openSurface>) => void]>([
+      [
+        'when another input of each row has the same path',
+        [repeater('cards', [input('cards.items.name'), input('cards.items.number')]), FIRST],
+        { cards: [{ id: 1, number: 'secret', name: 'A' }] },
+        ({ form }) => form.type('cards.items.name[0]', 'typed'),
+      ],
+      [
+        'when an input of each row has the parent path',
+        [
+          repeater('cards', [input('cards.items.name'), input('cards.items.holder')]),
+          secret('cards.0.holder.code'),
+        ],
+        { cards: [{ id: 1, holder: { code: 'secret' }, name: 'A' }] },
+        ({ form }) => form.type('cards.items.name[0]', 'typed'),
+      ],
+      [
+        'when an input of each row is below it',
+        [
+          repeater('cards', [input('cards.items.name'), input('cards.items.holder.city')]),
+          secret('cards.0.holder'),
+          input('cards.1.holder.zip'),
+        ],
+        {
+          cards: [
+            { id: 1, holder: { code: 'secret' }, name: 'A' },
+            { id: 2, holder: { code: 'secret' }, name: 'B' },
+          ],
+        },
+        ({ form }) => form.type('cards.items.name[0]', 'typed'),
+      ],
+      [
+        'when a step made the input secret',
+        [repeater('cards', [input('cards.items.name')]), input('cards.0.number', { uid: 'late' })],
+        { cards: [{ id: 1, number: 'secret', name: 'A' }] },
+        ({ surface, form }) => {
+          surface.setProp('late', 'autocomplete', 'cc-number');
+          form.type('cards.items.name[0]', 'typed');
+        },
+      ],
+    ])('leaves out only the secret value %s', (_name, body, data, change) => {
+      const opened = draftWith(body, data);
+
+      change(opened);
+
+      const { cards } = opened.surface.typedText() as Json;
+      expect(cards.value[0]).toMatchObject({ id: 1, name: 'typed' });
+      expect(JSON.stringify(cards)).not.toContain('secret');
+    });
+
+    it.each([
+      ['with an id', { id: 1 }, { id: 2 }],
+      ['with no id', {}, {}],
+    ])('takes a secret value inside an object from the server, in each row %s', (_name, a, b) => {
+      const body = [repeater('cards', [input('cards.items.label')]), secret('cards.0.holder.code')];
+      const cards = [
+        { ...a, label: 'A', holder: { city: 'X', code: '**** 1111' } },
+        { ...b, label: 'B', holder: { city: 'Y', code: '**** 2222' } },
+      ];
+      const first = draftWith(body, { cards });
+      first.form.type('cards.items.label[0]', 'typed');
+      const { surface } = openSurface(body, { typedText: first.surface.typedText() });
+
+      surface.fill({ cards });
+
+      expect(surface.data()['cards']).toEqual([{ ...cards[0], label: 'typed' }, cards[1]]);
+    });
+
+    it('has no secret value of a repeater in the row when another row has another input there', () => {
+      const body = [
+        repeater('teams', [input('teams.items.name'), input('teams.items.codes.0.label')]),
+        repeater('teams.0.codes', [secret('teams.0.codes.items.pin')]),
+      ];
+      const teams = [{ id: 1, name: 'A', codes: [{ pin: null, label: 'L' }] }];
+      const { surface, form } = draftWith(body, { teams });
+      form.type('teams.0.codes.items.pin[0]', 'secret');
+      const [team] = surface.store.getState().data['teams'];
+
+      form.type('teams', [{ id: 2, name: 'B' }, team]);
+
+      expect(Object.keys(surface.typedText())).toEqual(['teams']);
+      expect(JSON.stringify(surface.typedText())).not.toContain('secret');
+    });
+
+    it('has no list when the input is a complete row', () => {
+      const body = [repeater('cards', [input('cards.items.name')]), secret('cards.0')];
+      const { surface, form } = draftWith(body, { cards: [{ id: 1, name: 'secret' }, { id: 2 }] });
+
+      form.type('cards.items.name[1]', 'typed');
+
+      expect(surface.typedText()).toEqual({});
+    });
+  });
+
   it('has no list whose rows are secret texts, and no input with a secret value in its own', () => {
     const { surface, form } = draftWith(
-      [repeater('codes', [secret('codes.items')]), input('all'), secret('all.0')],
-      { codes: ['a'], all: ['b'] },
+      [
+        repeater('codes', [secret('codes.items')]),
+        input('all'),
+        secret('all.0'),
+        input('card'),
+        secret('card.code'),
+      ],
+      { codes: ['a'], all: ['b'], card: { code: 'c' } },
     );
 
     form.type('codes', ['a', 'new']);
     form.type('all', ['new']);
+    form.type('card', { code: 'c', name: 'new' });
 
     expect(surface.typedText()).toEqual({});
   });
@@ -1263,6 +1455,69 @@ describe('the text of an earlier visit', () => {
 
 describe('markSaved', () => {
   const NAMES = repeater('lines', [input('lines.items.name')]);
+
+  describe('with only some of the inputs in the sent data', () => {
+    const RECORD = {
+      status: 'open',
+      notes: 'a',
+      address: { city: 'Vic', zip: '1' },
+      lines: [
+        { id: 1, name: 'a', price: '1' },
+        { id: 2, name: 'b', price: '2' },
+      ],
+    };
+
+    const BODY = [
+      input('status'),
+      input('notes'),
+      input('address.city'),
+      input('address.zip'),
+      repeater('lines', [input('lines.items.name'), input('lines.items.price')]),
+    ];
+
+    it.each<[string, { [uid: string]: string }, Json, Json]>([
+      [
+        'at the top',
+        { status: 'done', notes: 'typed' },
+        { status: 'done' },
+        { ...RECORD, notes: 'typed' },
+      ],
+      [
+        'in an object',
+        { 'address.city': 'Girona', 'address.zip': 'typed' },
+        { address: { city: 'Girona' } },
+        { ...RECORD, address: { city: 'Vic', zip: 'typed' } },
+      ],
+      [
+        'in a row',
+        { 'lines.items.name[1]': 'c', 'lines.items.price[1]': 'typed' },
+        { lines: [{ id: 1 }, { id: 2, name: 'c' }] },
+        { ...RECORD, lines: [RECORD.lines[0], { id: 2, name: 'b', price: 'typed' }] },
+      ],
+      [
+        'in a row of an object that has only the index of the row',
+        { 'lines.items.name[1]': 'c', 'lines.items.price[1]': 'typed' },
+        { lines: { 1: { name: 'c' } } },
+        { ...RECORD, lines: [RECORD.lines[0], { id: 2, name: 'b', price: 'typed' }] },
+      ],
+      [
+        'in a row that is missing',
+        { 'lines.items.name[0]': 'c', 'lines.items.price[1]': 'typed' },
+        { lines: [{ id: 1, name: 'c' }] },
+        { ...RECORD, lines: [RECORD.lines[0], { id: 2, name: 'b', price: 'typed' }] },
+      ],
+    ])('leaves a changed input that is missing %s', (_place, typed, sent, expected) => {
+      const { surface, form } = draftWith(BODY, RECORD);
+      Object.entries(typed).forEach(([uid, value]) => form.type(uid, value));
+
+      surface.markSaved(sent);
+      expect(surface.hasUnsavedChanges()).toBe(true);
+      surface.fill(RECORD);
+
+      // The record of the server replaces only the value that was sent.
+      expect(surface.data()).toEqual(expected);
+    });
+  });
 
   it('gives a new row the id of the server, also when the user types in it after the submit', () => {
     const { surface, form } = draftWith([NAMES], { lines: [{ id: 1, name: 'a' }] });

@@ -6,7 +6,7 @@ import type { AppRuntimeIssueCode } from '../app-runtime-issue.js';
 import type { CheckedAppOptions } from '../checked-runtime-options.js';
 import { type CompiledSurface, compileSurface } from '../compile/compile-surface.js';
 import type { AppState, OpenSurface, RuntimeCore, StepFailure } from '../runtime-core.js';
-import { createSurface } from '../surface/create-surface.js';
+import { createSurface, type SurfaceSetup } from '../surface/create-surface.js';
 import { type IssuePlace, pointerOfPlace, wordsForPlace } from '../surface/surface-errors.js';
 import type { OpenForm } from '../surface/surface.js';
 import {
@@ -22,6 +22,8 @@ import {
 /** What the forms of an app need from the runtime. */
 export type AppFormsSetup = Pick<RuntimeCore, 'busy' | 'evaluate' | 'getState' | 'report'> & {
   readonly options: CheckedAppOptions;
+  /** Changes each computed prop, so that a link shows the address of the browser. */
+  readonly changeProp: SurfaceSetup['changeProp'];
   /** Tells the runtime that something in a form changed. */
   onChange(): void;
 };
@@ -64,7 +66,7 @@ type AppForm = {
  * @returns No form is open before the first call of `follow()`.
  */
 export function createAppForms(setup: AppFormsSetup): AppForms {
-  const { options, getState, evaluate, report, busy, onChange } = setup;
+  const { options, getState, evaluate, changeProp, report, busy, onChange } = setup;
   // An unchanged page of a new document is the same object, so it is not compiled again.
   const compiledParts = new WeakMap<object, CompiledSurface>();
   let page: AppForm | undefined;
@@ -109,6 +111,7 @@ export function createAppForms(setup: AppFormsSetup): AppForms {
       // The form of a draft waits for the data of its source.
       ...(compiled.hasLock ? {} : { data }),
       typedText: isPage ? state.page.typedText : undefined,
+      changeProp,
       report,
       onChange,
       busy,

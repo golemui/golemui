@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { AppPropShape } from '@golemui/apps';
+import type { AddressFormat } from './address-props';
 import {
   childPointer,
   describeLocation,
@@ -640,8 +641,8 @@ function copyValueKeyword(
     case 'format':
       throw new Error(
         `${describeLocation(location)}: the generator reads no "format" from a schema file. The ` +
-          'only format of a prop shape is "image-url", for the address of an image, and the table ' +
-          'of the image addresses in tools/catalog/address-props.ts gives it.',
+          'formats of a prop shape are "image-url" and "link-url", and the tables of the addresses ' +
+          'in tools/catalog/address-props.ts give them.',
       );
     default:
       throw new Error(
@@ -887,18 +888,20 @@ export function convertDefaultValueSchema(
 }
 
 /**
- * Marks the shape of a prop as the address of an image. Stops at a shape that is not a plain text,
- * because a validator reads the mark only on the text itself. The branch for a `{{ }}` text is no
+ * Marks the shape of a prop as the address of an image or of a link. Stops at a shape that is not a
+ * plain text, because the mark is read only on the text itself. The branch for a `{{ }}` text is no
  * part of the shape, so a prop can have it.
  *
  * @param shape - The shape of the prop.
+ * @param format - The mark.
  * @param location - The place of the schema of the prop, for the message.
  * @param sourceNames - The `$defs` name of the source of each generated shape. It receives the
  * name of the marked shape.
- * @returns The shape with `format: 'image-url'`.
+ * @returns The shape with the `format`.
  */
-export function asImageAddress(
+export function asAddress(
   shape: AppPropShape,
+  format: AddressFormat,
   location: SchemaLocation,
   sourceNames: WeakMap<AppPropShape, string>,
 ): AppPropShape {
@@ -910,14 +913,14 @@ export function asImageAddress(
     !types.includes('object');
   if (!isPlainText) {
     throw new Error(
-      `${describeLocation(location)}: the table of the image addresses names this prop, but its ` +
+      `${describeLocation(location)}: a table of the addresses names this prop, but its ` +
         'shape is not a plain text, so the catalog cannot mark it. Give the prop the type ' +
         '"string", or a list of types with "string" and with no "array" and no "object", and no ' +
         'union such as a translation. The mark of an address inside a union, a list or an object ' +
         'needs a change of the generator.',
     );
   }
-  const markedShape = inKeywordOrder({ ...shape, format: 'image-url' });
+  const markedShape = inKeywordOrder({ ...shape, format });
   const sourceName = sourceNames.get(shape);
   if (sourceName !== undefined) {
     sourceNames.set(markedShape, sourceName);
