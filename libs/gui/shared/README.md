@@ -21,6 +21,10 @@ constant when it does not install `@golemui/apps`:
 npm install @golemui/gui-shared @golemui/apps
 ```
 
+The entry `@golemui/gui-shared/runtime` also needs `@golemui/apps`, in JavaScript too. It has
+`createPageRuntime` and `createAppRuntime` with the widgets and the validation rules of GolemUI.
+`@golemui/gui-lit` exports both functions, so a Lit app imports them from there.
+
 ## Documentation
 
 - Website: https://golemui.com

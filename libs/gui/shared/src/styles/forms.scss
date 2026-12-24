@@ -1,5 +1,5 @@
-// Styles of the form engine's own markup: the form container, the repeater and the submit
-// button state. Load it after @golemui/gui-components/index.css.
+// Styles of the form engine's own markup: the form container, the running app, the repeater and the
+// submit button state. Load it after @golemui/gui-components/index.css.
 @use 'sass:meta';
 @use '../../../components/src/styles/layer-order';
 
@@ -7,6 +7,7 @@
 // rules must win over it, as they did before layers.
 @layer golemui.base {
   @include meta.load-css('form');
+  @include meta.load-css('app');
 }
 
 // The repeater and the invalid submit state restyle component buttons, so they rank above the
