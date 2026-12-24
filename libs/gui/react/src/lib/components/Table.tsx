@@ -1,18 +1,26 @@
 import type { DisplayWidget, WithWidget } from '@golemui/core';
 import { useDisplayWidget } from '@golemui/react';
-import { tableCellClass, tableCellText, type TableProps } from '@golemui/gui-shared/internals';
-import '@golemui/gui-components/table';
+import type { RowPickDetail } from '@golemui/gui-components';
+import {
+  pickableRows,
+  tableCellClass,
+  tableCellText,
+  type TableProps,
+} from '@golemui/gui-shared/internals';
+import { GuiTableReact } from '../web-components.js';
 
 export function Table(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as DisplayWidget;
-  const { domId, templateData } = useDisplayWidget<TableProps>(widget);
+  const { domId, templateData, emitClick } = useDisplayWidget<TableProps>(widget);
   const { caption, rows, emptyMessage, lang } = templateData;
   const columns = templateData.columns ?? [];
 
-  // The plain tag: its children are the app's table, which React renders.
+  // Emits `click` with the row that the user picked.
+  const onSelect = (event: CustomEvent<RowPickDetail>) => emitClick(event.detail);
+
   return (
     <div className="gui-table gui-field">
-      <gui-table id={domId}>
+      <GuiTableReact id={domId} rows={pickableRows(widget.on, rows)} onGuiSelect={onSelect}>
         <table>
           <caption>{caption as string}</caption>
           <thead>
@@ -44,7 +52,7 @@ export function Table(widgetInstance: WithWidget) {
             ) : null}
           </tbody>
         </table>
-      </gui-table>
+      </GuiTableReact>
     </div>
   );
 }

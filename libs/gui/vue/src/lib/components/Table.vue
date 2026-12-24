@@ -1,19 +1,32 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, toRaw } from 'vue';
 import type { DisplayWidget, WithWidget } from '@golemui/core';
 import { useDisplayWidget } from '@golemui/vue';
-import { tableCellClass, tableCellText, type TableProps } from '@golemui/gui-shared/internals';
+import type { RowPickDetail } from '@golemui/gui-components';
+import {
+  pickableRows,
+  tableCellClass,
+  tableCellText,
+  type TableProps,
+} from '@golemui/gui-shared/internals';
 import '@golemui/gui-components/table';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as DisplayWidget;
-const { domId, templateData } = useDisplayWidget<TableProps>(widget);
+const { domId, templateData, emitClick } = useDisplayWidget<TableProps>(widget);
 const columns = computed(() => templateData.value.columns ?? []);
+// The rows of the host, and not Vue's proxies of them: the event carries one of these objects.
+const pickable = computed(() =>
+  pickableRows((props.widget as DisplayWidget).on, toRaw(templateData.value.rows)),
+);
+
+// Emits `click` with the row that the user picked.
+const onSelect = (event: Event) => emitClick((event as CustomEvent<RowPickDetail>).detail);
 </script>
 
 <template>
   <div class="gui-table gui-field">
-    <gui-table :id="domId">
+    <gui-table :id="domId" :rows.prop="pickable" @gui-select="onSelect">
       <table>
         <caption>
           {{

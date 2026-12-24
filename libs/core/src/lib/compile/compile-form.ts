@@ -115,6 +115,8 @@ type PreviousWidget = {
  *   translation config that starts with one of them, such as `$user.name`, is an expression. A
  *   form uses one list for all its definitions, because a kept compiled widget was compiled with
  *   the list of the definition before.
+ * @param missingReadsGiveUndefined - True gives `undefined` for a read through a missing value,
+ *   in each expression of the form. A form uses one value for all its definitions.
  * @returns The compiled form. It is `previous` itself when no widget and no state changed. Its
  *   `root.source` has the values of the new definition. In it, each widget that was not compiled
  *   again is the object of the definition that compiled it.
@@ -134,10 +136,17 @@ export function compileForm(
   policy: ExpressionPolicy,
   previous?: CompiledForm,
   metaScopeRoots: readonly string[] = [],
+  missingReadsGiveUndefined = false,
 ): CompiledForm {
   const stateNames = Object.keys(formDef.states ?? {});
   const context: WidgetCompileContext = {
-    ...createFieldCompileContext(stateNames, policy, compileFormExpression, metaScopeRoots),
+    ...createFieldCompileContext(
+      stateNames,
+      policy,
+      compileFormExpression,
+      metaScopeRoots,
+      missingReadsGiveUndefined,
+    ),
     rowLevels: [],
     // The root is compiled again whenever a widget below it is. So no widget of the definition
     // before has a higher revision than its root.
@@ -145,7 +154,7 @@ export function compileForm(
     previousWidgets: previous === undefined ? undefined : previousWidgetsOf(previous, stateNames),
   };
   const root = compileWidget(formDef.form, context, true);
-  const states = compileStates(formDef.states, policy, previous?.states);
+  const states = compileStates(formDef.states, policy, missingReadsGiveUndefined, previous?.states);
   if (previous !== undefined && root === previous.root && states === previous.states) {
     return previous;
   }
@@ -159,6 +168,7 @@ export function compileForm(
 function compileStates(
   states: Form<string>['states'],
   policy: ExpressionPolicy,
+  missingReadsGiveUndefined: boolean,
   previous: CompiledState[] | undefined,
 ): CompiledState[] {
   // Each expression gets the expressions of its parent states: `a:b` is `(a) && (b)`.
@@ -170,7 +180,10 @@ function compileStates(
     if (previousState !== undefined && previousState.condition.source === expressions[name]) {
       return previousState;
     }
-    return { name, condition: compileFormExpression(expressions[name], policy) };
+    return {
+      name,
+      condition: compileFormExpression(expressions[name], policy, missingReadsGiveUndefined),
+    };
   });
   return previous !== undefined && hasSameEntries(previous, compiled) ? previous : compiled;
 }
@@ -208,7 +221,12 @@ function compileWidget(
   const source = withSourcesOfCompiledWidgets(decodedSource, children, repeater);
   // Outside a row template the widget has no rows around it, and no reference is read as a row.
   const compileCondition = (condition: string): CompiledExpression =>
-    compileRowCondition(condition, context.rowLevels, context.policy);
+    compileRowCondition(
+      condition,
+      context.rowLevels,
+      context.policy,
+      context.missingReadsGiveUndefined,
+    );
   const coreFields = compileCoreFields(source, context, compileCondition);
   const conditions = compileConditions(source, coreFields, compileCondition);
 

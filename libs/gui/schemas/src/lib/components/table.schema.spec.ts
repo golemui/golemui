@@ -76,6 +76,27 @@ describe('Table schema validation', () => {
     });
   });
 
+  describe('The events of a table', () => {
+    const table = (on: unknown) => ({
+      kind: 'display',
+      type: 'table',
+      uid: 'orders',
+      on,
+      props: { caption: 'Open orders', columns, rows: [] },
+    });
+
+    it('validates a click, also one for a state', () => {
+      expectValid(table({ click: 'openOrder', 'click.closed': 'openClosedOrder' }));
+    });
+
+    it('rejects an event that a table does not send', () => {
+      expectError(table({ change: 'openOrder' }), {
+        keyword: 'additionalProperties',
+        instancePath: '/on',
+      });
+    });
+  });
+
   describe('Invalid configurations', () => {
     it('rejects a table without a caption', () => {
       const formDef = golemForm().create({

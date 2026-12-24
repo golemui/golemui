@@ -4,7 +4,7 @@ export { calculateWidgetFlags } from './calculate-widget-flags.js';
 export { calculateWidgetProps, recalculateWidgetProps } from './calculate-widget-props.js';
 export { dropRemovedWidgetEntries } from './drop-removed-widget-entries.js';
 export { initialize, initializeWithConfigError } from './initialize.js';
-export { injectValidationIssues } from './inject-validation-issues.js';
+export { injectValidationIssues, removeIssuesOfApp } from './inject-validation-issues.js';
 export { overrideWidgetProp } from './override-widget-prop.js';
 export { replaceDefinition, withPendingDefinition } from './replace-definition.js';
 export { setData } from './set-data.js';

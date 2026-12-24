@@ -921,6 +921,11 @@ array, so it must always be one.
 
 ### 31. A submit validates the form once
 
+A form whose health is not `ok` sends no submit event. A form that has no definition it can use
+sends none either, also after the app sets the health to `ok`: its first definition was refused, or
+a new definition has one uid two times (code 21). After another refused `replaceDefinition` (rule
+35) the form keeps the definition of before, and it sends the event again when the health is `ok`.
+
 - Scenario: a sign-up form has a Sign up button. The app has a middleware that logs every store
   action, and a custom validator that counts its runs. The user clicks Sign up once.
 - Example:
@@ -933,6 +938,12 @@ array, so it must always be one.
   out first, then the form submit validates. This holds when a widget set that has no form element
   calls `onClick` and then `onSubmit`. A widget that calls only `onClick` does not validate.
 
+- Example: the app calls `form.setHealth({ status: 'errored', code: 10_001, message: 'Offline' })`,
+  and the user clicks Sign up -> no submit event. The app calls
+  `form.setHealth({ status: 'ok' })`, and the user clicks again -> one submit event.
+- Example: the code of one widget cannot be loaded (code 30), and the user clicks Sign up -> no
+  submit event. In this state the form computes no condition, so an input that must appear now
+  would be missing in the data. Rule 52 says when a load counts as failed.
 - Status: follows.
 
 ### 32. Two forms on one page share no DOM id
@@ -974,10 +985,10 @@ shows the error like one of its own.
   ```
 
   -> the form sends `formHealth` with the error, shows the `formHealthBoundary` and stops
-  updating: a `setData` call does not change the inputs. `{ status: 'ok' }` hides the boundary,
-  sends `formHealth` again, and the user can type again. It also shows what came while the form
-  was frozen: the data of `setData`, the injected issues (rule 12) and the definition of
-  `replaceDefinition` (rule 35). Codes below 1000 belong to the core.
+  updating: a `setData` call does not change the inputs, and a submit sends no event (rule 31).
+  `{ status: 'ok' }` hides the boundary, sends `formHealth` again, and the user can type again. It
+  also shows what came while the form was frozen: the data of `setData`, the injected issues (rule
+  12) and the definition of `replaceDefinition` (rule 35). Codes below 1000 belong to the core.
 
 - Status: follows.
 
@@ -1511,8 +1522,17 @@ display widget sends it when its component calls a click function: `onClick()` w
 `emitClick(detail)`, of the hook in React and Vue and of the adapter in Lit and Angular. The
 form event names the display as rule 39 says, with no `path`. The event of a display never
 validates the form, also with `validateOn: 'eager'`. Of the GolemUI display widgets, only `chart`
-sends an event. Its detail is `{ row, index, key }`: the object of `rows` that the user picked, its
-position in `rows` from 0, and the key of the series.
+and `table` send an event. The detail of a chart is `{ row, index, key }`: the object of `rows` that
+the user picked, its position in `rows` from 0, and the key of the series. The detail of a table is
+`{ row, index }`.
+
+The user picks a row of a table with a click on it, or with Enter or Space while the row has the
+focus. A table with no `click` in `on`, with or without a state suffix, has no row that takes the
+focus. Three clicks send nothing: a click that ends a selection of text, a click on the header, and
+a click on the row that shows `emptyMessage`. When `rows` changes while a row has the focus, the
+focus stays at the same position, and it goes to the last row when there are fewer. In a repeater,
+`row` of the form event is the row of the repeater (rule 39), and `detail.row` is the row of the
+table.
 
 - Scenario: a custom list of customers opens a customer when the user clicks a row. The host gets
   the event and the key of the row, and the inputs of the form show no new error.
@@ -1721,7 +1741,8 @@ computation without an error (rule 46). For an error of a condition they are the
 (rule 47).
 
 `$formIsInvalid` and `$errors` do not see the error of a widget that blocks the submit (see the
-section "Validation").
+section "Validation"). A form whose health is not `ok`, or that has no definition it can use, sends
+no submit event either (rule 31).
 
 - Scenario: the required amount input of an order form has a `disabled` rule that reads a record
   of the server, and the record did not come.
@@ -1804,7 +1825,9 @@ started form first, then each new report.
   `[GolemUI] The widget "<uid>" failed: <message>`. A render of the host with the same config
   sends no event and writes no line again.
 - A server render shows the fallback, sends no `widgetErrors` event and writes no line.
-- A widget type that fails to load is not an error of one widget: the form health is code 30.
+- A widget type that fails to load is not an error of one widget: the form health is code 30. In
+  Lit and Angular this is also the case for a component that the form loaded on demand and whose
+  constructor throws. In React and Vue such a component shows the box in its place.
   When the form health goes back to `ok`, the form loads that type again one time. Only a change
   to `ok` after the failure counts: an app that sets the health to `ok` in its `formHealth`
   listener of the failure gets the load at its next change to `ok`.

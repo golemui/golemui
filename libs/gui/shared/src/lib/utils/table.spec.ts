@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tableCellClass, tableCellText } from './table';
+import { pickableRows, tableCellClass, tableCellText } from './table';
 
 describe('table helpers', () => {
   it('shows text cells, booleans and numbers in a text column as they are', () => {
@@ -40,5 +40,14 @@ describe('table helpers', () => {
     expect(tableCellClass({ align: 'center' })).toBe('gui-table__cell--center');
     expect(tableCellClass({ type: 'number' })).toBe('gui-table__cell--end');
     expect(tableCellClass({ type: 'number', align: 'start' })).toBeUndefined();
+  });
+
+  it('lets the user pick a row only when `on` has a click, also one for a state', () => {
+    const rows = [{ id: 'A-1042' }];
+
+    expect(pickableRows({ click: 'openOrder' }, rows)).toBe(rows);
+    expect(pickableRows({ 'click.editing': 'openOrder' }, rows)).toBe(rows);
+    expect(pickableRows({}, rows)).toBeUndefined();
+    expect(pickableRows(undefined, rows)).toBeUndefined();
   });
 });

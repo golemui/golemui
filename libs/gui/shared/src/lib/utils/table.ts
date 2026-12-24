@@ -4,7 +4,7 @@
  * How the four adapters show a table's cells: the text of each cell, formatted in the form's
  * language, and the class that aligns it in `gui-table`.
  */
-import type { TableCell, TableColumn } from '../widget.props.js';
+import type { TableCell, TableColumn, TableRow } from '../widget.props.js';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -89,4 +89,19 @@ export function tableCellText(
 export function tableCellClass(column: Pick<TableColumn, 'align' | 'type'>): string | undefined {
   const align = column.align ?? (column.type === 'number' ? 'end' : undefined);
   return align && align !== 'start' ? `gui-table__cell--${align}` : undefined;
+}
+
+/**
+ * The rows that `gui-table` lets the user pick: all of them when `on` has a `click`, with or
+ * without a state, and none otherwise. A table that sends nothing gets no tab stop.
+ *
+ * @param on - The `on` of the widget, from the definition: a computed display has none.
+ * @param rows - The computed rows of the table.
+ */
+export function pickableRows(
+  on: object | undefined,
+  rows: TableRow[] | undefined,
+): TableRow[] | undefined {
+  const sendsClick = Object.keys(on ?? {}).some((key) => key.split('.')[0] === 'click');
+  return sendsClick ? rows : undefined;
 }

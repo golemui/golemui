@@ -33,7 +33,7 @@
         "effect": "navigate",
         "page": "pages.product",
         "params": {
-          "id": "{{ $event.data.product }}"
+          "id": "{{ $event.detail.row.id }}"
         }
       }
     ],
@@ -196,26 +196,12 @@
           }
         },
         {
-          "kind": "input",
-          "type": "list",
-          "path": "product",
-          "label": "Open a product",
-          "include": {
-            "when": "$sources.products.data?.length > 0"
-          },
-          "on": {
-            "change": "handlers.openProduct"
-          },
-          "props": {
-            "items": "{{ $sources.products.data ?? [] }}",
-            "labelField": "name",
-            "valueField": "id"
-          }
-        },
-        {
           "kind": "display",
           "type": "table",
           "uid": "list",
+          "on": {
+            "click": "handlers.openProduct"
+          },
           "props": {
             "caption": "Products",
             "columns": [

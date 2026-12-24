@@ -1,5 +1,6 @@
 import { Subject } from 'rxjs';
 import { createFormStore, type FormStore } from '../form-store.js';
+import { type FormStoreOptions } from '../form-store-options.js';
 import { type ValidatorFn } from '../form-validator.js';
 import { type FormWidget, type InputWidget, type On } from '../form-widget.js';
 import { type I18nTranslator, identityTranslator } from '../i18n.js';
@@ -14,6 +15,7 @@ import {
 } from '../shared.js';
 import { type Action } from '../store/actions.js';
 import { type Middleware, type State } from '../store/model.js';
+import { isDevMode } from '../utils/dev-mode.js';
 import { type ExpressionPolicy } from '../utils/check-expression.js';
 import { pruneHiddenData } from '../utils/form.js';
 import { getFormEventRow } from '../utils/repeater.js';
@@ -51,6 +53,7 @@ export class FormContext<ComponentType> {
     functions: ExpressionFunctions = {},
     expressionPolicy: ExpressionPolicy = 'warn',
     metaScopeRoots?: readonly string[],
+    options?: FormStoreOptions,
   ) {
     this.localization = localization;
     this.dependencies = dependencies;
@@ -64,6 +67,7 @@ export class FormContext<ComponentType> {
       functions,
       expressionPolicy,
       metaScopeRoots,
+      options,
     );
   }
 
@@ -129,9 +133,22 @@ export class FormContext<ComponentType> {
       type: 'VALIDATE_ALL',
     });
 
-    if (this.store.getState().isFormValid) {
+    const state = this.store.getState();
+    // With no root widget the form has no definition that it can use, also when the host sets the
+    // health to ok.
+    const isStopped =
+      state.formHealth.status !== 'ok' ||
+      state.instances.root === undefined ||
+      state.stoppedAtLimit === true;
+    if (state.stoppedAtLimit === true && isDevMode()) {
+      // The health is ok and no message shows at an input, so nothing else gives this reason.
+      console.warn(
+        '[GolemUI] The form sends no submit event, because all its expressions together passed a limit in the last computation. Do less work in the expressions, or give the form higher `limits`.',
+      );
+    }
+    if (state.isFormValid && !isStopped) {
       this.submit$.next({
-        data: pruneHiddenData(this.store.getState()),
+        data: pruneHiddenData(state),
         callback: (action: EventHandlerCallback) => {
           this.store.dispatch(action);
         },

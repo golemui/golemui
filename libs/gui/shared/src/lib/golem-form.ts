@@ -359,9 +359,10 @@ type GuiImage<FormType extends Record<string, any>, States extends string> = Gui
   ImageProps
 > & { type: 'image' };
 
-type GuiTable<FormType extends Record<string, any>, States extends string> = GuiDisplayWidget<
-  FormType,
+/** A table sends `click` when the user picks a row, so its type keeps `on`. */
+type GuiTable<FormType extends Record<string, any>, States extends string> = DisplayWidget<
   States,
+  FormType,
   TableProps
 > & { type: 'table' };
 

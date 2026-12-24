@@ -5,6 +5,7 @@ import {
   expressionLengthIssue,
   type ExpressionPolicy,
 } from '../utils/check-expression.js';
+import { chargeStepsOfForm } from '../utils/computation-budget.js';
 import { isDevMode } from '../utils/dev-mode.js';
 import { readsOfExpression } from '../utils/expression-reads.js';
 import {
@@ -17,6 +18,7 @@ import {
   ExpressionRejectedError,
   expressionWarning,
 } from '../utils/justin.js';
+import { withOptionalReads } from '../utils/optional-reads.js';
 import { parseExpression } from '../utils/parse-expression.js';
 import {
   ITEMS_TOKEN,
@@ -31,6 +33,9 @@ import { type CompiledExpression, type ExpressionScope, pathInRow } from './comp
  * expression of a form definition can read it or hide it with an arrow parameter.
  */
 export const ROW_INDEXES_SCOPE_KEY = 'row indexes';
+
+// The parse, the check and the compile of 400 characters take about as long as 100 steps.
+const CHARACTERS_PER_STEP_OF_A_COMPILE = 4;
 
 /** One repeater around a widget of a row template. */
 export type RowLevel = {
@@ -51,6 +56,8 @@ export type RowLevel = {
  *
  * @param source - The expression as written, without `{{ }}`.
  * @param policy - Which issues of the expression check make the expression fail.
+ * @param missingReadsGiveUndefined - True gives `undefined` for a read through a missing value,
+ *   such as `$form.user.name` without `user`. False throws, as JavaScript does.
  * @returns The compiled expression.
  *
  * @example
@@ -63,8 +70,14 @@ export type RowLevel = {
 export function compileFormExpression(
   source: string,
   policy: ExpressionPolicy,
+  missingReadsGiveUndefined = false,
 ): CompiledExpression {
-  return compileSource<unknown>(source, policy, compileAcceptedExpression);
+  return compileSource<unknown>(
+    source,
+    policy,
+    compileAcceptedExpression,
+    missingReadsGiveUndefined,
+  );
 }
 
 /**
@@ -74,6 +87,8 @@ export function compileFormExpression(
  *
  * @param source - The expression as written, without `{{ }}`.
  * @param policy - Which issues of the expression check make the expression fail.
+ * @param missingReadsGiveUndefined - True gives `undefined` for a read through a missing value,
+ *   such as `$form.user.name` without `user`. False throws, as JavaScript does.
  * @returns The compiled expression. It has `reads` and `readsItem` when it can run, and none
  *   with a `failure`.
  *
@@ -86,8 +101,15 @@ export function compileFormExpression(
 export function compileExpressionOfWholeValue(
   source: string,
   policy: ExpressionPolicy,
+  missingReadsGiveUndefined = false,
 ): CompiledExpression {
-  return compileSource<unknown>(source, policy, compileAcceptedExpression, true);
+  return compileSource<unknown>(
+    source,
+    policy,
+    compileAcceptedExpression,
+    missingReadsGiveUndefined,
+    true,
+  );
 }
 
 /**
@@ -101,6 +123,8 @@ export function compileExpressionOfWholeValue(
  *
  * @param source - The expression as written, without `{{ }}`.
  * @param policy - Which issues of the expression check make the expression fail.
+ * @param missingReadsGiveUndefined - True gives `undefined` for a read through a missing value,
+ *   such as `$form.user.name` without `user`. False throws, as JavaScript does.
  * @returns The compiled expression.
  *
  * @example
@@ -113,8 +137,9 @@ export function compileExpressionOfWholeValue(
 export function compileExpressionOfText(
   source: string,
   policy: ExpressionPolicy,
+  missingReadsGiveUndefined = false,
 ): CompiledExpression<string> {
-  return compileSource(source, policy, compileAcceptedExpressionAsText);
+  return compileSource(source, policy, compileAcceptedExpressionAsText, missingReadsGiveUndefined);
 }
 
 // One map for each policy, because one text can fail with `strict` and run with `warn`.
@@ -122,29 +147,36 @@ const compiledExpressionsByPolicy: Record<'warn' | 'strict', Map<string, Compile
   warn: new Map(),
   strict: new Map(),
 };
+// The same text can throw without the option `missingReadsGiveUndefined` and run with it.
+const expressionsWithOptionalReadsByPolicy: typeof compiledExpressionsByPolicy = {
+  warn: new Map(),
+  strict: new Map(),
+};
 
 /**
  * Compiles one expression as {@link compileFormExpression} does, and keeps the result for the
- * next call with the same text and policy. It is for an expression that is known only while the
- * form runs, such as a param of a translation config that a translator returns, so that a derive
- * does not parse the same text again.
+ * next call with the same text, policy and option. It is for an expression that is known only while
+ * the form runs, such as a param of a translation config that a translator returns, so that a
+ * derive does not parse the same text again.
  *
  * Every form of the process shares the kept results: such a result depends only on the text, the
- * policy and dev mode at its compile. A `warn` result compiled in dev mode counts the run limits,
- * and only its first evaluation that passes a limit prints a warning, in any form. A result with
- * a `failure` is not kept: the failure can come from the call and not from the text, for example
- * a stack overflow, and its error keeps the objects of the call in memory until its stack is
- * read. A policy that is not `warn` or `strict` keeps nothing. At
- * {@link COMPILED_EXPRESSION_CACHE_LIMIT} texts of one policy, the next new text clears the texts
- * of that policy first.
+ * policy, the option and dev mode at its compile. A `warn` result compiled in dev mode counts the
+ * run limits, and only its first evaluation that passes a limit prints a warning, in any form. A
+ * result with a `failure` is not kept: the failure can come from the call and not from the text,
+ * for example a stack overflow, and its error keeps the objects of the call in memory until its
+ * stack is read. A policy that is not `warn` or `strict` keeps nothing. At
+ * {@link COMPILED_EXPRESSION_CACHE_LIMIT} texts of one policy and option, the next new text clears
+ * the texts of that policy and option first.
  *
  * In dev mode, the `warning` of a result is printed when the result is kept. So it is printed one
  * time for each text while the text is kept.
  *
  * @param source - The expression as written, without `{{ }}`.
  * @param policy - Which issues of the expression check make the expression fail.
- * @returns The compiled expression. While a text is kept, a call with the same text and policy
- *   gives the same object.
+ * @param missingReadsGiveUndefined - True gives `undefined` for a read through a missing value,
+ *   such as `$form.user.name` without `user`. False throws, as JavaScript does.
+ * @returns The compiled expression. While a text is kept, a call with the same text, policy and
+ *   option gives the same object.
  *
  * @example
  * ```ts
@@ -156,16 +188,19 @@ const compiledExpressionsByPolicy: Record<'warn' | 'strict', Map<string, Compile
 export function compileFormExpressionWithCache(
   source: string,
   policy: ExpressionPolicy,
+  missingReadsGiveUndefined = false,
 ): CompiledExpression {
   if (policy !== 'warn' && policy !== 'strict') {
     return compileFormExpression(source, policy);
   }
-  const compiledExpressions = compiledExpressionsByPolicy[policy];
+  const compiledExpressions = missingReadsGiveUndefined
+    ? expressionsWithOptionalReadsByPolicy[policy]
+    : compiledExpressionsByPolicy[policy];
   const kept = compiledExpressions.get(source);
   if (kept !== undefined) {
     return kept;
   }
-  const compiled = compileFormExpression(source, policy);
+  const compiled = compileFormExpression(source, policy, missingReadsGiveUndefined);
   if (compiled.failure !== undefined) {
     return compiled;
   }
@@ -197,6 +232,8 @@ export function compileFormExpressionWithCache(
  * @param levels - The repeaters around the widget, the outermost first. Empty for a widget
  *   outside a row template, whose condition names no row.
  * @param policy - Which issues of the expression check make the expression fail.
+ * @param missingReadsGiveUndefined - True gives `undefined` for a read through a missing value,
+ *   such as `$form.user.name` without `user`. False throws, as JavaScript does.
  * @returns The compiled condition.
  *
  * @example
@@ -211,10 +248,11 @@ export function compileRowCondition(
   source: string,
   levels: RowLevel[],
   policy: ExpressionPolicy,
+  missingReadsGiveUndefined = false,
 ): CompiledExpression {
   // A reference to a row holds the word `items`, so most conditions need no search for one.
   if (!source.includes(ITEMS_TOKEN)) {
-    return compileFormExpression(source, policy);
+    return compileFormExpression(source, policy, missingReadsGiveUndefined);
   }
   const notParsed = failureOfUnknownPolicy(source, policy) ?? failureOfLength(source, policy);
   if (notParsed !== undefined) {
@@ -225,7 +263,7 @@ export function compileRowCondition(
     transformRepeaterItemWhenExpression(source, rowsOf(levels, rowIndexes));
   if (textOfRow(levels.map(() => 0)) === source) {
     // The condition names no row. `$item` and `$index` come from the scope.
-    return compileFormExpression(source, policy);
+    return compileFormExpression(source, policy, missingReadsGiveUndefined);
   }
 
   const parsed = parseWithRowIndexReads(source, textOfRow, levels.length);
@@ -234,7 +272,9 @@ export function compileRowCondition(
     // of a row does not parse. Each row then compiles its own text.
     const evaluateTextOfRow = (scope: ExpressionScope): unknown => {
       const rowIndexes = scope[ROW_INDEXES_SCOPE_KEY] as number[];
-      const evaluate = compileExpression(textOfRow(rowIndexes), policy);
+      // Also for a text that is compiled already, so that no other form changes the count.
+      chargeStepsOfForm(Math.ceil(source.length / CHARACTERS_PER_STEP_OF_A_COMPILE));
+      const evaluate = compileExpression(textOfRow(rowIndexes), policy, missingReadsGiveUndefined);
       return evaluate(scope);
     };
     return { source, evaluate: evaluateTextOfRow };
@@ -247,6 +287,7 @@ export function compileRowCondition(
     parsed.ast,
     policy,
     compileAcceptedExpression,
+    missingReadsGiveUndefined,
   );
 }
 
@@ -268,6 +309,7 @@ function compileSource<Result>(
   source: string,
   policy: ExpressionPolicy,
   compileAccepted: CompileAccepted<Result>,
+  missingReadsGiveUndefined: boolean,
   listsReads = false,
 ): CompiledExpression<Result> {
   const notParsed = failureOfUnknownPolicy(source, policy) ?? failureOfLength(source, policy);
@@ -277,7 +319,14 @@ function compileSource<Result>(
   try {
     const ast: unknown = parseExpression(source);
     const issues = checkParsedExpression(source, ast);
-    const compiled = compileParsedExpression(source, issues, ast, policy, compileAccepted);
+    const compiled = compileParsedExpression(
+      source,
+      issues,
+      ast,
+      policy,
+      compileAccepted,
+      missingReadsGiveUndefined,
+    );
     // The evaluation of an expression that cannot run reads no value.
     if (listsReads && compiled.failure === undefined) {
       const reads = readsOfExpression(ast);
@@ -327,6 +376,7 @@ function compileParsedExpression<Result>(
   ast: unknown,
   policy: ExpressionPolicy,
   compileAccepted: CompileAccepted<Result>,
+  missingReadsGiveUndefined: boolean,
 ): CompiledExpression<Result> {
   // An issue of every policy, such as a forbidden name, is the more serious one to name.
   const rejection =
@@ -338,7 +388,8 @@ function compileParsedExpression<Result>(
 
   let compiled: CompiledExpression<Result>;
   try {
-    compiled = { source, evaluate: compileAccepted(ast, source, policy) };
+    const compiledAst = missingReadsGiveUndefined ? withOptionalReads(ast) : ast;
+    compiled = { source, evaluate: compileAccepted(compiledAst, source, policy) };
   } catch (error) {
     // The compiler rejects a few texts that parse, such as `()`.
     compiled = failedExpression(source, error);
