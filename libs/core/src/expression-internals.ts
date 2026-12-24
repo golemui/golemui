@@ -25,6 +25,9 @@ export type {
   ExpressionPolicy,
 } from './lib/utils/check-expression.js';
 export { compileExpression } from './lib/utils/justin.js';
+// The limits that a form store has for all the evaluations of one computation.
+export { ComputationTooLargeError, runComputation } from './lib/utils/computation-budget.js';
+export { DEFAULT_FORM_LIMITS } from './lib/form-store-options.js';
 export type { ExpressionEvaluator } from './lib/utils/justin.js';
 // A form compiles the condition of a widget in a repeater row as the text of one row, so that a
 // caller that checks a condition checks that text too.

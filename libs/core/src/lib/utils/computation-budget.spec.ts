@@ -189,6 +189,14 @@ describe('the steps of the form itself', () => {
     });
   });
 
+  it('stop the first evaluation for a limit of NaN steps', () => {
+    const readNumber = compileExpression('1', 'strict');
+
+    runComputation(limitsOf({ steps: NaN }), () => {
+      expect(() => readNumber()).toThrow(ComputationTooLargeError);
+    });
+  });
+
   it('stop the computation when they are more than the limit, and always throw after it', () => {
     runComputation(limitsOf({ steps: 10 }), () => {
       chargeStepsOfForm(10);
