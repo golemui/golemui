@@ -913,11 +913,11 @@ describe('the catalog of the gui widgets against the schema files', () => {
       strictTypes: false,
       allowUnionTypes: true,
     });
-    // The format `image-url` accepts every text. No schema file has it, so only this Ajv knows it.
+    // Both formats accept every text. No schema file has them, so only this Ajv knows them.
     const catalogAjv = new Ajv2020({
       strict: true,
       allowUnionTypes: true,
-      formats: { 'image-url': true },
+      formats: { 'image-url': true, 'link-url': true },
     });
     for (const path of schemaFilesBelow(schemasFolder)) {
       sourceAjv.addSchema(readJson(path) as JsonObject);

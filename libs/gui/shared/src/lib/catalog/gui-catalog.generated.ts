@@ -117,11 +117,11 @@ const rowsProp: AppPropShape = { type: 'array', items: rowsPropItem };
  * The catalog of the gui widgets: one entry for each widget type, with its kind, the events that
  * it sends and the shape of each prop. An input also has the shape of its `defaultValue`. A `card`
  * and a `sidebar` have the limits for the number of their children. A prop with the address of an
- * image has the format `image-url`. The catalog is generated from the schema files of the widgets.
- * The catalog does not have the rule of the schema file that the first child of a `sidebar` is no
- * `sidebar`, so a validator that reads only the catalog accepts such a child. The value of the
- * catalog fits the type `AppCatalog` of `@golemui/apps`. A host uses it alone, or adds the entries
- * of its own widget types.
+ * image has the format `image-url`, and the prop with the address of a link has `link-url`. The
+ * catalog is generated from the schema files of the widgets. The catalog does not have the rule of
+ * the schema file that the first child of a `sidebar` is no `sidebar`, so a validator that reads
+ * only the catalog accepts such a child. The value of the catalog fits the type `AppCatalog` of
+ * `@golemui/apps`. A host uses it alone, or adds the entries of its own widget types.
  *
  * @example
  * const catalog: AppCatalog = {
@@ -508,6 +508,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       groups: { type: 'array', items: { type: 'integer', minimum: 1 }, minItems: 1 },
     },
     defaultValue: { type: 'string', pattern: '^\\d*$' },
+    sensitive: true,
   },
   password: {
     kind: 'input',
@@ -523,6 +524,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       autocomplete: { type: 'string' },
     },
     defaultValue: { type: 'string' },
+    sensitive: true,
   },
   radiogroup: {
     kind: 'input',
@@ -1410,7 +1412,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
     kind: 'action',
     events: ['load', 'click'],
     props: {
-      href: { type: 'string', minLength: 1 },
+      href: { type: 'string', minLength: 1, format: 'link-url' },
       target: { enum: ['_self', '_blank'] },
       variant: { enum: ['inline', 'button', 'outlined'] },
       icon: { type: 'string' },

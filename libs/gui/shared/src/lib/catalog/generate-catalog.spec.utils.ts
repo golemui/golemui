@@ -205,21 +205,24 @@ export function widgetSchema(
 /**
  * Builds a catalog from schema files that a spec writes, with the common schema files beside
  * them. A file of the spec with the `$id` of a common file takes its place. By default no type
- * sends an event of its own, no prop holds an address, and no value is a date with a time.
+ * sends an event of its own, no prop holds an address, no value is a date with a time, and no value
+ * is secret.
  *
  * @param widgetLists - The widget types of each kind.
  * @param widgetSchemas - The schema files of the widget types, and any other file of the spec.
  * @param eventTables - The events that the widgets send.
  * @param addressTables - The props that hold an address.
  * @param dateTimeTable - The inputs whose value is a date with a time.
+ * @param sensitiveTypes - The inputs whose value is secret.
  * @returns The catalog and the source names of its shapes.
  */
 export function catalogOf(
   widgetLists: readonly WidgetList[],
   widgetSchemas: readonly SchemaFile[],
   eventTables: EventTables = { ...guiEventTables, onlyForSomeTypes: { filter: [] } },
-  addressTables: AddressTables = { images: {}, others: {} },
+  addressTables: AddressTables = { images: {}, links: {}, others: {} },
   dateTimeTable: DateTimeTable = {},
+  sensitiveTypes: readonly string[] = [],
 ): BuiltCatalog {
   const idsOfTheSpec = new Set(widgetSchemas.map((schema) => schema.$id));
   const commonFiles = [commonSchema, rangesSchema, layoutWidgetSchema, widgetsSchema].filter(
@@ -236,6 +239,7 @@ export function catalogOf(
     eventTables,
     addressTables,
     dateTimeTable,
+    sensitiveTypes,
   });
 }
 

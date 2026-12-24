@@ -3267,6 +3267,23 @@ describe('validatePageBody, for a page body that the rules allow', () => {
     ]);
   });
 
+  it('checks no address of a link, because a browser loads it only after a click', () => {
+    const catalog: AppCatalog = {
+      ...IMAGE_CATALOG,
+      link: {
+        kind: 'action',
+        events: ['click'],
+        props: { href: { type: 'string', format: 'link-url' } },
+      },
+    };
+    const link = { kind: 'action', type: 'link', props: { href: 'https://a.example.com/' } };
+
+    expect(validate({ body: [link] }, { catalog, imageOrigins: [] })).toMatchObject({
+      ok: true,
+      issues: [],
+    });
+  });
+
   it('finds an image behind each named shape that reads it, also beside another name', () => {
     const photo: AppPropShape = { $ref: '#/$defs/photo' };
     const catalog: AppCatalog = {
