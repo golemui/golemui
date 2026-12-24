@@ -1,5 +1,5 @@
 import { errorCodes, FormContext, type FormEvent, widgetViewModel } from '@golemui/core';
-import { instancesByUid } from '@golemui/core/internals';
+import { get, instancesByUid } from '@golemui/core/internals';
 import type { AppRuntimeView, AppSurfaceView } from '../app-runtime-view.js';
 import type { Json } from './widgets.js';
 
@@ -14,7 +14,11 @@ export type ShownForm = {
   uids(): string[];
   /** Writes a value into an input, as the widget does for the user. */
   type(uid: string, value: Json): void;
-  /** Sends an event of a widget. */
+  /** A click on the button "Add" of a repeater. */
+  addRow(uid: string): void;
+  /** A click on the button "Remove" of a row. The repeater names the row that it removes. */
+  removeRow(uid: string, index: number): void;
+  /** Sends an event of a widget. It throws for a uid with no widget on the screen. */
   send(uid: string, event: string, detail?: unknown): void;
   /** A click on a submit button. */
   submit(): void;
@@ -40,6 +44,15 @@ export function showForm(
     return formContext;
   };
   const widget = (uid: string): Json => widgetViewModel(surface().store.getState(), uid).widget;
+  /** The widget that a component gets and sends: the one of the definition, with its row index. */
+  const sentWidget = (uid: string): Json => {
+    if (widget(uid) === undefined) {
+      throw new Error(`The screen has no widget "${uid}".`);
+    }
+    return instancesByUid(surface().store.getState().instances).get(uid)?.source;
+  };
+  const rowsOf = (uid: string): Json[] =>
+    (get(surface().store.getState().data, widget(uid).path) as Json[] | undefined) ?? [];
   return {
     view: surface,
     widget,
@@ -51,7 +64,17 @@ export function showForm(
     type(uid, value) {
       const { path } = widget(uid);
       surface().store.dispatch({ type: 'SET_WIDGET_DATA', payload: { path, data: value } });
-      this.send(uid, 'change', { value });
+      this.send(uid, 'change');
+    },
+    addRow(uid) {
+      this.type(uid, [...rowsOf(uid), {}]);
+    },
+    removeRow(uid, index) {
+      const { path } = widget(uid);
+      const data = structuredClone(rowsOf(uid)).filter((_row, position) => position !== index);
+      const payload = { path, data, rowChange: { type: 'removed', index } } as const;
+      surface().store.dispatch({ type: 'SET_WIDGET_DATA', payload });
+      this.send(uid, 'change');
     },
     send(uid, event, detail) {
       const formContext = context();
@@ -59,7 +82,7 @@ export function showForm(
       const subscription = formContext.events$.subscribe((formEvent: FormEvent) =>
         view.handleFormEvent(key, formEvent),
       );
-      formContext.emitEvent(event as never, widget(uid), detail);
+      formContext.emitEvent(event as never, sentWidget(uid), detail);
       subscription.unsubscribe();
     },
     submit() {
