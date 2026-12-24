@@ -102,14 +102,18 @@ const tap = (element: HTMLElement) => {
   const box = element.getBoundingClientRect();
   // The runner scales the frame of the page.
   const scale = frameBox.width / page.innerWidth;
-  return Cypress.automation('remote:debugger:protocol', {
-    command: 'Input.synthesizeTapGesture',
-    params: {
+  const touch = (type: 'touchStart' | 'touchEnd', touchPoints: { x: number; y: number }[]) =>
+    Cypress.automation('remote:debugger:protocol', {
+      command: 'Input.dispatchTouchEvent',
+      params: { type, touchPoints },
+    });
+  // `Input.synthesizeTapGesture` sends no event in Chrome on the Linux runner of the CI.
+  return touch('touchStart', [
+    {
       x: frameBox.x + (box.x + box.width / 2) * scale,
       y: frameBox.y + (box.y + box.height / 2) * scale,
-      gestureSourceType: 'touch',
     },
-  });
+  ]).then(() => touch('touchEnd', []));
 };
 
 /** Types a text into the input with the focus. Only after such a text, Chrome sends `change`. */
