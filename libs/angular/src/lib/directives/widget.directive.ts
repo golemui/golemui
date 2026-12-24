@@ -91,7 +91,7 @@ export class WidgetDirective implements OnChanges, OnInit, DoCheck, OnDestroy {
   private loadRun = 0;
   private destroyed = false;
   // The errors of the widgets of the store that the directive started on. A new config gives the
-  // form a new store and a new widget tree.
+  // form a new widget tree.
   private widgetErrorSource: WidgetErrorSource = noWidgetErrorSource;
   private followedUid: string | undefined;
   private stopFollowingWidgetError: () => void = () => undefined;
@@ -174,7 +174,7 @@ export class WidgetDirective implements OnChanges, OnInit, DoCheck, OnDestroy {
     }
     // The fallback does not wait for the load.
     this.render();
-    // A new config replaces the store of the same context during the load, and a failure of
+    // A new config can replace the store of the same context during the load, and a failure of
     // this widget must not mark the newer form as errored.
     const store = this.formContext.store;
     let created: ComponentRef<unknown> | undefined;

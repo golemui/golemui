@@ -9,6 +9,7 @@ import {
   computed,
   nextTick,
   onMounted,
+  onScopeDispose,
   onUnmounted,
   shallowRef,
   toRef,
@@ -116,7 +117,7 @@ const loadAgainWhenHealthIsOk = (store: VueFormContext['store'], run: number) =>
 
 const load = async (widget: FormWidget<string>) => {
   const run = ++loadRun;
-  // A new config replaces the store of the same context during the load, and a failure of
+  // A new config can replace the store of the same context during the load, and a failure of
   // this widget must not mark the newer form as errored.
   const store = formContext.store;
   try {
@@ -173,8 +174,10 @@ onMounted(() => {
 
 onUnmounted(() => {
   isMounted = false;
-  stopWaitingForHealthOk();
 });
+
+// Vue does not run `onUnmounted` when a `<Suspense>` drops the page of the form while it loads.
+onScopeDispose(() => stopWaitingForHealthOk());
 </script>
 
 <template>

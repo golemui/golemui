@@ -55,6 +55,9 @@ export type {
   WidgetSetFormInitConfig,
 } from './lib/widget-set-form.js';
 
+// The form component of each binding can show a store that other code created and started.
+export type { FormStore } from './lib/form-store.js';
+
 // The bindings show a fallback for a widget with an error, and write its error to the console.
 export { errorOfWidgetError } from './lib/store/widget-error-as-error.js';
 export { createWidgetErrorLogger } from './lib/store/widget-error-logger.js';

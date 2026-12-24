@@ -18,6 +18,7 @@ import { widgetLoaders } from '../../src/lib/widget.loaders';
 import { CustomItemRendererComponent } from '../components/custom-item-renderer/custom-item-renderer.component';
 import { CustomWidgetErrorFallbackComponent } from '../components/custom-widget-error-fallback/custom-widget-error-fallback.component';
 import { FormOnlyWithSubmitComponent } from '../components/form-only-with-submit/form-only-with-submit.component';
+import { StartedStoresComponent } from '../components/started-stores/started-stores.component';
 
 export const mountFramework = (options: MountOptions) => {
   const customWidgetLoaders: WidgetLoaders<Type<WithWidget>> = options.withCustomComponent
@@ -132,6 +133,47 @@ export const mountFramework = (options: MountOptions) => {
         },
       },
     );
+    return;
+  }
+
+  if (options.startedStore) {
+    mount(StartedStoresComponent, {
+      providers: [provideZoneChangeDetection()],
+      componentProperties: {
+        config,
+        stores: [options.startedStore],
+        autocomplete: options.autocomplete,
+        widgetErrorFallback,
+        formHealth: formHealthOutput,
+        widgetErrors: widgetErrorsOutput,
+        formEvent: formEventOutput,
+        formSubmit: formSubmitOutput,
+      },
+    }).then(({ fixture }) => {
+      // The second run starts the form, as below.
+      fixture.detectChanges();
+      const coreForm = () => fixture.componentRef.instance.firstForm();
+      options.onFormReady?.({
+        getData: () => coreForm().getData(),
+        setData: (data) => coreForm().setData(data),
+        setMeta: (meta) => coreForm().setMeta(meta),
+        setHealth: (health) => coreForm().setHealth(health),
+        replaceDefinition: (formDef) => coreForm().replaceDefinition(formDef),
+        setConfig: () => {
+          throw new Error('setConfig is not supported with startedStore');
+        },
+        rerender: () => {
+          fixture.detectChanges();
+          fixture.detectChanges();
+          return afterTwoFrames();
+        },
+        showStores: (stores) => {
+          fixture.componentRef.setInput('stores', stores);
+          fixture.detectChanges();
+          fixture.detectChanges();
+        },
+      });
+    });
     return;
   }
 

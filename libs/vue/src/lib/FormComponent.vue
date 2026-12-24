@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  type Action,
   type FormEvent,
   type FormHealth,
   type FormSubmitEvent,
@@ -18,11 +19,22 @@ import {
   warnOfInnerFormSubmit,
   type WidgetErrorSource,
 } from '@golemui/core/internals';
-import { computed, onMounted, onUnmounted, ref, toRef, useId, watch } from 'vue';
+import {
+  computed,
+  onMounted,
+  onScopeDispose,
+  onUnmounted,
+  ref,
+  toRaw,
+  toRef,
+  useId,
+  watch,
+} from 'vue';
 import DefaultFormHealthBoundary from './DefaultFormHealthBoundary.vue';
 import WidgetErrorBoundary from './WidgetErrorBoundary.vue';
 import WidgetRenderer from './WidgetRenderer.vue';
 import { VueFormContext } from './VueFormContext.js';
+import { endWithServerRender } from './end-with-server-render.js';
 import { provideFormContext } from './provideFormContext.js';
 import { provideWidgetErrorContext } from './widget-errors.js';
 import type { FormComponentHandle, FormComponentProps } from './FormComponent.types.js';
@@ -36,6 +48,10 @@ const emit = defineEmits<{
 }>();
 
 const formContext = new VueFormContext();
+// The store of the host. A host that keeps it in `ref()` or `reactive()` passes a proxy, and a
+// proxy and its store are the same store.
+const startedStore = computed(() => toRaw(props.startedStore));
+
 // The id of this component for every config without a formName. `useId` gives the same id on
 // the server and the client. It runs only when the first config has no formName, because each
 // call changes the `useId` values of the components that render after this form.
@@ -56,8 +72,8 @@ const formNameOfCurrentConfig = (): string => {
   return generatedFormName;
 };
 
-// Set before each INITIALIZE, which dispatches this same value, so the form id always matches
-// the DOM ids of the widgets of the current store.
+// Set before each INITIALIZE, which dispatches this same value, or read from the started store. So
+// the form id always matches the DOM ids of the widgets of the current store.
 const formName = ref<string>('');
 const formLayoutField = ref<LayoutWidget<string> | null>(null);
 // The definition decides, so the element stays while the user changes the data.
@@ -69,11 +85,11 @@ const rendersForm = computed(
 const health = ref<FormHealth>({ status: 'ok' });
 const direction = ref<'ltr' | 'rtl'>('ltr');
 const storeVersion = ref(0);
-// Keys the widget tree. Every INITIALIZE bumps it, so the whole tree is destroyed and
-// recreated and every widget subscribes to the store that INITIALIZE ran on.
+// Keys the widget tree. Every INITIALIZE below and every start with a started store bumps it, so
+// the whole tree is destroyed and recreated and every widget subscribes to the current store.
 const treeGeneration = ref(0);
 
-// One source for each store. `reinit` makes a new store.
+// Each `reinit` makes a new one.
 let widgetErrorSource: WidgetErrorSource = noWidgetErrorSource;
 
 provideFormContext(formContext);
@@ -82,7 +98,7 @@ provideWidgetErrorContext({
   fallback: toRef(props, 'widgetErrorFallback'),
 });
 
-const reinit = () => {
+const createOwnStore = () => {
   formContext.initialize(
     props.config.widgetLoaders,
     props.config.middlewares ?? [],
@@ -95,6 +111,22 @@ const reinit = () => {
     props.config.expressionPolicy ?? 'warn',
     props.config.metaScopeRoots,
   );
+};
+
+const reinit = () => {
+  if (startedStore.value) {
+    formContext.useStore(
+      startedStore.value,
+      props.config.widgetLoaders,
+      props.config.itemRenderers ?? {},
+      props.config.localization,
+      props.config.dependencies ?? {},
+    );
+    formName.value = formContext.formName;
+    treeGeneration.value += 1;
+  } else {
+    createOwnStore();
+  }
   widgetErrorSource = createWidgetErrorSource(formContext.store);
   storeVersion.value += 1;
 };
@@ -104,18 +136,22 @@ reinit();
 // This watcher is created before the ones below, so on a config replacement it runs first
 // in the same flush: the store is already the new one when they dispatch into it.
 watch(
-  () => [props.config, props.validators],
+  () => [props.config, props.validators, startedStore.value],
   () => reinit(),
 );
 
 // INITIALIZE resets the store and derives nothing. A new store gets its data and meta from the
 // watchers below, but a formDef replaced on the same config object does not bump storeVersion,
-// so this watcher dispatches them itself.
+// so this watcher dispatches them itself. A started store has its definition, data and meta, so
+// none of these three watchers dispatches into it.
 let initializedStoreVersion = -1;
 let initializedConfig: FormComponentProps['config'] | null = null;
 watch(
   () => [props.config.formDef, storeVersion.value],
   () => {
+    if (startedStore.value) {
+      return;
+    }
     const storeIsNew = storeVersion.value !== initializedStoreVersion;
     const configIsNew = props.config !== initializedConfig;
     initializedStoreVersion = storeVersion.value;
@@ -149,6 +185,9 @@ watch(
 watch(
   () => [props.config.data, storeVersion.value],
   () => {
+    if (startedStore.value) {
+      return;
+    }
     formContext.store.dispatch({
       type: 'SET_DATA',
       payload: { data: props.config.data || {} },
@@ -160,6 +199,9 @@ watch(
 watch(
   () => [props.config.meta, storeVersion.value],
   () => {
+    if (startedStore.value) {
+      return;
+    }
     formContext.store.dispatch({
       type: 'SET_META',
       payload: { meta: props.config.meta || {} },
@@ -175,8 +217,11 @@ watch(
     entrySub?.unsubscribe();
     entrySub = formContext.store.state$.subscribe((state) => {
       formLayoutField.value = state.formDef.form;
-      direction.value = getDirectionFromLanguage(formContext.localization.lang);
+      direction.value = getDirectionFromLanguage(
+        startedStore.value ? state.lang : formContext.localization.lang,
+      );
     });
+    endWithServerRender(formContext, entrySub);
   },
   { immediate: true },
 );
@@ -196,12 +241,13 @@ watch(
       }
       emit('form-health', next);
     });
+    endWithServerRender(formContext, healthSub);
     widgetErrorsSub?.unsubscribe();
     widgetErrorsSub = null;
     if (!isServerRender) {
       // One logger for each store, so a render of the host with the same config writes no line
       // again.
-      const logWidgetErrors = createWidgetErrorLogger();
+      const logWidgetErrors = createWidgetErrorLogger(formContext.store);
       widgetErrorsSub = watchWidgetErrors(formContext.store.state$).subscribe((report) => {
         logWidgetErrors(report);
         emit('widget-errors', report);
@@ -219,13 +265,17 @@ const eventSub = formContext.events$.subscribe((event) => emit('form-event', eve
 const submitSub = formContext.submit$.subscribe((event) => emit('form-submit', event));
 
 // A new config or a new `validators` value gives a new store, and the listener moves to the
-// translator of the current config. A server render never mounts, so it adds no listener.
+// translator of the current config. A server render never mounts, so it adds no listener. The host
+// that started a store sets its language, so a form with a started store adds no listener.
 onMounted(() => {
   // Vue stops a watcher created in a lifecycle hook when the component unmounts, and runs its
   // cleanup then.
   watch(
     () => storeVersion.value,
     (_storeVersion, _previousStoreVersion, onCleanup) => {
+      if (startedStore.value) {
+        return;
+      }
       // A translator written in JavaScript can return nothing, although the type asks for a function.
       const unsubscribe: (() => void) | undefined = formContext.localization.subscribe((lang) => {
         direction.value = getDirectionFromLanguage(lang);
@@ -240,22 +290,39 @@ onMounted(() => {
   );
 });
 
-onUnmounted(() => {
+const endStoreSubscriptions = () => {
   entrySub?.unsubscribe();
   healthSub?.unsubscribe();
   widgetErrorsSub?.unsubscribe();
+};
+
+// Vue does not run `onUnmounted` when a `<Suspense>` drops the page of the form while it loads. A
+// subscription would then stay on the store of the host.
+onScopeDispose(() => {
+  if (startedStore.value) {
+    endStoreSubscriptions();
+  }
+});
+
+onUnmounted(() => {
+  endStoreSubscriptions();
   eventSub.unsubscribe();
   submitSub.unsubscribe();
 });
 
+const dispatchFromHandle = (action: Action) => {
+  formContext.runWaitingCalls();
+  formContext.store.dispatch(action);
+};
+
 defineExpose<FormComponentHandle>({
   getData: () => formContext.getData(),
-  setData: (data) => formContext.store.dispatch({ type: 'SET_DATA', payload: { data } }),
-  setMeta: (meta) => formContext.store.dispatch({ type: 'SET_META', payload: { meta } }),
+  setData: (data) => dispatchFromHandle({ type: 'SET_DATA', payload: { data } }),
+  setMeta: (meta) => dispatchFromHandle({ type: 'SET_META', payload: { meta } }),
   setHealth: (health) =>
-    formContext.store.dispatch({ type: 'SET_FORM_HEALTH', payload: { formHealth: health } }),
+    dispatchFromHandle({ type: 'SET_FORM_HEALTH', payload: { formHealth: health } }),
   replaceDefinition: (formDef) =>
-    formContext.store.dispatch({ type: 'REPLACE_DEFINITION', payload: { formDef } }),
+    dispatchFromHandle({ type: 'REPLACE_DEFINITION', payload: { formDef } }),
 });
 
 const onFormSubmit = (event: SubmitEvent) => {
@@ -281,8 +348,15 @@ watch(
     if (!element) {
       return;
     }
+    const onInnerInputEvent = () => formContext.inputEventStarts(element);
     element.addEventListener('submit', onInnerFormSubmit, { capture: true });
-    onCleanup(() => element.removeEventListener('submit', onInnerFormSubmit, { capture: true }));
+    element.addEventListener('change', onInnerInputEvent, { capture: true });
+    element.addEventListener('blur', onInnerInputEvent, { capture: true });
+    onCleanup(() => {
+      element.removeEventListener('submit', onInnerFormSubmit, { capture: true });
+      element.removeEventListener('change', onInnerInputEvent, { capture: true });
+      element.removeEventListener('blur', onInnerInputEvent, { capture: true });
+    });
   },
   { flush: 'post' },
 );

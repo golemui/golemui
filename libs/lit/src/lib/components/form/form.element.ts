@@ -16,6 +16,7 @@ import {
 import {
   cloneObject,
   createWidgetErrorLogger,
+  type FormStore,
   hasSubmitAction,
   shortUUID,
   warnOfInnerFormSubmit,
@@ -25,7 +26,7 @@ import { html, LitElement, nothing, notEqual, type PropertyDeclaration } from 'l
 import { property, state } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
 import { when } from 'lit/directives/when.js';
-import { type Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { formContext, LitFormContext } from '../../context/form.context.js';
 import { widgetErrorFallbackContext } from '../../context/widget-error-fallback.context.js';
 import { safeDefine } from '@golemui/lit-utils';
@@ -59,6 +60,17 @@ export class FormElement extends LitElement {
    * @internal
    */
   @property({ attribute: false }) formOnlyWithSubmit = false;
+  /**
+   * A form store that the host created and started. The form shows this store: it creates no store,
+   * and it sends no action of its own when it starts or goes away. A widget can still report an
+   * error of its value, or that it cannot be loaded. The calls of the methods below that came
+   * before the first store go to this store. Of the `config`, the form reads only `widgetLoaders`,
+   * `itemRenderers`, `localization` and `dependencies`. The form name and the language come from
+   * the store.
+   *
+   * @internal
+   */
+  @property({ attribute: false }) startedStore?: FormStore;
 
   @state() direction: 'ltr' | 'rtl' = 'ltr';
   @state() health: FormHealth = { status: 'ok' };
@@ -68,12 +80,16 @@ export class FormElement extends LitElement {
   // only when needed (on store subscription setup).
   private formState: State | undefined;
 
-  // Subscriptions replaced on each config change (store is recreated on init). They stay open while
-  // the element is detached, so a moved form still follows its store. Only this element holds the
-  // store, so a removed form and its store are garbage collected together.
-  private stateSub: Subscription | undefined;
-  private healthSub: Subscription | undefined;
-  private widgetErrorsSub: Subscription | undefined;
+  // The subscriptions to the store, replaced at each start. They stay open while the element is
+  // detached, so a moved form still follows its store. Only this element holds the store, so a
+  // removed form and its store are garbage collected together. The host holds a started store, so
+  // the subscriptions to it end when the element is detached. A server render detaches no element,
+  // so there they stay on the store.
+  private storeSubs = new Subscription();
+  // The last health and the last report that the element sent for the current store. A form that
+  // moves in the document subscribes to a started store again, and sends only what changed.
+  private sentHealth: FormHealth | undefined;
+  private sentWidgetErrors: WidgetErrors | undefined;
   // Lit still updates a detached element, so a new config can arrive while it is detached.
   private detached = false;
   // Keys the widget tree. Every initialization bumps it, so the whole tree is destroyed
@@ -90,8 +106,9 @@ export class FormElement extends LitElement {
   // False before the first initialization, and from the start of each initialization until the
   // calls kept for it were dispatched. The calls in that time wait in `callsBeforeStart`.
   private started = false;
-  // True from a new config or validators value until the next update. The form starts with the new
-  // value only in that update, so a call in that time belongs to the new form and waits too.
+  // True from a new config, validators or started store until the next update. The form starts with
+  // the new value only in that update, so a call in that time belongs to the new form and waits
+  // too. A call to a started store never waits.
   private newConfigOrValidatorsWaits = false;
   // The calls that wait for the start, in call order. The order matters: a new definition removes
   // the values of the inputs that it does not have, so a `setData` after it keeps them.
@@ -113,9 +130,17 @@ export class FormElement extends LitElement {
     super.connectedCallback();
     this.classList.add('gui-form');
     this.addEventListener('submit', this.onInnerFormSubmit, { capture: true });
+    this.addEventListener('change', this.onInnerInputEvent, { capture: true });
+    this.addEventListener('blur', this.onInnerInputEvent, { capture: true });
     this.configureLongLivedEvents();
     this.detached = false;
-    if (this.storeGeneration > 0) {
+    this.context.isFormGone = false;
+    if (this.context.startedStore) {
+      // The next update shows another store. Then the host gets nothing of this one any more.
+      if (this.showsStoreOfProperty() || !this.config) {
+        this.subscribeToStartedStore();
+      }
+    } else if (this.storeGeneration > 0) {
       this.subscribeToLanguage();
       // The language listener was closed while the element was detached.
       const lang = this.context.localization.lang;
@@ -157,7 +182,9 @@ export class FormElement extends LitElement {
     super.willUpdate(changed);
     this.newConfigOrValidatorsWaits = false;
     try {
-      if ((changed.has('config') || changed.has('validators')) && this.config) {
+      const hasNewStart =
+        changed.has('config') || changed.has('validators') || changed.has('startedStore');
+      if (hasNewStart && this.config) {
         this._reinitialize(this.config);
       } else if (this.started) {
         // No new start, for example after `config = undefined`. The calls belong to the form there.
@@ -179,19 +206,19 @@ export class FormElement extends LitElement {
     newValue?: unknown,
   ): void {
     super.requestUpdate(name, oldValue, options, useNewValue, newValue);
-    if (name !== 'config' && name !== 'validators') {
+    if (name !== 'config' && name !== 'validators' && name !== 'startedStore') {
       return;
     }
     const value = useNewValue ? newValue : this[name];
     if (!(options?.hasChanged ?? notEqual)(value, oldValue)) {
       return;
     }
-    // On a form that has started before, a config that replaces a waiting one before the update:
-    // the waiting one never starts, so the calls kept for it are dropped. A form that has never
-    // started keeps every call for its first start. An undefined config starts nothing, so
-    // willUpdate gives the calls to the form there.
+    // On a form that has started before, a config or a started store that replaces a waiting start
+    // before the update: the waiting one never starts, so the calls kept for it are dropped. A form
+    // that has never started keeps every call for its first start. An undefined config starts
+    // nothing, so willUpdate gives the calls to the form there.
     const startedBefore = this.storeGeneration > 0;
-    if (name === 'config' && value && this.newConfigOrValidatorsWaits && startedBefore) {
+    if (name !== 'validators' && value && this.newConfigOrValidatorsWaits && startedBefore) {
       this.callsBeforeStart = [];
     }
     this.newConfigOrValidatorsWaits = true;
@@ -208,17 +235,30 @@ export class FormElement extends LitElement {
         this.requestUpdate();
       }
     }
+    // A listener of the host can set another store during the start of this one. Lit starts no
+    // update for a change in willUpdate.
+    if (this.config && !this.showsStoreOfProperty()) {
+      this.requestUpdate('startedStore', this.context.startedStore);
+    }
+  }
+
+  private showsStoreOfProperty(): boolean {
+    return this.startedStore === this.context.startedStore;
   }
 
   private _reinitialize(c: FormInitConfig<WithWidget>) {
     this.started = false;
     // Tear down subscriptions tied to the previous store instance.
     this.unsubscribeI18n();
-    this.stateSub?.unsubscribe();
-    this.healthSub?.unsubscribe();
-    this.widgetErrorsSub?.unsubscribe();
-    this.widgetErrorsSub = undefined;
+    this.unsubscribeFromStore();
+    this.sentHealth = undefined;
+    this.sentWidgetErrors = undefined;
     this.storeGeneration += 1;
+
+    if (this.startedStore) {
+      this.showStartedStore(c, this.startedStore);
+      return;
+    }
 
     this.context.initialize(
       c.widgetLoaders as WidgetLoaders<WithWidget>,
@@ -235,10 +275,12 @@ export class FormElement extends LitElement {
 
     this.direction = getDirectionFromLanguage(this.context.localization.lang);
 
-    this.stateSub = this.context.store.state$.subscribe((s) => {
-      this.formState = s;
-      this.requestUpdate();
-    });
+    this.storeSubs.add(
+      this.context.store.state$.subscribe((s) => {
+        this.formState = s;
+        this.requestUpdate();
+      }),
+    );
 
     try {
       this.startDispatches = true;
@@ -270,18 +312,7 @@ export class FormElement extends LitElement {
       // Also after an exception of a middleware, so that the later calls are applied.
       // The store sends its current health on subscribe, and the first event must be the health
       // of the started form: ok or the definition error.
-      this.healthSub = formHealth(this.context.store.state$).subscribe((health) => {
-        this.health = health;
-        if (health.status === 'errored') {
-          console.error('GolemUI form failed to initialize:', health.message);
-        }
-        this.dispatchEvent(
-          new CustomEvent<FormHealth>(FormElement.FORM_HEALTH_EVENT, {
-            detail: health,
-            bubbles: true,
-          }),
-        );
-      });
+      this.subscribeToHealth();
       this.subscribeToWidgetErrors();
 
       this.dispatchCallsBeforeStart();
@@ -293,22 +324,91 @@ export class FormElement extends LitElement {
     }
   }
 
+  private showStartedStore(config: FormInitConfig<WithWidget>, startedStore: FormStore) {
+    this.context.useStore(
+      startedStore,
+      config.widgetLoaders as WidgetLoaders<WithWidget>,
+      config.itemRenderers ?? {},
+      config.localization,
+      config.dependencies ?? {},
+    );
+    if (this.detached) {
+      // A detached element keeps no subscription to the store. `connectedCallback` subscribes.
+      this.showState(startedStore.getState());
+    } else {
+      this.subscribeToStartedStore();
+    }
+    this.dispatchCallsBeforeStart();
+  }
+
+  private subscribeToStartedStore() {
+    const { storeSubs } = this;
+    this.storeSubs.add(
+      this.context.store.state$.subscribe((storeState) => this.showState(storeState)),
+    );
+    this.subscribeToHealth();
+    // A listener of the health can remove the form, which closes the subscriptions.
+    if (!storeSubs.closed) {
+      this.subscribeToWidgetErrors();
+    }
+  }
+
+  private showState(storeState: State) {
+    this.formState = storeState;
+    this.direction = getDirectionFromLanguage(storeState.lang);
+    this.requestUpdate();
+  }
+
+  private unsubscribeFromStore() {
+    this.storeSubs.unsubscribe();
+    this.storeSubs = new Subscription();
+  }
+
+  // The subscription sends the first health before `add` gets it. When a listener of the host
+  // removes the form then, `add` ends the subscription.
+  private subscribeToHealth() {
+    this.storeSubs.add(
+      formHealth(this.context.store.state$).subscribe((health) => {
+        if (isSameHealth(health, this.sentHealth)) {
+          return;
+        }
+        this.sentHealth = health;
+        this.health = health;
+        if (health.status === 'errored') {
+          console.error('GolemUI form failed to initialize:', health.message);
+        }
+        this.dispatchEvent(
+          new CustomEvent<FormHealth>(FormElement.FORM_HEALTH_EVENT, {
+            detail: health,
+            bubbles: true,
+          }),
+        );
+      }),
+    );
+  }
+
   // The report of the started form first, also when it is empty, then each new report. A server
   // render has no listener, so it sends nothing and writes nothing to the console.
   private subscribeToWidgetErrors() {
     if (typeof document === 'undefined') {
       return;
     }
-    const logWidgetErrors = createWidgetErrorLogger();
-    this.widgetErrorsSub = widgetErrors(this.context.store.state$).subscribe((report) => {
-      logWidgetErrors(report);
-      this.dispatchEvent(
-        new CustomEvent<WidgetErrors>(FormElement.WIDGET_ERRORS_EVENT, {
-          detail: report,
-          bubbles: true,
-        }),
-      );
-    });
+    const logWidgetErrors = createWidgetErrorLogger(this.context.store);
+    this.storeSubs.add(
+      widgetErrors(this.context.store.state$).subscribe((report) => {
+        if (report === this.sentWidgetErrors) {
+          return;
+        }
+        this.sentWidgetErrors = report;
+        logWidgetErrors(report);
+        this.dispatchEvent(
+          new CustomEvent<WidgetErrors>(FormElement.WIDGET_ERRORS_EVENT, {
+            detail: report,
+            bubbles: true,
+          }),
+        );
+      }),
+    );
   }
 
   // Runs after the first health event, so a kept call never comes before that event. The form
@@ -329,8 +429,16 @@ export class FormElement extends LitElement {
     }
   }
 
-  // A call before the start, or before the start of a new config, waits for it.
+  // A call before the start, or before the start of a new config, waits for it. A started store
+  // needs no start of this form, so it gets the calls that still wait and then this call.
   private dispatchOrKeep(call: KeptFormCall) {
+    this.context.runWaitingCalls();
+    if (this.startedStore) {
+      const calls = [...this.callsBeforeStart, call];
+      this.callsBeforeStart = [];
+      calls.forEach((waitingCall) => this.startedStore?.dispatch(waitingCall));
+      return;
+    }
     if (!this.started || this.newConfigOrValidatorsWaits) {
       this.callsBeforeStart.push(call);
       return;
@@ -353,7 +461,7 @@ export class FormElement extends LitElement {
 
   override render() {
     const ready = this.formState?.formDef && this.context.widgetRegistry.ready;
-    const formName = this.config?.formName ?? this._defaultFormName;
+    const formName = this.currentFormName();
     const isErrored = this.health.status === 'errored';
 
     // Always render the form inside the boundary so a recovered health clears the error in place.
@@ -375,6 +483,12 @@ export class FormElement extends LitElement {
 
     const boundary = this.formHealthBoundary ?? defaultFormHealthBoundary;
     return boundary({ health: this.health, form });
+  }
+
+  private currentFormName(): string {
+    return this.context.startedStore
+      ? this.context.formName
+      : (this.config?.formName ?? this._defaultFormName);
   }
 
   private renderWidgets(ready: unknown, isErrored: boolean) {
@@ -413,15 +527,28 @@ export class FormElement extends LitElement {
     const ownForm = this.rendersForm() ? this.querySelector('form') : null;
     const target = event.target as Node | null;
     if (ownForm && target !== ownForm && ownForm.contains(target)) {
-      warnOfInnerFormSubmit(this.config?.formName ?? this._defaultFormName, target);
+      warnOfInnerFormSubmit(this.currentFormName(), target);
     }
   };
+
+  private readonly onInnerInputEvent = () => this.context.inputEventStarts(this);
 
   /**
    * Returns a copy of the form data, as a form event would carry it now: without the values of
    * hidden inputs. Before the form has started, it returns the data the form will start with.
    */
   getData(): Record<string, any> {
+    this.context.runWaitingCalls();
+    if (this.startedStore) {
+      const keptData = lastKeptData(this.callsBeforeStart);
+      if (keptData) {
+        return cloneObject(keptData);
+      }
+      // The form context gets a new started store only in the next update.
+      const context = new LitFormContext();
+      context.store = this.startedStore;
+      return context.getData();
+    }
     const waitsForStart = !this.started || this.newConfigOrValidatorsWaits;
     // An undefined config starts nothing, so a form that has started before keeps its data.
     const keepsTheFormThere = this.storeGeneration > 0 && !this.config;
@@ -468,11 +595,24 @@ export class FormElement extends LitElement {
     super.disconnectedCallback();
     this.detached = true;
     this.removeEventListener('submit', this.onInnerFormSubmit, { capture: true });
+    this.removeEventListener('change', this.onInnerInputEvent, { capture: true });
+    this.removeEventListener('blur', this.onInnerInputEvent, { capture: true });
     // `connectedCallback` refills the array on a reconnect, so it must be emptied here.
     unsubscribeAll(this.eventSub);
     // The translator belongs to the app, so its listener would keep a removed form in memory.
     this.unsubscribeI18n();
+    this.context.isFormGone = true;
+    if (this.context.startedStore) {
+      this.unsubscribeFromStore();
+    }
   }
+}
+
+function isSameHealth(health: FormHealth, sent: FormHealth | undefined): boolean {
+  if (health.status === 'errored' && sent?.status === 'errored') {
+    return health.message === sent.message && health.code === sent.code;
+  }
+  return health.status === sent?.status;
 }
 
 safeDefine('gui-core-form', FormElement);

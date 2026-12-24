@@ -1,6 +1,7 @@
 import { type DisplayWidget, type WidgetExtraProps, widgetViewModel$ } from '@golemui/core';
 import { toDomId } from '@golemui/core/internals';
 import { onScopeDispose, ref, type Ref } from 'vue';
+import { endWithServerRender } from '../end-with-server-render.js';
 import { useVueFormContext } from '../provideFormContext.js';
 import { useLatestWidget } from './latest-widget.js';
 import { applyViewModelToTemplateData, type WithFlattenedProps } from './template-data.js';
@@ -46,6 +47,7 @@ export function useDisplayWidget<
     .subscribe((viewModel) => {
       applyViewModelToTemplateData(templateData, viewModel, formContext.dependencies);
     });
+  endWithServerRender(formContext, viewModelSub);
 
   // A component can keep a click function after its scope is disposed, for example in a timer.
   // A display that the form removed sends nothing.

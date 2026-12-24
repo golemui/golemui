@@ -17,6 +17,7 @@ import {
   cloneObject,
   createWidgetErrorLogger,
   createWidgetErrorSource,
+  type FormStore,
   hasSubmitAction,
   warnOfInnerFormSubmit,
   type WidgetErrorSource,
@@ -93,6 +94,19 @@ export interface FormComponentProps {
    * @internal
    */
   formOnlyWithSubmit?: boolean;
+  /**
+   * A form store that the host created and started. The form shows this store: it creates no store,
+   * and it sends no action of its own when it starts or goes away. A widget can still report an
+   * error of its value, or that it cannot be loaded. Of the `config`, the form reads only
+   * `widgetLoaders`, `itemRenderers`, `localization` and `dependencies`. The form name and the
+   * language come from the store.
+   *
+   * After a change to another store, the handle of the `ref` acts on the store of before until the
+   * effects of that render ran.
+   *
+   * @internal
+   */
+  startedStore?: FormStore;
 }
 
 type WidgetComponent = React.ComponentType<WithWidget>;
@@ -109,12 +123,13 @@ type FormCallbacks = Pick<
  */
 type FormInstance = {
   context: FormContext<WidgetComponent>;
-  store: FormContext<WidgetComponent>['store'];
-  /** The React key of the widget tree. Every initialization increments it, so the whole
-   * tree is destroyed and recreated and every widget subscribes to the store INITIALIZE
-   * ran on. */
+  store: FormStore;
+  /** The store of the host that this instance shows. Undefined when the instance has its own. */
+  startedStore: FormStore | undefined;
+  /** The React key of the widget tree. Every instance increments it, so the whole tree is
+   * destroyed and recreated and every widget subscribes to the store of this instance. */
   generation: number;
-  /** The formName INITIALIZE ran with. The `form` element takes its id from here, so the id
+  /** The formName of the start of the store. The `form` element takes its id from here, so the id
    * always matches the DOM ids of the widgets of this store. */
   formName: string;
   /** The exact prop identities this instance was initialized with, compared by the reinit effect. */
@@ -125,7 +140,7 @@ type FormInstance = {
   handle: FormComponentHandle;
   /** The errors of single widgets of this store, for the renderers. */
   widgetErrorSource: WidgetErrorSource;
-  /** Writes a console line for each new error of a widget. One for each start, so a second
+  /** Writes a console line for each new error of a widget. One for each store, so a second
    * subscription to the same store writes no line again. */
   logWidgetErrors: (errors: WidgetErrors) => void;
   subscribe: (onStoreChange: () => void) => () => void;
@@ -133,8 +148,6 @@ type FormInstance = {
   getLang: () => string;
   getHealthError: () => FormHealth | null;
 };
-
-type FormStore = FormInstance['store'];
 
 /** The store action of a handle call. */
 type HandleAction = Extract<
@@ -152,15 +165,13 @@ type HandleState = {
   appliedCount: number;
 };
 
-function createFormInstance(
+/** Creates the store of the form from the config and starts it. */
+function startOwnStore(
+  context: FormContext<WidgetComponent>,
   config: FormInitConfig<WidgetComponent>,
   validators: ValidatorFn<any>,
-  generatedFormName: string,
-  generation: number,
-  handleState: HandleState,
-): FormInstance {
-  const formName = config.formName ?? generatedFormName;
-  const context = new FormContext<WidgetComponent>();
+  formName: string,
+) {
   context.initialize(
     config.widgetLoaders,
     config.middlewares ?? [],
@@ -180,6 +191,32 @@ function createFormInstance(
   store.dispatch({ type: 'INITIALIZE', payload: { formName, formDef: config.formDef } });
   store.dispatch({ type: 'SET_DATA', payload: { data: config.data ?? {} } });
   store.dispatch({ type: 'SET_META', payload: { meta: config.meta ?? {} } });
+}
+
+function createFormInstance(
+  config: FormInitConfig<WidgetComponent>,
+  validators: ValidatorFn<any>,
+  generatedFormName: string,
+  generation: number,
+  handleState: HandleState,
+  startedStore: FormStore | undefined,
+): FormInstance {
+  const context = new FormContext<WidgetComponent>();
+  let formName: string;
+  if (startedStore) {
+    context.useStore(
+      startedStore,
+      config.widgetLoaders,
+      config.itemRenderers ?? {},
+      config.localization,
+      config.dependencies ?? {},
+    );
+    formName = startedStore.getState().formName;
+  } else {
+    formName = config.formName ?? generatedFormName;
+    startOwnStore(context, config, validators, formName);
+  }
+  const store = context.store;
 
   // While a derive error is active the reducer allocates a new errored object on every
   // dispatch, so the snapshot returns the cached one while message and code are unchanged.
@@ -188,13 +225,14 @@ function createFormInstance(
   return {
     context,
     store,
+    startedStore,
     generation,
     formName,
     config,
     validators,
     handle: createHandle(context, handleState),
     widgetErrorSource: createWidgetErrorSource(store),
-    logWidgetErrors: createWidgetErrorLogger(),
+    logWidgetErrors: createWidgetErrorLogger(store),
     subscribe: (onStoreChange) => {
       const subscription = store.state$.subscribe(onStoreChange);
       return () => subscription.unsubscribe();
@@ -220,8 +258,8 @@ function createFormInstance(
 }
 
 /**
- * Creates the handle of one store. Each call goes to that store, so a late call through the
- * handle of a replaced form never reaches the form of a newer config.
+ * Creates the handle of one instance. Each call goes to its store, so a late call through the
+ * handle of a replaced form never reaches a form with another store.
  */
 function createHandle(
   context: FormContext<WidgetComponent>,
@@ -289,6 +327,9 @@ function FormSubscriptions({
   callbacksRef: RefObject<FormCallbacks>;
 }) {
   useBrowserLayoutEffect(() => {
+    // React runs the cleanup of a layout effect before it removes the elements of the form. So the
+    // form context knows that the form is gone when the browser sends the blur of a removed input.
+    instance.context.isFormGone = false;
     const eventSub = instance.context.events$.subscribe((event) =>
       callbacksRef.current.formEvent?.(event),
     );
@@ -306,6 +347,7 @@ function FormSubscriptions({
       callbacksRef.current.widgetErrors?.(report);
     });
     return () => {
+      instance.context.isFormGone = true;
       eventSub.unsubscribe();
       submitSub.unsubscribe();
       healthSub.unsubscribe();
@@ -331,6 +373,7 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
       headless,
       widgetErrorFallback,
       formOnlyWithSubmit,
+      startedStore,
     },
     ref,
   ) {
@@ -346,7 +389,7 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
       appliedCount: 0,
     }));
     const [instance, setInstance] = useState(() =>
-      createFormInstance(config, validators, generatedFormName, 0, handleState),
+      createFormInstance(config, validators, generatedFormName, 0, handleState, startedStore),
     );
     // Renders the form again after the kept calls of a start.
     const [, renderAfterKeptCalls] = useReducer((renders: number) => renders + 1, 0);
@@ -373,11 +416,15 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
     );
     const rendersForm = !formOnlyWithSubmit || definitionHasSubmit;
 
-    // Reinit only when the config or validators object identity changes. The run after the
-    // first mount compares the identities the lazy initializer recorded and does nothing.
-    // Creation stays outside the setState updater, which has to be pure.
+    // Reinit only when the identity of the config, of the validators or of the started store
+    // changes. The run after the first mount compares the identities the lazy initializer
+    // recorded and does nothing. Creation stays outside the setState updater, which has to be pure.
     useEffect(() => {
-      if (instance.config === config && instance.validators === validators) {
+      if (
+        instance.config === config &&
+        instance.validators === validators &&
+        instance.startedStore === startedStore
+      ) {
         return;
       }
       const nextInstance = createFormInstance(
@@ -386,8 +433,11 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
         generatedFormName,
         instance.generation + 1,
         handleState,
+        startedStore,
       );
-      handleState.uncommittedStore = nextInstance.store;
+      // The calls to a started store are not kept, because the host can also dispatch to it and the
+      // actions must keep their order.
+      handleState.uncommittedStore = startedStore ? null : nextInstance.store;
       handleState.keptCalls = [];
       // The effects of the host for this config run after this effect and before the next render.
       // So an object ref gets the handle of the new form here, and not only in the next commit.
@@ -397,10 +447,14 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
       setInstance(nextInstance);
       // `ref` is not in the list: a new ref identity must not start the form again.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [config, validators, generatedFormName, instance, handleState]);
+    }, [config, validators, startedStore, generatedFormName, instance, handleState]);
 
-    // Browser-only subscription: a language change reaches the render through the store.
+    // Browser-only subscription: a language change reaches the render through the store. The host
+    // that started a store sets its language.
     useEffect(() => {
+      if (instance.startedStore) {
+        return undefined;
+      }
       const unsubscribeI18n = instance.context.localization.subscribe((newLang) => {
         instance.store.dispatch({ type: 'SET_LANGUAGE', payload: { lang: newLang } });
       });

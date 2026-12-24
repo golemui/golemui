@@ -1,6 +1,7 @@
 import { type ActionWidget, type WidgetExtraProps, widgetViewModel$ } from '@golemui/core';
 import { toDomId } from '@golemui/core/internals';
 import { onMounted, onScopeDispose, ref, type Ref } from 'vue';
+import { endWithServerRender } from '../end-with-server-render.js';
 import { useVueFormContext } from '../provideFormContext.js';
 import { useLatestWidget } from './latest-widget.js';
 import { applyViewModelToTemplateData, type WithFlattenedProps } from './template-data.js';
@@ -45,6 +46,7 @@ export function useActionWidget<
         invalid: vm.formInvalid,
       }));
     });
+  endWithServerRender(formContext, viewModelSub);
 
   onMounted(() => formContext.emitEvent('load', latestWidget()));
 

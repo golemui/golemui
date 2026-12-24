@@ -19,9 +19,11 @@ export abstract class BaseWidgetAdapter<F extends FormWidget> {
 
   private ids = { formName: '', domId: '' };
 
-  // A new config replaces the store of the same context. The form builds new widgets for the new
-  // store, so this store belongs to this widget for its whole life.
+  // A new config replaces the store of the same context, or it starts the form again with the same
+  // store of the host. The form builds new widgets then, so these two belong to this widget for its
+  // whole life.
   private storeOfWidget: AngularFormContext<Type<WithWidget>>['store'] | undefined;
+  private startedStoreRun: number | undefined;
 
   /**
    * The form's `formName`. Every DOM id the widget renders starts with it, so two forms on one
@@ -46,6 +48,7 @@ export abstract class BaseWidgetAdapter<F extends FormWidget> {
     const formName = this.context.formName;
     this.ids = { formName, domId: toDomId(formName, widget.uid as string) };
     this.storeOfWidget = this.context.store;
+    this.startedStoreRun = this.context.startedStoreRuns;
   }
 
   /**
@@ -60,18 +63,22 @@ export abstract class BaseWidgetAdapter<F extends FormWidget> {
   }
 
   /**
-   * False after a new config replaced the store this widget started on. A removed widget of the
-   * old form can still call its adapter, for example with the blur of a removed input that had the
-   * focus. Such a call must not change the new form or send an event to the app.
+   * False after the form started again, with a new store or with the same store of the host. A
+   * removed widget of the old form can still call its adapter, for example with the blur of a
+   * removed input that had the focus. Such a call must not change the new form or send an event to
+   * the app.
    *
-   * @returns False only when the context no longer holds the store this widget started on. An
-   * adapter whose `init` does not call `setWidget` has no kept store, so it returns true.
+   * @returns False only when the form started again after this widget. An adapter whose `init` does
+   * not call `setWidget` has no kept store, so it returns true.
    */
   protected belongsToCurrentForm(): boolean {
     if (this.storeOfWidget === undefined) {
       return true;
     }
-    return this.context.store === this.storeOfWidget;
+    return (
+      this.context.store === this.storeOfWidget &&
+      this.context.startedStoreRuns === this.startedStoreRun
+    );
   }
 
   /**

@@ -118,52 +118,62 @@ export function useInputWidget<T, ExtraProps extends WidgetExtraProps<'input'>, 
 
   const onValueChanged = useCallback(
     (newValue: T) => {
-      const currentWidget = latestWidget.current;
-      formContext.store.dispatch({
-        type: 'SET_WIDGET_DATA',
-        payload: { path: currentWidget.path, data: newValue },
+      formContext.callFromWidget(() => {
+        const currentWidget = latestWidget.current;
+        formContext.store.dispatch({
+          type: 'SET_WIDGET_DATA',
+          payload: { path: currentWidget.path, data: newValue },
+        });
+        formContext.emitEvent('change', currentWidget);
       });
-      formContext.emitEvent('change', currentWidget);
     },
     [latestWidget, formContext],
   );
 
   const onRowRemoved = useCallback(
     (newRows: T, index: number) => {
-      const currentWidget = latestWidget.current;
-      formContext.store.dispatch({
-        type: 'SET_WIDGET_DATA',
-        payload: { path: currentWidget.path, data: newRows, rowChange: { type: 'removed', index } },
+      formContext.callFromWidget(() => {
+        const { path } = latestWidget.current;
+        formContext.store.dispatch({
+          type: 'SET_WIDGET_DATA',
+          payload: { path, data: newRows, rowChange: { type: 'removed', index } },
+        });
+        formContext.emitEvent('change', latestWidget.current);
       });
-      formContext.emitEvent('change', currentWidget);
     },
     [latestWidget, formContext],
   );
 
   const onFilter = useCallback(
     (filterText: string) => {
-      formContext.emitEvent('filter', latestWidget.current, filterText);
+      formContext.callFromWidget(() =>
+        formContext.emitEvent('filter', latestWidget.current, filterText),
+      );
     },
     [latestWidget, formContext],
   );
 
   const injectValidationIssues = useCallback(
     (issues: string[] | null) => {
-      formContext.store.dispatch({
-        type: 'INJECT_VALIDATION_ISSUES',
-        payload: { path: latestWidget.current.path, issues, reportedByWidget: true },
-      });
+      formContext.callFromWidget(() =>
+        formContext.store.dispatch({
+          type: 'INJECT_VALIDATION_ISSUES',
+          payload: { path: latestWidget.current.path, issues, reportedByWidget: true },
+        }),
+      );
     },
     [latestWidget, formContext],
   );
 
   const onBlur = useCallback(() => {
-    const currentWidget = latestWidget.current;
-    formContext.store.dispatch({
-      type: 'ATTEMPT_VALIDATION',
-      payload: { reason: 'blur', path: currentWidget.path, uid: currentWidget.uid },
+    formContext.callFromWidget(() => {
+      const currentWidget = latestWidget.current;
+      formContext.store.dispatch({
+        type: 'ATTEMPT_VALIDATION',
+        payload: { reason: 'blur', path: currentWidget.path, uid: currentWidget.uid },
+      });
+      formContext.emitEvent('blur', currentWidget);
     });
-    formContext.emitEvent('blur', currentWidget);
   }, [formContext, latestWidget]);
 
   return {
