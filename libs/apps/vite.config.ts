@@ -15,7 +15,8 @@ export default defineConfig(() => ({
     ]),
     dts({
       entryRoot: 'src',
-      tsconfigPath: join(__dirname, 'tsconfig.lib.json'),
+      // The plugin reads every entry in one run, and the entry `./runtime` needs the DOM types.
+      tsconfigPath: join(__dirname, 'tsconfig.runtime.json'),
       pathsToAliases: false,
     }),
   ],
@@ -30,6 +31,7 @@ export default defineConfig(() => ({
         index: 'src/index.ts',
         validator: 'src/validator.ts',
         operations: 'src/operations.ts',
+        runtime: 'src/runtime.ts',
       },
       // ES modules only. The condition `default` of the entry lets `require()` load it on a Node
       // version that can require an ES module.
@@ -37,8 +39,9 @@ export default defineConfig(() => ({
       fileName: (_format, entryName) => `${entryName}.js`,
     },
     rollupOptions: {
-      // The package imports the expression check of core, and does not hold a copy of it.
-      external: ['@golemui/core', /^@golemui\/core\/.+/],
+      // The package imports core and does not hold a copy of it. The form engine and the runtime
+      // must share one copy of rxjs, so it is external too.
+      external: ['@golemui/core', /^@golemui\/core\/.+/, /^rxjs($|\/)/],
     },
   },
   test: {

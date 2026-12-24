@@ -56,6 +56,28 @@ describe('the package files of @golemui/apps', () => {
     expect(manifest.files).toEqual(expect.arrayContaining(['operations.d.ts', 'operations.js']));
   });
 
+  it('names one ES module file as the entry `./runtime`, for import and for require', () => {
+    const manifest: { exports: Record<string, unknown>; files: string[] } = JSON.parse(
+      readFileSync(join(LIBRARY_DIRECTORY, 'package.json'), 'utf8'),
+    );
+
+    expect(manifest.exports['./runtime']).toEqual({
+      types: './runtime.d.ts',
+      import: './runtime.js',
+      default: './runtime.js',
+    });
+    expect(manifest.files).toEqual(expect.arrayContaining(['runtime.d.ts', 'runtime.js']));
+  });
+
+  it('asks for rxjs only from a host that uses the entry `./runtime`', () => {
+    const manifest: Record<string, unknown> = JSON.parse(
+      readFileSync(join(LIBRARY_DIRECTORY, 'package.json'), 'utf8'),
+    );
+
+    expect(manifest['peerDependencies']).toEqual({ '@golemui/core': '*', rxjs: '^7.8.0' });
+    expect(manifest['peerDependenciesMeta']).toEqual({ rxjs: { optional: true } });
+  });
+
   it('gives each JSON Schema file as a raw file below `schemas`', () => {
     const manifest: { exports: Record<string, unknown>; files: string[] } = JSON.parse(
       readFileSync(join(LIBRARY_DIRECTORY, 'package.json'), 'utf8'),

@@ -20,6 +20,7 @@
       "@golemui/apps": ["libs/apps/src/index.ts"],
       "@golemui/apps/validator": ["libs/apps/src/validator.ts"],
       "@golemui/apps/operations": ["libs/apps/src/operations.ts"],
+      "@golemui/apps/runtime": ["libs/apps/src/runtime.ts"],
       "@golemui/apps-shared": ["apps/apps-shared/src/index.ts"],
       "@golemui/demo-engine": ["apps/apps-shared/src/demo-engine/index.tsx"],
       "@golemui/characters": ["apps/apps-shared/src/demo-engine/characters.ts"],
