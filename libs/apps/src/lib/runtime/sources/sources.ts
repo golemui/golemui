@@ -30,6 +30,9 @@ export type Sources = {
    * @returns The answer as a copy, or `undefined` for a request with no answer.
    */
   request(requestId: string, args: JsonObject, cause: Cause): Promise<JsonValue | undefined>;
-  /** Marks the sources of these requests as out of date, and loads the visible ones. */
+  /**
+   * Marks the sources of these requests as out of date. It loads the visible ones that load with no
+   * step, and each one whose load runs now.
+   */
   refresh(requestIds: readonly string[], cause: Cause): void;
 };

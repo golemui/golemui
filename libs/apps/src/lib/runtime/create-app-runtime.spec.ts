@@ -244,10 +244,10 @@ describe('createAppRuntime', () => {
       const { core, page } = runApp(document, { requests: ROUTES_REQUESTS });
 
       openPageOf(core, 'customer', { id: '42' });
-      expect(page.widget('state').props.value).toBe('idle idle');
+      expect(page.widget('state').props.value).toBe('loading idle');
 
       core.update((state) => ({ ...state, handlers: { save: { status: 'running' } as Json } }));
-      expect(page.widget('state').props.value).toBe('idle running');
+      expect(page.widget('state').props.value).toBe('loading running');
     });
 
     it('have the context of the dialog only in the dialog', () => {
@@ -958,18 +958,6 @@ describe('createAppRuntime', () => {
       });
 
       expect(core.getState().sources).toEqual({ orders });
-    });
-  });
-
-  it('sends no request in this version', async () => {
-    const { core } = runApp(oneApp([input('name')]));
-
-    const request = core.parts.sources.request('orders.list', {}, { caller: 'user', by: 'click' });
-
-    await expect(request).rejects.toEqual({
-      kind: 'stepFailure',
-      code: 'REQUEST_FAILED',
-      error: { message: 'The app sends no request.' },
     });
   });
 
