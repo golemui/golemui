@@ -11,7 +11,12 @@ import {
   type Action,
   widgetViewModel,
 } from '@golemui/core';
-import { copyOnWriteSet, get, instancesByUid } from '@golemui/core/internals';
+import {
+  copyOnWriteSet,
+  type FormStoreOptions,
+  get,
+  instancesByUid,
+} from '@golemui/core/internals';
 import { quoteText } from '../../decode/describe-value.js';
 import type { JsonObject, JsonValue } from '../../format/json-value.js';
 import { tooManyRowsHealthCode } from '../app-health-codes.js';
@@ -30,7 +35,7 @@ import { LOAD_AGAIN_DELAY, MOST_WIDGETS } from '../runtime-limits.js';
 import { hasSameRows, idsOf, isSameValue, rowFinder, rowsOf } from './compare-values.js';
 import { type EnteredTimes, removeRowTimes, removeTimesAt } from './entered-times.js';
 import { createRowFollower, isAtOrAbove } from './followed-rows.js';
-import { keptValuesOf, withKeptValues, withoutSecretValues } from './kept-values.js';
+import { keptValuesOf, shapeToKeep, withKeptValues, withoutSecretValues } from './kept-values.js';
 import { isSecretInput } from './secret-inputs.js';
 import { sentValuesOf } from './sent-values.js';
 import type { OpenForm, SentPaths, WrittenValues } from './surface.js';
@@ -92,6 +97,8 @@ export type SurfaceSetup = {
    * `fill`. Another form does not use it.
    */
   readonly typedText?: JsonObject;
+  /** Changes each computed prop of a widget, see the option of the form store. */
+  readonly changeProp?: FormStoreOptions['changeProp'];
   report(issue: AppRuntimeIssue): void;
   /** Tells the runtime that something in the form changed. */
   onChange(): void;
@@ -254,7 +261,12 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     options.functions,
     'strict',
     [...setup.scopeRoots, ...(compiled.hasLock ? [LOCK_ROOT] : [])],
-    { missingReadsGiveUndefined: true, limits: options.limits, injectedIssuesDoNotBlock: true },
+    {
+      missingReadsGiveUndefined: true,
+      limits: options.limits,
+      injectedIssuesDoNotBlock: true,
+      changeProp: setup.changeProp,
+    },
   );
   const { store } = context;
   const { dispatch, getState } = store;
@@ -354,9 +366,10 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     current: FilledData,
     start: FormData,
     emptiedPaths?: readonly string[],
+    valueShape = shape.data,
   ): readonly string[] | undefined {
     const typed = typedValuesOf({
-      shape: shape.data,
+      shape: valueShape,
       current: current.data,
       start,
       incoming: incoming.data,
@@ -374,11 +387,11 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     endPause();
     // The form wrote each `defaultValue`, and a default is no change of the user.
     startData = typed.reduce<FormData>(
-      (data, { target, shape: valueShape }) =>
+      (data, { target, shape: { defaultValue } }) =>
         copyOnWriteSet(
           data,
           target,
-          hasPath(incoming.data, target) ? get(incoming.data, target) : valueShape.defaultValue,
+          hasPath(incoming.data, target) ? get(incoming.data, target) : defaultValue,
         ),
       getState().data,
     );
@@ -426,7 +439,10 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     const filled = { data: getState().data, times };
     const kept = withKeptValues(olderText, filled, startData, shape);
     const { current, start, emptiedPaths, unknownPaths } = kept;
-    const changedPaths = writeData({ data: startData, times }, current, start, emptiedPaths);
+    // The text has no secret value, also in a row with no secret input. The new data has them.
+    const keptShape = shapeToKeep(shape.data, secretValues);
+    const incoming = { data: startData, times };
+    const changedPaths = writeData(incoming, current, start, emptiedPaths, keptShape);
     if (changedPaths === undefined) {
       // The text stays for later data with fewer rows.
       reportTooManyWidgets();
@@ -904,6 +920,9 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
   }
 
   function hasUnsavedChanges(): boolean {
+    if (keptText !== undefined) {
+      return true;
+    }
     const paths = new Set(typedNow().map(({ path }) => path));
     let hasVisibleChange = false;
     forEachVisibleInput(getState(), ({ path }) => {

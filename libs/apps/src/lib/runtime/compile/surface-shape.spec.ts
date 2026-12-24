@@ -121,6 +121,24 @@ describe('inputShapeAt', () => {
     expect(inputShapeAt(page, 'at', {})).toMatchObject({ dateTime: 'value', isSecret: true });
   });
 
+  it('knows a secret input by the catalog, and one of two inputs at one place of a row', () => {
+    const catalog = { ...CATALOG, pin: { kind: 'input', events: [], sensitive: true } } as const;
+    const body: any[] = [
+      input('code', { type: 'pin' }),
+      input('note'),
+      repeater('cards', [input('cards.items.holder.name')]),
+      input('cards.0.holder', { type: 'pin' }),
+      input('cards.0.holder.city'),
+    ];
+    const page = shapeOfSurface(body, catalog);
+    const data = { cards: [{}, {}] };
+
+    expect(inputShapeAt(page, 'code', data)?.isSecret).toBe(true);
+    expect(inputShapeAt(page, 'note', data)?.isSecret).toBe(false);
+    expect(inputShapeAt(page, 'cards.0.holder', data)?.isSecret).toBe(true);
+    expect(inputShapeAt(page, 'cards.1.holder.name', data)?.isSecret).toBe(false);
+  });
+
   it('gives the form of a date with a time', () => {
     const page = shape([
       repeater('visits', [input('visits.items.at', { type: 'dateTimePicker' })]),

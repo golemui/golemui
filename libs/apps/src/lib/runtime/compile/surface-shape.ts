@@ -13,7 +13,10 @@ export type ValueShape = {
   isInput: boolean;
   /** The value is a date with a time, in this form. */
   dateTime?: DateTimeForm;
-  /** The `autocomplete` of an input names a secret value, so the runtime does not keep it. */
+  /**
+   * The value is secret, so the runtime does not keep it: the catalog or the `autocomplete` of an
+   * input says it.
+   */
   isSecret?: boolean;
   /** An input has a validation rule for the value. */
   hasRule?: boolean;
@@ -140,7 +143,7 @@ function readWidgets(
       shape.defaultValue = widget.defaultValue;
     }
     shape.dateTime ??= catalog[widget.type]?.dateTime;
-    shape.isSecret ||= isSecretInput(widget.props);
+    shape.isSecret ||= catalog[widget.type]?.sensitive === true || isSecretInput(widget.props);
     shape.hasRule ||= validatorKeyOf(widget) !== undefined;
     const template = widget.props?.[ROW_TEMPLATE_PROP];
     if (widget.type === REPEATER_TYPE && isPlainObject(template)) {
@@ -161,7 +164,7 @@ function readWidgets(
  * Reads the paths of the inputs of a page and the number of its widgets.
  *
  * @param body - The widgets of a page body that the validator accepted.
- * @param catalog - It says which inputs have a date with a time.
+ * @param catalog - It says which inputs have a date with a time, and which ones a secret value.
  * @returns The shape. It depends on no data.
  */
 export function shapeOfSurface(body: readonly AppWidget[], catalog: AppCatalog): SurfaceShape {
@@ -251,7 +254,8 @@ function joinedShapeOf(first: ValueShape | undefined, second: ValueShape | undef
   second.keys.forEach((below, key) => {
     keys.set(key, joinedShapeOf(keys.get(key), below) as ValueShape);
   });
-  return { ...second, row: first.row ?? second.row, keys };
+  const isSecret = first.isSecret === true || second.isSecret === true;
+  return { ...second, isSecret, row: first.row ?? second.row, keys };
 }
 
 /**
