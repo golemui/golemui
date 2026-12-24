@@ -21,10 +21,12 @@ export type ValidationVariables = {
  * removes it. Both count again when the input is shown.
  *
  * @param state - The form state, with the widget instances and their flags to read.
+ * @param injectedIssuesDoNotBlock - True leaves the issues that the app injected out of
+ *   `$formIsInvalid`. An issue that a widget reported itself still counts.
  * @returns `$errors` has one key for each visible input with messages, in the order of the inputs
  *   in the form. A path that is a whole number comes first, as in every object. The value of a key
  *   has the messages of the validator first, then the injected issues.
- *   `$formIsInvalid` is true when `$errors` has a key.
+ *   `$formIsInvalid` is true when `$errors` has a key with a message that counts.
  *
  * @example
  * ```ts
@@ -32,7 +34,10 @@ export type ValidationVariables = {
  * // { users: ['At least 2 rows'], 'users.0.name': ['Required'] }
  * ```
  */
-export function calculateValidationVariables(state: State): ValidationVariables {
+export function calculateValidationVariables(
+  state: State,
+  injectedIssuesDoNotBlock = false,
+): ValidationVariables {
   const $errors: $Errors = {};
   let $formIsInvalid = false;
   // Most forms have no message for most of the time, and then no visit is needed.
@@ -46,11 +51,21 @@ export function calculateValidationVariables(state: State): ValidationVariables 
       if (messages.length > 0 || injectedMessages.length > 0) {
         // A new list, because a function of the host can change the list that it gets.
         $errors[path] = [...messages, ...injectedMessages];
-        $formIsInvalid = true;
+        $formIsInvalid ||=
+          !injectedIssuesDoNotBlock || messages.length > 0 || isReportedByWidget(state, path);
       }
     });
   }
   return { $formIsInvalid, $errors };
+}
+
+/**
+ * @param state - The form state.
+ * @param path - The path of an input.
+ * @returns True when the injected issue of the path is one that a widget reported itself.
+ */
+export function isReportedByWidget(state: State, path: DotPath): boolean {
+  return Object.prototype.hasOwnProperty.call(state.widgetReportedIssuePaths, path);
 }
 
 function hasMessages(statuses: Record<DotPath, ValidationStatus>): boolean {

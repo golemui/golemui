@@ -1,3 +1,4 @@
+import { type ResolvedStoreOptions } from '../../form-store-options.js';
 import { type I18nTranslator } from '../../i18n.js';
 import {
   computeWidgets,
@@ -14,6 +15,9 @@ import {
 import { type State } from '../model.js';
 import { formExpressionScope } from './form-scope.js';
 
+/** The options of the store that the computation of the widgets reads. Each is off by default. */
+type ComputeOptions = Partial<ResolvedStoreOptions>;
+
 /**
  * Computes every visible widget of a form, and writes the result to the instances. A value of a
  * widget that throws gives that widget an error. A failure outside the widgets, such as one of
@@ -25,6 +29,7 @@ import { formExpressionScope } from './form-scope.js';
  *   used only for a translation config that a translator returns inside its result.
  * @param metaScopeRoots - The names of the keys of `meta` that the expressions read as scope
  *   values of their own, also the params of a translation config that a translator returns.
+ * @param options - The options of the store.
  * @returns A function from a state and the validation variables of the derive to the state with
  *   the computed widgets.
  */
@@ -34,6 +39,7 @@ export const calculateWidgetProps =
     functions: ExpressionFunctions,
     expressionPolicy: ExpressionPolicy = 'warn',
     metaScopeRoots: readonly string[] = [],
+    options: ComputeOptions = {},
   ) =>
   (state: State, validationVariables: ValidationVariables): State =>
     computeIntoState(
@@ -43,6 +49,7 @@ export const calculateWidgetProps =
       functions,
       expressionPolicy,
       metaScopeRoots,
+      options,
       false,
     );
 
@@ -55,6 +62,7 @@ export const calculateWidgetProps =
  * @param expressionPolicy - Which issues of the expression check make an expression fail.
  * @param metaScopeRoots - The names of the keys of `meta` that the expressions read as scope
  *   values of their own.
+ * @param options - The options of the store.
  * @returns A function from a state to the state with the computed widgets. The validation
  *   variables come from the validations of the state.
  */
@@ -64,15 +72,17 @@ export const recalculateWidgetProps =
     functions: ExpressionFunctions,
     expressionPolicy: ExpressionPolicy = 'warn',
     metaScopeRoots: readonly string[] = [],
+    options: ComputeOptions = {},
   ) =>
   (state: State): State =>
     computeIntoState(
       state,
-      () => calculateValidationVariables(state),
+      () => calculateValidationVariables(state, options.injectedIssuesDoNotBlock),
       localization,
       functions,
       expressionPolicy,
       metaScopeRoots,
+      options,
       true,
     );
 
@@ -87,6 +97,7 @@ function computeIntoState(
   functions: ExpressionFunctions,
   expressionPolicy: ExpressionPolicy,
   metaScopeRoots: readonly string[],
+  { missingReadsGiveUndefined, maxValuePlaces }: ComputeOptions,
   onlyComputedWidgets: boolean,
 ): State {
   try {
@@ -117,6 +128,8 @@ function computeIntoState(
         overrides: state.widgetPropOverrides,
         expressionPolicy,
         metaScopeRoots,
+        missingReadsGiveUndefined,
+        maxValuePlaces,
         // Not `state.lang`: a host function and a translation give the language of the
         // translator, also when the form got no language change for it.
         lang: localization.lang,

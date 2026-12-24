@@ -19,8 +19,14 @@ import { type DotPath, type Uid } from '../shared.js';
 import { type DerivedWidget } from '../store/model.js';
 import { isSameComputedValue } from '../store/reducers/utils.js';
 import { type ExpressionPolicy } from '../utils/check-expression.js';
+import {
+  assertBuiltSizeIsLeft,
+  chargeBuiltSize,
+  ComputationTooLargeError,
+} from '../utils/computation-budget.js';
 import { ExpressionRejectedError } from '../utils/justin.js';
 import { forbiddenPathSegmentIssue, get, isPlainObject, set, setOwnKey } from '../utils/object.js';
+import { withinPlaces } from '../utils/value-places.js';
 import { forgetKeptResults, keepResult, keptResultOf, NO_KEPT_RESULT } from './kept-results.js';
 import { scopeOfRow } from './row-scope.js';
 import {
@@ -56,6 +62,15 @@ export type ComputeWidgetsContext = {
    * that a translator returns. Defaults to no name.
    */
   metaScopeRoots?: readonly string[];
+  /**
+   * True gives `undefined` for a read through a missing value in these params. Defaults to false.
+   */
+  missingReadsGiveUndefined?: boolean;
+  /**
+   * The largest number of places of one computed value, see `countPlaces`. A widget with a larger
+   * value gets an error. `undefined` for no limit.
+   */
+  maxValuePlaces?: number;
   /**
    * The language of the translator in this computation. The result of a value that is exactly
    * one `{{ }}` is used again only in the language of its evaluation.
@@ -471,15 +486,17 @@ function validatorsThatApply(
   activeStates: ReadonlySet<string>,
 ): CompiledCandidate[] {
   const applying: CompiledCandidate[] = [];
+  // The parent states of `applying`. A form can have thousands of active states.
+  const replacedStates = new Set<string>();
   for (const candidate of candidates) {
     const { state } = candidate;
-    if (state === undefined || !activeStates.has(state)) {
+    // A child state has more parts than its parent, so it comes first in the candidates.
+    if (state === undefined || !activeStates.has(state) || replacedStates.has(state)) {
       continue;
     }
-    // A child state has more parts than its parent, so it comes first in the candidates.
-    const isReplaced = applying.some((child) => child.state?.startsWith(`${state}:`));
-    if (!isReplaced) {
-      applying.push(candidate);
+    applying.push(candidate);
+    for (let end = state.indexOf(':'); end !== -1; end = state.indexOf(':', end + 1)) {
+      replacedStates.add(state.slice(0, end));
     }
   }
   return applying.length > 0 ? applying : [candidates[candidates.length - 1]];
@@ -620,10 +637,19 @@ function resolveProp(field: CompiledPropField, computation: Computation): unknow
   if (compiled.kind !== 'translation' || !field.translatesNestedConfigs) {
     return value;
   }
-  // A translator can return an array or an object that holds translation configs.
-  const { expressionPolicy, metaScopeRoots } = computation.context;
-  const nested = compileNestedTranslationsOf(value, expressionPolicy, metaScopeRoots);
-  return nested === undefined ? value : translateNested(nested, computation);
+  // A translator can return an array or an object that holds translation configs. Its places are
+  // counted already, so a very long list stops before this copy. The copy is counted too.
+  const { expressionPolicy, metaScopeRoots, missingReadsGiveUndefined, maxValuePlaces } =
+    computation.context;
+  const nested = compileNestedTranslationsOf(
+    value,
+    expressionPolicy,
+    metaScopeRoots,
+    missingReadsGiveUndefined,
+  );
+  return nested === undefined
+    ? value
+    : withinPlaces(translateNested(nested, computation), maxValuePlaces);
 }
 
 /**
@@ -767,19 +793,20 @@ class StringInterpolationError extends Error {
 }
 
 function resolve(value: CompiledValue, computation: Computation): unknown {
+  const { maxValuePlaces } = computation.context;
   switch (value.kind) {
     case 'constant':
       return value.value;
     case 'expression':
       return resultOfWholeValue(value.expression, computation);
     case 'interpolation':
-      return interpolate(value.parts, computation.scope);
+      return withinPlaces(interpolate(value.parts, computation.scope), maxValuePlaces);
     case 'translation':
-      return translate(value, computation);
+      return withinPlaces(translate(value, computation), maxValuePlaces);
     case 'validatorObject':
       return resultOfValidatorObject(value, computation);
     case 'nested':
-      return translateNested(value, computation);
+      return withinPlaces(translateNested(value, computation), maxValuePlaces);
     case 'flag':
       return computation.instance.flags?.[value.flag];
     case 'path':
@@ -819,7 +846,8 @@ function resultOfWholeValue(expression: CompiledExpression, computation: Computa
       return kept;
     }
   }
-  const result = evaluateTemplate(expression, scope);
+  // Before the form keeps the result, so that a kept result is not counted again.
+  const result = withinPlaces(evaluateTemplate(expression, scope), context.maxValuePlaces);
   return keepResult(
     instance.source,
     expression,
@@ -861,9 +889,17 @@ function interpolate(
   scope: ExpressionScope,
 ): string {
   let text = '';
+  // The evaluations count only the text of their results.
+  let charactersOfDefinition = 0;
   for (const part of parts) {
-    text += typeof part === 'string' ? part : evaluateTemplate(part, scope);
+    if (typeof part === 'string') {
+      text += part;
+      charactersOfDefinition += part.length;
+    } else {
+      text += evaluateTemplate(part, scope);
+    }
   }
+  chargeBuiltSize(charactersOfDefinition);
   return text;
 }
 
@@ -883,8 +919,8 @@ function evaluateTemplate<Result>(
 
 /**
  * Runs the evaluation of an expression of a text or of a translation param. A rejected
- * expression keeps its own error and code. Any other error becomes a `StringInterpolationError`
- * with the message that `explain` writes.
+ * expression keeps its own error and code, and so does a computation that passed a limit. Any
+ * other error becomes a `StringInterpolationError` with the message that `explain` writes.
  */
 function evaluateOrExplain<Result>(
   evaluate: () => Result,
@@ -893,7 +929,7 @@ function evaluateOrExplain<Result>(
   try {
     return evaluate();
   } catch (error) {
-    if (error instanceof ExpressionRejectedError) {
+    if (error instanceof ExpressionRejectedError || error instanceof ComputationTooLargeError) {
       throw error;
     }
     throw new StringInterpolationError(explain(errorMessage(error)));
@@ -902,6 +938,7 @@ function evaluateOrExplain<Result>(
 
 function translate(value: CompiledTranslation, computation: Computation): unknown {
   const { config } = value;
+  const { translator, maxValuePlaces } = computation.context;
   let params: I18nParams | undefined = config.params;
   if (value.params !== undefined) {
     // No prototype, so a translator that reads a name that is not a param gets `undefined`.
@@ -911,20 +948,29 @@ function translate(value: CompiledTranslation, computation: Computation): unknow
         resolved,
         param.name,
         'expression' in param
-          ? evaluateOrExplain(
-              () => param.expression.evaluate(computation.scope),
-              (cause) => `Failed to evaluate i18n param '${param.expression.source}': ${cause}`,
+          ? withinPlaces(
+              evaluateOrExplain(
+                () => param.expression.evaluate(computation.scope),
+                (cause) => `Failed to evaluate i18n param '${param.expression.source}': ${cause}`,
+              ),
+              maxValuePlaces,
             )
           : param.value,
       );
     }
     params = resolved as I18nParams;
   }
-  return computation.context.translator.translate(config.key, params, config.default);
+  const translated: unknown = translator.translate(config.key, params, config.default);
+  if (params !== undefined && typeof translated === 'string') {
+    // The translator joins the params with a text of the definition, which can be long.
+    chargeBuiltSize(translated.length);
+  }
+  return translated;
 }
 
 /** Copies the array or the object, with each translation config replaced by its translation. */
 function translateNested(value: CompiledNestedTranslations, computation: Computation): unknown {
+  assertBuiltSizeIsLeft();
   const copy = (Array.isArray(value.source) ? [...value.source] : { ...value.source }) as Record<
     string | number,
     unknown

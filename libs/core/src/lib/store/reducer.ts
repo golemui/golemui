@@ -1,11 +1,16 @@
 import { errorCodes, messageOfThrownValue } from '../errors.js';
+import {
+  type FormStoreOptions,
+  type ResolvedStoreOptions,
+  resolveStoreOptions,
+} from '../form-store-options.js';
 import { type ValidatorFn } from '../form-validator.js';
 import { type I18nTranslator } from '../i18n.js';
 import { isTreeBuiltFor } from '../instances/build-instances.js';
 import { hasWidgetErrorThatBlocksSubmit } from '../instances/errors-of-tree.js';
 import { instancesByUid } from '../instances/instances-by-uid.js';
 import { validatorsOfInput } from '../instances/validators-of-input.js';
-import { expressionRejectionCodeOf } from '../instances/widget-error.js';
+import { expressionErrorCodeOf } from '../instances/widget-error.js';
 import {
   forEachInstance,
   type WidgetInstance,
@@ -15,9 +20,15 @@ import { type DotPath, type ExpressionFunctions, type ValidateOn } from '../shar
 import { assertNever } from '../utils/assert-never.js';
 import { type ExpressionPolicy } from '../utils/check-expression.js';
 import {
+  isComputationStopped,
+  runComputation,
+  runWithOwnBudget,
+} from '../utils/computation-budget.js';
+import {
   calculateValidationVariables,
   hasSameMessages,
   inputPath,
+  isReportedByWidget,
   isSameErrors,
   visibleInputPaths,
 } from '../utils/form.js';
@@ -43,6 +54,7 @@ import {
   injectValidationIssues,
   overrideWidgetProp,
   recalculateWidgetProps,
+  removeIssuesOfApp,
   replaceDefinition,
   setData,
   setFormHealth,
@@ -61,6 +73,7 @@ export const reducer = ({
   functions,
   expressionPolicy = 'warn',
   metaScopeRoots,
+  options = {},
 }: {
   validators: ValidatorFn<any>;
   validateOn: ValidateOn;
@@ -72,6 +85,7 @@ export const reducer = ({
    * list that is not valid gives each `INITIALIZE` an errored form health, and no exception.
    */
   metaScopeRoots?: readonly string[];
+  options?: FormStoreOptions;
 }) => {
   // The list is read one time. Every compile of the form uses these names, also after the host
   // changed its array, because a kept compiled widget was compiled with them. A list that is not
@@ -79,14 +93,22 @@ export const reducer = ({
   const { names: scopeNames, issue: scopeNamesIssue } = readMetaScopeRoots(metaScopeRoots);
   const metaScopeRootsError =
     scopeNamesIssue === undefined ? undefined : configErrorHealth(scopeNamesIssue);
-  const derive = makeDerive(localization, functions, expressionPolicy, scopeNames);
-  const validate = validateAll(validators, localization);
+  const storeOptions = resolveStoreOptions(options, expressionPolicy);
+  const { missingReadsGiveUndefined, computationLimits, injectedIssuesDoNotBlock } = storeOptions;
+  const derive = makeDerive(localization, functions, expressionPolicy, scopeNames, storeOptions);
+  const validateInputs = validateAll(validators, localization);
+  // The texts of a form can use up the budget before the validation. With the same budget, a rule
+  // that is an arrow function would then fail for a correct value.
+  const validate = (state: State): State => runWithOwnBudget(() => validateInputs(state));
   const applyWidgetPropsAgain = recalculateWidgetProps(
     localization,
     functions,
     expressionPolicy,
     scopeNames,
+    storeOptions,
   );
+  const withFormValidity = (state: State): State =>
+    calculateIsFormValid(state, injectedIssuesDoNotBlock);
   const deriveAndKeepEntries = (state: State): State => derive(state, false);
   // Every action that changes the inputs goes through this wrapper. SET_LANGUAGE does not use it.
   const deriveAndValidateAppearingInputs = (
@@ -94,13 +116,14 @@ export const reducer = ({
     deriveState: (state: State) => State = derive,
   ): State => {
     if (state.pendingRowInstances === undefined) {
-      return validateInputsAppearingAfterSubmit(state, deriveState, validate);
+      return validateInputsAppearingAfterSubmit(state, deriveState, validate, withFormValidity);
     }
     const { pendingRowInstances, ...rest } = state;
     const next = validateInputsAppearingAfterSubmit(
       { ...rest, instances: pendingRowInstances },
       deriveState,
       validate,
+      withFormValidity,
     );
     // Keep the published tree on a whole-form failure. The rebased history is still needed
     // by the next derive, including when another row is removed before the form recovers.
@@ -111,7 +134,13 @@ export const reducer = ({
 
   const replaceDefinitionAndDerive = (state: State, action: REPLACE_DEFINITION): State => {
     const keepsHealth = hasHealthThatNewDefinitionKeeps(state);
-    const replacement = replaceDefinition(state, action, expressionPolicy, scopeNames);
+    const replacement = replaceDefinition(
+      state,
+      action,
+      expressionPolicy,
+      scopeNames,
+      missingReadsGiveUndefined,
+    );
     if (replacement.status === 'rejected') {
       const rejectedHealth = replacement.formHealth;
       const rejected =
@@ -150,7 +179,7 @@ export const reducer = ({
     );
   };
 
-  return (state: State, action: Action): State => {
+  const reduce = (state: State, action: Action): State => {
     switch (action.type) {
       case 'INITIALIZE':
         if (metaScopeRootsError !== undefined) {
@@ -159,7 +188,7 @@ export const reducer = ({
           return initializeWithConfigError(state, action, metaScopeRootsError);
         }
         // Decode and compile only. The SET_DATA every binding dispatches next runs the first derive.
-        return initialize(state, action, expressionPolicy, scopeNames);
+        return initialize(state, action, expressionPolicy, scopeNames, missingReadsGiveUndefined);
 
       case 'REPLACE_DEFINITION':
         return replaceDefinitionAndDerive(state, action);
@@ -171,17 +200,23 @@ export const reducer = ({
         return deriveAndValidateAppearingInputs(setMeta(state, action));
 
       case 'SET_WIDGET_DATA':
-        return deriveAndValidateAppearingInputs(setWidgetData(state, action));
+        return deriveAndValidateAppearingInputs(
+          setWidgetData(
+            injectedIssuesDoNotBlock ? removeIssuesOfApp(state, action.payload.path) : state,
+            action,
+          ),
+        );
 
       case 'SET_LANGUAGE': {
         // A language change evaluates no state and no condition, also not one that reads the text
         // of a message. It translates the validation messages, then it resolves the translated
         // props.
         const translated = translateValidationMessages(setLanguage(state, action), validate);
+        // No state and no condition is computed here, so a limit mark of before stays.
         const next = applyWidgetPropsAgain(translated);
         // A translation that throws, or that works again, can change which widgets stop the
         // submit. A failed props pass must not replace a health that only the app can clear.
-        return calculateIsFormValid(
+        return withFormValidity(
           erroredOutsideDerive(translated) ? { ...next, formHealth: translated.formHealth } : next,
         );
       }
@@ -218,8 +253,10 @@ export const reducer = ({
           : next;
       }
 
-      case 'VALIDATE_ALL':
-        return deriveAndValidateAppearingInputs(validate(touchAllInputs(state)));
+      case 'VALIDATE_ALL': {
+        const submitted = injectedIssuesDoNotBlock ? removeIssuesOfApp(state) : state;
+        return deriveAndValidateAppearingInputs(validate(touchAllInputs(submitted)));
+      }
 
       case 'ATTEMPT_VALIDATION': {
         if (!shouldValidate(validateOn, action.payload.reason)) {
@@ -234,8 +271,17 @@ export const reducer = ({
       }
 
       case 'INJECT_VALIDATION_ISSUES': {
-        const injected = injectValidationIssues(state, action);
-        if (!changesMessagesOfVisibleInput(state, action)) {
+        const injected = injectValidationIssues(state, action, injectedIssuesDoNotBlock);
+        if (injected === state) {
+          return state;
+        }
+        const { path } = action.payload;
+        // Only an issue that a widget reported can block here. So the same message changes the
+        // validity when the widget sends it after the app.
+        const changesValidity =
+          injectedIssuesDoNotBlock &&
+          isReportedByWidget(state, path) !== isReportedByWidget(injected, path);
+        if (!changesValidity && !changesMessagesOfVisibleInput(state, action)) {
           // The date and select widgets send `null` at each change of their value. That must not
           // add a derive to the change, and the validity of the form is the same.
           return injected;
@@ -251,6 +297,14 @@ export const reducer = ({
         return assertNever(action);
     }
   };
+
+  return (state: State, action: Action): State =>
+    runComputation(computationLimits, () => {
+      const next = reduce(state, action);
+      // One place for the mark, because a validation can pass a limit too, before the derive or
+      // after it.
+      return isComputationStopped() ? withLimitMark(next, true) : next;
+    });
 };
 
 // -----------------------------------------------------------------------------
@@ -314,7 +368,9 @@ function makeDerive(
   functions: ExpressionFunctions,
   expressionPolicy: ExpressionPolicy,
   metaScopeRoots: readonly string[],
+  storeOptions: ResolvedStoreOptions,
 ) {
+  const { injectedIssuesDoNotBlock } = storeOptions;
   const applyCurrentState = calculateCurrentState(functions, metaScopeRoots);
   const applyWidgetFlags = calculateWidgetFlags(functions, metaScopeRoots);
   const applyWidgetProps = calculateWidgetProps(
@@ -322,6 +378,7 @@ function makeDerive(
     functions,
     expressionPolicy,
     metaScopeRoots,
+    storeOptions,
   );
 
   /**
@@ -329,6 +386,11 @@ function makeDerive(
    */
   return function derive(state: State, dropsEntries = true): State {
     if (erroredOutsideDerive(state)) {
+      return state;
+    }
+    if (isComputationStopped()) {
+      // An action can run the derive two times. When the first one passed a limit of the
+      // computation, the second one could evaluate nothing.
       return state;
     }
     // A failed pass publishes the input state with only the new health, so the result of a
@@ -344,7 +406,7 @@ function makeDerive(
       }
       // The flags read the validation variables, and the variables count only the visible inputs.
       // So a flag that hides an input can change the variables that other flags read.
-      let validationVariables = calculateValidationVariables(next);
+      let validationVariables = calculateValidationVariables(next, injectedIssuesDoNotBlock);
       let variablesChanged = true;
       for (let pass = 0; variablesChanged && pass < MAX_STATES_AND_FLAGS_PASSES; pass++) {
         next = applyCurrentState(next, validationVariables);
@@ -352,8 +414,9 @@ function makeDerive(
           return discardPass(next.formHealth);
         }
         next = applyWidgetFlags(next, validationVariables);
-        const variablesAfterPass = calculateValidationVariables(next);
-        // `$formIsInvalid` is true when `$errors` has a key, so the comparison covers it too.
+        const variablesAfterPass = calculateValidationVariables(next, injectedIssuesDoNotBlock);
+        // No pass changes the messages of a path, so the same `$errors` has the same
+        // `$formIsInvalid`, and the comparison covers it too.
         variablesChanged = !isSameErrors(validationVariables.$errors, variablesAfterPass.$errors);
         validationVariables = variablesAfterPass;
       }
@@ -363,13 +426,15 @@ function makeDerive(
         );
       }
       next = applyWidgetProps(next, validationVariables);
-      return next.formHealth.status === 'ok' ? next : discardPass(next.formHealth);
+      return next.formHealth.status === 'ok'
+        ? withLimitMark(next, false)
+        : discardPass(next.formHealth);
     } catch (err) {
       // The flags walk catches the conditions of each widget, so they do not reach this catch.
       // The defaults, the build of the instances and the validation variables report the flags
       // code here. The next derive computes every derive code again, so only the name of the code
       // is wrong.
-      const code = expressionRejectionCodeOf(err) ?? errorCodes.calculateWidgetFlagsError;
+      const code = expressionErrorCodeOf(err) ?? errorCodes.calculateWidgetFlagsError;
       return discardPass({
         status: 'errored',
         code,
@@ -400,11 +465,16 @@ function validateInputsAppearingAfterSubmit(
   state: State,
   derive: (state: State) => State,
   validate: (state: State) => State,
+  withFormValidity: (state: State) => State,
 ): State {
   const previousInstances = state.instances;
   let next = deriveWithPendingDefinition(state, derive);
   if (next.formHealth.status !== 'ok') {
-    return calculateIsFormValid(next);
+    return withFormValidity(next);
+  }
+
+  if (state.stoppedAtLimit === true && next.touched && !isComputationStopped()) {
+    return withFormValidity(validateAfterLimit(next, derive, validate));
   }
 
   // A definition waits only until a derive computes it, and this derive succeeded.
@@ -417,7 +487,7 @@ function validateInputsAppearingAfterSubmit(
   const hasNewValidation =
     hasNewDefinition && next.touched && hasVisibleInputWithNewValidation(previousInstances, next);
   if (appearing.length === 0 && !hasNewValidation) {
-    return calculateIsFormValid(next);
+    return withFormValidity(next);
   }
 
   if (appearing.length > 0) {
@@ -427,7 +497,33 @@ function validateInputsAppearingAfterSubmit(
     }
     next = { ...next, touchedControls };
   }
-  return calculateIsFormValid(derive(validate(next)));
+  return withFormValidity(derive(validate(next)));
+}
+
+/**
+ * Validates a form again when the computation before it passed a limit and this derive computed
+ * everything. The last validation read the widgets of that computation: an input could have no
+ * computed values yet, or the rule of old data.
+ *
+ * @returns The validated state. It is derived again only when a message changed, because a second
+ *   derive in one action can pass the limit again.
+ */
+function validateAfterLimit(
+  state: State,
+  derive: (state: State) => State,
+  validate: (state: State) => State,
+): State {
+  const { touchedControls } = state;
+  const all = touchAllInputs(state);
+  const validated = validate(
+    state.allControlsValidated
+      ? { ...all, touchedControls: { ...touchedControls, ...all.touchedControls } }
+      : state,
+  );
+  return validated.validatorErrors === state.validatorErrors &&
+    sameValidationResults(state.validations, validated.validations)
+    ? validated
+    : derive(validated);
 }
 
 /**
@@ -717,10 +813,25 @@ function changesMessagesOfVisibleInput(state: State, action: INJECT_VALIDATION_I
   );
 }
 
-function calculateIsFormValid(state: State): State {
+function calculateIsFormValid(state: State, injectedIssuesDoNotBlock: boolean): State {
   const isFormValid =
     !state.definitionHasDuplicateUids &&
     !hasWidgetErrorThatBlocksSubmit(state.instances) &&
-    !calculateValidationVariables(state).$formIsInvalid;
+    !calculateValidationVariables(state, injectedIssuesDoNotBlock).$formIsInvalid;
   return { ...state, isFormValid };
+}
+
+/**
+ * Writes `stoppedAtLimit`. A form that never passes a limit never gets the key, so its state has
+ * the keys of a form without the limits.
+ */
+function withLimitMark(state: State, isStopped: boolean): State {
+  if ((state.stoppedAtLimit === true) === isStopped) {
+    return state;
+  }
+  if (isStopped) {
+    return { ...state, stoppedAtLimit: true };
+  }
+  const { stoppedAtLimit: _removed, ...rest } = state;
+  return rest;
 }

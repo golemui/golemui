@@ -1,4 +1,5 @@
 import { BehaviorSubject, distinctUntilChanged, type Observable } from 'rxjs';
+import { type FormStoreOptions } from './form-store-options.js';
 import { type ValidatorFn } from './form-validator.js';
 import { type I18nTranslator } from './i18n.js';
 import { type ExpressionFunctions, type ValidateOn } from './shared.js';
@@ -20,6 +21,7 @@ export function createFormStore(
   functions: ExpressionFunctions = {},
   expressionPolicy: ExpressionPolicy = 'warn',
   metaScopeRoots?: readonly string[],
+  options?: FormStoreOptions,
 ): FormStore {
   const subject = new BehaviorSubject<State>(createInitialState(localization.lang));
   const state$ = subject.asObservable().pipe(distinctUntilChanged());
@@ -30,6 +32,7 @@ export function createFormStore(
     functions,
     expressionPolicy,
     metaScopeRoots,
+    options,
   });
 
   function baseDispatch(action: Action) {

@@ -61,6 +61,10 @@ export { createWidgetErrorLogger } from './lib/store/widget-error-logger.js';
 export { createWidgetErrorSource, noWidgetErrorSource } from './lib/store/widget-error-source.js';
 export type { WidgetErrorSource } from './lib/store/widget-error-source.js';
 
+// The options of `FormContext.initialize` for a runtime that renders a form as one part of a larger
+// document. No config of a form component has them.
+export type { FormLimits, FormStoreOptions } from './lib/form-store-options.js';
+
 // Helpers of the bindings, of @golemui/gui-angular and of @golemui/gui-validators.
 export { filterTap } from './lib/utils/array.js';
 export { assertNoPropCollisions } from './lib/utils/assert-no-prop-collisions.js';
