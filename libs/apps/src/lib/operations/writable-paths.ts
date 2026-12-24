@@ -4,13 +4,13 @@ import { FORBIDDEN_NAMES } from '../decode/forbidden-names.js';
 /** What an operation does with a path. The `path` of a `test` is the only one with `read`. */
 export type UseOfPath = 'read' | 'write';
 
-/** A place that no operation writes. */
+/** A place that no operation with a path writes. */
 type UnwritablePlace = {
   /** Says if the parts of a path name the place. */
   isAt: (parts: readonly string[]) => boolean;
   /** `true` when a `test` can read the place. */
   isReadable: boolean;
-  /** Says why no operation writes the place, and what to do instead. */
+  /** Says why no path can write the place, and what to do instead. */
   messageOf: (parts: readonly string[]) => string;
 };
 
@@ -35,8 +35,8 @@ function isTopLevelKey(parts: readonly string[], key: string): boolean {
 }
 
 /**
- * Every place that no operation writes. The same list holds for the `from` of a `move` and of a
- * `copy`. A host can depend on each refusal, so never remove a place from this list.
+ * Every place that no operation with a path writes. The same list holds for the `from` of a `move`
+ * and of a `copy`. A host can depend on each refusal, so never remove a place from this list.
  */
 const UNWRITABLE_PLACES: readonly UnwritablePlace[] = [
   {
@@ -71,9 +71,10 @@ const UNWRITABLE_PLACES: readonly UnwritablePlace[] = [
     isAt: isBelowBody,
     isReadable: true,
     messageOf: ([collection, id]) =>
-      'No operation writes, moves or copies a part of a "body", because a wrong position names ' +
-      `another widget. Use the whole "body" of the ${collection === 'pages' ? 'page' : 'dialog'} ` +
-      `${quoteText(id)}.`,
+      'No operation with a path writes, moves or copies a part of a "body", because a wrong ' +
+      'position names another widget. Use "upsertWidget", "removeWidget" or "setProps" with the ' +
+      `name of the widget, or the whole "body" of the ` +
+      `${collection === 'pages' ? 'page' : 'dialog'} ${quoteText(id)}.`,
   },
 ];
 

@@ -105,9 +105,11 @@ describe('decodeOperations', () => {
   it('suggests the right name for a wrong operation and for a wrong key', () => {
     expect(messagesOf([{ op: 'delete' }, { op: 'ad' }, { op: 'test', Path: '' }])).toEqual([
       'Invalid value of "op" on an operation: expected one of "add", "replace", "remove", ' +
-        '"move", "copy", "test", got the string "delete".',
+        '"move", "copy", "test", "upsertWidget", "removeWidget", "setProps", got the string ' +
+        '"delete".',
       'Invalid value of "op" on an operation: expected one of "add", "replace", "remove", ' +
-        '"move", "copy", "test", got the string "ad". Did you mean "add"?',
+        '"move", "copy", "test", "upsertWidget", "removeWidget", "setProps", got the string ' +
+        '"ad". Did you mean "add"?',
       'Unknown key "Path" on operation "test". Allowed keys: op, path, value. ' +
         'Did you mean "path"?',
       'Missing required key "path" on operation "test".',
@@ -173,17 +175,19 @@ describe('decodeOperations', () => {
     ]);
   });
 
-  it('does not list the keys of an operation after the limit', () => {
+  it.each([
+    { op: 'remove', path: '/app/a' },
+    { op: 'upsertWidget', page: 'pages.a', widget: {} },
+    { op: 'removeWidget', page: 'pages.a', uid: 'a' },
+    { op: 'setProps', page: 'pages.a', uid: 'a', props: {} },
+  ])('does not list the keys of a `$op` after the limit', (target) => {
     let listedCount = 0;
-    const operation = new Proxy(
-      { op: 'remove', path: '/app/a' },
-      {
-        ownKeys(target) {
-          listedCount += 1;
-          return Reflect.ownKeys(target);
-        },
+    const operation = new Proxy(target, {
+      ownKeys(object) {
+        listedCount += 1;
+        return Reflect.ownKeys(object);
       },
-    );
+    });
     const largeValue = new Array(MOST_ITEMS_AND_KEYS).fill(0);
 
     expect(decodeOperations([operation]).ok).toBe(true);
@@ -214,6 +218,194 @@ describe('decodeOperations', () => {
 
     expect(faultsOf([{ op: 'add', path: '/app/a', value }])).toEqual([
       ['INVALID_VALUE', `/0/value${'/0'.repeat(98)}`, 0],
+    ]);
+  });
+});
+
+describe('decodeOperations with an operation on a widget', () => {
+  const page = 'pages.customer';
+  const widget = { kind: 'display', type: 'heading', uid: 'title' };
+
+  it('accepts each of the three operations, for a page and for a dialog', () => {
+    const operations = [
+      { op: 'upsertWidget', page, widget },
+      { op: 'upsertWidget', page, widget, parent: 'box', after: 'name' },
+      { op: 'upsertWidget', dialog: 'dialogs.confirm', widget, before: 'name' },
+      { op: 'removeWidget', page, uid: 'title' },
+      { op: 'removeWidget', dialog: 'dialogs.confirm', uid: 'title' },
+      { op: 'setProps', page, uid: 'title', props: { text: 'x', level: null } },
+      { op: 'setProps', dialog: 'dialogs.confirm', uid: 'title', props: {} },
+    ];
+
+    expect(decodeOperations(operations)).toEqual({ ok: true, operations });
+  });
+
+  it('reads the keys of a widget only as JSON, because the validator checks them later', () => {
+    expect(
+      decodeOperations([{ op: 'upsertWidget', page, widget: { kind: 7, other: [null] } }]).ok,
+    ).toBe(true);
+    expect(
+      faultsOf([
+        { op: 'upsertWidget', page, widget: 'title' },
+        { op: 'upsertWidget', page, widget: [widget] },
+        { op: 'upsertWidget', page, widget: { props: { size: Number.NaN } } },
+        { op: 'upsertWidget', page, widget: { props: JSON.parse('{ "__proto__": 1 }') } },
+        { op: 'setProps', page, uid: 'title', props: ['text'] },
+        { op: 'setProps', page, uid: 'title', props: { a: () => 1 } },
+      ]),
+    ).toEqual([
+      ['INVALID_TYPE', '/0/widget', 0],
+      ['INVALID_TYPE', '/1/widget', 1],
+      ['INVALID_TYPE', '/2/widget/props/size', 2],
+      ['FORBIDDEN_KEY', '/3/widget/props/__proto__', 3],
+      ['INVALID_TYPE', '/4/props', 4],
+      ['INVALID_TYPE', '/5/props/a', 5],
+    ]);
+  });
+
+  it('needs exactly one of `page` and `dialog`', () => {
+    const both = { page, dialog: 'dialogs.confirm' };
+
+    expect(
+      faultsOf([
+        { op: 'removeWidget', uid: 'title' },
+        { op: 'removeWidget', uid: 'title', ...both },
+        { op: 'setProps', uid: 'title', props: {}, ...both },
+        { op: 'upsertWidget', widget, page: undefined },
+      ]),
+    ).toEqual([
+      ['MISSING_KEY', '/0', 0],
+      ['INVALID_VALUE', '/1', 1],
+      ['INVALID_VALUE', '/2', 2],
+      ['MISSING_KEY', '/3', 3],
+    ]);
+    expect(
+      messagesOf([
+        { op: 'removeWidget', uid: 'title' },
+        { op: 'removeWidget', uid: 'title', ...both },
+      ]),
+    ).toEqual([
+      'Missing required key "page" or "dialog" on operation "removeWidget".',
+      'Invalid operation at index 1: expected "page" or "dialog", got both keys. Keep one of them.',
+    ]);
+  });
+
+  it.each([
+    { op: 'upsertWidget', widget },
+    { op: 'removeWidget', uid: 'title' },
+    { op: 'setProps', uid: 'title', props: {} },
+  ])('names the operation in the faults of a `$op`', (operation) => {
+    const owner = `operation "${operation.op}"`;
+
+    expect(messagesOf([{ ...operation, color: 'red' }])).toEqual([
+      expect.stringContaining(`Unknown key "color" on ${owner}.`),
+      `Missing required key "page" or "dialog" on ${owner}.`,
+    ]);
+  });
+
+  it('counts a key with the value `undefined` as missing, also beside the other one', () => {
+    const operation = { op: 'removeWidget', page, uid: 'title' };
+
+    expect(decodeOperations([{ ...operation, dialog: undefined }])).toEqual({
+      ok: true,
+      operations: [operation],
+    });
+  });
+
+  it('refuses `after` and `before` together', () => {
+    const operation = { op: 'upsertWidget', page, widget, after: 'a', before: 'b' };
+
+    expect(faultsOf([operation])).toEqual([['INVALID_VALUE', '/0', 0]]);
+    expect(messagesOf([operation])).toEqual([
+      'Invalid operation at index 0: expected "after" or "before", got both keys. Keep one of them.',
+    ]);
+    expect(decodeOperations([{ ...operation, before: undefined }]).ok).toBe(true);
+  });
+
+  it('lists the missing page beside the other faults of the operation', () => {
+    expect(faultsOf([{ op: 'removeWidget' }])).toEqual([
+      ['MISSING_KEY', '/0/uid', 0],
+      ['MISSING_KEY', '/0', 0],
+    ]);
+    expect(faultsOf([{ op: 'upsertWidget', widget, prent: 'x', after: 'a', before: 'b' }])).toEqual(
+      [
+        ['UNKNOWN_KEY', '/0/prent', 0],
+        ['MISSING_KEY', '/0', 0],
+        ['INVALID_VALUE', '/0', 0],
+      ],
+    );
+  });
+
+  it('says how to move a widget, and never suggests to remove it', () => {
+    const [message] = messagesOf([{ op: 'moveWidget', page, uid: 'title', after: 'name' }]);
+
+    expect(faultsOf([{ op: 'moveWidget' }])).toEqual([['INVALID_VALUE', '/0/op', 0]]);
+    expect(message).toContain(
+      'expected one of "add", "replace", "remove", "move", "copy", "test", "upsertWidget", ' +
+        '"removeWidget", "setProps", got the string "moveWidget"',
+    );
+    expect(message).toContain(
+      'To move a widget, send an "upsertWidget" with the whole widget and "after", "before" or ' +
+        '"parent".',
+    );
+    expect(message).not.toContain('Did you mean');
+  });
+
+  it.each(['path', 'name'])('suggests `uid` for the key `%s` of a widget', (key) => {
+    for (const operation of [
+      { op: 'removeWidget', page, uid: 'title', [key]: 'x' },
+      { op: 'setProps', page, uid: 'title', props: {}, [key]: 'x' },
+    ]) {
+      expect(messagesOf([operation])).toEqual([expect.stringContaining('Did you mean "uid"?')]);
+    }
+  });
+
+  it('lists both faults of an operation that has both pairs of keys', () => {
+    const surfaces = { page, dialog: 'dialogs.confirm' };
+    const operation = { op: 'upsertWidget', ...surfaces, widget, after: 'a', before: 'b' };
+
+    expect(faultsOf([operation])).toEqual([
+      ['INVALID_VALUE', '/0', 0],
+      ['INVALID_VALUE', '/0', 0],
+    ]);
+  });
+
+  it('needs the prefix of a page and of a dialog', () => {
+    expect(
+      faultsOf([
+        { op: 'removeWidget', page: 'customer', uid: 'title' },
+        { op: 'removeWidget', page: 'dialogs.confirm', uid: 'title' },
+        { op: 'removeWidget', dialog: 'pages.customer', uid: 'title' },
+        { op: 'removeWidget', page: 7, uid: 'title' },
+      ]),
+    ).toEqual([
+      ['INVALID_REFERENCE', '/0/page', 0],
+      ['INVALID_REFERENCE', '/1/page', 1],
+      ['INVALID_REFERENCE', '/2/dialog', 2],
+      ['INVALID_TYPE', '/3/page', 3],
+    ]);
+    // The document decides if the page exists.
+    expect(decodeOperations([{ op: 'removeWidget', page: 'pages.x', uid: 'a' }]).ok).toBe(true);
+  });
+
+  it('lists each missing key, unknown key and wrong type', () => {
+    expect(
+      faultsOf([
+        { op: 'upsertWidget', page },
+        { op: 'removeWidget', page },
+        { op: 'setProps', page, uid: 'title' },
+        { op: 'setProps', page, uid: 'title', props: {}, label: 'x' },
+        { op: 'removeWidget', page, uid: 7 },
+        { op: 'upsertWidget', page, widget, after: 1, parent: null },
+      ]),
+    ).toEqual([
+      ['MISSING_KEY', '/0/widget', 0],
+      ['MISSING_KEY', '/1/uid', 1],
+      ['MISSING_KEY', '/2/props', 2],
+      ['UNKNOWN_KEY', '/3/label', 3],
+      ['INVALID_TYPE', '/4/uid', 4],
+      ['INVALID_TYPE', '/5/after', 5],
+      ['INVALID_TYPE', '/5/parent', 5],
     ]);
   });
 });

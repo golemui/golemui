@@ -26,7 +26,7 @@ export const validatorIssueCodes = [
   'ORIGIN_NOT_ALLOWED',
 ] as const;
 
-/** The codes that only the validator of a document gives. */
+/** The codes for a whole document. For one page body, the validator does not give them. */
 export const documentIssueCodes = [
   'UNKNOWN_PAGE',
   'UNKNOWN_DIALOG',
@@ -93,7 +93,8 @@ export const appIssueCodes = [
  * an arg of a function with a wrong type. The validator of a document also gives `UNKNOWN_KEY` for
  * a read of a field that never exists, such as `$event.foo`.
  *
- * Only the validator of a document gives these codes.
+ * Only the validator of a document gives these codes. `applyOperations` gives `UNKNOWN_PAGE`,
+ * `UNKNOWN_DIALOG`, `UNKNOWN_WIDGET` and `DUPLICATE_NAME` also for an operation with such a name.
  *
  * - `UNKNOWN_PAGE`, `UNKNOWN_DIALOG`, `UNKNOWN_SOURCE`, `UNKNOWN_HANDLER`: a reference names an
  *   entry that the document does not have. Also an expression that reads such a source or handler,

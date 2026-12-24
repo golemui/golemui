@@ -74,6 +74,7 @@ describe('the entry @golemui/apps/operations', () => {
     expect(Object.keys(operationsApi).sort()).toMatchInlineSnapshot(`
       [
         "applyOperations",
+        "nameWidgets",
       ]
     `);
   });

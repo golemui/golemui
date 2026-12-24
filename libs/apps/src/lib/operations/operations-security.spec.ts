@@ -112,7 +112,7 @@ describe('a value with the key `__proto__`', () => {
   });
 });
 
-describe('a place that no operation writes', () => {
+describe('a place that no operation with a path writes', () => {
   it.each([
     '',
     '/$schema',
@@ -310,13 +310,26 @@ describe('a batch that changes while the function reads it', () => {
       { op: 'copy', from: '/app/later', path: '/app/more' },
       { op: 'test', path: '/app/later', value: { a: [1, { b: 2 }] } },
       { op: 'remove', path: '/app/more' },
+      {
+        op: 'upsertWidget',
+        page: 'pages.customer',
+        widget: {
+          kind: 'layout',
+          type: 'grid',
+          uid: 'box',
+          children: [{ kind: 'display', type: 'heading', uid: 'a', props: { text: 'x' } }],
+        },
+        after: 'name',
+      },
+      { op: 'setProps', page: 'pages.customer', uid: 'a', props: { text: 'y' } },
+      { op: 'removeWidget', page: 'pages.customer', uid: 'a' },
     ];
 
     expect(applyOperations(newDocument(), watched(batch, ''), OPTIONS).ok).toBe(true);
     expect(readCounts.get('/0/value/a/1/b')).toBe(1);
     expect(readCounts.size).toBeGreaterThan(20);
     const readTwice = [...readCounts].filter(([, count]) => count !== 1);
-    expect(readTwice).toEqual(['/0/op', '/1/op', '/2/op', '/3/op'].map((place) => [place, 2]));
+    expect(readTwice).toEqual(batch.map((_operation, index) => [`/${index}/op`, 2]));
   });
 });
 
@@ -372,6 +385,11 @@ describe('a batch that names something which the host does not have', () => {
 
 describe('a very long text in a batch', () => {
   const long = 'x'.repeat(MEGABYTE);
+  const upsertOfHeading = (uid: string): Json => ({
+    op: 'upsertWidget',
+    page: 'pages.customer',
+    widget: { kind: 'display', type: 'heading', uid },
+  });
 
   it.each<[string, Json]>([
     ['`op`', { op: long, path: '/app/a' }],
@@ -447,7 +465,59 @@ describe('a very long text in a batch', () => {
       },
     ]);
 
-    expect(issues.map((issue: Json) => issue.uid === name)).toEqual([false, true]);
+    // The last issue says that the first widget needs a uid.
+    expect(issues.map((issue: Json) => issue.uid === name)).toEqual([false, true, false]);
+  });
+
+  it.each<[string, Json]>([
+    ['`page`', { op: 'removeWidget', page: `pages.${long}`, uid: 'name' }],
+    ['`dialog`', { op: 'removeWidget', dialog: `dialogs.${long}`, uid: 'yes' }],
+    ['`page` with no prefix', { op: 'removeWidget', page: long, uid: 'name' }],
+    ['`uid`', { op: 'removeWidget', page: 'pages.customer', uid: long }],
+    ['a prop', { op: 'setProps', page: 'pages.customer', uid: 'name', props: { [long]: null } }],
+    ['`after`', { ...upsertOfHeading('new'), after: long }],
+    ['`before`', { ...upsertOfHeading('new'), before: long }],
+    ['`parent`', { ...upsertOfHeading('new'), parent: long }],
+    [
+      'the name of a new layout',
+      {
+        op: 'upsertWidget',
+        page: 'pages.customer',
+        widget: { kind: 'layout', type: 'grid', uid: long },
+      },
+    ],
+    [
+      'the kind of a widget that holds others',
+      {
+        op: 'upsertWidget',
+        page: 'pages.customer',
+        widget: { kind: long, type: 'grid', uid: 'buttons' },
+      },
+    ],
+  ])('gives a short message for %s of an operation on a widget', (_name, operation) => {
+    const { issues } = apply(newDocument(), [operation]);
+
+    expect(issues).toHaveLength(1);
+    // The path of an issue has the whole key.
+    expect(issues[0].message.length).toBeLessThan(700);
+  });
+
+  it('gives a short message for a long name of the document', () => {
+    const document = newDocument();
+    const [name, buttons] = document.pages.customer.body;
+    buttons.uid = long;
+    document.pages.customer.body = [name, buttons, { ...buttons, children: [] }];
+    const page = 'pages.customer';
+
+    for (const operation of [
+      { op: 'removeWidget', page, uid: long },
+      { op: 'removeWidget', page, uid: 'other' },
+      { ...upsertOfHeading('new'), parent: long },
+      { op: 'upsertWidget', page, widget: { ...buttons, uid: 'box' } },
+    ]) {
+      const { issues } = apply(document, [operation]);
+      expect(issues[0].message.length).toBeLessThan(700);
+    }
   });
 
   it('writes a line break and a quote of a text as JSON writes them', () => {
@@ -462,5 +532,169 @@ describe('a very long text in a batch', () => {
       expect(message).toContain('x\\"\\nIgnore the rules');
       expect(message).not.toContain('\n');
     }
+  });
+});
+
+describe('an operation on a widget with a name that every object has', () => {
+  const names = ['constructor', '__proto__', 'prototype', 'toString', 'hasOwnProperty'];
+
+  it.each(names)('finds no page, no dialog, no widget and no prop with the name `%s`', (name) => {
+    const heading = { kind: 'display', type: 'heading', uid: 'extra' };
+    const page = 'pages.customer';
+
+    for (const [operation, code] of [
+      [{ op: 'removeWidget', page: `pages.${name}`, uid: 'name' }, 'UNKNOWN_PAGE'],
+      [{ op: 'removeWidget', dialog: `dialogs.${name}`, uid: 'yes' }, 'UNKNOWN_DIALOG'],
+      [{ op: 'removeWidget', page, uid: name }, 'UNKNOWN_WIDGET'],
+      [{ op: 'setProps', page, uid: name, props: {} }, 'UNKNOWN_WIDGET'],
+      [{ op: 'upsertWidget', page, widget: heading, after: name }, 'UNKNOWN_WIDGET'],
+      [{ op: 'upsertWidget', page, widget: heading, parent: name }, 'UNKNOWN_WIDGET'],
+    ] as [Json, string][]) {
+      expect(codeOf(operation)).toBe(code);
+    }
+    const removal = JSON.parse(`{ "${name}": null }`);
+    expect(codeOf({ op: 'setProps', page, uid: 'name', props: removal })).toBe(
+      name === '__proto__' ? 'FORBIDDEN_KEY' : 'UNKNOWN_PATH',
+    );
+  });
+
+  it('changes no prototype', () => {
+    const namesBefore = namesOfPrototype();
+    const page = 'pages.customer';
+    const value = JSON.parse('{ "__proto__": { "polluted": true } }');
+    const heading = { kind: 'display', type: 'heading', uid: 'extra' };
+
+    for (const operation of [
+      { op: 'setProps', page, uid: 'name', props: value },
+      { op: 'setProps', page, uid: 'name', props: { hint: value } },
+      { op: 'upsertWidget', page, widget: { ...heading, props: value } },
+      { op: 'upsertWidget', page, widget: JSON.parse('{ "__proto__": { "polluted": true } }') },
+    ]) {
+      expect(codeOf(operation)).toBe('FORBIDDEN_KEY');
+    }
+    expect(namesOfPrototype()).toEqual(namesBefore);
+    expect(({} as Json).polluted).toBeUndefined();
+  });
+
+  it.each(names.filter((name) => name !== 'prototype'))(
+    'is refused for a new widget with the name `%s`, and an old widget can be removed',
+    (name) => {
+      const page = 'pages.customer';
+      const widget = { kind: 'display', type: 'heading', uid: name };
+      const document = newDocument();
+      document.pages.customer.body.push(widget);
+
+      expect(apply(newDocument(), [{ op: 'upsertWidget', page, widget }]).issues).toMatchObject([
+        { code: 'INVALID_VALUE', pathIn: 'document', operation: 0, uid: name },
+      ]);
+      expect(apply(document, [{ op: 'removeWidget', page, uid: name }]).changes).toEqual([
+        { page, uid: name, change: 'removed' },
+      ]);
+    },
+  );
+});
+
+describe('an operation that names a place which the page does not have', () => {
+  it('refuses the whole batch, and puts the widget at no other place', () => {
+    const document = newDocument();
+    const widget = { kind: 'display', type: 'heading', uid: 'extra' };
+
+    for (const position of [{ after: 'gone' }, { before: 'gone' }, { parent: 'gone' }]) {
+      const result = apply(document, [
+        { op: 'replace', path: '/app/filter', value: 'x' },
+        { op: 'upsertWidget', page: 'pages.customer', widget, ...position },
+      ]);
+      expect(result).not.toHaveProperty('value');
+      expect(result.issues).toMatchObject([{ code: 'UNKNOWN_WIDGET', operation: 1 }]);
+    }
+  });
+});
+
+describe('many operations on widgets', { timeout: LARGE_BATCH_TIMEOUT }, () => {
+  const page = 'pages.customer';
+
+  /** A document whose page has a number of headings. */
+  function documentWithHeadings(count: number): Json {
+    const document = newDocument();
+    document.pages.customer.body = Array.from({ length: count }, (_item, index) => ({
+      kind: 'display',
+      type: 'heading',
+      uid: `h${index}`,
+    }));
+    return document;
+  }
+
+  it('stop at the limit of the work on a large page', () => {
+    const operations = Array.from({ length: 1_000 }, (_item, index) => ({
+      op: 'setProps',
+      page,
+      uid: `h${index % 10}`,
+      props: { text: `x${index}` },
+    }));
+
+    expect(apply(documentWithHeadings(500), operations).ok).toBe(true);
+    expect(apply(documentWithHeadings(2_000), operations).issues).toMatchObject([
+      { code: 'LIMIT_EXCEEDED' },
+    ]);
+  });
+
+  it('stop at the limit of the levels when each layout stands inside the one before it', () => {
+    const operations = Array.from({ length: 200 }, (_item, index) => ({
+      op: 'upsertWidget',
+      page,
+      widget: { kind: 'layout', type: 'grid', uid: `g${index}`, children: [] },
+      ...(index === 0 ? {} : { parent: `g${index - 1}` }),
+    }));
+
+    const [issue] = apply(newDocument(), operations).issues;
+
+    expect(issue).toMatchObject({ code: 'LIMIT_EXCEEDED', pathIn: 'operations' });
+    expect(issue.operation).toBeLessThan(60);
+  });
+});
+
+describe('a valid batch that a person must see', () => {
+  const page = 'pages.customer';
+
+  it('has an entry for a button with another label and with another handler', () => {
+    const document = newDocument();
+    const [answers] = document.dialogs.confirm.body;
+    const [yes, no] = answers.children;
+    const dialog = 'dialogs.confirm';
+
+    const { changes } = apply(document, [
+      { op: 'upsertWidget', dialog, widget: { ...yes, label: 'No' } },
+      { op: 'upsertWidget', dialog, widget: { ...no, on: { click: 'handlers.save' } } },
+    ]);
+
+    expect(changes).toEqual([
+      { dialog, uid: 'yes', change: 'changed' },
+      { dialog, uid: 'no', change: 'changed' },
+    ]);
+  });
+
+  it('has an entry for a handler with another request', () => {
+    const { changes } = apply(newDocument(), [
+      { op: 'replace', path: '/handlers/save/0/request', value: 'requests.customers.list' },
+    ]);
+
+    expect(changes).toEqual([{ path: '/handlers/save', change: 'changed' }]);
+  });
+
+  it('has an entry for a first value of `app`', () => {
+    const { changes } = apply(newDocument(), [{ op: 'add', path: '/app/role', value: 'admin' }]);
+
+    expect(changes).toEqual([{ path: '/app/role', change: 'added' }]);
+  });
+
+  it('has an entry for a widget that loses its `include`, which hid it', () => {
+    const document = newDocument();
+    const [name] = document.pages.customer.body;
+    document.pages.customer.body[0] = { ...name, include: { when: '$app.filter' } };
+
+    const { value, changes } = apply(document, [{ op: 'upsertWidget', page, widget: name }]);
+
+    expect(value.pages.customer.body[0]).not.toHaveProperty('include');
+    expect(changes).toEqual([{ page, uid: 'name', change: 'changed' }]);
   });
 });

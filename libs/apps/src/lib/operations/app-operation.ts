@@ -1,4 +1,13 @@
+import type {
+  AppActionWidget,
+  AppDisplayWidget,
+  AppInputWidget,
+  AppPropValue,
+  AppWidget,
+  AppWidgetBase,
+} from '../format/app-widget.js';
 import type { JsonValue } from '../format/json-value.js';
+import type { DialogReference, PageReference } from '../format/references.js';
 
 /**
  * One of the six operations of JSON Patch (RFC 6902).
@@ -38,5 +47,72 @@ export type AppPatchOperation =
   | { op: 'copy'; from: string; path: string }
   | { op: 'test'; path: string; value: JsonValue };
 
+/**
+ * The page or the dialog of a widget. An operation on a widget and the entry of a widget in the
+ * changes have exactly one of the two keys.
+ */
+export type SurfaceOfWidget =
+  | { page: PageReference; dialog?: never }
+  | { dialog: DialogReference; page?: never };
+
+/**
+ * The widget of an `upsertWidget`. A layout can leave out `children`: an existing layout then keeps
+ * the widgets inside it. A new layout needs the key. A display, an action and a layout need a
+ * `uid`. The type does not check it, so that it accepts each `AppWidget`.
+ */
+export type AppWidgetToWrite =
+  | AppInputWidget
+  | AppActionWidget
+  | AppDisplayWidget
+  | (AppWidgetBase & { kind: 'layout'; children?: AppWidget[] });
+
+/**
+ * An operation on one widget of a page or of a dialog. It finds that widget by its name, never by a
+ * position in a list.
+ * The name of a widget is its `uid`, and the name of an input with no `uid` is its `path`.
+ *
+ * - `upsertWidget` puts a widget into the page. A new widget goes after the widget `after`, before
+ *   the widget `before`, to the end of the layout `parent`, or to the end of the body. With
+ *   `parent` and a sibling, the sibling is a child of `parent`. When the page has a widget with
+ *   the name, the operation replaces that widget at its place, or it moves it to the position that
+ *   it names.
+ *   Each key that the operation does not send is removed, with two exceptions: an existing layout
+ *   keeps its `children`, and an existing repeater keeps the `template` in its `props`.
+ *   An input with a new, a changed or a missing `uid` is a new widget, and so is an input with no
+ *   `uid` and another `path`. The old one stays.
+ * - `removeWidget` removes a widget with everything inside it.
+ * - `setProps` writes the given props and keeps the other ones. `null` removes a prop that
+ *   the widget has. It writes no other key of the widget, such as `label`.
+ *
+ * Each display, action and layout widget that an operation brings has a `uid`.
+ *
+ * @example
+ * const operation: AppWidgetOperation = {
+ *   op: 'upsertWidget',
+ *   page: 'pages.customer',
+ *   widget: { kind: 'input', type: 'textinput', path: 'vat', label: 'Company VAT' },
+ *   after: 'name',
+ * };
+ */
+export type AppWidgetOperation = SurfaceOfWidget &
+  (
+    | {
+        op: 'upsertWidget';
+        widget: AppWidgetToWrite;
+        parent?: string;
+        after?: string;
+        before?: never;
+      }
+    | {
+        op: 'upsertWidget';
+        widget: AppWidgetToWrite;
+        parent?: string;
+        before?: string;
+        after?: never;
+      }
+    | { op: 'removeWidget'; uid: string }
+    | { op: 'setProps'; uid: string; props: { [name: string]: AppPropValue | null } }
+  );
+
 /** One operation of a batch that changes an app document. */
-export type AppOperation = AppPatchOperation;
+export type AppOperation = AppPatchOperation | AppWidgetOperation;
