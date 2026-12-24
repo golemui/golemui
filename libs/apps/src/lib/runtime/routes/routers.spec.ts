@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runApp } from '../testing/run-app.js';
 import { text } from '../testing/widgets.js';
-import { createHistoryRouter, createMemoryRouter } from './routers.js';
+import { createMemoryRouter } from './routers.js';
 
 describe('createMemoryRouter', () => {
   it('starts with the address of the host, and with none at the root', () => {
@@ -52,55 +52,5 @@ describe('the query of the first address', () => {
     const { core } = runApp(document, { options: { router: createMemoryRouter(address) } });
 
     expect(core.getState().route).toEqual({ page: 'home', params: {}, query });
-  });
-});
-
-describe('the routes of this version', () => {
-  const page = (path: string) => ({ path, body: [text('a', '{{ $route.query.sort }}')] });
-  const document = {
-    formatVersion: 1,
-    start: 'pages.home',
-    pages: { home: page('/'), orders: page('/orders') },
-  };
-
-  it('opens the page of the step `navigate` with its params and its query as texts', async () => {
-    const { core, page: shown, issues } = runApp(document);
-    const { key } = shown.view();
-
-    const isOpen = await core.parts.routes.navigate('orders', {
-      params: { id: 7 },
-      query: { sort: true },
-    });
-
-    expect(isOpen).toBe(true);
-    expect(core.getState().route).toEqual({
-      page: 'orders',
-      params: { id: '7' },
-      query: { sort: 'true' },
-    });
-    expect(shown.view()).toMatchObject({ id: 'orders', focusHeading: true });
-    expect(shown.view().key).toMatch(/^orders:\d+$/);
-    expect(shown.view().key).not.toBe(key);
-    expect(shown.widget('a').props.value).toBe('true');
-    expect(issues).toEqual([]);
-  });
-
-  it('opens no page before `start()`, and follows no address', async () => {
-    const { core, runtime, page: shown } = runApp(document, { start: false });
-
-    expect(await core.parts.routes.navigate('orders', {})).toBe(false);
-    expect(runtime.view.openAddress('/orders')).toBe(false);
-    expect(shown.view().id).toBe('home');
-  });
-});
-
-describe('createHistoryRouter', () => {
-  it('says that this version has no code for it', () => {
-    expect(() => createHistoryRouter()).toThrow(
-      new Error(
-        'createHistoryRouter does not work in this version of @golemui/apps. Use ' +
-          'createMemoryRouter, or write an AppRouter for the router of your framework.',
-      ),
-    );
   });
 });

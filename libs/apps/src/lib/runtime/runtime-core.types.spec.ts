@@ -1,6 +1,6 @@
 import { copyOnWriteSet } from '@golemui/core/internals';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
-import type { AppDraftLeave, HandlerStep, TemplateValue } from '../../index.js';
+import type { AppDocument, AppDraftLeave, HandlerStep, TemplateValue } from '../../index.js';
 import type { JsonObject, JsonValue } from '../format/json-value.js';
 import type { AppHostEvent } from './app-host-event.js';
 import type { PartFactories } from './create-app-runtime.js';
@@ -9,8 +9,14 @@ import { handlersApp } from './fixtures/handlers-app.js';
 import { routesApp } from './fixtures/routes-app.js';
 import { sourcesApp } from './fixtures/sources-app.js';
 import { jsonCopyOf } from './json-copy.js';
-import { createRoutes } from './routes/create-routes.js';
-import type { Cause, OpenDialog, RuntimeCore, SourceState, StepFailure } from './runtime-core.js';
+import type {
+  Cause,
+  OpenDialog,
+  RouteState,
+  RuntimeCore,
+  SourceState,
+  StepFailure,
+} from './runtime-core.js';
 import type { Surface } from './surface/surface.js';
 import { refusal, runApp } from './testing/run-app.js';
 
@@ -27,6 +33,10 @@ function jsonOf(value: unknown): JsonValue {
 function jsonObjectOf(value: unknown): JsonObject {
   const copy = jsonOf(value);
   return typeof copy === 'object' && copy !== null && !Array.isArray(copy) ? copy : {};
+}
+
+function textsOf(values: JsonObject): { [name: string]: string } {
+  return Object.fromEntries(Object.entries(values).map(([name, value]) => [name, String(value)]));
 }
 
 function isStepFailure(reason: unknown): reason is StepFailure {
@@ -243,7 +253,6 @@ const dialogs: PartFactories['dialogs'] = (core) => {
 };
 
 const routes: PartFactories['routes'] = (core) => {
-  const part = createRoutes(core);
   let endListener: (() => void) | undefined;
   let waiting: (() => void) | undefined;
 
@@ -253,16 +262,30 @@ const routes: PartFactories['routes'] = (core) => {
     return { surface: core.surface(page.key), leave: document.pages[page.id].draft?.leave };
   }
 
+  function show(route: RouteState): void {
+    const page = { key: core.newSurfaceKey(route.page), id: route.page };
+    core.update((state) => ({ ...state, route, page }));
+  }
+
+  /** Finds a page by its complete path. */
+  function pageOfAddress(document: AppDocument): RouteState {
+    const address = core.options.router?.location();
+    const found = Object.keys(document.pages).find((id) => document.pages[id].path === address);
+    return { page: found ?? idOf(document.start), params: {}, query: {} };
+  }
+
   return {
-    ...part,
+    first: pageOfAddress,
     start() {
-      endListener = core.options.router?.subscribe(() => {
-        const state = core.getState();
-        core.update((current) => ({ ...current, route: part.first(state.document) }));
-      });
+      endListener = core.options.router?.subscribe(() =>
+        show(pageOfAddress(core.getState().document)),
+      );
     },
     stop: () => endListener?.(),
-    async navigate(pageId, options) {
+    formsChanged: () => undefined,
+    openAddress: () => false,
+    hrefOf: (address) => address,
+    async navigate(pageId, { params = {}, query = {} }) {
       const { surface, leave } = draftNow();
       if (leave === 'confirm' && surface?.hasUnsavedChanges() === true) {
         core.update((state) => ({ ...state, leaveQuestion: { page: state.page.id } }));
@@ -270,7 +293,8 @@ const routes: PartFactories['routes'] = (core) => {
           waiting = resolve;
         });
       }
-      return part.navigate(pageId, options);
+      show({ page: pageId, params: textsOf(params), query: textsOf(query) });
+      return true;
     },
     answerLeave() {
       core.update((state) => ({ ...state, leaveQuestion: null }));

@@ -50,4 +50,6 @@ export type Routes = {
    * @param data - The data of the page that the run read.
    */
   requestSucceeded(surface: Surface, requestId: string, data: JsonObject): void;
+  /** Something changed in the app or in a form. The part looks if the page has unsaved changes. */
+  formsChanged(): void;
 };
