@@ -46,6 +46,18 @@ export type Surface = {
    */
   data(): JsonObject;
   /**
+   * Replaces each secret value by `'[redacted]'`. Only the args of a request, `onSubmit` and
+   * `getData()` get the values of `data()` as they are.
+   *
+   * @param data - What `data()` gave.
+   * @returns A copy, or the same object when no input of the page is secret.
+   */
+  redacted(data: JsonObject): JsonObject;
+  /** `true` for the path of an input whose value is secret or has a secret value inside. */
+  hasSecretAt(path: string): boolean;
+  /** `true` when a value for the path has `'[redacted]'` in the place of a secret value. */
+  writesRedactedText(path: string, value: JsonValue): boolean;
+  /**
    * Writes the data of the source of a draft. The first call gives the start values. A later call
    * keeps the text in each input that the user changed.
    *

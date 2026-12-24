@@ -176,23 +176,20 @@ function knownPlaceOf(value: unknown, keys: readonly string[], schema: unknown):
 /**
  * Writes the message for args that are no JSON, such as a form with a `File`.
  *
- * @param faults - The places that `jsonCopyOf` found, or none when a getter threw.
+ * @param faults - The places that `jsonCopyOf` found.
  * @param args - The computed args.
  * @param schema - The key `args` of the request.
  * @returns Sentences with the name of each such arg and the place inside it. The place stops before
  * a key that the schema does not name, because a user or a server can have written this key.
  * @example
  * messageOfNoJson([{ path: '/size', found: 'the number NaN' }], { size: Number.NaN }, undefined);
- * // 'The args are no JSON: "size" has the number NaN. The complete places are in the console.'
+ * // 'The args are no JSON: "size" has the number NaN.'
  */
 export function messageOfNoJson(
   faults: Extract<JsonCopy, { ok: false }>['faults'],
   args: { readonly [name: string]: unknown },
   schema: object | undefined,
 ): string {
-  if (faults.length === 0) {
-    return 'The args cannot be read. The cause is in the console.';
-  }
   const words = faults.map(({ path, found }) => {
     const [name, ...keys] = partsOfPointer(path);
     if (name === undefined) {
@@ -205,8 +202,5 @@ export function messageOfNoJson(
   const advice = hasFile
     ? ' A widget with a file must upload it, and its value must be the address or the id of the file.'
     : '';
-  return (
-    `The args are no JSON: ${firstFaults(words).join(', ')}. ` +
-    `The complete places are in the console.${advice}`
-  );
+  return `The args are no JSON: ${firstFaults(words).join(', ')}.${advice}`;
 }

@@ -3,6 +3,7 @@ import { getFormEventRow, instancesByUid } from '@golemui/core/internals';
 import { childPointer } from '../../decode/json-pointer.js';
 import type { DialogReference, PageReference } from '../../format/references.js';
 import type { AppRuntimeIssue, AppRuntimeIssueCode, AppWidgetError } from '../app-runtime-issue.js';
+import { WHERE_CAUSE_IS } from '../secrets/cause-of-expression.js';
 
 /** The page or dialog of an issue. One page body has none of the two keys. */
 export type IssuePlace = { readonly page?: PageReference; readonly dialog?: DialogReference };
@@ -29,6 +30,13 @@ const FAULTS: { readonly [code: number]: string } = {
     'the expressions of the page need too much work, and the page did not reach this widget',
   [errorCodes.validationError]: 'the validator throws',
 };
+
+/** Core writes the cause of these codes for each host, because it has no value of the page. */
+const CAUSE_IS_IN_CONSOLE: readonly number[] = [
+  errorCodes.expressionRejectedError,
+  errorCodes.valueTooLargeError,
+  errorCodes.computationTooLargeError,
+];
 
 const CODES: { readonly [code: number]: AppRuntimeIssueCode } = {
   [errorCodes.valueTooLargeError]: 'VALUE_TOO_LARGE',
@@ -61,25 +69,39 @@ export function nameWithoutRows(uid: string, rowIndexes: readonly number[]): str
   return suffix !== '' && uid.endsWith(suffix) ? uid.slice(0, -suffix.length) : uid;
 }
 
+/**
+ * Gives the key `path` of an issue about a widget.
+ *
+ * @param name - The name of the widget, with no row index.
+ * @param context - The page or dialog.
+ * @returns An object with the JSON Pointer of the widget. It is empty for an unknown widget.
+ */
+export function pointerOfWidget(
+  name: string,
+  { pointer, pointers }: Pick<ErrorContext, 'pointer' | 'pointers'>,
+): { path?: string } {
+  const widgetPointer = pointers.get(name);
+  return widgetPointer === undefined ? {} : { path: `${pointer}${widgetPointer}` };
+}
+
 function widgetErrorEntry(
   uid: string,
   { code, field }: WidgetError,
   state: State,
-  { place, pointer, pointers }: ErrorContext,
+  context: ErrorContext,
 ): AppWidgetError {
   const row = getFormEventRow(state, uid);
   const name = nameWithoutRows(uid, row?.indexes ?? []);
-  const widgetPointer = pointers.get(name);
   const words = field === undefined ? '' : ` in "${field}"`;
   return {
     code: CODES[code] ?? 'WIDGET_ERROR',
     severity: 'error',
     message:
-      `The widget "${name}"${wordsForPlace(place)} has an error${words}: ` +
-      `${FAULTS[code] ?? 'the value cannot be computed'}. The form component writes the cause to ` +
-      'the console.',
-    ...(widgetPointer === undefined ? {} : { path: `${pointer}${widgetPointer}` }),
-    ...place,
+      `The widget "${name}"${wordsForPlace(context.place)} has an error${words}: ` +
+      `${FAULTS[code] ?? 'the value cannot be computed'}. ` +
+      `${CAUSE_IS_IN_CONSOLE.includes(code) ? 'The form component writes the cause to the console.' : WHERE_CAUSE_IS}`,
+    ...pointerOfWidget(name, context),
+    ...context.place,
     uid: name,
     ...(row === undefined ? {} : { row }),
   };

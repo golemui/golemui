@@ -1,7 +1,12 @@
 import type { FormEventRow } from '@golemui/core';
 import type { AppHostEvent } from '../../app-host-event.js';
 import { isGoneRow } from '../../surface/followed-rows.js';
-import { type HandlerStart, referenceOf, type StepEvent } from '../handler-start.js';
+import {
+  eventWithNoSecret,
+  type HandlerStart,
+  referenceOf,
+  type StepEvent,
+} from '../handler-start.js';
 import { plainCopyOf } from '../plain-copy.js';
 import type { RunPlace } from '../run-place.js';
 import { DONE, type Effect } from './step-work.js';
@@ -27,20 +32,22 @@ function indexesOf(row: FormEventRow, { path }: FormEventRow): number[] {
 }
 
 /**
- * Gives the data of now with the row at its place of now. When the page or the row is gone, both
- * are the ones of the event, because an index of the event says nothing about newer data.
+ * Gives the data of now with no secret value, and the row at its place of now. When the page or the
+ * row is gone, both are the ones of the event, because an index of the event says nothing about
+ * newer data.
  */
 function dataAndRow(
-  { event, row }: HandlerStart,
+  start: HandlerStart,
   place: RunPlace,
 ): Pick<StepEvent, 'data' | 'row' | 'widget'> {
+  const { event, row } = start;
   const form = place.form();
   const rowNow = row?.now();
   if (form === undefined || (rowNow !== undefined && isGoneRow(rowNow))) {
-    return event;
+    return eventWithNoSecret(start);
   }
   const { widget } = event;
-  const data = form.data();
+  const data = form.redacted(form.data());
   if (rowNow === undefined || event.row === undefined) {
     return { data, widget };
   }

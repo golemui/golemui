@@ -1,8 +1,10 @@
 import { isPlainObject, quoteText } from '../../../decode/describe-value.js';
 import type { JsonObject } from '../../../format/json-value.js';
 import type { RuntimeCore } from '../../runtime-core.js';
+import { shapeOfSurface } from '../../compile/surface-shape.js';
+import { secretPlacesOf, writesRedactedText } from '../../secrets/secret-places.js';
 import { idOfReference } from '../../state/app-scope.js';
-import { jsonOf, stepFailed } from '../step-failure.js';
+import { jsonOf, redactedTextFailed, stepFailed } from '../step-failure.js';
 import {
   afterCall,
   computedMap,
@@ -65,14 +67,21 @@ export const navigate: Effect<'navigate'> = async (step, work) => {
   return DONE;
 };
 
-function firstDataOf(data: unknown): JsonObject | undefined {
+function firstDataOf(data: unknown, core: RuntimeCore, dialogId: string): JsonObject | undefined {
   if (data === undefined || data === null) {
     return undefined;
   }
   if (!isPlainObject(data)) {
     throw stepFailed('The first data of a dialog must be an object.');
   }
-  return jsonOf(data) as JsonObject;
+  const firstData = jsonOf(data) as JsonObject;
+  const { dialogs = {} } = core.getState().document;
+  const { body = [] } = Object.hasOwn(dialogs, dialogId) ? dialogs[dialogId] : {};
+  const places = secretPlacesOf(shapeOfSurface(body, core.options.catalog).data);
+  if (writesRedactedText(places, firstData)) {
+    throw redactedTextFailed();
+  }
+  return firstData;
 }
 
 /**
@@ -98,10 +107,12 @@ export const openDialog: Effect<'openDialog'> = async (step, work) => {
     return { skipped };
   }
   const context = computedMap(step.context ?? {}, work);
-  const data = step.data === undefined ? undefined : firstDataOf(compute(step.data));
+  const dialogId = idOfReference(step.dialog);
+  const data =
+    step.data === undefined ? undefined : firstDataOf(compute(step.data), core, dialogId);
   work.countOpening();
   const keyBefore = nextDialogKey(core);
-  const answer = core.parts.dialogs.open(idOfReference(step.dialog), place.opener(), {
+  const answer = core.parts.dialogs.open(dialogId, place.opener(), {
     context,
     ...(data === undefined ? {} : { data }),
   });

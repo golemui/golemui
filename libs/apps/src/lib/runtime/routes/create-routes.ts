@@ -176,11 +176,26 @@ export function createRoutes(core: RuntimeCore): Routes {
     });
   }
 
-  function follow(): void {
+  /**
+   * Shows the page of the address.
+   *
+   * @param isOfApp - `false` for a change that the app did not ask for, such as "back".
+   */
+  function follow(isOfApp: boolean): void {
     const address = locationNow();
-    if (address !== undefined) {
-      show(find(address));
+    if (address === undefined) {
+      return;
     }
+    const route = find(address);
+    if (!isSameRoute(route, core.getState().route)) {
+      if (isOfApp) {
+        // A router can need time, and then a dialog that closes here is not closed by a person.
+        core.noteChange();
+      } else {
+        core.parts.handlers.noteUserAction();
+      }
+    }
+    show(route);
   }
 
   /** The router forgot the navigation that asked, so the answer of the user would do nothing. */
@@ -191,9 +206,10 @@ export function createRoutes(core: RuntimeCore): Routes {
   }
 
   function followRouter(): void {
+    const isOfApp = isPushing || openNavigation !== undefined;
     routerCalls += 1;
     openNavigation = undefined;
-    follow();
+    follow(isOfApp);
     endQuestionOfRouter();
   }
 
@@ -245,7 +261,7 @@ export function createRoutes(core: RuntimeCore): Routes {
       return true;
     }
     // The router can have opened another address.
-    follow();
+    follow(true);
     return locationNow() !== before;
   }
 
@@ -267,7 +283,7 @@ export function createRoutes(core: RuntimeCore): Routes {
     if (isAtEnd !== true || !core.isStarted()) {
       return false;
     }
-    follow();
+    follow(true);
     return locationNow() !== before;
   }
 
@@ -389,7 +405,7 @@ export function createRoutes(core: RuntimeCore): Routes {
           ends.push(router.onBeforeLeave(checkLeave));
         }
       });
-      follow();
+      follow(true);
     },
     stop() {
       question.end(false);

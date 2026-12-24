@@ -38,15 +38,22 @@ export type SharedRuntimeOptions = {
   /** The widget types that the document can use. With no list it can use the whole catalog. */
   allowedWidgets?: readonly string[];
   /**
-   * The origins that the address of an image can name, such as `https://cdn.example.com`. An address
-   * with no scheme and no server, such as `/photo.png`, and a `data:` address of an image are always
-   * accepted. A complete address of the own server needs its origin in the list. With no list, the
-   * creation refuses each other address. `'any'` accepts each address.
+   * The servers from which a page can load an image. A browser sends the complete address to the
+   * server with no click, so an address with `{{ $form.card }}` sends the typed value.
    *
-   * This version checks only the image address of a prop or of a first value that the document
-   * writes. It does not check an address that an expression computes, an image inside a Markdown
-   * text or the `href` of a link. Each of them can send a value of the form to another server. The
-   * header `Content-Security-Policy` with `img-src` stops such an image, but not a link.
+   * - With no list, only an address of the own server, such as `/photo.png`, and a `data:` address
+   *   of an image are accepted.
+   * - A list of origins, such as `['https://cdn.example.com']`, also accepts these servers. Each of
+   *   them gets the complete address. A complete address of the own server needs its origin here.
+   * - `'any'` accepts each server and checks no address.
+   *
+   * The creation refuses a document that writes another address. When an expression gives another
+   * address, the widget gets no address, and `onIssue` gets `ORIGIN_NOT_ALLOWED`.
+   *
+   * It checks the props that the catalog marks with `format: 'image-url'`. It does not check an
+   * image inside a Markdown text, the `href` of a link, or the value of an input that is itself the
+   * address of an image. The header `Content-Security-Policy` with `img-src` stops such an image,
+   * but not a link.
    */
   imageOrigins?: readonly string[] | 'any';
   /** When an input is validated. The default is `eager`. */
@@ -60,8 +67,9 @@ export type SharedRuntimeOptions = {
    */
   limits?: { steps?: number; builtSize?: number; valuePlaces?: number };
   /**
-   * `true` shows each action of a form in the browser extension Redux DevTools. The extension also
-   * shows each typed value, also a password. Use it only for development.
+   * `true` shows each action of a form in the browser extension Redux DevTools, and writes `$log`
+   * and the cause of each expression that throws to the console, except for the expression of a
+   * state. Both show typed values, also a password. Use it only for development.
    */
   devTools?: boolean;
   /** Gets each event that a widget or a step `emit` sends to the host. */

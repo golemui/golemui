@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JsonObject } from '../../format/json-value.js';
 import type { AppRequest } from '../app-request.js';
+import type { AppRuntimeOptions } from '../app-runtime-options.js';
 import type { Cause } from '../runtime-core.js';
+import { WHERE_CAUSE_IS } from '../secrets/cause-of-expression.js';
 import { lateAnswer, refusal, runApp, type TestAnswer } from '../testing/run-app.js';
 import { input } from '../testing/widgets.js';
 import { callRequest } from './call-request.js';
@@ -15,10 +17,15 @@ const DOCUMENT = {
 };
 
 /** Starts an app with the request `notes.add` and gives a function that calls it. */
-function appWith(answer: TestAnswer, request: Partial<AppRequest> = {}) {
+function appWith(
+  answer: TestAnswer,
+  request: Partial<AppRequest> = {},
+  options: Partial<AppRuntimeOptions> = {},
+) {
   const app = runApp(DOCUMENT, {
     answers: { 'notes.add': [answer] },
     requests: { 'notes.add': request },
+    options,
   });
   const call = (args: JsonObject = {}, cause: Cause = CLICK) =>
     callRequest(app.core, { requestId: 'notes.add', args, cause, kind: 'step' });
@@ -91,30 +98,48 @@ describe('callRequest', () => {
       await expect(call(args).answer).rejects.toEqual({
         kind: 'stepFailure',
         code: 'INVALID_REQUEST_ARGS',
-        error: {
-          message:
-            'The args are no JSON: "count" has the number NaN. ' +
-            'The complete places are in the console.',
-        },
+        error: { message: 'The args are no JSON: "count" has the number NaN.' },
+        issueText:
+          'The args are no JSON: "count" has the number NaN. The option "devTools: true" writes ' +
+          'the complete places to the console. A place can have a value that the user typed.',
       });
       expect(calls).toEqual([]);
-      expect(console.error).toHaveBeenCalledWith(
-        'The object with the args of the request "notes.add" is no JSON:\n- /count: the number NaN',
-      );
     });
 
-    it('refuses args with a key that throws, and the thrown error is in the console', async () => {
-      const { call, calls } = appWith('done');
-      const args = Object.defineProperty({}, 'user', { enumerable: true, get: fail });
+    it.each([false, true])(
+      'writes a key that the user typed to the console only with `devTools`, here %s',
+      async (devTools) => {
+        const { call } = appWith('done', {}, { devTools });
 
-      await expect(call(args).answer).rejects.toEqual({
-        kind: 'stepFailure',
-        code: 'INVALID_REQUEST_ARGS',
-        error: { message: 'The args cannot be read. The cause is in the console.' },
-      });
-      expect(calls).toEqual([]);
-      expect(console.error).toHaveBeenCalledWith(new Error('no access'));
-    });
+        await expect(call({ map: { Ada: Number.NaN } }).answer).rejects.toMatchObject({
+          error: { message: 'The args are no JSON: "map" has the number NaN.' },
+        });
+
+        const text =
+          'The object with the args of the request "notes.add" is no JSON:\n' +
+          '- /map/Ada: the number NaN';
+        expect(vi.mocked(console.error).mock.calls).toEqual(devTools ? [[text]] : []);
+      },
+    );
+
+    it.each([false, true])(
+      'refuses args with a key that throws, and writes the error only with `devTools`, here %s',
+      async (devTools) => {
+        const { call, calls } = appWith('done', {}, { devTools });
+        const args = Object.defineProperty({}, 'user', { enumerable: true, get: fail });
+
+        await expect(call(args).answer).rejects.toEqual({
+          kind: 'stepFailure',
+          code: 'INVALID_REQUEST_ARGS',
+          error: { message: 'The args cannot be read.' },
+          issueText: `The args cannot be read. ${WHERE_CAUSE_IS}`,
+        });
+        expect(calls).toEqual([]);
+        expect(vi.mocked(console.error).mock.calls).toEqual(
+          devTools ? [[new Error('no access')]] : [],
+        );
+      },
+    );
   });
 
   describe('the call', () => {

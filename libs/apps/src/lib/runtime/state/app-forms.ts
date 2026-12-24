@@ -6,6 +6,7 @@ import type { AppRuntimeIssueCode } from '../app-runtime-issue.js';
 import type { CheckedAppOptions } from '../checked-runtime-options.js';
 import { type CompiledSurface, compileSurface } from '../compile/compile-surface.js';
 import type { AppState, OpenSurface, RuntimeCore, StepFailure } from '../runtime-core.js';
+import { WHERE_CAUSE_IS, writeCause } from '../secrets/cause-of-expression.js';
 import { createSurface, type SurfaceSetup } from '../surface/create-surface.js';
 import { type IssuePlace, pointerOfPlace, wordsForPlace } from '../surface/surface-errors.js';
 import type { OpenForm } from '../surface/surface.js';
@@ -22,7 +23,7 @@ import {
 /** What the forms of an app need from the runtime. */
 export type AppFormsSetup = Pick<RuntimeCore, 'busy' | 'evaluate' | 'getState' | 'report'> & {
   readonly options: CheckedAppOptions;
-  /** Changes each computed prop, so that a link shows the address of the browser. */
+  /** Writes the address of a link and checks the one of an image. */
   readonly changeProp: SurfaceSetup['changeProp'];
   /** Tells the runtime that something in a form changed. */
   onChange(): void;
@@ -178,9 +179,9 @@ export function createAppForms(setup: AppFormsSetup): AppForms {
     } catch (failure) {
       if (!entry.hasTitleFault) {
         report({
-          code: codeOfTitleFault(failure),
+          code: codeOfTitleFault(failure, options),
           severity: 'error',
-          message: `The title${wordsForPlace(place)} cannot be computed. The cause is in the console.`,
+          message: `The title${wordsForPlace(place)} cannot be computed. ${WHERE_CAUSE_IS}`,
           path: childPointer(pointerOfPlace(place), 'title'),
           ...place,
         });
@@ -221,10 +222,10 @@ export function createAppForms(setup: AppFormsSetup): AppForms {
 }
 
 /** The cause can also be no `StepFailure`: the text of a value whose own `toString` throws. */
-function codeOfTitleFault(failure: unknown): AppRuntimeIssueCode {
+function codeOfTitleFault(failure: unknown, options: CheckedAppOptions): AppRuntimeIssueCode {
   const { kind, code } = Object(failure) as Partial<StepFailure>;
   if (kind !== 'stepFailure') {
-    console.error(failure);
+    writeCause(failure, options);
   }
   return kind !== 'stepFailure' || code === undefined || code === 'STEP_FAILED'
     ? 'WIDGET_ERROR'

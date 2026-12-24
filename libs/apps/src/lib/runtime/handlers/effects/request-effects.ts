@@ -17,10 +17,10 @@ function hasDraft(core: RuntimeCore, { kind, id }: Surface): boolean {
 /** Calls a request of the host and tells the routes, because the request can be a save. */
 export const request: Effect<'request'> = async (step, { core, start, place, compute }) => {
   const { sources, routes } = core.parts;
-  const { surface, event } = start;
+  const { surface, event, data } = start;
   const requestId = idOfReference(step.request);
-  const reads = hasDraft(core, surface) ? noteReads(event.data, event.row?.path) : undefined;
-  const computed = compute(step.args ?? {}, reads?.data);
+  const reads = hasDraft(core, surface) ? noteReads(data, event.row?.path) : undefined;
+  const computed = compute(step.args ?? {}, reads?.data ?? data);
   // The copy reads each value of the args now. The size limit does not count what a getter gives,
   // so it runs again for the copy. The part that calls the host checks the args.
   const args = (
@@ -32,7 +32,7 @@ export const request: Effect<'request'> = async (step, { core, start, place, com
   const written = place.written();
   const result = await sources.request(requestId, args, start.cause);
   if (!place.hasOtherRecord()) {
-    routes.requestSucceeded(surface, requestId, surface.sentData(event.data, sentPaths, written));
+    routes.requestSucceeded(surface, requestId, surface.sentData(data, sentPaths, written));
   }
   return { result };
 };

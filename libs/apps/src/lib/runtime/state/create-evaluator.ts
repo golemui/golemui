@@ -10,6 +10,7 @@ import { templatePartsOf } from '../../validate/template-parts.js';
 import type { AppRuntimeIssueCode } from '../app-runtime-issue.js';
 import type { CheckedSharedOptions } from '../checked-runtime-options.js';
 import type { RuntimeCore, StepFailure } from '../runtime-core.js';
+import { WHERE_CAUSE_IS, writeCause } from '../secrets/cause-of-expression.js';
 
 type Scope = { readonly [name: string]: unknown };
 
@@ -17,6 +18,9 @@ const MESSAGES: { readonly [code in AppRuntimeIssueCode]?: string } = {
   VALUE_TOO_LARGE: 'A computed value is too large.',
   COMPUTATION_TOO_LARGE: 'An expression needs too much work.',
 };
+
+/** Code of the host can also throw `undefined`, so this is a value that nobody else has. */
+const NOTHING_WRITTEN = Symbol();
 
 function failureOf(cause: unknown): StepFailure {
   const code: AppRuntimeIssueCode =
@@ -26,10 +30,12 @@ function failureOf(cause: unknown): StepFailure {
         ? 'COMPUTATION_TOO_LARGE'
         : 'STEP_FAILED';
   // The text of the cause can have a value that the user typed, and the page can show the message.
+  const message = MESSAGES[code] ?? 'An expression of the app throws.';
   return {
     kind: 'stepFailure',
     code,
-    error: { message: MESSAGES[code] ?? 'An expression of the app throws.' },
+    error: { message },
+    issueText: `${message} ${WHERE_CAUSE_IS}`,
   };
 }
 
@@ -93,7 +99,8 @@ function createReader(valuePlaces: number): (value: unknown, scope: Scope) => un
  * Creates the one place that computes a value of the document outside a form: the args of a
  * request, the value of a step, a title.
  *
- * @param options - The functions and the limits of the host.
+ * @param options - The functions and the limits of the host, and `devTools`, which writes the cause
+ * of an expression that throws.
  * @returns The three functions of `RuntimeCore`.
  * @example
  * const { evaluate } = createEvaluator(options);
@@ -102,11 +109,16 @@ function createReader(valuePlaces: number): (value: unknown, scope: Scope) => un
 export function createEvaluator({
   functions,
   limits,
-}: CheckedSharedOptions): Pick<RuntimeCore, 'evaluate' | 'isTrue' | 'inOneComputation'> {
+  devTools,
+}: Pick<CheckedSharedOptions, 'functions' | 'limits' | 'devTools'>): Pick<
+  RuntimeCore,
+  'evaluate' | 'isTrue' | 'inOneComputation'
+> {
   const { valuePlaces, ...computation } = limits;
   const valueOf = createReader(valuePlaces);
+  const $log = devTools ? Debug.log : Debug.pass;
   let isComputing = false;
-  let writtenCause: unknown;
+  let writtenCause: unknown = NOTHING_WRITTEN;
 
   function inOneComputation<Result>(work: () => Result): Result {
     if (isComputing) {
@@ -117,21 +129,20 @@ export function createEvaluator({
       return runComputation(computation, work);
     } finally {
       isComputing = false;
-      writtenCause = undefined;
+      writtenCause = NOTHING_WRITTEN;
     }
   }
 
   function compute<Result>(scope: Scope, read: (complete: Scope) => Result): Result {
     try {
       return inOneComputation(() =>
-        withinPlaces(read({ ...scope, $fn: functions, $log: Debug.log }), valuePlaces),
+        withinPlaces(read({ ...scope, $fn: functions, $log }), valuePlaces),
       );
     } catch (cause) {
-      // The issue of the caller names no cause, so a developer finds it here. After the limit, each
-      // later value has the same cause.
+      // After the limit, each later value has the same cause.
       if (cause !== writtenCause) {
-        console.error(cause);
-        writtenCause = isComputing ? cause : undefined;
+        writeCause(cause, { devTools });
+        writtenCause = isComputing ? cause : NOTHING_WRITTEN;
       }
       throw failureOf(cause);
     }

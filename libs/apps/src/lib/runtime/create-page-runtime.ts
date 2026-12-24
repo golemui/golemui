@@ -13,6 +13,7 @@ import type { AppHealth } from './app-runtime-view.js';
 import { type CheckedPageOptions, checkedPageOptions } from './checked-runtime-options.js';
 import { compileSurface } from './compile/compile-surface.js';
 import { missingValidatorMessage, pointerOfFirstValidator } from './compile/find-validator.js';
+import { createPropChange } from './images/change-props.js';
 import { type JsonCopy, jsonCopyOf } from './json-copy.js';
 import { hostEventOf } from './state/host-event.js';
 import { createRuntimeBase } from './state/runtime-base.js';
@@ -85,6 +86,10 @@ function fieldsOf(reason: unknown): RejectedFields {
   const messages: { [path: string]: readonly string[] } = {};
   const wrongPaths: string[] = [];
   for (const [path, written] of isPlainObject(fields) ? Object.entries(fields) : []) {
+    if (written === undefined || written === null) {
+      // Many hosts write each key, with no value for an input that has no message.
+      continue;
+    }
     const texts = [written].flat();
     if (texts.length > 0 && texts.every(isText)) {
       messages[path] = texts;
@@ -239,6 +244,7 @@ export function createPageRuntime(body: unknown, options: PageRuntimeOptions): P
         scopeRoots: [],
         values: { ...checked.values },
         data,
+        changeProp: createPropChange(checked.catalog, checked.validation.imageOrigins),
         report: base.report,
         onChange: base.changed,
         busy: base.busy,

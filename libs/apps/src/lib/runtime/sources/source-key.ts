@@ -1,11 +1,10 @@
-import { quoteText } from '../../decode/describe-value.js';
 import type { AppSource } from '../../format/app-document.js';
 import type { JsonObject, JsonValue } from '../../format/json-value.js';
 import type { AppRuntimeIssueCode } from '../app-runtime-issue.js';
-import { copyOrReasons } from '../requests/call-request.js';
+import { copyOfArgs } from '../requests/call-request.js';
 import { isStepFailure, stepFailure } from '../requests/step-failure.js';
-import { messageOfNoJson } from '../requests/wrong-args.js';
 import type { AppState, RuntimeCore, StepFailure } from '../runtime-core.js';
+import { WHERE_CAUSE_IS } from '../secrets/cause-of-expression.js';
 import { idOfReference } from '../state/app-scope.js';
 
 /** The computed args of a source, or the reason why they cannot be computed. */
@@ -44,24 +43,15 @@ export function argsOfSource(
   try {
     // `args` is an object, so the computed value is one too.
     const computed = core.evaluate(args, { $route: route, $app: app }) as JsonObject;
-    const copy = copyOrReasons(
-      computed,
-      `The object with the args of the request ${quoteText(requestId)}`,
-    );
-    if (copy.ok) {
-      return { args: copy.value as JsonObject };
-    }
-    const schema = core.options.requests.get(requestId)?.args;
-    return {
-      failure: stepFailure('INVALID_REQUEST_ARGS', messageOfNoJson(copy.faults, computed, schema)),
-    };
+    return { args: copyOfArgs(requestId, computed, core.options) };
   } catch (reason) {
-    const isKnown = isStepFailure(reason) && reason.code !== 'STEP_FAILED';
-    return {
-      failure: isKnown
-        ? reason
-        : stepFailure('INVALID_REQUEST_ARGS', 'The args cannot be computed.'),
-    };
+    if (isStepFailure(reason) && reason.code !== 'STEP_FAILED') {
+      return { failure: reason };
+    }
+    // The page can show the message of the failure, and the rest is only for the host.
+    const message = 'The args cannot be computed.';
+    const issueText = `${message} ${WHERE_CAUSE_IS}`;
+    return { failure: { ...stepFailure('INVALID_REQUEST_ARGS', message), issueText } };
   }
 }
 

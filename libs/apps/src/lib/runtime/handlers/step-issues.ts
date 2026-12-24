@@ -6,7 +6,6 @@ import type { RuntimeCore, StepFailure } from '../runtime-core.js';
 import { idOfReference } from '../state/app-scope.js';
 import { type HandlerStart, referenceOf } from './handler-start.js';
 import type { RunPlace } from './run-place.js';
-import { issueTextOf } from './step-failure.js';
 
 const CONSOLE = 'The cause is in the console.';
 
@@ -58,11 +57,11 @@ function wordsOf({ start, step }: StepPlace): string {
 }
 
 function reasonOf(failure: StepFailure): string {
-  const { code, error } = failure;
+  const { code, error, issueText } = failure;
   if (code === 'REQUEST_FAILED') {
     return `The code of the host threw or rejected. ${CONSOLE}`;
   }
-  const text = HAS_TEXT_FOR_AN_ISSUE.includes(code) ? error.message : issueTextOf(failure);
+  const text = issueText ?? (HAS_TEXT_FOR_AN_ISSUE.includes(code) ? error.message : undefined);
   if (text === undefined) {
     // Only the console has this text, because another part wrote it for the page.
     console.error(error.message);
@@ -71,7 +70,8 @@ function reasonOf(failure: StepFailure): string {
 }
 
 /**
- * Reports a failed step. A failure that the app handles gives no issue.
+ * Reports a failed step. A failure that the app handles gives no issue. For an own fault of the
+ * document, such as a wrong expression, the console has the place of it then.
  *
  * @param core - What the part gets from the runtime.
  * @param place - The step.
@@ -87,14 +87,22 @@ export function reportFailedStep(core: RuntimeCore, place: StepPlace, failure: S
     // No input can show the message of the server any more.
     !(hasUserLeft && failure.code === 'REQUEST_FAILED');
   // The limit gave its issue already.
-  if (isHandled || failure.code === 'TOO_MUCH_WORK') {
+  if (failure.code === 'TOO_MUCH_WORK') {
+    return;
+  }
+  const issuePlace = issuePlaceOf(core, place);
+  if (isHandled) {
+    if (failure.issueText !== undefined) {
+      const at = issuePlace.path === undefined ? '' : ` at ${issuePlace.path}`;
+      console.error(`${wordsOf(place)} failed${at}. ${failure.issueText}`);
+    }
     return;
   }
   core.report({
     code: failure.code,
     severity: 'error',
     message: `${wordsOf(place)} failed. ${reasonOf(failure)}`,
-    ...issuePlaceOf(core, place),
+    ...issuePlace,
   });
 }
 

@@ -364,6 +364,17 @@ function declaredFunctionsOf({
   );
 }
 
+/** For the validators, no list means that each image passes. For a runtime, only 'any' does. */
+function originsForValidatorsOf(
+  imageOrigins: AppRuntimeOptions['imageOrigins'],
+): readonly string[] | undefined {
+  if (imageOrigins === 'any') {
+    return undefined;
+  }
+  // The host can change its list later, and an issue must name the servers of the check.
+  return [...(imageOrigins ?? [])];
+}
+
 /**
  * The part of the options that both validators get. A runtime knows all functions of the host, so
  * the validators get an empty list for a host that gave none.
@@ -376,8 +387,7 @@ function sharedValidationOptionsOf(options: AppRuntimeOptions | PageRuntimeOptio
     hostEvents,
     validators,
     functions: declaredFunctionsOf(options),
-    // For the validators, no list means that each image passes. For a runtime, only 'any' does.
-    imageOrigins: imageOrigins === 'any' ? undefined : (imageOrigins ?? []),
+    imageOrigins: originsForValidatorsOf(imageOrigins),
   };
 }
 

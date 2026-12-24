@@ -26,8 +26,9 @@ import type { AppIssue, AppIssueCode } from '../issues/app-issue.js';
  * - `REQUEST_NOT_READ_ONLY`: a source uses a request that has no `readOnly: true`.
  * - `REQUEST_FAILED`: the code of the host threw or rejected, and the app did not handle it. For
  *   one page body it is the function `onSubmit`.
- * - `INVALID_REQUEST_ARGS`: the args cannot be computed, they are no JSON, or they failed the check
- *   of the key `args` of `AppRequest`.
+ * - `INVALID_REQUEST_ARGS`: the args are no JSON, or they failed the check of the key `args` of
+ *   `AppRequest`. A source gives it also when an expression of its args throws. A step gives
+ *   `STEP_FAILED` for it.
  * - `INVALID_REQUEST_RESULT`: the answer is no JSON, or it is no object and the `draft` of a page
  *   needs one.
  *
@@ -38,7 +39,7 @@ import type { AppIssue, AppIssueCode } from '../issues/app-issue.js';
  *   message names the first widget that the computation did not reach. A condition of `states` and
  *   an expression of a title give the same code, with no `uid`. For the args of the sources, the
  *   issue names the first source that did not load.
- * - `TOO_MUCH_WORK`: the work did not end, with no action of the user and of the host between.
+ * - `TOO_MUCH_WORK`: the work did not end, with no action of the user between.
  *
  * The rest:
  *
@@ -53,7 +54,8 @@ import type { AppIssue, AppIssueCode } from '../issues/app-issue.js';
  * - `INPUT_NOT_FOUND`: a message or a value has a path with no input on the page. A message also
  *   gives it for an input that is hidden, disabled or read-only, and for an input that the user
  *   changed after the submit. A step that changes a prop gives it for an unknown widget. The text of
- *   the issue has the path as the host or its server wrote it. It is a warning.
+ *   the issue has the path as the host, its server or an expression of a step wrote it, so it can
+ *   have a typed text. It is a warning.
  * - `INVALID_ADDRESS`: the address of the router cannot be decoded. It is a warning.
  * - `KEPT_DATA_DROPPED`: the typed text of a page that the user left was removed, because the app
  *   keeps the text of too many pages. It is a warning.
@@ -86,8 +88,8 @@ export type AppRuntimeIssueCode =
 
 /**
  * One thing that went wrong in a running app or in a running page body. No text of an issue has a
- * value that the user typed or a message of a server, so a host can write it to a log or give it to
- * a model.
+ * message of a server or a value that the user typed, so a host can write it to a log or give it to
+ * a model. Only `INPUT_NOT_FOUND` has the path of a message, which can come from a server.
  *
  * @example
  * const issue: AppRuntimeIssue = {

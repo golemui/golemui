@@ -86,6 +86,21 @@ export type RuntimeCore = {
    */
   callHost(callback: () => void): void;
   /**
+   * `true` from a change of the app until the page is drawn. An event `change` that comes then can
+   * be the answer of a widget to the change, and not an action of the user.
+   */
+  isChanging(): boolean;
+  /** A step changes a form now. Each call of `update` counts as a change of the app already. */
+  noteChange(): void;
+  /**
+   * Watches a question to a person, such as an open dialog.
+   *
+   * @param isOpen - `true` while the question is open. It must read only the state.
+   * @returns A function that says if a person ended the question. It says so when `isChanging()`
+   * was `false` directly before the change that ended it.
+   */
+  watchQuestion(isOpen: () => boolean): () => boolean;
+  /**
    * Counts work that is not finished, for `idle()`.
    *
    * @param isWaitingForPerson - `true` while the work waits for a person, for example until a
@@ -198,4 +213,6 @@ export type StepFailure = {
    * has no value of the user.
    */
   readonly error: AppStepError;
+  /** The reason for an issue, when it is another one. It has no value of the user. */
+  readonly issueText?: string;
 };

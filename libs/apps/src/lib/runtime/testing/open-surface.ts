@@ -6,6 +6,7 @@ import type { AppSurfaceView } from '../app-runtime-view.js';
 import type { PageRuntimeOptions } from '../app-runtime-options.js';
 import { checkedPageOptions } from '../checked-runtime-options.js';
 import { compileSurface } from '../compile/compile-surface.js';
+import { createPropChange } from '../images/change-props.js';
 import { createSurface } from '../surface/create-surface.js';
 import type { OpenForm } from '../surface/surface.js';
 import { showForm, type ShownForm } from './show-form.js';
@@ -38,6 +39,7 @@ export function openSurface(
   const issues: AppRuntimeIssue[] = [];
   let changes = 0;
   const document = nameWidgets({ pages: { page: { body } } } as unknown as AppDocument);
+  const checked = checkedPageOptions({ catalog: CATALOG, name: 'page', ...options });
   const surface = createSurface({
     key: 'page:1',
     id: 'page',
@@ -49,7 +51,8 @@ export function openSurface(
       CATALOG,
       data === undefined,
     ),
-    options: checkedPageOptions({ catalog: CATALOG, name: 'page', ...options }),
+    options: checked,
+    changeProp: createPropChange(checked.catalog, checked.validation.imageOrigins),
     scopeRoots: Object.keys(values),
     values,
     ...(data === undefined ? {} : { data }),

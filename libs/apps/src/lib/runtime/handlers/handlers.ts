@@ -9,10 +9,16 @@ export type Handlers = {
    *
    * @param surface - The page or dialog of the widget.
    * @param handlerId - The id with no prefix.
-   * @param event - The event as the host would get it. Its `name` is the reference to the handler.
+   * @param event - The event with the reference to the handler as its `name`. Its `data` has the
+   * secret values, which the event of the host does not have.
    * @param cause - `by` is the event of the widget, such as `click`.
    */
   startFromEvent(surface: Surface, handlerId: string, event: AppHostEvent, cause: Cause): void;
   /** The user submitted a valid form whose page names a handler for it. */
   startFromSubmit(surface: Surface, handlerId: string, cause: Cause): void;
+  /**
+   * The user did something that starts no handler, such as a click on a link, "back", or an answer
+   * to a question. The limit of the work counts from 0 again, except while the app is changing.
+   */
+  noteUserAction(): void;
 };

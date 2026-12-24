@@ -497,6 +497,76 @@ describe('the router of the host', () => {
   );
 });
 
+describe('a change of the address', () => {
+  /** The app, with the number of actions of the user that the handlers know. */
+  function openWithActions(router: AppRouter) {
+    const noteUserAction = vi.fn();
+    const app = openCustomers({
+      router,
+      start: false,
+      parts: {
+        handlers: () => ({
+          startFromEvent: () => undefined,
+          startFromSubmit: () => undefined,
+          noteUserAction,
+        }),
+      },
+    });
+    return { ...app, noteUserAction };
+  }
+
+  it('is an action of the user when the app did not ask for it', () => {
+    const { router, goTo } = hostRouter();
+    const { runtime, shown, noteUserAction } = openWithActions(router);
+    runtime.start();
+
+    goTo('/customers/1');
+    expect(shown()).toBe('customer 1');
+    expect(noteUserAction).toHaveBeenCalledTimes(1);
+
+    goTo('/customers/1');
+    expect(noteUserAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('is no action of the user at the start of the app', () => {
+    const { router, goTo } = hostRouter();
+    const { runtime, shown, noteUserAction } = openWithActions(router);
+    goTo('/customers/1');
+
+    runtime.start();
+
+    expect(shown()).toBe('customer 1');
+    expect(noteUserAction).not.toHaveBeenCalled();
+  });
+
+  const slow = (router: AppRouter): AppRouter => ({
+    ...router,
+    async push(...args) {
+      await Promise.resolve();
+      router.push(...args);
+    },
+  });
+  const silent = (router: AppRouter): AppRouter => ({
+    ...router,
+    subscribe: () => () => undefined,
+  });
+
+  it.each<[string, (router: AppRouter) => AppRouter]>([
+    ['ends at once', (router) => router],
+    ['needs some time', slow],
+    ['ends at once and calls no listener', silent],
+    ['needs some time and calls no listener', (router) => silent(slow(router))],
+  ])('is no action of the user for a step, with a router that %s', async (_name, change) => {
+    const app = openWithActions(change(hostRouter().router));
+    app.runtime.start();
+
+    await app.openCustomer(1);
+
+    expect(app.shown()).toBe('customer 1');
+    expect(app.noteUserAction).not.toHaveBeenCalled();
+  });
+});
+
 describe('a router that gives a promise', () => {
   /** A router that ends its navigations only when the spec says so. */
   function slowRouter(first = '/customers') {

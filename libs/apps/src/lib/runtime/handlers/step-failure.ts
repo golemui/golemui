@@ -1,9 +1,7 @@
 import type { JsonValue } from '../../format/json-value.js';
 import { jsonCopyOf } from '../json-copy.js';
-import type { StepFailure } from '../runtime-core.js';
-
-/** A failure whose message this part wrote, so an issue can have the message too. */
-type OwnFailure = StepFailure & { readonly issueText: string };
+import type { RuntimeCore, StepFailure } from '../runtime-core.js';
+import { WHERE_CAUSE_IS, writeCause } from '../secrets/cause-of-expression.js';
 
 /**
  * Makes the failure of a step that cannot do its work.
@@ -11,18 +9,31 @@ type OwnFailure = StepFailure & { readonly issueText: string };
  * @param message - The reason for the page and for an issue. It has no value that the user typed.
  * @returns The object to throw.
  */
-export function stepFailed(message: string): OwnFailure {
+export function stepFailed(message: string): StepFailure {
   return { kind: 'stepFailure', code: 'STEP_FAILED', error: { message }, issueText: message };
+}
+
+/**
+ * Makes the failure of a step that would write `[redacted]` into a secret input.
+ *
+ * @returns The object to throw.
+ */
+export function redactedTextFailed(): StepFailure {
+  return stepFailed(
+    'The step wrote nothing, because its value has "[redacted]" in the place of a secret value. ' +
+      'Only the args of a request can read a secret value.',
+  );
 }
 
 /**
  * Gives the failure for anything that a step threw.
  *
  * @param reason - What a `catch` got.
- * @returns The reason itself when a part made it. Each other error goes to the console, because no
- * page and no issue can show its text.
+ * @param core - What the part gets from the runtime.
+ * @returns The reason itself when a part made it. For each other error it has general words,
+ * because no page and no issue can show the text of the error.
  */
-export function failureOf(reason: unknown): StepFailure {
+export function failureOf(reason: unknown, { options }: RuntimeCore): StepFailure {
   if (
     typeof reason === 'object' &&
     reason !== null &&
@@ -31,19 +42,13 @@ export function failureOf(reason: unknown): StepFailure {
   ) {
     return reason as StepFailure;
   }
-  console.error(reason);
-  return { kind: 'stepFailure', code: 'STEP_FAILED', error: { message: 'The step failed.' } };
-}
-
-/**
- * Gives the reason of a failure for an issue.
- *
- * @param failure - The failure of a step.
- * @returns The message of this part. For a failure of another part it is `undefined`, because its
- * message can come from a server.
- */
-export function issueTextOf(failure: StepFailure): string | undefined {
-  return (failure as Partial<OwnFailure>).issueText;
+  writeCause(reason, options);
+  return {
+    kind: 'stepFailure',
+    code: 'STEP_FAILED',
+    error: { message: 'The step failed.' },
+    issueText: WHERE_CAUSE_IS,
+  };
 }
 
 /**

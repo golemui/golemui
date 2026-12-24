@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AppDocument, AppSource } from '../../format/app-document.js';
 import type { CheckedRequest } from '../checked-runtime-options.js';
-import { issuesOfSourceRequests } from './check-source-requests.js';
+import type { AppRuntimeIssue } from '../app-runtime-issue.js';
+import { issuesOfSourceRequests, withIssuesOfSourceRequests } from './check-source-requests.js';
 
 /** A document with these sources. The key is the id, and the value is the id of the request. */
 function documentWith(sources: { [id: string]: string }): AppDocument {
@@ -88,5 +89,60 @@ describe('issuesOfSourceRequests', () => {
         '101 sources use a request that has no "readOnly: true", and this list has 100 of them.',
       path: '',
     });
+  });
+});
+
+describe('withIssuesOfSourceRequests', () => {
+  const requests = requestsWith({ save: false, list: true });
+  const issue = (
+    code: AppRuntimeIssue['code'],
+    severity: 'error' | 'warning',
+  ): AppRuntimeIssue => ({
+    code,
+    severity,
+    message: code,
+    path: '',
+  });
+  const ERROR = issue('MISSING_KEY', 'error');
+  const WARNING = issue('UNUSED_STATE' as AppRuntimeIssue['code'], 'warning');
+  const codesOf = (input: unknown, issues = [ERROR, WARNING]) =>
+    withIssuesOfSourceRequests(issues, input, requests).map(({ code }) => code);
+
+  it('adds its issues after the errors and before the warnings', () => {
+    const input = { sources: { orders: { request: 'requests.save' } } };
+
+    expect(codesOf(input)).toEqual([ERROR.code, 'REQUEST_NOT_READ_ONLY', WARNING.code]);
+    expect(codesOf(input, [ERROR])).toEqual([ERROR.code, 'REQUEST_NOT_READ_ONLY']);
+  });
+
+  it.each([
+    undefined,
+    null,
+    'a text',
+    [],
+    {},
+    { sources: null },
+    { sources: [{ request: 'requests.save' }] },
+    { sources: { orders: null } },
+    { sources: { orders: {} } },
+    { sources: { orders: { request: 7 } } },
+    { sources: { orders: { request: 'save' } } },
+    { sources: { orders: { request: 'requests.nothing' } } },
+    { sources: { orders: { request: 'requests.list' } } },
+  ])('adds nothing for the document %j, whose faults the validator reports', (input) => {
+    expect(codesOf(input)).toEqual([ERROR.code, WARNING.code]);
+  });
+
+  it('keeps the list of the validator when the two lists have more than 100 issues', () => {
+    const sourcesOf = (count: number) => ({
+      sources: Object.fromEntries(
+        Array.from({ length: count }, (_, index) => [`s${index}`, { request: 'requests.save' }]),
+      ),
+    });
+
+    expect(codesOf(sourcesOf(98))).toHaveLength(100);
+    expect(codesOf(sourcesOf(99))).toEqual([ERROR.code, WARNING.code]);
+    const cut = [ERROR, issue('TOO_MANY_ISSUES', 'error')];
+    expect(codesOf(sourcesOf(1), cut)).toEqual([ERROR.code, 'TOO_MANY_ISSUES']);
   });
 });
