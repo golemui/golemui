@@ -25,8 +25,14 @@ import {
 /** What the fields of every widget of one form definition share. */
 export type FieldCompileContext = {
   policy: ExpressionPolicy;
+  /** True gives `undefined` for a read through a missing value. False throws. */
+  missingReadsGiveUndefined: boolean;
   /** Compiles one expression of a param of a translation config. */
-  compileExpression: (source: string, policy: ExpressionPolicy) => CompiledExpression;
+  compileExpression: (
+    source: string,
+    policy: ExpressionPolicy,
+    missingReadsGiveUndefined: boolean,
+  ) => CompiledExpression;
   /**
    * The position of each declared state in the order in which the keys with a state suffix are
    * tried: the state name with the most parts between `:` first, and among names with the same
@@ -53,6 +59,7 @@ export type FieldCompileContext = {
  * @param policy - Which issues of the expression check make an expression fail.
  * @param compileExpression - Compiles one expression. The default compiles each call again.
  * @param metaScopeRoots - The names of the form config key `metaScopeRoots`.
+ * @param missingReadsGiveUndefined - True gives `undefined` for a read through a missing value.
  * @returns The context.
  */
 export function createFieldCompileContext(
@@ -60,6 +67,7 @@ export function createFieldCompileContext(
   policy: ExpressionPolicy,
   compileExpression: FieldCompileContext['compileExpression'] = compileFormExpression,
   metaScopeRoots: readonly string[] = [],
+  missingReadsGiveUndefined = false,
 ): FieldCompileContext {
   // The sort is stable, so names with the same number of parts keep the reversed order.
   const inOrderOfTry = [...stateNames]
@@ -67,6 +75,7 @@ export function createFieldCompileContext(
     .sort((first, second) => numberOfParts(second) - numberOfParts(first));
   return {
     policy,
+    missingReadsGiveUndefined,
     compileExpression,
     stateOrder: new Map(inOrderOfTry.map((name, position) => [name, position])),
     nestedTranslations: new Map(),
@@ -197,19 +206,27 @@ export function compileOnFields(
  * @param policy - Which issues of the expression check make an expression of a param fail.
  * @param metaScopeRoots - The names of the form config key `metaScopeRoots`. A param that starts
  *   with one of them is an expression.
+ * @param missingReadsGiveUndefined - True gives `undefined` for a read through a missing value.
  * @returns The compiled entries, or `undefined` when the value holds no translation config.
  */
 export function compileNestedTranslationsOf(
   value: unknown,
   policy: ExpressionPolicy,
   metaScopeRoots: readonly string[] = [],
+  missingReadsGiveUndefined = false,
 ): CompiledNestedTranslations | undefined {
   if (!canHoldTranslations(value)) {
     return undefined;
   }
   return compileNestedTranslations(
     value,
-    createFieldCompileContext([], policy, compileFormExpressionWithCache, metaScopeRoots),
+    createFieldCompileContext(
+      [],
+      policy,
+      compileFormExpressionWithCache,
+      metaScopeRoots,
+      missingReadsGiveUndefined,
+    ),
   );
 }
 
@@ -357,7 +374,7 @@ function isOneTemplateText(value: unknown): value is string {
 /** Compiles the expression of a text that is exactly one `{{ }}`. Its result keeps its type. */
 function compileOneTemplate(text: string, context: FieldCompileContext): CompiledExpression {
   const source = text.slice(TEMPLATE_START.length, -TEMPLATE_END.length).trim();
-  return compileExpressionOfWholeValue(source, context.policy);
+  return compileExpressionOfWholeValue(source, context.policy, context.missingReadsGiveUndefined);
 }
 
 function compilePropValue(
@@ -416,7 +433,7 @@ function compileText(
     const source = text.slice(start + TEMPLATE_START.length, end).trim();
     parts.push(
       text.slice(endOfLastTemplate, start),
-      compileExpressionOfText(source, context.policy),
+      compileExpressionOfText(source, context.policy, context.missingReadsGiveUndefined),
     );
     endOfLastTemplate = end + TEMPLATE_END.length;
     start = text.indexOf(TEMPLATE_START, endOfLastTemplate);
@@ -442,11 +459,12 @@ function compileParams(
   if (!params) {
     return undefined;
   }
+  const { policy, missingReadsGiveUndefined } = context;
   return Object.keys(params).map((name): CompiledParam => {
     const value: unknown = params[name];
     // The test reads the start of the text, so `$formatted` is an expression too.
     return typeof value === 'string' && isI18nParamExpression(value, context.metaScopeRoots)
-      ? { name, expression: context.compileExpression(value, context.policy) }
+      ? { name, expression: context.compileExpression(value, policy, missingReadsGiveUndefined) }
       : { name, value };
   });
 }
