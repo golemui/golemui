@@ -42,6 +42,7 @@ export default defineConfig(() => ({
         '@golemui/gui-validators',
         'rxjs',
         /^@?lit(-\w+)?($|\/.+)/,
+        /^@golemui\/apps($|\/)/,
         /^@golemui\/lit\/.+/,
         /^@golemui\/gui-components\/.+/,
         /^@golemui\/gui-shared\/.+/,

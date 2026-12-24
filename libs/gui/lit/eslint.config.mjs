@@ -19,6 +19,8 @@ export default [
             'cypress',
             'cypress-ct-lit',
             '@golemui/ui-testing',
+            // `@golemui/gui-shared/runtime` needs it, and there it is an optional peer dependency.
+            '@golemui/apps',
           ],
         },
       ],
