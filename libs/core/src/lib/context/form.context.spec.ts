@@ -872,6 +872,96 @@ describe('FormContext.emitSubmitEvent', () => {
     },
   );
 
+  describe('a form that stopped', () => {
+    const nameForm = {
+      form: [{ uid: 'name', kind: 'input', type: 'textinput', path: 'name' }],
+    };
+
+    const setHealth = (
+      context: FormContext<unknown>,
+      formHealth: State['formHealth'] = { status: 'ok' },
+    ) => {
+      context.store.dispatch({ type: 'SET_FORM_HEALTH', payload: { formHealth } });
+    };
+
+    const countSubmits = (context: FormContext<unknown>) => {
+      const send = vi.fn();
+      context.submit$.subscribe(send);
+      return send;
+    };
+
+    it.each([
+      ['a widget that could not be loaded', 30],
+      ['an error that the host set', 10_001],
+    ])('sends no submit event after %s, and sends one when the health is ok again', (_, code) => {
+      const { context } = createForm(nameForm, { name: 'Ada' });
+      const send = countSubmits(context);
+      setHealth(context, { status: 'errored', code, message: 'stopped' });
+
+      context.emitSubmitEvent();
+
+      // Only the health stops the submit: every input is valid.
+      expect(context.store.getState().isFormValid).toBe(true);
+      expect(send).not.toHaveBeenCalled();
+
+      setHealth(context);
+      context.emitSubmitEvent();
+
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['is not JSON', '{ "form": ['],
+      ['has no form', {}],
+      ['has its form in a second form key', { form: { form: [] } }],
+    ])(
+      'sends no submit event for a definition that %s, also after the host sets the health to ok',
+      (_, formDef) => {
+        const { context } = createForm(nameForm, { name: 'Ada' });
+        const send = countSubmits(context);
+        context.store.dispatch({ type: 'INITIALIZE', payload: { formName: 'test', formDef } });
+        context.store.dispatch({ type: 'SET_DATA', payload: { data: { name: 'Ada' } } });
+
+        context.emitSubmitEvent();
+
+        expect(context.store.getState().formHealth.status).toBe('errored');
+        expect(send).not.toHaveBeenCalled();
+
+        setHealth(context);
+        context.emitSubmitEvent();
+
+        expect(context.store.getState().formHealth).toEqual({ status: 'ok' });
+        expect(send).not.toHaveBeenCalled();
+      },
+    );
+
+    it('sends no submit event after a replacement that is refused, and sends one for the definition that the form kept when the host sets the health to ok', () => {
+      const { context } = createForm(nameForm, { name: 'Ada' });
+      const send = countSubmits(context);
+      context.store.dispatch({ type: 'REPLACE_DEFINITION', payload: { formDef: {} } });
+
+      context.emitSubmitEvent();
+
+      expect(context.store.getState().formHealth.status).toBe('errored');
+      expect(send).not.toHaveBeenCalled();
+
+      setHealth(context);
+      context.emitSubmitEvent();
+
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send.mock.calls[0][0].data).toEqual({ name: 'Ada' });
+    });
+
+    it('sends a submit event for a definition with no widget', () => {
+      const { context } = createForm({ form: [] }, { name: 'Ada' });
+      const send = countSubmits(context);
+
+      context.emitSubmitEvent();
+
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('should not add a widget or a row key to the submit event', () => {
     const { context } = createForm(makeUsersFormDef(), threeUsers());
     const submitEvents: FormSubmitEvent[] = [];

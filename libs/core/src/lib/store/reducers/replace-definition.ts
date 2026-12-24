@@ -57,6 +57,8 @@ export type DefinitionReplacement =
  * @param expressionPolicy - Which issues of the expression check make an expression fail.
  * @param metaScopeRoots - The names of the form config key `metaScopeRoots`, the same list as for
  *   the definition before.
+ * @param missingReadsGiveUndefined - True gives `undefined` for a read through a missing value,
+ *   the same value as for the definition before.
  * @returns `rejected` with the form health of a definition that does not decode (codes 20, 22
  *   and 23), that has a repeated uid (code 21) or that cannot be compiled (code 22). `unchanged`
  *   when the definition is the one that the form shows and the form health is `ok`. Otherwise
@@ -79,6 +81,7 @@ export const replaceDefinition = (
   action: REPLACE_DEFINITION,
   expressionPolicy: ExpressionPolicy = 'warn',
   metaScopeRoots: readonly string[] = [],
+  missingReadsGiveUndefined = false,
 ): DefinitionReplacement => {
   const decoded = decodeDefinition(action.payload.formDef);
   if ('formHealth' in decoded) {
@@ -92,7 +95,13 @@ export const replaceDefinition = (
 
   let compiled: CompiledForm;
   try {
-    compiled = compileForm(decoded.formDef, expressionPolicy, state.compiled, metaScopeRoots);
+    compiled = compileForm(
+      decoded.formDef,
+      expressionPolicy,
+      state.compiled,
+      metaScopeRoots,
+      missingReadsGiveUndefined,
+    );
   } catch (error) {
     // A read of the definition object threw after the decode.
     return { status: 'rejected', formHealth: unreadableDefinitionHealth(error) };

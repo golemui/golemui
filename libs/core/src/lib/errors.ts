@@ -13,6 +13,8 @@ export const errorCodes = {
   widgetCouldNotBeLoaded: 30,
   resolveStringInterpolationError: 40,
   expressionRejectedError: 50,
+  computationTooLargeError: 51,
+  valueTooLargeError: 52,
   validationError: 60,
 };
 

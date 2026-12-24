@@ -576,9 +576,9 @@ export class FormElement extends LitElement {
 
   /**
    * Sets the health of the form. An errored health with a code outside the core's own derive
-   * errors freezes the form and shows the {@link formHealthBoundary} until a call with
-   * `{ status: 'ok' }` clears it. The form dispatches `formHealth` as for any other change of
-   * health.
+   * errors freezes the form, stops its submit event and shows the {@link formHealthBoundary} until
+   * a call with `{ status: 'ok' }` clears it. The form dispatches `formHealth` as for any other
+   * change of health.
    *
    * @param health - The new health. Codes below 1000 belong to the core.
    */

@@ -29,6 +29,8 @@ import { createInitialState, type FormHealth, type State } from '../model.js';
  * @param expressionPolicy - Which issues of the expression check make an expression fail.
  * @param metaScopeRoots - The names of the form config key `metaScopeRoots`, for the params of
  *   the translation configs.
+ * @param missingReadsGiveUndefined - True gives `undefined` for a read through a missing value,
+ *   in each expression of the form.
  * @returns The new state. No widget is computed yet.
  */
 export const initialize = (
@@ -36,6 +38,7 @@ export const initialize = (
   action: INITIALIZE,
   expressionPolicy: ExpressionPolicy = 'warn',
   metaScopeRoots: readonly string[] = [],
+  missingReadsGiveUndefined = false,
 ): State => {
   const initialState = {
     ...createInitialState(lang),
@@ -51,7 +54,13 @@ export const initialize = (
 
   let compiled: CompiledForm;
   try {
-    compiled = compileForm(decodedFormDef, expressionPolicy, undefined, metaScopeRoots);
+    compiled = compileForm(
+      decodedFormDef,
+      expressionPolicy,
+      undefined,
+      metaScopeRoots,
+      missingReadsGiveUndefined,
+    );
   } catch (error) {
     // A read of the definition object threw after the decode, for example the keys of a prop
     // object that can be listed only one time.
