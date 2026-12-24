@@ -5,7 +5,7 @@ import {
   type WidgetLoaders,
   type WithWidget,
 } from '@golemui/core';
-import { buildWidgetSetForm } from '@golemui/core/internals';
+import { buildWidgetSetForm, type FormStore } from '@golemui/core/internals';
 import type { Dependencies, GuiFormInitConfig } from '@golemui/gui-shared';
 import { initValidators } from '@golemui/gui-validators';
 import { FormComponent } from '@golemui/vue';
@@ -90,6 +90,9 @@ export const mountFramework = (options: MountOptions) => {
   // deep reactive proxy. Replacing `.value` is what triggers the re-render.
   const configRef = shallowRef<GuiFormInitConfig>(config);
   const hostRenders = ref(0);
+  // The stores of `startedStore` and of `showStores`. The host renders one core form component for
+  // each one.
+  const startedStores = shallowRef<FormStore[]>(options.startedStore ? [options.startedStore] : []);
   // With `formOnlyWithSubmit`, the mount renders the core form component with the widgets and the
   // validators of the gui widget set, and with its internal switch on.
   const bundle = computed(() =>
@@ -102,6 +105,26 @@ export const mountFramework = (options: MountOptions) => {
   cy.mount(() => {
     // Read so that `rerender` renders this host again.
     void hostRenders.value;
+    if (options.startedStore) {
+      return h(
+        'div',
+        startedStores.value.map((startedStore, index) =>
+          h(FormComponent as Component, {
+            key: index,
+            ref: index === 0 ? formRef : undefined,
+            config: bundle.value.initConfig,
+            validators: bundle.value.validators,
+            startedStore,
+            autocomplete: options.autocomplete,
+            widgetErrorFallback,
+            'onForm-event': handleFormEvent,
+            'onForm-health': handleFormHealth,
+            'onForm-submit': handleFormSubmit,
+            'onWidget-errors': handleWidgetErrors,
+          }),
+        ),
+      );
+    }
     const form = h((options.formOnlyWithSubmit ? FormComponent : GuiForm) as Component, {
       ref: formRef,
       ...(options.formOnlyWithSubmit
@@ -143,15 +166,23 @@ export const mountFramework = (options: MountOptions) => {
       .its('value')
       .should('not.be.null')
       .then(() => {
-        const handle = formRef.value;
-        if (!handle) return;
+        // `showStores` can replace the form, so each method reads the form of now.
+        const currentForm = () => {
+          if (!formRef.value) {
+            throw new Error('No form is on the page');
+          }
+          return formRef.value;
+        };
         onFormReady({
-          getData: () => handle.getData(),
-          setData: (data) => handle.setData(data),
-          setMeta: (meta) => handle.setMeta(meta),
-          setHealth: (health) => handle.setHealth(health),
-          replaceDefinition: (formDef) => handle.replaceDefinition(formDef),
+          getData: () => currentForm().getData(),
+          setData: (data) => currentForm().setData(data),
+          setMeta: (meta) => currentForm().setMeta(meta),
+          setHealth: (health) => currentForm().setHealth(health),
+          replaceDefinition: (formDef) => currentForm().replaceDefinition(formDef),
           setConfig: (next) => {
+            if (options.startedStore) {
+              throw new Error('setConfig is not supported with startedStore');
+            }
             configRef.value = {
               ...configRef.value,
               formDef: next.formDef,
@@ -166,6 +197,9 @@ export const mountFramework = (options: MountOptions) => {
             hostRenders.value += 1;
             return afterTwoFrames();
           },
+          ...(options.startedStore
+            ? { showStores: (stores: FormStore[]) => (startedStores.value = stores) }
+            : {}),
         });
       });
   }

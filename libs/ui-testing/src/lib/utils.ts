@@ -16,7 +16,7 @@ import {
   type State,
   type ValidateOn,
 } from '@golemui/core';
-import { type WidgetSetDependencies } from '@golemui/core/internals';
+import { type FormStore, type WidgetSetDependencies } from '@golemui/core/internals';
 import { type CustomValidatorSchemas } from '@golemui/gui-validators';
 
 export interface FormHandle {
@@ -36,6 +36,12 @@ export interface FormHandle {
    * animation frames, so a render or effect that the host render starts has finished.
    */
   rerender: () => Promise<void>;
+  /**
+   * Shows one form component for each store, in this order, in the place of the forms on the page.
+   * A form component stays when its position has a store before and after the call. A mount has it
+   * only with `MountOptions.startedStore`.
+   */
+  showStores?: (stores: FormStore[]) => void;
 }
 
 /**
@@ -98,6 +104,11 @@ export interface MountOptions<StateKeys extends UiState = string> {
    * `<form>`.
    */
   formOnlyWithSubmit?: boolean;
+  /**
+   * Mounts the form component of the framework with its internal property `startedStore`: the form
+   * shows this store, and creates none. `extraForms` and `setConfig` are not supported with it.
+   */
+  startedStore?: FormStore;
   /**
    * Mounts one more form per entry after the first, with the same options: the same definition,
    * data, handlers and widgets. An entry's `formName` replaces the shared one, and without it the

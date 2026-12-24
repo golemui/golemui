@@ -8,7 +8,7 @@ import {
   type WidgetLoaders,
   type WithWidget,
 } from '@golemui/core';
-import { buildWidgetSetForm } from '@golemui/core/internals';
+import { buildWidgetSetForm, type FormStore } from '@golemui/core/internals';
 import { type Dependencies, type GuiFormInitConfig } from '@golemui/gui-shared';
 import { initValidators } from '@golemui/gui-validators';
 import { FormComponent, type FormComponentHandle, type WidgetErrorFallback } from '@golemui/react';
@@ -81,6 +81,45 @@ const FormOnlyWithSubmit = forwardRef<FormComponentHandle, ReactFormComponentPro
     );
   },
 );
+
+interface StartedStoresHandle {
+  showStores: (stores: FormStore[]) => void;
+  rerender: () => void;
+}
+
+type StartedStoresProps = Omit<ConfigHarnessProps, 'formOnlyWithSubmit'> & {
+  initialStore: FormStore;
+};
+
+/**
+ * One core form component for each started store, with the widgets of the gui widget set. The mount
+ * uses it for `MountOptions.startedStore`.
+ */
+const StartedStores = forwardRef<StartedStoresHandle, StartedStoresProps>(function StartedStores(
+  { initialConfig, initialStore, formRef, ...props },
+  ref,
+) {
+  const [stores, setStores] = useState([initialStore]);
+  const [, setRenderCount] = useState(0);
+  useImperativeHandle(ref, () => ({
+    showStores: setStores,
+    rerender: () => setRenderCount((count) => count + 1),
+  }));
+  const { initConfig, validators } = useMemo(
+    () => buildWidgetSetForm({ widgetLoaders, validators: initValidators }, initialConfig),
+    [initialConfig],
+  );
+  return stores.map((store, index) => (
+    <FormComponent
+      {...props}
+      key={index}
+      ref={index === 0 ? formRef : undefined}
+      config={initConfig as FormInitConfig<ComponentType<WithWidget>>}
+      validators={validators}
+      startedStore={store}
+    />
+  ));
+});
 
 // Holds the config in state so a test can replace it, which is how a host app
 // triggers a form reinitialization.
@@ -180,6 +219,48 @@ export const mountFramework = (options: MountOptions) => {
 
   const formRef = createRef<FormComponentHandle>();
   const harnessRef = createRef<ConfigHarnessHandle>();
+
+  if (options.startedStore) {
+    const storesRef = createRef<StartedStoresHandle>();
+    mount(
+      <StartedStores
+        ref={storesRef}
+        initialConfig={config}
+        initialStore={options.startedStore}
+        formRef={formRef}
+        formEvent={handleFormEvent}
+        formHealth={handleFormHealth}
+        formSubmit={handleFormSubmit}
+        widgetErrors={handleWidgetErrors}
+        widgetErrorFallback={widgetErrorFallback}
+        autocomplete={options.autocomplete}
+      />,
+    );
+    const onFormReady = options.onFormReady;
+    if (onFormReady) {
+      cy.wrap(formRef)
+        .its('current')
+        .should('not.be.null')
+        .then(() => {
+          onFormReady({
+            getData: () => formRef.current!.getData(),
+            setData: (data) => formRef.current!.setData(data),
+            setMeta: (meta) => formRef.current!.setMeta(meta),
+            setHealth: (health) => formRef.current!.setHealth(health),
+            replaceDefinition: (formDef) => formRef.current!.replaceDefinition(formDef),
+            setConfig: () => {
+              throw new Error('setConfig is not supported with startedStore');
+            },
+            rerender: () => {
+              storesRef.current!.rerender();
+              return afterTwoFrames();
+            },
+            showStores: (stores) => storesRef.current!.showStores(stores),
+          });
+        });
+    }
+    return;
+  }
 
   mount(
     <>

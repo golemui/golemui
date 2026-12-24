@@ -7,7 +7,7 @@ import {
   type WidgetLoaders,
   type WithWidget,
 } from '@golemui/core';
-import { buildWidgetSetForm } from '@golemui/core/internals';
+import { buildWidgetSetForm, type FormStore } from '@golemui/core/internals';
 import { type Dependencies, type GuiFormInitConfig } from '@golemui/gui-shared';
 import { initValidators } from '@golemui/gui-validators';
 import { type Type, type WidgetErrorFallback } from '@golemui/lit';
@@ -18,7 +18,7 @@ import {
   type FormHandle,
   type MountOptions,
 } from '@golemui/ui-testing';
-import { html } from 'lit';
+import { html, render } from 'lit';
 import '../../src/lib/components/form.element';
 import { widgetLoaders } from '../../src/lib/widget.loaders';
 import { customItemRenderer } from '../components/custom-item-renderer/custom-item-renderer';
@@ -79,14 +79,19 @@ export const mountFramework = (options: MountOptions) => {
     );
   }
 
+  const listeners: FormListeners = {
+    handleFormEvent,
+    handleFormHealth,
+    handleFormSubmit,
+    handleWidgetErrors,
+    widgetErrorFallback,
+  };
+  if (options.startedStore) {
+    mountStartedStore(options, options.startedStore, config, listeners);
+    return;
+  }
   if (options.formOnlyWithSubmit) {
-    mountFormOnlyWithSubmit(options, config, {
-      handleFormEvent,
-      handleFormHealth,
-      handleFormSubmit,
-      handleWidgetErrors,
-      widgetErrorFallback,
-    });
+    mountFormOnlyWithSubmit(options, config, listeners);
     return;
   }
 
@@ -147,6 +152,73 @@ export const mountFramework = (options: MountOptions) => {
   });
 };
 
+type FormListeners = {
+  handleFormEvent: (e: CustomEvent<FormEvent>) => void;
+  handleFormHealth: (e: CustomEvent<FormHealth>) => void;
+  handleFormSubmit: (e: CustomEvent<FormSubmitEvent>) => void;
+  handleWidgetErrors: (e: CustomEvent<WidgetErrors>) => void;
+  widgetErrorFallback: WidgetErrorFallback | undefined;
+};
+
+/** The core form element, as the mount reads it from the page. */
+type CoreFormElement = HTMLElement &
+  Pick<FormHandle, 'getData' | 'setData' | 'setMeta' | 'setHealth'> & {
+    replaceDefinition: NonNullable<FormHandle['replaceDefinition']>;
+    requestUpdate: () => void;
+  };
+
+/**
+ * Mounts one core form element for each started store, with the widgets of the gui widget set.
+ * `setConfig` and `extraForms` are not supported here.
+ */
+const mountStartedStore = (
+  options: MountOptions,
+  startedStore: FormStore,
+  config: GuiFormInitConfig,
+  listeners: FormListeners,
+) => {
+  const { initConfig, validators } = buildWidgetSetForm(
+    { widgetLoaders, validators: initValidators },
+    config,
+  );
+  const formsOf = (stores: FormStore[]) =>
+    stores.map(
+      (store) =>
+        html`<gui-core-form
+          .config=${initConfig}
+          .validators=${validators}
+          .startedStore=${store}
+          .autocomplete=${options.autocomplete}
+          .widgetErrorFallback=${listeners.widgetErrorFallback}
+          @formEvent=${listeners.handleFormEvent}
+          @formHealth=${listeners.handleFormHealth}
+          @formSubmit=${listeners.handleFormSubmit}
+          @widgetErrors=${listeners.handleWidgetErrors}
+        ></gui-core-form>`,
+    );
+  cy.mount(html`<div data-cy="started-stores"></div>`).then(() => {
+    const host = document.querySelector('[data-cy="started-stores"]') as HTMLElement;
+    const showStores = (stores: FormStore[]) => render(formsOf(stores), host);
+    showStores([startedStore]);
+    const coreForm = () => host.querySelector('gui-core-form') as CoreFormElement;
+    options.onFormReady?.({
+      getData: () => coreForm().getData(),
+      setData: (data) => coreForm().setData(data),
+      setMeta: (meta) => coreForm().setMeta(meta),
+      setHealth: (health) => coreForm().setHealth(health),
+      replaceDefinition: (formDef) => coreForm().replaceDefinition(formDef),
+      setConfig: () => {
+        throw new Error('setConfig is not supported with startedStore');
+      },
+      rerender: () => {
+        coreForm().requestUpdate();
+        return afterTwoFrames();
+      },
+      showStores,
+    });
+  });
+};
+
 /**
  * Mounts the core form element with the widgets and the validators of the gui widget set, and with
  * its internal switch `formOnlyWithSubmit` on. `setConfig` and `extraForms` are not supported here.
@@ -154,13 +226,7 @@ export const mountFramework = (options: MountOptions) => {
 const mountFormOnlyWithSubmit = (
   options: MountOptions,
   config: GuiFormInitConfig,
-  listeners: {
-    handleFormEvent: (e: CustomEvent<FormEvent>) => void;
-    handleFormHealth: (e: CustomEvent<FormHealth>) => void;
-    handleFormSubmit: (e: CustomEvent<FormSubmitEvent>) => void;
-    handleWidgetErrors: (e: CustomEvent<WidgetErrors>) => void;
-    widgetErrorFallback: WidgetErrorFallback | undefined;
-  },
+  listeners: FormListeners,
 ) => {
   const { initConfig, validators } = buildWidgetSetForm(
     { widgetLoaders, validators: initValidators },
@@ -179,11 +245,7 @@ const mountFormOnlyWithSubmit = (
       @widgetErrors=${listeners.handleWidgetErrors}
     ></gui-core-form>`,
   ).then(() => {
-    const el = document.querySelector('gui-core-form') as HTMLElement &
-      Pick<FormHandle, 'getData' | 'setData' | 'setMeta' | 'setHealth'> & {
-        replaceDefinition: NonNullable<FormHandle['replaceDefinition']>;
-        requestUpdate: () => void;
-      };
+    const el = document.querySelector('gui-core-form') as CoreFormElement;
     options.onFormReady?.({
       getData: () => el.getData(),
       setData: (data) => el.setData(data),
