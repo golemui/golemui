@@ -988,7 +988,8 @@ shows the error like one of its own.
   updating: a `setData` call does not change the inputs, and a submit sends no event (rule 31).
   `{ status: 'ok' }` hides the boundary, sends `formHealth` again, and the user can type again. It
   also shows what came while the form was frozen: the data of `setData`, the injected issues (rule
-  12) and the definition of `replaceDefinition` (rule 35). Codes below 1000 belong to the core.
+  12) and the definition of `replaceDefinition` (rule 35). Codes below 1000 belong to the library:
+  the ones below 100 to the core, and the ones from 100 to 999 to the runtime of `@golemui/apps`.
 
 - Status: follows.
 
@@ -1982,4 +1983,23 @@ names the key, for example `disabled.locked.when`.
 - Example: `"disabled": { "when": "$form.sent" }` and
   `"disabled.locked": { "when": "$form.owner !== $meta.user" }`. The state `locked` is active, the
   form is sent and the user is the owner -> the input is enabled. The state ends -> it is disabled.
+- Status: follows.
+
+## Page body of `createPageRuntime`
+
+### 60. A wrong page body throws at the creation, and a JSON text is no page body
+
+`createPageRuntime` of `@golemui/apps/runtime` gets the list of the widgets of one page. This is not
+rule 8: a form that `formDef` describes gives a form health error for a wrong definition, and its
+definition can be a JSON text. A page body is checked before the form exists, so the call throws an
+`AppDocumentError` with every issue. The host knows at once that there is no form to show, also on a
+server. The host parses a JSON text itself, so a text that is no JSON is an error of its own code.
+
+- Scenario: an app gets a page body from a language model as a JSON text, and gives the text to
+  `createPageRuntime` with no `JSON.parse`.
+- Example: `createPageRuntime('[]', options)` -> an `AppDocumentError` with one issue for the path
+  `/body`. `createPageRuntime([], options)` -> a form with no widgets.
+- Example: a page body with a widget type that the catalog does not have, and with an unknown prop
+  at another widget -> one `AppDocumentError` whose `issues` has both faults. No callback of the host
+  is called.
 - Status: follows.
