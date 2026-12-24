@@ -44,14 +44,13 @@ export class InputWidgetAdapter<
   }
 
   onValueChanged<T>(value: T) {
-    if (!this.belongsToCurrentForm()) {
-      return;
-    }
-    this.context.store.dispatch({
-      type: 'SET_WIDGET_DATA',
-      payload: { path: this.widget.path, data: value },
+    this.callForm(() => {
+      this.context.store.dispatch({
+        type: 'SET_WIDGET_DATA',
+        payload: { path: this.widget.path, data: value },
+      });
+      this.context.emitEvent('change', this.widget);
     });
-    this.context.emitEvent('change', this.widget);
   }
 
   /**
@@ -59,32 +58,27 @@ export class InputWidgetAdapter<
    * state, errors, injected issues and prop overrides of the other rows move with their rows.
    */
   onRowRemoved<T>(rows: T, index: number) {
-    if (!this.belongsToCurrentForm()) {
-      return;
-    }
-    this.context.store.dispatch({
-      type: 'SET_WIDGET_DATA',
-      payload: { path: this.widget.path, data: rows, rowChange: { type: 'removed', index } },
+    this.callForm(() => {
+      this.context.store.dispatch({
+        type: 'SET_WIDGET_DATA',
+        payload: { path: this.widget.path, data: rows, rowChange: { type: 'removed', index } },
+      });
+      this.context.emitEvent('change', this.widget);
     });
-    this.context.emitEvent('change', this.widget);
   }
 
   /** Sends the `filter` event with the text that the user typed. */
   onFilter(filterText: string) {
-    if (!this.belongsToCurrentForm()) {
-      return;
-    }
-    this.context.emitEvent('filter', this.widget, filterText);
+    this.callForm(() => this.context.emitEvent('filter', this.widget, filterText));
   }
 
   injectValidationIssues(issues: string[] | null) {
-    if (!this.belongsToCurrentForm()) {
-      return;
-    }
-    this.context.store.dispatch({
-      type: 'INJECT_VALIDATION_ISSUES',
-      payload: { path: this.widget.path, issues, reportedByWidget: true },
-    });
+    this.callForm(() =>
+      this.context.store.dispatch({
+        type: 'INJECT_VALIDATION_ISSUES',
+        payload: { path: this.widget.path, issues, reportedByWidget: true },
+      }),
+    );
   }
 
   /**
@@ -103,13 +97,21 @@ export class InputWidgetAdapter<
   }
 
   onBlur() {
-    if (!this.belongsToCurrentForm()) {
-      return;
-    }
-    this.context.store.dispatch({
-      type: 'ATTEMPT_VALIDATION',
-      payload: { reason: 'blur', path: this.widget.path, uid: this.widget.uid },
+    this.callForm(() => {
+      this.context.store.dispatch({
+        type: 'ATTEMPT_VALIDATION',
+        payload: { reason: 'blur', path: this.widget.path, uid: this.widget.uid },
+      });
+      this.context.emitEvent('blur', this.widget);
     });
-    this.context.emitEvent('blur', this.widget);
+  }
+
+  // The form context can run the call later, so the check for a replaced widget is inside.
+  private callForm(call: () => void) {
+    this.context.callFromWidget(() => {
+      if (this.belongsToCurrentForm()) {
+        call();
+      }
+    });
   }
 }

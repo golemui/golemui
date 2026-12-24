@@ -7,16 +7,19 @@ import {
   ElementRef,
   inject,
   input,
+  NgZone,
   type OnDestroy,
   type OnInit,
   output,
   PLATFORM_ID,
   signal,
   type Type,
+  untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   type Action,
+  FormContext,
   type FormEvent,
   type FormHealth,
   formHealth,
@@ -32,11 +35,20 @@ import {
 import {
   cloneObject,
   createWidgetErrorLogger,
+  type FormStore,
   hasSubmitAction,
   shortUUID,
   warnOfInnerFormSubmit,
 } from '@golemui/core/internals';
-import { Observable, share, type Subscription, switchMap, tap } from 'rxjs';
+import {
+  distinctUntilChanged,
+  map,
+  Observable,
+  share,
+  type Subscription,
+  switchMap,
+  tap,
+} from 'rxjs';
 import { AngularFormContext } from '../../context/form.context';
 import { WidgetDirective } from '../../directives/widget.directive';
 import { type WidgetErrorFallback } from '../widget-error-fallback/widget-error-fallback.component';
@@ -86,6 +98,17 @@ export class FormCoreComponent implements OnInit, OnDestroy {
    * @internal
    */
   formOnlyWithSubmit = input(false);
+  /**
+   * A form store that the host created and started. The form shows this store: it creates no store,
+   * and it sends no action of its own when it starts or goes away. A widget can still report an
+   * error of its value, or that it cannot be loaded. The calls of the methods below that came
+   * before the first store go to this store. Of the `config`, the form reads only `widgetLoaders`,
+   * `itemRenderers`, `localization` and `dependencies`. The form name and the language come from
+   * the store.
+   *
+   * @internal
+   */
+  startedStore = input<FormStore | undefined>(undefined);
   protected direction = signal<'ltr' | 'rtl'>('ltr');
   protected health = signal<FormHealth>({ status: 'ok' });
 
@@ -124,15 +147,25 @@ export class FormCoreComponent implements OnInit, OnDestroy {
   private checkedRoot: FormWidget<string> | undefined;
   private definitionHasSubmit = false;
 
-  // One signal reads both inputs, so a change of both in the same change detection pass starts
-  // the form one time. With one observable for each input, it starts once for each changed input.
-  private startInputs = computed(() => ({ config: this.config(), validators: this.validators() }));
+  // One signal reads the inputs, so a change of more than one in the same change detection pass
+  // starts the form one time. With one observable for each input, it starts once for each changed
+  // input.
+  private startInputs = computed(() => ({
+    config: this.config(),
+    validators: this.validators(),
+    startedStore: this.startedStore(),
+  }));
 
   // `tap()` runs synchronously before `switchMap` accesses the new store, ensuring
-  // that `context.initialize()` always fires before we resubscribe to `formHealth`
+  // that `context.initialize()` or `context.useStore()` always fires before we resubscribe to
+  // `formHealth`
   private config$ = toObservable(this.startInputs).pipe(
-    tap(({ config: c, validators }) => {
+    tap(({ config: c, validators, startedStore }) => {
       this.unsubscribeI18n();
+      if (startedStore) {
+        this.showStartedStore(c, startedStore);
+        return;
+      }
       this.context.initialize(
         c.widgetLoaders,
         c.middlewares ?? [],
@@ -183,16 +216,58 @@ export class FormCoreComponent implements OnInit, OnDestroy {
     share(),
   );
 
+  private showStartedStore(
+    config: FormInitConfig<Type<WithWidget>>,
+    startedStore: FormStore,
+  ): void {
+    this.context.useStore(
+      startedStore,
+      config.widgetLoaders,
+      config.itemRenderers ?? {},
+      config.localization,
+      config.dependencies ?? {},
+    );
+    this.storeStarted = false;
+    this.storeGeneration.update((generation) => generation + 1);
+    // The host sets the language of its store, so the form listens to the store and not to the
+    // translator.
+    const languageSubscription = startedStore.state$
+      .pipe(
+        map((state) => state.lang),
+        distinctUntilChanged(),
+      )
+      .subscribe((lang) => this.direction.set(getDirectionFromLanguage(lang)));
+    this.unsubscribeI18n = () => languageSubscription.unsubscribe();
+  }
+
+  protected formName(): string {
+    return (
+      this.startedStore()?.getState().formName ?? this.config().formName ?? this._defaultFormName
+    );
+  }
+
   constructor() {
     // The fallback of each widget reads the input through the context.
     this.context.widgetErrorFallback = this.widgetErrorFallback;
     // A template event binding has no capture phase, so the host listens.
     const host: HTMLElement = inject(ElementRef).nativeElement;
     host.addEventListener('submit', this.onInnerFormSubmit, { capture: true });
-    this.destroyRef.onDestroy(() =>
-      host.removeEventListener('submit', this.onInnerFormSubmit, { capture: true }),
-    );
+    // Outside the zone, because this listener changes nothing on the page.
+    const zone = inject(NgZone);
+    zone.runOutsideAngular(() => {
+      host.addEventListener('change', this.onInnerInputEvent, { capture: true });
+      host.addEventListener('blur', this.onInnerInputEvent, { capture: true });
+    });
+    this.context.runInZone = (runCalls) => zone.runGuarded(runCalls);
+    this.destroyRef.onDestroy(() => {
+      host.removeEventListener('submit', this.onInnerFormSubmit, { capture: true });
+      host.removeEventListener('change', this.onInnerInputEvent, { capture: true });
+      host.removeEventListener('blur', this.onInnerInputEvent, { capture: true });
+    });
   }
+
+  private readonly onInnerInputEvent = (event: Event) =>
+    this.context.inputEventStarts(event.currentTarget as HTMLElement);
 
   // The browser stops the submit of a `<form>` inside the form at the form, so `onFormSubmit` never
   // gets it. Only a capture listener sees it. HTML does not allow a form inside a form. The form is
@@ -201,7 +276,7 @@ export class FormCoreComponent implements OnInit, OnDestroy {
     const ownForm = (event.currentTarget as HTMLElement).querySelector(':scope > form');
     const target = event.target as Node | null;
     if (ownForm && target !== ownForm && ownForm.contains(target)) {
-      warnOfInnerFormSubmit(this.config().formName ?? this._defaultFormName, target);
+      warnOfInnerFormSubmit(this.formName(), target);
     }
   };
 
@@ -236,12 +311,12 @@ export class FormCoreComponent implements OnInit, OnDestroy {
   }
 
   // Sends each report of the errors of the widgets to the host and writes it to the console. One
-  // logger for each start of the form. Nothing during a server render.
+  // logger for each store. Nothing during a server render.
   private sendWidgetErrors(): Subscription | undefined {
     if (isPlatformServer(this.platformId)) {
       return undefined;
     }
-    const logWidgetErrors = createWidgetErrorLogger();
+    const logWidgetErrors = createWidgetErrorLogger(this.context.store);
     return widgetErrorsOfStore(this.context.store.state$).subscribe((report) => {
       logWidgetErrors(report);
       this.widgetErrors.emit(report);
@@ -258,14 +333,24 @@ export class FormCoreComponent implements OnInit, OnDestroy {
         call = this.callsBeforeStart.shift();
       }
     } finally {
-      // Also after a dispatch that throws, or every later call would wait forever.
+      // Also after a dispatch that throws, or every later call would wait forever. When the host
+      // takes a started store away, the form creates its own store in the next change detection, so
+      // a call before that waits as before the first start.
       this.callsBeforeStart = [];
-      this.started = true;
+      this.started = this.context.startedStore === undefined;
     }
   }
 
   private dispatchOrKeep(call: KeptFormCall): void {
-    if (this.started) {
+    this.context.runWaitingCalls();
+    // `untracked`, because an effect of the host that calls `setData` must not depend on the input.
+    const startedStore = untracked(this.startedStore);
+    if (startedStore) {
+      // The calls that still wait for the first start come before this call.
+      const calls = [...this.callsBeforeStart, call];
+      this.callsBeforeStart = [];
+      calls.forEach((waitingCall) => startedStore.dispatch(waitingCall));
+    } else if (this.started) {
       this.context.store.dispatch(call);
     } else {
       this.callsBeforeStart.push(call);
@@ -287,6 +372,7 @@ export class FormCoreComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.context.isFormGone = true;
     this.unsubscribeI18n();
   }
 
@@ -295,7 +381,9 @@ export class FormCoreComponent implements OnInit, OnDestroy {
    * hidden inputs. Before the form has started, it returns the data the form will start with.
    */
   getData(): Record<string, any> {
-    if (this.started) {
+    this.context.runWaitingCalls();
+    const startedStore = untracked(this.startedStore);
+    if (this.started && !startedStore) {
       return this.context.getData();
     }
     // Before the start: the data of the last kept setData call, else the data the form starts
@@ -305,6 +393,12 @@ export class FormCoreComponent implements OnInit, OnDestroy {
       if (call.type === 'SET_DATA') {
         return cloneObject(call.payload.data);
       }
+    }
+    if (startedStore) {
+      // The form context gets a new started store only in the next change detection.
+      const context = new FormContext<Type<WithWidget>>();
+      context.store = startedStore;
+      return context.getData();
     }
     return this.storeStarted ? this.context.getData() : cloneObject(this.config().data ?? {});
   }

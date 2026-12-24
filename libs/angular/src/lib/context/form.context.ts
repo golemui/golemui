@@ -9,8 +9,8 @@ import {
 @Injectable()
 export class AngularFormContext<T extends Type<WithWidget>> extends FormContext<T> {
   /**
-   * The errors of the single widgets of the current store. `initialize` makes a new one for each
-   * new store. The widget directive reads the error of its widget from it.
+   * The errors of the single widgets of the current store. `initialize` and `useStore` make a new
+   * one for each start of the form. The widget directive reads the error of its widget from it.
    */
   widgetErrorSource: WidgetErrorSource = noWidgetErrorSource;
 
@@ -23,6 +23,12 @@ export class AngularFormContext<T extends Type<WithWidget>> extends FormContext<
 
   override initialize(...args: Parameters<FormContext<T>['initialize']>): void {
     super.initialize(...args);
+    this.widgetErrorSource = createWidgetErrorSource(this.store);
+  }
+
+  /** @internal */
+  override useStore(...args: Parameters<FormContext<T>['useStore']>): void {
+    super.useStore(...args);
     this.widgetErrorSource = createWidgetErrorSource(this.store);
   }
 }

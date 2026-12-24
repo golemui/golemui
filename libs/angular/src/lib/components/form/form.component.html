@@ -5,7 +5,7 @@
 
 @if (rendersForm(formState?.formDef?.form)) {
   <form
-    [id]="config().formName ?? _defaultFormName"
+    [id]="formName()"
     novalidate
     [attr.dir]="direction()"
     [attr.autocomplete]="autocomplete()"
@@ -22,7 +22,7 @@
     }
   </form>
 } @else {
-  <div [id]="config().formName ?? _defaultFormName" [attr.dir]="direction()">
+  <div [id]="formName()" [attr.dir]="direction()">
     @if (formState && formState.formDef && context.widgetRegistry.ready) {
       @for (generation of [storeGeneration()]; track generation) {
         <ng-container guiWidget [widget]="formState.formDef.form" />
