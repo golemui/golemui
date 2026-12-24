@@ -62,4 +62,5 @@ export type {
   SourceReference,
 } from './lib/format/references.js';
 export type { AppIssue, AppIssueCode, AppResult } from './lib/issues/app-issue.js';
+export { redactSensitive } from './lib/runtime/secrets/redact-sensitive.js';
 export { upgradeAppDocument } from './lib/upgrade/upgrade-app-document.js';

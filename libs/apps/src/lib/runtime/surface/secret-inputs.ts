@@ -8,7 +8,7 @@ const SECRET_AUTOCOMPLETE: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Says if an input has a secret value, so that the runtime does not keep it after the page.
+ * Says if an input has a secret value by its `autocomplete`.
  *
  * @param props - The props of the input.
  * @returns `true` for an input whose `autocomplete` names a password, a one-time code, a card

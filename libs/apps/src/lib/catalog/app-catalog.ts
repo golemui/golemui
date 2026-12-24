@@ -60,7 +60,9 @@ export type AppPropShape = {
    * What a text means. A format refuses no text.
    *
    * - `image-url` is the address of an image that the widget loads. With the option `imageOrigins`,
-   *   the validator checks the scheme and the server of the address.
+   *   the validator checks the scheme and the server of the address. A running app also checks each
+   *   address that an expression computes for a prop. It does not check the value of an input that
+   *   is itself the address of an image.
    * - `link-url` is the address that a link opens. The validator does not check it. In a running
    *   app, the widget gets the address of the browser for a page of the app, as `hrefOf` of the
    *   router gives it. This works for the text of a prop, and not for a text inside a list or an
@@ -204,8 +206,11 @@ export type AppCatalogEntry = {
    * an entry of the kind `input` has this key. An input of another type is secret when its prop
    * `autocomplete` names a password, a one-time code, a card number or a card code.
    *
-   * A runtime of `@golemui/apps/runtime` does not keep the typed text of a secret input for a later
-   * visit of the page.
+   * A runtime of `@golemui/apps/runtime` gives a secret value only to a request, to `onSubmit` and
+   * to `getData()`. The `data` of an event for the host has `'[redacted]'` in its place, and the
+   * runtime does not keep the typed text for a later visit of the page. An expression of the page
+   * can still read the value. So a function of the host and a validator can get it, and a widget
+   * that shows it in a prop can send it in the `detail` of its own event.
    *
    * @example
    * const pinCode: AppCatalogEntry = { kind: 'input', events: ['change'], sensitive: true };

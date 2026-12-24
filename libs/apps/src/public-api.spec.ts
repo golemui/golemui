@@ -10,6 +10,7 @@ describe('the public entry of @golemui/apps', () => {
         "appFormatVersion",
         "appReferencePrefixes",
         "decodeAppDocument",
+        "redactSensitive",
         "upgradeAppDocument",
       ]
     `);

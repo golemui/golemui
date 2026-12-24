@@ -1,9 +1,8 @@
-import type { AppCatalog } from '../../catalog/app-catalog.js';
+import type { AppCatalog, AppCatalogEntry } from '../../catalog/app-catalog.js';
 import { REPEATER_TYPE, ROW_TEMPLATE_PROP } from '../../decode/decode-widget.js';
 import { isPlainObject } from '../../decode/describe-value.js';
 import type { AppWidget } from '../../format/app-widget.js';
 import { nameOfWidget } from '../../validate/check-names.js';
-import type { DateTimeForm } from '../checked-runtime-options.js';
 import { isSecretInput } from '../surface/secret-inputs.js';
 import { validatorKeyOf } from './find-validator.js';
 
@@ -12,10 +11,10 @@ export type ValueShape = {
   /** An input edits the value. */
   isInput: boolean;
   /** The value is a date with a time, in this form. */
-  dateTime?: DateTimeForm;
+  dateTime?: AppCatalogEntry['dateTime'];
   /**
    * The value is secret, so the runtime does not keep it: the catalog or the `autocomplete` of an
-   * input says it.
+   * input says it, or the catalog does not have the type of the input.
    */
   isSecret?: boolean;
   /** An input has a validation rule for the value. */
@@ -118,6 +117,18 @@ function widgetsInRow(widget: AppWidget): number {
   return Math.ceil(places / PLACES_OF_ONE_WIDGET);
 }
 
+/**
+ * A document has one template. A page that nobody checked can also have one for a state, such as
+ * `template.short`.
+ */
+function rowTemplatesOf({ type, props = {} }: AppWidget): AppWidget[] {
+  return type !== REPEATER_TYPE
+    ? []
+    : Object.entries(props)
+        .filter(([key, value]) => key.split('.')[0] === ROW_TEMPLATE_PROP && isPlainObject(value))
+        .map(([, template]) => template as AppWidget);
+}
+
 function readWidgets(
   widgets: readonly AppWidget[],
   place: Place,
@@ -142,11 +153,14 @@ function readWidgets(
       shape.isInput = true;
       shape.defaultValue = widget.defaultValue;
     }
-    shape.dateTime ??= catalog[widget.type]?.dateTime;
-    shape.isSecret ||= catalog[widget.type]?.sensitive === true || isSecretInput(widget.props);
+    // The host of `redactSensitive` can give another catalog than the one of the validator. Nothing
+    // says what an unknown type has.
+    const entry = Object.hasOwn(catalog, widget.type) ? catalog[widget.type] : undefined;
+    shape.dateTime ??= entry?.dateTime;
+    shape.isSecret ||=
+      entry === undefined || entry.sensitive === true || isSecretInput(widget.props);
     shape.hasRule ||= validatorKeyOf(widget) !== undefined;
-    const template = widget.props?.[ROW_TEMPLATE_PROP];
-    if (widget.type === REPEATER_TYPE && isPlainObject(template)) {
+    for (const template of rowTemplatesOf(widget)) {
       shape.row ??= newShape();
       const row: WidgetCount = { widgets: 0, repeaters: [] };
       place.count.repeaters.push({ path: keys, defaultValue: widget.defaultValue, row });
@@ -155,7 +169,7 @@ function readWidgets(
         count: row,
         pathStart: `${widget.path}.${ROW_SEGMENT}`,
       };
-      readWidgets([template as AppWidget], rowPlace, named, catalog);
+      readWidgets([template], rowPlace, named, catalog);
     }
   }
 }
