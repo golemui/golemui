@@ -1,0 +1,160 @@
+import type { AppHandler, HandlerStep } from '../../format/handler-steps.js';
+import type { JsonObject } from '../../format/json-value.js';
+import type { AppStepError, RuntimeCore, StepFailure } from '../runtime-core.js';
+import { runEffect } from './effects/run-effect.js';
+import type { StepEnd, StepWork } from './effects/step-work.js';
+import type { HandlerStart } from './handler-start.js';
+import type { RunPlace } from './run-place.js';
+import { failureOf } from './step-failure.js';
+import { reportFailedStep, reportSkippedStep, type StepPlace } from './step-issues.js';
+import { stepScope } from './step-scope.js';
+import type { WorkLimit } from './work-limit.js';
+
+/** What a run needs beside its start. */
+export type RunSetup = {
+  readonly core: RuntimeCore;
+  readonly limit: WorkLimit;
+  readonly start: HandlerStart;
+  readonly place: RunPlace;
+  readonly steps: AppHandler;
+  /** Does the work after the last step. `idle()` waits for it, so the next run can start in it. */
+  onEnd(end: RunEnd): void;
+};
+
+/**
+ * How a run ended. `ended` is an invalid form or a user who stays on the page, so it is no failure.
+ * `unhandled` is a failed step with no `onError`.
+ */
+type RunEnd = 'done' | 'ended' | 'failed' | 'unhandled';
+
+const NOTHING = (): void => undefined;
+
+/**
+ * Runs the steps of a handler one after the other. The first steps run at once, so the page changes
+ * in the moment of the click.
+ *
+ * @param setup - The start with its steps, which stay the same until the end of the run. `onEnd`
+ * gets its call also after `dispose()`.
+ */
+export async function runHandler(setup: RunSetup): Promise<void> {
+  const { core, limit, start, place, steps, onEnd } = setup;
+  const { event, handlerId } = start;
+  let results: JsonObject = {};
+  let endWork = core.busy();
+  let endStep = NOTHING;
+
+  async function waitForPerson<Answer>(
+    answer: Promise<Answer>,
+    isWaiting: () => boolean,
+  ): Promise<Answer> {
+    const isPersonAsked = isWaiting();
+    const endWait = core.busy(isWaiting);
+    endWork();
+    if (isPersonAsked) {
+      // The step does no work now, so a change of an input in the dialog is one of the user.
+      endStep();
+    }
+    try {
+      return await answer;
+    } finally {
+      endWork = core.busy();
+      endWait();
+      if (isPersonAsked) {
+        limit.noteAnswer();
+        endStep = limit.startStep();
+      }
+    }
+  }
+
+  function countOpening(): void {
+    if (!limit.countOpening(handlerId)) {
+      const failure: StepFailure = {
+        kind: 'stepFailure',
+        code: 'TOO_MUCH_WORK',
+        error: { message: 'The app opened too many pages and dialogs.' },
+      };
+      throw failure;
+    }
+  }
+
+  async function runStep(step: HandlerStep, error?: AppStepError): Promise<StepEnd> {
+    const knownResults = results;
+    const scope = stepScope(core, { handlerId, event, place, results: knownResults, error });
+    if (step.when !== undefined && !core.isTrue(step.when, scope)) {
+      return {};
+    }
+    if (step.effect === 'openDialog' && step.id !== undefined) {
+      // A dialog that does not open gives no answer, and a later step can ask for
+      // `$results.ok !== null`. With `undefined` this is true, and then the user agreed with no
+      // question.
+      results = { ...results, [step.id]: null };
+    }
+    const work: StepWork = {
+      core,
+      start,
+      place,
+      compute: (value, data = event.data) =>
+        core.evaluate(
+          value,
+          stepScope(core, {
+            handlerId,
+            event: { ...event, data },
+            place,
+            results: knownResults,
+            error,
+          }),
+        ),
+      waitForPerson,
+      countOpening,
+    };
+    endStep = limit.startStep();
+    try {
+      return await runEffect(step, work);
+    } finally {
+      endStep();
+    }
+  }
+
+  async function runList(
+    list: readonly HandlerStep[],
+    pointer: string,
+    error?: AppStepError,
+  ): Promise<RunEnd> {
+    for (const [index, step] of list.entries()) {
+      const stepPlace: StepPlace = { start, place, steps, step, pointer: `${pointer}/${index}` };
+      try {
+        const { result, endsRun, skipped } = await runStep(step, error);
+        if (core.disposed.aborted) {
+          return 'ended';
+        }
+        if (skipped !== undefined) {
+          reportSkippedStep(core, stepPlace, skipped);
+        }
+        if (endsRun === true) {
+          return 'ended';
+        }
+        if (step.id !== undefined && result !== undefined) {
+          results = { ...results, [step.id]: result };
+        }
+      } catch (reason) {
+        if (core.disposed.aborted) {
+          return 'ended';
+        }
+        const failure = failureOf(reason);
+        reportFailedStep(core, stepPlace, failure);
+        if (step.onError === undefined) {
+          return 'unhandled';
+        }
+        const end = await runList(step.onError, `${stepPlace.pointer}/onError`, failure.error);
+        return end === 'unhandled' ? end : 'failed';
+      }
+    }
+    return 'done';
+  }
+
+  try {
+    onEnd(await runList(steps, ''));
+  } finally {
+    endWork();
+  }
+}

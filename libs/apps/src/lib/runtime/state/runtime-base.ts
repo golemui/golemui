@@ -38,7 +38,8 @@ export type RuntimeBase = {
   tellEvent(callback: () => void): void;
   /** Reports code of the host that threw. The issue has no text of the cause. */
   reportCallback(name: string, cause: unknown): void;
-  busy(): () => void;
+  /** Counts open work for `idle()`, which leaves out work that waits for a person. */
+  busy(isWaitingForPerson?: () => boolean): () => void;
   isStarted(): boolean;
   /** `false` before the first `start()` and after `dispose()`. Then the host gets no call. */
   canCallHost(): boolean;
@@ -79,7 +80,7 @@ export function createRuntimeBase(setup: RuntimeBaseSetup): RuntimeBase {
   let sentErrors: string | undefined;
   let sentLists: readonly (readonly AppWidgetError[])[] = [];
   let drawn: readonly unknown[] = [];
-  let openWork = 0;
+  const openWork = new Set<{ readonly isWaitingForPerson?: () => boolean }>();
   let idleWaiters: (() => void)[] = [];
 
   const isDisposed = () => aborter.signal.aborted;
@@ -98,6 +99,7 @@ export function createRuntimeBase(setup: RuntimeBaseSetup): RuntimeBase {
         setup.tellHost?.();
       }
       callListeners();
+      endIdleWaits();
     },
     onTooMuchWork() {
       report({
@@ -119,6 +121,27 @@ export function createRuntimeBase(setup: RuntimeBaseSetup): RuntimeBase {
     }
     waitingIssues.push(issue);
     queue.changed();
+  }
+
+  /** `true` when no work is open, or when all open work waits for a person. */
+  function isIdle(): boolean {
+    return [...openWork].every(({ isWaitingForPerson }) => {
+      try {
+        return isWaitingForPerson?.() === true;
+      } catch (cause) {
+        console.error(cause);
+        return false;
+      }
+    });
+  }
+
+  /** Ends each wait in `idle()`. A caller of `idle()` looks again before it goes on. */
+  function endIdleWaits(): void {
+    if (idleWaiters.length > 0 && (isDisposed() || isIdle())) {
+      const waiters = idleWaiters;
+      idleWaiters = [];
+      waiters.forEach((resolve) => resolve());
+    }
   }
 
   function callHost(callback: () => void): void {
@@ -257,19 +280,12 @@ export function createRuntimeBase(setup: RuntimeBaseSetup): RuntimeBase {
     reportCallback,
     canCallHost,
     isStarted: () => disconnect !== undefined,
-    busy() {
-      openWork += 1;
-      let isOpen = true;
+    busy(isWaitingForPerson) {
+      const work = { isWaitingForPerson };
+      openWork.add(work);
       return () => {
-        if (!isOpen) {
-          return;
-        }
-        isOpen = false;
-        openWork -= 1;
-        if (openWork === 0) {
-          const waiters = idleWaiters;
-          idleWaiters = [];
-          waiters.forEach((resolve) => resolve());
+        if (openWork.delete(work)) {
+          endIdleWaits();
         }
       };
     },
@@ -315,12 +331,10 @@ export function createRuntimeBase(setup: RuntimeBaseSetup): RuntimeBase {
         listeners.clear();
         waitingIssues = [];
         waitingEvents = [];
-        const waiters = idleWaiters;
-        idleWaiters = [];
-        waiters.forEach((resolve) => resolve());
+        endIdleWaits();
       },
       async idle() {
-        while (openWork > 0 && !isDisposed()) {
+        while (!isDisposed() && !isIdle()) {
           await new Promise<void>((resolve) => idleWaiters.push(resolve));
         }
       },

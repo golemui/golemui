@@ -79,14 +79,21 @@ export type RuntimeCore = {
   showToast(toast: AppToast): void;
   /** Shows the fixed message for a run that ended with a failed step and no `onError`. */
   showFailedStep(): void;
-  /** Calls code of the host. When it throws, the host gets the issue `CALLBACK_FAILED`. */
+  /**
+   * Calls code of the host. Before the first `start()` the call waits, because a component draws
+   * the form before it starts the runtime. When it throws, the host gets the issue
+   * `CALLBACK_FAILED`.
+   */
   callHost(callback: () => void): void;
   /**
-   * Counts work that is not finished, for `idle()`. Do not count work that waits for a person.
+   * Counts work that is not finished, for `idle()`.
    *
+   * @param isWaitingForPerson - `true` while the work waits for a person, for example until a
+   * dialog closes. `idle()` does not wait for this work then. It must read only the state, because
+   * the runtime asks it again after a change of the state. Work with no function always counts.
    * @returns The function that ends the count.
    */
-  busy(): () => void;
+  busy(isWaitingForPerson?: () => boolean): () => void;
   /** Aborted by `dispose()`. */
   readonly disposed: AbortSignal;
   /**
@@ -185,6 +192,10 @@ export type Cause = {
 export type StepFailure = {
   readonly kind: 'stepFailure';
   readonly code: AppRuntimeIssueCode;
-  /** The reason for the page. The text can come from a server, so no issue can have it. */
+  /**
+   * The reason for the page. The text of `REQUEST_FAILED` can come from a server, so no issue can
+   * have it. An issue has the text of the codes of a request and of a size limit, so such a text
+   * has no value of the user.
+   */
   readonly error: AppStepError;
 };

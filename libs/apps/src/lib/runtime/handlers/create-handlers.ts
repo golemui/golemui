@@ -1,12 +1,98 @@
+import { quoteText } from '../../decode/describe-value.js';
 import type { RuntimeCore } from '../runtime-core.js';
+import { type HandlerStart, referenceOf } from './handler-start.js';
+import { createHandlerStatuses } from './handler-status.js';
 import type { Handlers } from './handlers.js';
+import { runHandler } from './run-handler.js';
+import { createRunPlace, type RunPlace } from './run-place.js';
+import { createStartQueue, placeKeyOf } from './second-start.js';
+import { createWorkLimit } from './work-limit.js';
+
+/** A start that waits can run after its page is gone, so its place is known from the event on. */
+type PlacedStart = HandlerStart & { readonly place: RunPlace };
 
 /**
- * Creates the part that runs the handlers. This version runs none.
+ * Creates the part that runs the handlers of the document.
  *
- * @param _core - What the part gets from the runtime.
- * @returns The part.
+ * @param core - What the part gets from the runtime.
+ * @returns The part. It runs the steps of a handler one after the other.
  */
-export function createHandlers(_core: RuntimeCore): Handlers {
-  return { startFromEvent: () => undefined, startFromSubmit: () => undefined };
+export function createHandlers(core: RuntimeCore): Handlers {
+  const queue = createStartQueue<PlacedStart>();
+  const statuses = createHandlerStatuses(core);
+  const limit = createWorkLimit(core);
+
+  function arrive(start: HandlerStart): void {
+    limit.noteStart(start.cause);
+    const placed = { ...start, place: createRunPlace(core, start.surface) };
+    if (queue.add(placed) && !run(placed)) {
+      statuses.notStarted(start);
+    }
+  }
+
+  /** Gives `false` for a start that cannot run. */
+  function run(start: PlacedStart): boolean {
+    const { handlerId, place } = start;
+    const handlers = core.getState().document.handlers ?? {};
+    const steps = Object.hasOwn(handlers, handlerId) ? handlers[handlerId] : undefined;
+    if (steps === undefined) {
+      core.report({
+        code: 'PART_MISSING',
+        severity: 'warning',
+        message: `The app has no handler ${quoteText(handlerId)}, so the event did nothing.`,
+        ...referenceOf(start.surface),
+      });
+    }
+    const endRun = steps === undefined ? undefined : limit.startRun(handlerId);
+    if (steps === undefined || endRun === undefined) {
+      runNext(start);
+      return false;
+    }
+    const placeKey = placeKeyOf(start);
+    statuses.started(start, placeKey);
+    void runHandler({
+      core,
+      limit,
+      start,
+      place,
+      steps,
+      onEnd(end) {
+        if (end === 'unhandled') {
+          core.showFailedStep();
+        }
+        // The host can call `dispose()` in the callback of the message.
+        if (core.disposed.aborted) {
+          return;
+        }
+        // The next run starts first, so the status stays `running` between the two.
+        const isRunningAgain = runNext(start);
+        endRun();
+        const isFailed = end === 'failed' || end === 'unhandled';
+        statuses.ended(start, placeKey, isFailed && !isRunningAgain);
+      },
+    });
+    return true;
+  }
+
+  function runNext(start: PlacedStart): boolean {
+    const next = queue.end(start);
+    return next !== undefined && run(next);
+  }
+
+  return {
+    startFromEvent(surface, handlerId, { data, detail, row, widget }, cause) {
+      arrive({
+        surface,
+        record: surface.recordKey(),
+        handlerId,
+        event: { data, detail, row, widget },
+        row: row && surface.rows.follow(row, handlerId),
+        cause,
+      });
+    },
+    startFromSubmit(surface, handlerId, cause) {
+      const record = surface.recordKey();
+      arrive({ surface, record, handlerId, event: { data: surface.data() }, cause });
+    },
+  };
 }

@@ -77,7 +77,6 @@ describe('createPageRuntime', () => {
         {
           name: 'priceChanged',
           data: { lines: [{ price: '1' }, { price: '3' }] },
-          detail: { value: '3' },
           widget: { uid: 'lines.items.price', type: 'textinput', path: 'lines.1.price' },
           row: { index: 1, indexes: [1], path: 'lines.1' },
         },

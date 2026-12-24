@@ -531,7 +531,54 @@ const listOrders: AppRequest = {
 
 ### Handlers
 
-This version runs no handler. An event that names a host event goes to `onEvent`.
+An event of a widget starts the handler that its key `on` names. A page with `on.submit` starts its handler after a submit with a valid form. The steps run one after the other. An event that names a host event goes to `onEvent`.
+
+- `$event` is the event of the start, and the run keeps the steps that the handler has at its start. `$app`, `$handlers`, `$sources` and `$route` are new at each step.
+- A step with `when` runs only for exactly `true`.
+- A step `validate` with a form that is not valid ends the run, and so does a step `navigate` when the user stays on the page. Both are no failure.
+- An object that a step writes or sends leaves out each key with no value, at each depth. For example, `openDialog` with the data `{ "phone": "{{ $event.detail.row.phone }}" }` opens the dialog also for a row with no `phone`. A step `set`, `formData` or `formProp` with no value at all fails. So does a step with an item with no value in a list, with a function, with a date object or with a file.
+- A step `set` adds at most one item to a list: `app.rows.2` works for a list with two or more items. When `app.rows` is `null`, `app.rows.0` makes a list, as a step `formData` does.
+- A step `emit` gives the host the data of the form at that moment, with the row and the widget at their place in it. When the page or the row is gone, all of it is from the event.
+- On a page with a `draft`, a request that succeeds makes only the values that its `args` read from `$event.data` the saved ones. With `{ "name": "{{ $event.data.name }}" }`, a changed input `notes` stays an unsaved change, and a reload of the record keeps its text. `{{ $event.data }}` reads all values. A value that only the condition of a `filter` or a `find` reads does not count, because the request does not send it. A value that a step `formData` of the same run wrote before the request counts as saved too.
+- A step `formProp` of a run that a repeater row started changes a widget of the same repeater only in this row. The run follows the row while the user types and adds or removes other rows. After new data for the complete list, such as a load of its source, the run finds the row by its key `id`. It finds a row with no `id` only when the row at the same index has the same values. When the row is gone, or when nothing says which row it is, the step changes nothing and the host gets the warning `STEP_SKIPPED`. So give each row an `id` of its own.
+- A step `formErrors` shows a message only in the row that the request sent. When the user removed a row of the list in that time, only a row with an `id` can show it. Each other message goes to `onIssue`, and so does a message for an input that the user changed after the event. An input that a step `formData` of the same run changed still shows its message.
+- A step `openDialog` with an `id` gives `null` for each dialog that ends with no result, also when the dialog did not open, for example because the user left the page. So a step after a question can have `"when": "$results.ok !== null"`. When the `when` of the step `openDialog` itself is false, nobody is asked, and `$results.ok` is `undefined`.
+- A step after a question reads the values of its own moment. When the question names the record of `$app.selected`, this value can be another one after the answer. So a request that deletes the record takes its `id` from `$event` or from the result of the dialog.
+- A step `closeDialog` closes the dialog of its run: the one of the event, or the last one that the run opened. It never closes another dialog that the user opened in that time, and the host gets the warning `STEP_SKIPPED`.
+- In a test, `await runtime.idle()` waits for each run, but not while a run waits for a person. After an answer, such as `runtime.view.closeDialog()`, it waits for the run again.
+
+**A step that fails** stops the list. Its `onError` runs, and there `$error` has the `message` and, when the host gives them, the `fields` and the `code` of the failure. With no `onError`, the user sees one fixed message, and the host gets an issue with the `path` of the step. Its code is `REQUEST_FAILED`, `STEP_FAILED` or a code that names a fault, such as `VALUE_TOO_LARGE`.
+
+- The text of the server is only in `$error`. It is in no issue and not in the fixed message, because it can have a value of the user.
+- An issue that names a fault of the document or of the host, such as `INVALID_REQUEST_ARGS`, comes also with an `onError`. A failure with the code `REQUEST_FAILED` or `STEP_FAILED` gives no issue with an `onError`. So a step `set` with a wrong `path` is not visible for the host when it has an `onError`.
+- A step `formErrors` with `{{ $error.fields }}` does nothing when the failure has no `fields`. So add a step `toast` to the `onError`.
+
+**A second start** of a handler that still runs, in the same page, dialog or repeater row:
+
+- A submit and a click with no detail, such as the one of a button, are ignored. This gives no issue. So a double click on "Save" saves one time.
+- A `change`, a `filter` or a `blur` waits for the end of the run.
+- A click on "Save" is also ignored while a `change` runs the same handler. For example, the input `title` and the button "Save" start one handler, and the input `notes` starts nothing. The user changes the title, types the notes and clicks on "Save" before the answer comes. Then the notes are not saved, and the user sees no sign of it. So start the handler at each input of the form, or give the button a handler of its own.
+- A click on a row of a table waits when the run started with a click on another row. The two clicks have a detail, and the details are different. During a run that started with no detail, for example with a button or a `change`, the click is ignored. For example, the user clicks on row 3 of a table and then on row 4, while the request for row 3 still runs. Row 4 waits, and then the page shows row 4. With another click on row 3 before that, the page shows row 3 and row 4 does not run. When the run opens a page with `navigate`, only row 3 opens its page, because the page of the table is gone for the run of row 4.
+- The `id` of the `row` in the detail says which row it is. So a second click on row 3 is also ignored after new data changed the row. For a row with no `id`, the complete detail says it, and then such a second click starts a second run. So give each row an `id`. The complete detail also says it for two clicks in two tables, because two tables can have different rows with one `id`.
+- A custom widget that lets the user pick something sends an object such as `{ id: 42 }`, or a text, as the `detail` of its click. A number does not count as a pick, because the browser gives the number of clicks there. So a second click with a number is ignored.
+- Only one start waits, and it is the newest one. So a click on a row can take the place of a `change` that waits. This is also the rule for two inputs that start one handler. For example, `a`, `b` and `c` start one handler on `blur`, and it checks the input that `$event.widget.path` names. The user leaves `a`, `b` and `c` while the check of `a` runs. Then the handler checks `c`, and it never checks `b`. So check the complete `$event.data`, or give each input a handler of its own.
+- A click on a submit button starts the handler of its `on.click` and the one of `on.submit` of the page. When both name the same handler, it can run two times. So name it only in `on.submit`.
+
+Another row of a repeater, another handler and another page start at once. A row stays the same one after the user removed a row above it.
+
+**After the user left the page** or closed the dialog, the run goes on. A page with a `draft` that shows another record is another page for the run, also after the first record is there again:
+
+- `request`, `reload`, `set`, `toast` and `emit` work. `$route` and `$sources` keep the values of the old page that the run read at its last step there. So a source that loads during this step, and before the user leaves, still has its older value.
+- `formData`, `formErrors`, `formProp`, `navigate`, `openDialog` and `closeDialog` do nothing, and `validate` ends the run. The host gets the warning `STEP_SKIPPED`.
+- A request that fails gives the issue `REQUEST_FAILED` also with an `onError`, because no input can show the message any more.
+
+When a step of the run itself shows another record on the same page, the later steps work with the new record. Only two things still belong to the old one: `formErrors` does nothing, and a request that succeeds makes no value of the new record a saved one.
+
+When a step of the run itself opened another page or closed the dialog, a later step can still open and close pages and dialogs, while the user stays on that page. After `stop()`, a `navigate` and an `openDialog` do nothing and give `STEP_SKIPPED`.
+
+**The limit.** With no action of the user between, the app runs at most 1,000 handlers and opens at most 20 pages and dialogs. Then the host gets the issue `TOO_MUCH_WORK`. It names the handler and no step, and it comes one time until the next action of the user. The usual cause is a custom widget that sends `change` for a value that it got. A custom widget must send `change` only for a value that the user changed, and `click` and `submit` only for an action of the user. The app cannot see each case: a `click`, a `submit`, and a `change` that comes some time after the last step, for example after a delay in the widget, look like an action of the user. So give a request that cannot be undone `userGesture: true`. Then a `change` cannot start it.
+
+In a test, a `change` that comes directly after a run counts as work of the app. `idle()` does not wait for the end of this time. So a test that opens more than 20 pages with `change` events waits 10 milliseconds between two of them.
 
 ### Dialogs
 

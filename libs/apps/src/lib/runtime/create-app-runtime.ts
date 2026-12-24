@@ -200,7 +200,7 @@ export function createAppWithParts(
 
   function showToast(toast: AppToast): void {
     if (onToast !== undefined) {
-      base.callHost(() => onToast(toast));
+      base.tellEvent(() => onToast(toast));
       return;
     }
     lastMessageNumber += 1;
@@ -231,7 +231,7 @@ export function createAppWithParts(
           base.reportCallback('The translator', cause),
         ),
       ),
-    callHost: base.callHost,
+    callHost: base.tellEvent,
     busy: base.busy,
     disposed: base.disposed,
     parts,

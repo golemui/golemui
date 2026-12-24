@@ -745,7 +745,6 @@ describe('createAppRuntime', () => {
           event: {
             name: 'handlers.findPrice',
             data: { title: null, lines: [{ product: null }, { product: 'pen' }] },
-            detail: { value: 'pen' },
             widget: { uid: 'lines.items.product', type: 'textinput', path: 'lines.1.product' },
             row: { index: 1, indexes: [1], path: 'lines.1' },
             page: 'pages.order',

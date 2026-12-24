@@ -294,6 +294,24 @@ export function inputShapeAt(
   path: string,
   data: unknown,
 ): ValueShape | undefined {
+  const found = valueShapeAt(shape, path, data);
+  return found?.isInput === true ? found : undefined;
+}
+
+/**
+ * Finds what the widgets say about the value at a path of the data, also for a row or a group of
+ * inputs.
+ *
+ * @param shape - The shape of the page.
+ * @param path - The path, as for `inputShapeAt`.
+ * @param data - The data of the form.
+ * @returns The shape of the value, or `undefined` when no input edits it or a part of it.
+ */
+export function valueShapeAt(
+  shape: SurfaceShape,
+  path: string,
+  data: unknown,
+): ValueShape | undefined {
   let current: ValueShape | undefined = shape.data;
   let value = data;
   for (const key of path.split('.')) {
@@ -305,5 +323,5 @@ export function inputShapeAt(
     current = isRow ? itemShapeOf(current, Number(key)) : current.keys.get(key);
     value = childOf(value, key);
   }
-  return current?.isInput === true ? current : undefined;
+  return current;
 }

@@ -4,6 +4,27 @@ import type { JsonObject, JsonValue } from '../../format/json-value.js';
 import type { AppWidgetError } from '../app-runtime-issue.js';
 import type { AppHealth } from '../app-runtime-view.js';
 import type { SurfaceEvent } from '../compile/compile-surface.js';
+import type { FollowedRows } from './followed-rows.js';
+
+/** What a request sent of the data of a form. */
+export type SentPaths = {
+  /**
+   * The paths of the sent values. One can name a complete list or a complete row, and an empty text
+   * names the complete data.
+   */
+  readonly values: readonly string[];
+  /**
+   * The lists of which the request sent each row, also when it left out some values of a row. The
+   * number and the order of the rows count as saved.
+   */
+  readonly lists: readonly string[];
+};
+
+/**
+ * Values that code wrote into a form. The key is the path that it wrote, the last one at the end.
+ * The value is what `data()` gave after it, so the form knows which rows the user removed later.
+ */
+export type WrittenValues = { readonly [path: string]: JsonObject };
 
 /**
  * One open page or dialog with its form. The parts of a running app read and change a form only
@@ -13,6 +34,12 @@ export type Surface = {
   readonly key: string;
   readonly id: string;
   readonly kind: 'page' | 'dialog';
+  /**
+   * Names the record on the form. A page with a `draft` gets another text each time its source
+   * starts to load another record, also when it is one that the form had before. The text has the
+   * key too.
+   */
+  recordKey(): string;
   /**
    * The values as a request, a submit and the host get them. A hidden input has no key. An input
    * with no value is `null`, and a date with a time has its time zone.
@@ -42,8 +69,23 @@ export type Surface = {
    * values of the creation.
    */
   hasUnsavedChanges(): boolean;
-  /** Makes values that a request sent the new start values. A text typed after it is a change. */
+  /**
+   * Makes values that a request sent the new start values. A text typed after it is a change, and
+   * so is a value with no key. For a request that sent only a part, pass the object of
+   * `sentData()`.
+   */
   markSaved(data: JsonObject): void;
+  /**
+   * Gives the data for `markSaved` after a request that sent only a part of the form.
+   *
+   * @param data - What `data()` gave before the request.
+   * @param paths - What the request sent of `data`.
+   * @param written - The values that code wrote after `data`. One that the input still has counts
+   * as saved.
+   * @returns The sent values. A value that was not sent has no key, so it stays an unsaved change.
+   * So does a value of a row that the start values do not have.
+   */
+  sentData(data: JsonObject, paths: SentPaths, written: WrittenValues): JsonObject;
   /**
    * The widgets that have an error now, in the order of the document. It is the same list until
    * one of them changes.
@@ -56,30 +98,37 @@ export type Surface = {
    * @param values - The key is the path of an input, with dots and with the index of a row.
    */
   setData(values: { readonly [path: string]: JsonValue }): void;
+  /** The rows that a run needs after the user added or removed other rows. */
+  readonly rows: FollowedRows;
   /**
    * Shows the messages of a server at the inputs. A message for a path with no visible input gives a
    * warning. `null` removes the message of an input.
    *
    * @param errors - The key is the path of an input.
    * @param sent - The data that the server refused. An input that has another value now gets no
-   * message, because the user changed it already.
+   * message, because the user changed it already. Pass the object that `data()` gave: the form
+   * knows which rows the user removed after that call. For a copy, it compares only the values.
+   * @param written - The values that code wrote after `sent`. An input in such a value is compared
+   * with it, because the request can have sent it.
    */
   setErrors(
     errors: { readonly [path: string]: string | readonly string[] | null },
     sent: JsonObject,
+    written?: WrittenValues,
   ): void;
   /**
    * Changes a prop of a widget until the document changes that prop. A name that no widget has gives
    * a warning.
    *
    * @param uid - The name of the widget: its `uid`, or the `path` of an input with no `uid`.
-   * @param row - The row of the event. A widget of the same repeater changes only in this row, and
-   * nothing changes when the row is gone. With no row, and for a widget outside of this repeater,
-   * the widget of each row changes, also of a row that comes later. A row that comes later in another
-   * repeater of the same outer row does not get the prop. A prop of one row stays at its index when a
-   * reload brings the rows in another order.
+   * @param row - The row of the event, at its place of now. A widget of the same repeater changes
+   * only in this row, and nothing changes when the row is gone. With no row, and for a widget
+   * outside of this repeater, the widget of each row changes, also of a row that comes later. A row
+   * that comes later in another repeater of the same outer row does not get the prop. A prop of one
+   * row stays at its index when a reload brings the rows in another order.
+   * @returns `false` when nothing changed, because the row is gone.
    */
-  setProp(uid: string, prop: string, value: JsonValue, row?: FormEventRow): void;
+  setProp(uid: string, prop: string, value: JsonValue, row?: FormEventRow): boolean;
   /**
    * Shows the messages of each input.
    *
