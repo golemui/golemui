@@ -37,6 +37,15 @@ describe('the entry @golemui/apps/runtime without runtime code generation', () =
         globalNamesOfBrowser: [],
         page: [{ name: 'Ada', at: '2026-01-01T09:00:00Z', lines: [{}, { price: 2 }] }, 4],
         app: ['Customer', 'Ada', { name: 'Ada' }],
+        handler: [
+          'Names Ada!,Bob!',
+          'Ada!,Bob!',
+          'ORIGIN_NOT_ALLOWED',
+          'INVALID_REQUEST_ARGS',
+          ['refused', { card: '[redacted]' }],
+          { count: 2, all: { card: '4111' } },
+          'Saved yes',
+        ],
       });
     },
     CHILD_PROCESS_TIMEOUT,
