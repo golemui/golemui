@@ -30,19 +30,22 @@ export type AppRuntime = SharedRuntime & {
   /** The document now, with each change of an agent. Do not change the object. */
   readonly document: AppDocument;
   /**
-   * Gives the data of the page on the screen, as a request gets it. With an open dialog it is the
-   * page behind the dialog.
+   * Gives the data of the page on the screen. With an open dialog it is the page behind the dialog.
    *
    * @param page - The page that must be open.
    * @returns A copy of the data. An input with no value is `null`, and a hidden input has no key.
-   * The value of a file input is the same `File` object.
+   * The value of a file input is the same `File` object. A request gets only JSON, so it refuses
+   * data with a `File`.
    * @throws RangeError when another page is open.
    */
   getData(page?: PageReference): JsonObject;
   /** Gives a copy of the live values of `app`. */
   getAppValues(): JsonObject;
   /**
-   * Loads the sources of these requests again, for example after a message of the server.
+   * Loads the sources of these requests again, for example after a message of the server. A source
+   * that is not on the screen loads when its page opens. A source with no `auto` that is no source
+   * of a `draft` loads only at a step `reload`. Each call stops the load that runs, so do not call
+   * it more often than a load takes.
    *
    * @param requests - The ids of the requests.
    * @throws TypeError for an id that the option `requests` does not have.

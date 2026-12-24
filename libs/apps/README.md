@@ -415,7 +415,7 @@ A page body can come from a language model or from another person. The runtime c
 
 ### The data
 
-The data that leaves the form is JSON, except the value of a file input, which stays a `File` object. An input with no value is `null`, a hidden input has no key, and a date with a time has its time zone. The key `dateTime` of a catalog entry says which inputs have such a value.
+The data that leaves the form is JSON, except the value of a custom file input, which stays a `File` object. A request of an app gets only JSON, so it refuses a `File` with the issue `INVALID_REQUEST_ARGS`. Such a widget must upload the file, as `fileUpload` does with its upload service, and its value must be the address or the id of the file. An input with no value is `null`, a hidden input has no key, and a date with a time has its time zone. The key `dateTime` of a catalog entry says which inputs have such a value.
 
 `updateData` writes the values of some inputs and keeps all other values:
 
@@ -469,7 +469,65 @@ A request with `readOnly: true` changes nothing, so a source can load it with no
 
 ### Sources
 
-This version loads no source, so the status of each source is `idle`. A page with a `draft` waits for its source, so its inputs stay read-only.
+A source names a request of the host, and the host has the code of the request. The library knows no address of a server and no login.
+
+```ts
+const runtime = createAppRuntime(appDocument, {
+  catalog: guiCatalog,
+  requests: {
+    'orders.list': {
+      readOnly: true,
+      args: { type: 'object', properties: { status: { type: 'string' } } },
+      run: ({ status }, { signal }) => api.get('/orders', { query: { status }, signal }),
+    },
+    'orders.add': {
+      invalidates: ['orders.list'],
+      run: (order, { signal }) => api.post('/orders', order, { signal }),
+    },
+  },
+});
+```
+
+A source with `auto: true` loads when its page opens and it has no data for its args, when its args change, and when its data is out of date. The source of a `draft` does the same, and the inputs of its page are read-only until it gives an object. Each other source loads only at a step `reload` while its page is open. This version does not read the key `ssr`, so no source loads on a server. The page reads `$sources.<id>.status` (`idle`, `loading`, `ready` or `error`), `.data` and `.error.message`. Other args remove the old data at once. A failed load with the same args keeps it.
+
+| Key of a request     | What it does                                                                                                                                                    |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run(args, context)` | Gives the answer as JSON, or a promise of it. The app works with a copy. `context.signal` is aborted when nobody needs the answer any more.                     |
+| `args`               | The JSON Schema of the args. The app checks the computed args before it calls `run`.                                                                            |
+| `readOnly`           | `true` says that the request changes nothing.                                                                                                                   |
+| `userGesture`        | `true` allows the request only after a click or a submit of the user.                                                                                           |
+| `callers`            | Who can cause a call with a step. The default is `['user']`, so a step of an agent reaches only a request that the host opened for it with `['user', 'agent']`. |
+| `invalidates`        | The ids of the requests whose data is out of date after a success of this one.                                                                                  |
+
+The app checks the keywords `type`, `enum`, `properties`, `required`, `items`, `additionalProperties` and `nullable` before it calls `run`. It checks no other keyword, such as `pattern` or `maxLength`, and no rare form of these keywords, such as `items: false` or an `enum` with an object, so `run` checks them. An arg can come from the address of the browser or from an agent.
+
+An input with no value gives `null`. So an arg of an optional input needs `nullable: true`, for example `phone: { type: 'string', nullable: true }`.
+
+A function in the args of a source must give the same value for the same data. `{{ $fn.now() }}` gives another value at each change of `app`. Then the source loads again, and the page loses its rows or the text that the user typed into its `draft`.
+
+The args of all sources that the app computes together share the option `limits`. When it is used up, each source that loads with no step and has no args yet gets the status `error`, and one issue `COMPUTATION_TOO_LARGE` names the first one.
+
+**A source needs a request with `readOnly: true`.** A page loads its sources with no action of the user, so such a request must change nothing. It loads them for the user, so the request also needs `user` in `callers`. A source with another request is an error at the creation, with the code `REQUEST_NOT_READ_ONLY`. A request with no `readOnly` starts only after a click, a submit or a changed input.
+
+The library cannot see what `run` does. A host that writes `readOnly: true` at a request that changes data allows a page to change data when it opens. The host is responsible for this key.
+
+After a success of a request with `invalidates`, the sources of the named requests are out of date. A source that loads with no step loads again at once when it is on the screen, and else when its page opens. `runtime.refresh(['orders.list'])` does the same for the host, for example after a message of a server. Each call stops the load that runs and starts a new one. So do not call it more often than a load takes. After an allowed request of an agent, the named requests run with the caller `agent`, also with no `agent` in their `callers`.
+
+`invalidates` and `refresh` do not load a source that loads only at a step `reload`, also when it is on the screen. For example, a button loads the stock of a product with a step `reload`, and the request `stock.order` has `invalidates: ['stock.get']`. After an order, the page shows the old stock until the next click. To show the new stock at once, add a step `reload` after the step `request`.
+
+A rejection of `run` can have a text `message`, a text `code`, and `fields` with a text or a list of texts for each input. The app reads these three values and nothing else. An issue in `onIssue` names only the source and the request. The complete error is in the console.
+
+The app has no time limit for a request. A request that never ends keeps its source on `loading`. Set the limit in `run`:
+
+```ts
+import type { AppRequest } from '@golemui/apps/runtime';
+
+const listOrders: AppRequest = {
+  readOnly: true,
+  run: (args, { signal }) =>
+    api.get('/orders', { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) }),
+};
+```
 
 ### Handlers
 

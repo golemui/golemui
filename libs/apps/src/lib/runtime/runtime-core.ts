@@ -63,6 +63,15 @@ export type RuntimeCore = {
    */
   isTrue(expression: string, scope: { readonly [name: string]: unknown }): boolean;
   /**
+   * Gives one limit of work to all calls of `evaluate` and `isTrue` in a function. Without it, each
+   * call has the complete limit. When the work passes the limit, each later call in the function
+   * throws too. A function inside another one uses the limit of the outer one.
+   *
+   * @param work - It ends before it returns, so it is no `async` function.
+   * @returns The result of `work`.
+   */
+  inOneComputation<Result>(work: () => Result): Result;
+  /**
    * Gives an issue to `onIssue`. Before `start()` it waits, and after `dispose()` it is dropped.
    */
   report(issue: AppRuntimeIssue): void;

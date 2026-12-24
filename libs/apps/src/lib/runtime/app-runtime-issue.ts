@@ -26,7 +26,8 @@ import type { AppIssue, AppIssueCode } from '../issues/app-issue.js';
  * - `REQUEST_NOT_READ_ONLY`: a source uses a request that has no `readOnly: true`.
  * - `REQUEST_FAILED`: the code of the host threw or rejected, and the app did not handle it. For
  *   one page body it is the function `onSubmit`.
- * - `INVALID_REQUEST_ARGS`: the computed args do not fit the JSON Schema of the request.
+ * - `INVALID_REQUEST_ARGS`: the args cannot be computed, they are no JSON, or they failed the check
+ *   of the key `args` of `AppRequest`.
  * - `INVALID_REQUEST_RESULT`: the answer is no JSON, or it is no object and the `draft` of a page
  *   needs one.
  *
@@ -35,7 +36,8 @@ import type { AppIssue, AppIssueCode } from '../issues/app-issue.js';
  * - `VALUE_TOO_LARGE`: one computed value is too large, or data makes too many widgets.
  * - `COMPUTATION_TOO_LARGE`: one computation of a page or a dialog needed too much work. The
  *   message names the first widget that the computation did not reach. A condition of `states` and
- *   an expression of a title give the same code, with no `uid`.
+ *   an expression of a title give the same code, with no `uid`. For the args of the sources, the
+ *   issue names the first source that did not load.
  * - `TOO_MUCH_WORK`: the work did not end, with no action of the user and of the host between.
  *
  * The rest:
