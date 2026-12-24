@@ -2,7 +2,7 @@
 
 [GolemUI](https://golemui.com): dynamic forms from JSON for React, Angular, Vue, Lit and vanilla JS.
 
-The format of a GolemUI app document: an app with its pages, dialogs, data sources and handlers as one JSON object. The package has the TypeScript types of the document, a decoder that checks a JSON value against the format, the JSON Schema of the format, and the types of a widget catalog. The entry `@golemui/apps/validator` has two validators: `validatePageBody` checks the widgets of one page against a catalog, and `validateAppDocument` checks a whole document. The entry `@golemui/apps/operations` has `applyOperations`, which changes a document with a batch of JSON Patch operations.
+The format of a GolemUI app document: an app with its pages, dialogs, data sources and handlers as one JSON object. The package has the TypeScript types of the document, a decoder that checks a JSON value against the format, the JSON Schema of the format, and the types of a widget catalog. The entry `@golemui/apps/validator` has two validators: `validatePageBody` checks the widgets of one page against a catalog, and `validateAppDocument` checks a whole document. The entry `@golemui/apps/operations` has `applyOperations`, which changes a document with a batch of operations: the ones of JSON Patch, and three that change a widget by its name.
 
 ## Install
 
@@ -232,12 +232,14 @@ const result = applyOperations(
     { op: 'test', path: '/pages/customer/title', value: 'Customer' },
     { op: 'replace', path: '/pages/customer/title', value: 'Client' },
     { op: 'add', path: '/sources/orders', value: { request: 'requests.orders.list' } },
+    { op: 'setProps', page: 'pages.customer', uid: 'orders', props: { pageSize: 20 } },
   ],
   { catalog, requests, hostEvents, functions, validators, imageOrigins },
 );
 
 if (result.ok) {
   save(result.value);
+  console.log(result.changes);
 } else {
   console.log(result.issues.map((issue) => `${issue.path}: ${issue.message}`));
 }
@@ -245,16 +247,87 @@ if (result.ok) {
 
 All operations of a batch apply, or none does. The function first checks the form of every operation. Then it applies them in their order, and the first operation that cannot apply ends the batch. Between two operations the document can be invalid. At the end, the rules of `validateAppDocument` run on the whole document, and an error refuses the batch. So a document that had an error before the batch needs an operation that corrects it. A warning does not refuse the batch.
 
-The operations are the ones of JSON Patch (RFC 6902): `add`, `replace`, `remove`, `move`, `copy` and `test`. `path` and `from` are JSON Pointers with the ids of the document, such as `/handlers/save/0/text`. A `test` ignores the order of the keys. A `replace` with only another order of the keys changes the document, because the order of `states` has a meaning. The function has three differences from the RFC:
+### The operations of JSON Patch
+
+Six operations are the ones of JSON Patch (RFC 6902): `add`, `replace`, `remove`, `move`, `copy` and `test`. `path` and `from` are JSON Pointers with the ids of the document, such as `/handlers/save/0/text`. A `test` ignores the order of the keys. A `replace` with only another order of the keys changes the document, because the order of `states` has a meaning. The function has three differences from the RFC:
 
 - An unknown key of an operation is an error. The RFC ignores it.
 - An `add` at a key that exists is an error (`EXISTING_PATH`), and so is such a target of a `move` or a `copy`. Use `replace` to change a value. The RFC replaces the value, and then an operation can remove a page that its author did not know. In one case, an `add`, a `move` and a `copy` replace the value here too: a page whose `body` is an empty list, such as the start page of a new app. A `move` of a value to its own place is accepted and changes nothing.
 - Some paths are never written (`FORBIDDEN_PATH`), and they cannot be the `from` of a `move` or a `copy`. A `test` reads each of them except the last kind:
   - The whole document, `/$schema` and `/formatVersion`.
-  - A place below the `body` of a page or a dialog, such as `/pages/customer/body/0`, because a wrong position changes another widget. An operation can replace the whole `body`.
+  - A place below the `body` of a page or a dialog, such as `/pages/customer/body/0`, because a wrong position changes another widget. The operations on widgets change one widget, and a `replace` can write the whole `body`.
   - A path with a part `__proto__`, `constructor` or `prototype`.
 
+### The operations on widgets
+
+Three operations change a widget of a page or of a dialog by its name. The name is the `uid` of the widget, or the `path` of an input with no `uid`. The operation has the key `page` or the key `dialog`, with a reference such as `pages.customer` or `dialogs.confirm`.
+
+```ts
+const operations = [
+  // Puts a new widget into the layout `buttons`, after the button `save`.
+  {
+    op: 'upsertWidget',
+    page: 'pages.customer',
+    widget: { kind: 'action', type: 'button', uid: 'cancel', label: 'Cancel' },
+    parent: 'buttons',
+    after: 'save',
+  },
+  // Writes the prop `hint` of the input `email`, and removes its prop `icon`.
+  { op: 'setProps', page: 'pages.customer', uid: 'email', props: { hint: 'Work', icon: null } },
+  // Removes a widget with every widget inside it.
+  { op: 'removeWidget', dialog: 'dialogs.confirm', uid: 'help' },
+];
+```
+
+`upsertWidget` replaces the widget with the same name at its place, or puts a new widget into the page:
+
+- `after` and `before` name the widget beside it. `parent` names the layout around it. With `parent` alone, a new widget and a widget from another place go to the end of its children, and a child of `parent` stays where it is. An operation has `after` or `before`, and not both. With `parent` beside one of them, the named widget is a child of `parent`. A new widget with none of these keys goes to the end of the `body`.
+- A widget that the page has moves only when the operation names another position. A position where the widget is already moves nothing. A move takes everything inside the widget along. The operation has the whole widget also for a move.
+- **The operation removes each key that it does not send**, such as `label`, `on`, `include` and each prop. It keeps two things: the `children` of a layout when the operation has no `children`, and the row template of a repeater when it has no `props.template`. This holds for the widget of the operation, and not for a layout inside it.
+- `children: []` removes the children. A new layout needs the key `children`, so a mistake in the name of a layout makes no empty layout.
+- A layout with children and a repeater cannot become a widget that has no place for the widgets inside it.
+- No widget inside the operation can have the name of a widget outside the widget that the operation replaces. Move that widget with its own `upsertWidget`.
+- An `upsertWidget` finds the old widget only by its name. An input with a new, a changed or a missing `uid` is a new input, and so is an input with no `uid` and another `path`. The old input stays, so also send a `removeWidget` for it. For a repeater, send it first when the new one has the same row.
+- A repeater with another `path` also needs new paths for the inputs in its row.
+
+`setProps` writes the given props and keeps the other ones. It writes no other key of the widget. `null` removes a prop that the widget has. A `null` for another prop refuses the batch (`UNKNOWN_PATH`). An empty `props` stays.
+
+The row template of a repeater can be changed and replaced. It can be a `parent`, and it cannot be removed or moved.
+
+Each display, action and layout widget that a batch brings needs a `uid` (`MISSING_KEY`), also a child, a row template, and a widget in a new page or a new `body`. A later operation can then name it. A widget with no name that the document had before is no error, also after a `move` or a `copy` of its page.
+
+An operation does not guess the widget that it names. An unknown name in a `removeWidget`, a `setProps`, `after`, `before` or `parent` (`UNKNOWN_WIDGET`), a name that two widgets have (`DUPLICATE_NAME`) and a wrong position (`INVALID_POSITION`) refuse the batch. An `upsertWidget` whose widget has an unknown name adds a new widget.
+
+`nameWidgets` of the same entry gives a name to each display, action and layout widget that has none, so that operations can name every widget of an older document. The new names are `heading_1`, `button_1` and so on. The function returns a new document and does not change its argument. When every widget has a name, it returns its argument.
+
+```ts
+import { nameWidgets } from '@golemui/apps/operations';
+
+const namedDocument = nameWidgets(document);
+```
+
+### The result
+
 With `ok: true`, `value` is the new document. It shares every part that no operation wrote with the old document. When no operation changed anything, for example with only `test` operations, `value` is the old document itself. The function never changes its arguments.
+
+`changes` lists what is different between the old document and the new one, so that a host can show it to a person or mark the changed widgets. It compares the two documents and not the operations. A change that a later operation reverses is not in the list. The list is empty only when nothing changed.
+
+- A widget with a name has the entry `{ page: 'pages.customer', uid: 'email', change: 'changed' }`, or `dialog` in place of `page`. The `change` is `added`, `changed`, `moved` or `removed`. A widget that moved and changed is `changed`. A widget that goes to another page is `removed` from one and `added` to the other. A layout is not `changed` when only a widget with a name inside it is different. The list names as few moved widgets as possible: when two neighbors change places, it names one of them. With other widgets between them, it can name one of these. A change of a widget with no name counts for the closest widget around it that has one, or for the `body`. A widget with no name does not move: a widget that passes it is `moved`.
+- Every other part has the entry `{ path: '/sources/orders', change: 'added' }`. The `change` is `added`, `changed` or `removed`. The path names a key of the document (`/start`), a key of `app`, a source, a handler, a whole page or dialog that is new or gone, or one key of a page or a dialog (`/pages/customer/title`).
+- Another order of the keys is a change too. A host can get paths such as `/sources`, `/pages/customer` and the empty path of the whole document for an object whose keys have another order. An empty object that is new or gone has an entry also.
+- A name with more than 200 characters has no entries of its own. A widget with such a name counts as a widget with no name, and a page or a dialog with such an id has one entry for every change inside it.
+
+For example, an editor can put a mark beside each widget that a batch changed:
+
+```ts
+if (result.ok) {
+  for (const change of result.changes) {
+    if ('uid' in change && change.change !== 'removed') {
+      showMark(change.page ?? change.dialog, change.uid, change.change);
+    }
+  }
+}
+```
 
 An issue has the keys of an issue of the validator, and these keys:
 
@@ -262,12 +335,13 @@ An issue has the keys of an issue of the validator, and these keys:
 - `operation` is the index of the operation, which counts from 0. For a place of the document, it is the last operation that wrote the place. For an issue about a whole object or list, the cause can also be another operation that wrote or removed something inside it. `operation` is missing when no operation wrote the place. The document can have had the issue before, or an operation at another place is the cause: a new route of one page can give an issue at a second page. It is also missing for a fault of the whole batch, such as a batch that is not a list.
 - `page` or `dialog` is the reference of the page or the dialog of the place, such as `pages.customer`. `uid` is the name of the widget: its `uid`, or the `path` of an input with no `uid`.
 
-Six codes are only for operations: `INVALID_POINTER`, `FORBIDDEN_PATH`, `UNKNOWN_PATH`, `EXISTING_PATH`, `TEST_FAILED` and `LIMIT_EXCEEDED`. An operation that cannot apply gives one issue. A batch with a wrong form gives an issue for each fault, up to the limits of the decoder.
+Seven codes are only for operations: `INVALID_POINTER`, `FORBIDDEN_PATH`, `UNKNOWN_PATH`, `EXISTING_PATH`, `INVALID_POSITION`, `TEST_FAILED` and `LIMIT_EXCEEDED`. An operation that cannot apply gives one issue. A batch with a wrong form gives an issue for each fault, up to the limits of the decoder.
 
 The work of one batch has a limit. A batch that counts more than 1,000,000 places is refused (`LIMIT_EXCEEDED`). These things count:
 
-- The parts of the paths, and one place for each 256 characters of a path.
+- The parts of the paths, and one place for each 256 characters of a path, of a name and of a compared text.
 - The values that an operation compares or copies, and the characters of the copied texts and keys.
+- Every widget of the page, for each operation on a widget, and every widget inside the one of an `upsertWidget`, with the parts of its path. So one `upsertWidget` of a layout with 100 children costs less than 100 operations.
 - The items that move in a list.
 - All keys of an object, for each new key that is a whole number, such as `/app/years/2026`. So add many of these keys with one `replace` of the object.
 - The removals of the same key, when a batch removes it more than 16 times.
@@ -276,7 +350,8 @@ A batch has at most 1,000,000 items and keys, and 100 levels of nesting. The lis
 
 A host that applies the operations of a language model must know these points:
 
-- The function makes a document valid, not harmless. A valid app can still show a wrong text or connect a button to another handler.
+- The function makes a document valid, not harmless. A valid app can still show a wrong text or connect a button to another handler. `changes` names each widget with a name and each handler that is different, but not what is different inside it. A widget with no name counts for the widget around it, or for the `body`. A button with another handler has an entry for the button only. So show the old and the new form of each entry to a person before you store the document.
+- An `upsertWidget` with no `include` shows a widget that its `include` hid before, because the operation removes each key that it does not send. `changes` names the widget.
 - The function checks a name against a list only when the host gives the list. So give the lists of the requests, the host events, the functions, the validators and the origins of images.
 - The new document shares parts with the old one. Do not write into either of them, and give the newest document to the next batch.
 - The function cannot know which document the model read. When a person can change the document at the same time, compare the two documents before the call, or start the batch with a `test`.
