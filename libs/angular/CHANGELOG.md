@@ -1,3 +1,24 @@
+## 3.0.0-alpha.6 (2026-12-24)
+
+### 🚀 Features
+
+- show a started form store in the form components ([#731](https://github.com/golemui/golemui/pull/731))
+- ⚠️  **core:** send no submit event of a stopped form and limit a computation ([#730](https://github.com/golemui/golemui/pull/730))
+- ⚠️  type the validator and the filter text of a custom input widget ([#719](https://github.com/golemui/golemui/pull/719))
+- ⚠️  one API for a custom widget in React, Vue, Lit and Angular ([#717](https://github.com/golemui/golemui/pull/717))
+- render as a div the root of a form without a submit button ([#696](https://github.com/golemui/golemui/pull/696))
+
+### ⚠️  Breaking Changes
+
+- **core:** send no submit event of a stopped form and limit a computation  ([#730](https://github.com/golemui/golemui/pull/730))
+- type the validator and the filter text of a custom input widget  ([#719](https://github.com/golemui/golemui/pull/719))
+- one API for a custom widget in React, Vue, Lit and Angular  ([#717](https://github.com/golemui/golemui/pull/717))
+
+### ❤️ Thank You
+
+- Joan Llenas @joanllenas
+- Raúl Jiménez @Elecash
+
 ## 3.0.0-alpha.5 (2026-12-15)
 
 This was a version bump only for angular to align it with other projects, there were no code changes.

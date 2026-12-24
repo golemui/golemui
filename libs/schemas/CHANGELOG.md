@@ -1,3 +1,31 @@
+## 3.0.0-alpha.6 (2026-12-24)
+
+### 🚀 Features
+
+- ⚠️  **core:** check a value with the validators of all active states ([#724](https://github.com/golemui/golemui/pull/724))
+- ⚠️  fail the convert command on a lost field and on a wrong flag ([#720](https://github.com/golemui/golemui/pull/720))
+- **apps:** add the catalog of the widgets ([#695](https://github.com/golemui/golemui/pull/695))
+
+### 🩹 Fixes
+
+- resolve the types of the packages with the nodenext module resolution ([#703](https://github.com/golemui/golemui/pull/703))
+
+### ⚠️  Breaking Changes
+
+- **core:** check a value with the validators of all active states  ([#724](https://github.com/golemui/golemui/pull/724))
+  when two active states set the same key of a widget, the state with more parts between `:` wins, and then the state that is declared later in `states`. Before, the state with the longer name won, and then the one that was declared first. So check each pair of states that can be active at the same time and set the same key, and declare the special state last. The validators of two active states that are not parent and child both check the value, so a value that passed one of them can now be invalid. A `{ when }` under `disabled.<state>` or `readonly.<state>` is now evaluated while the state is active, so an input that was enabled can now be disabled. The JSON Schema converter writes a state for each condition that constrains an input, so the names of its states can change.
+- fail the convert command on a lost field and on a wrong flag  ([#720](https://github.com/golemui/golemui/pull/720))
+  the `convert` command of `@golemui/schemas` fails on a lost field and on a wrong flag, and two types of a preset change.
+  - `golemui-schemas convert` ends with exit code 1 and writes no form when a diagnostic is an `error`, for example for a field that no widget can edit. Set `skip: true` for such a field, correct a wrong schema, or pass `--fail-on none`.
+  - `golemui-schemas` refuses an unknown flag, a flag with no value, a value for `--force` and an argument that the command does not read. Before, it ignored them.
+  - `fromJsonSchema` with the gui preset gives the diagnostic `empty-object` the severity `error` for an object that declares no property. It was `warning`. A `$ref` that only points back to itself gives the error `unresolved-ref`, and not the warning `recursive-ref`.
+  - The type `Preset` of `@golemui/schemas/json-schema` has no `group`, and the type `GroupOptions` is removed. Delete `group` from a preset. A rule that called it calls a function of the preset module.
+  - The type `WidgetBuilder` returns `BuildResult`. Code that calls a builder checks for `null`, `undefined` and a list before it reads the widget.
+
+### ❤️ Thank You
+
+- Joan Llenas @joanllenas
+
 ## 3.0.0-alpha.5 (2026-12-15)
 
 This was a version bump only for schemas to align it with other projects, there were no code changes.

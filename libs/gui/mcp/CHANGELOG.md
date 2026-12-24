@@ -1,3 +1,49 @@
+## 3.0.0-alpha.6 (2026-12-24)
+
+### 🚀 Features
+
+- send click when the user picks a row of the table widget ([#728](https://github.com/golemui/golemui/pull/728))
+- ⚠️  install one package for a framework and import one stylesheet ([#726](https://github.com/golemui/golemui/pull/726))
+- send the picked row in the click event of the chart widget ([#725](https://github.com/golemui/golemui/pull/725))
+- ⚠️  **core:** check a value with the validators of all active states ([#724](https://github.com/golemui/golemui/pull/724))
+- ⚠️  **core:** key $errors by the whole path of an input and add the injected issues ([#721](https://github.com/golemui/golemui/pull/721))
+- ⚠️  fail the convert command on a lost field and on a wrong flag ([#720](https://github.com/golemui/golemui/pull/720))
+- add the pie type to the chart widget ([#716](https://github.com/golemui/golemui/pull/716))
+- add the chart widget ([#694](https://github.com/golemui/golemui/pull/694))
+- add the card component and widget ([#693](https://github.com/golemui/golemui/pull/693))
+- ⚠️  add gui-link and the link widget ([#692](https://github.com/golemui/golemui/pull/692))
+
+### 🩹 Fixes
+
+- resolve the types of the packages with the nodenext module resolution ([#703](https://github.com/golemui/golemui/pull/703))
+
+### ⚠️  Breaking Changes
+
+- install one package for a framework and import one stylesheet  ([#726](https://github.com/golemui/golemui/pull/726))
+  some packages are peers now, so an app that installs with Yarn or without automatic peers must name them.
+  - `@golemui/gui-shared` has the peers `@golemui/core`, `@golemui/gui-components` and `@golemui/gui-validators`, and `@golemui/apps` has the peer `@golemui/core`. npm and pnpm install them. With Yarn, use the install line in the README of the framework package.
+  - All `@golemui` packages of an app must have the same version. npm stops the install when `@golemui/core` has another version, and pnpm and Yarn print a warning.
+  - `@lit/react` is a peer of `@golemui/gui-react` and an optional peer of `@golemui/gui-components`. An app that imports `@golemui/gui-components/react` without `@golemui/gui-react` adds it: `npm install @lit/react`.
+  - `@golemui/apps` is an optional peer of `@golemui/gui-shared`. A TypeScript app that imports `guiCatalog` from `@golemui/gui-shared/catalog` and does not install `@golemui/apps` loses the type of this constant, so it adds the package: `npm install @golemui/apps`.
+  - An app that imports `@lit/react`, `lit-html` or `@standard-schema/spec` in its own code adds that package to its own dependencies.
+- **core:** check a value with the validators of all active states  ([#724](https://github.com/golemui/golemui/pull/724))
+  when two active states set the same key of a widget, the state with more parts between `:` wins, and then the state that is declared later in `states`. Before, the state with the longer name won, and then the one that was declared first. So check each pair of states that can be active at the same time and set the same key, and declare the special state last. The validators of two active states that are not parent and child both check the value, so a value that passed one of them can now be invalid. A `{ when }` under `disabled.<state>` or `readonly.<state>` is now evaluated while the state is active, so an input that was enabled can now be disabled. The JSON Schema converter writes a state for each condition that constrains an input, so the names of its states can change.
+- **core:** key $errors by the whole path of an input and add the injected issues  ([#721](https://github.com/golemui/golemui/pull/721))
+  `$errors` has one key for each visible input with a message, its whole path. A read from part to part, such as `$errors.address?.street` or `$errors.users?.[0]?.name`, finds no message: write `$errors['address.street']`, `$errors['users.0.name']`, or `$errors['users.' + $index + '.name']` in a row. The `strict` policy rejects such a read, and `warn` prints a warning in dev mode. A host function that gets `$errors` gets the flat object. `$errors` and `$formIsInvalid` also have the issues that the app or a widget injects, so a submit button with `disabled: { when: '$formIsInvalid' }` stays disabled until the app removes its issue with `issues: null`: remove it when the user changes the input, because a disabled button sends no click event.
+- fail the convert command on a lost field and on a wrong flag  ([#720](https://github.com/golemui/golemui/pull/720))
+  the `convert` command of `@golemui/schemas` fails on a lost field and on a wrong flag, and two types of a preset change.
+  - `golemui-schemas convert` ends with exit code 1 and writes no form when a diagnostic is an `error`, for example for a field that no widget can edit. Set `skip: true` for such a field, correct a wrong schema, or pass `--fail-on none`.
+  - `golemui-schemas` refuses an unknown flag, a flag with no value, a value for `--force` and an argument that the command does not read. Before, it ignored them.
+  - `fromJsonSchema` with the gui preset gives the diagnostic `empty-object` the severity `error` for an object that declares no property. It was `warning`. A `$ref` that only points back to itself gives the error `unresolved-ref`, and not the warning `recursive-ref`.
+  - The type `Preset` of `@golemui/schemas/json-schema` has no `group`, and the type `GroupOptions` is removed. Delete `group` from a preset. A rule that called it calls a function of the preset module.
+  - The type `WidgetBuilder` returns `BuildResult`. Code that calls a builder checks for `null`, `undefined` and a list before it reads the widget.
+- add gui-link and the link widget  ([#692](https://github.com/golemui/golemui/pull/692))
+
+### ❤️ Thank You
+
+- Joan Llenas @joanllenas
+- Raúl Jiménez @Elecash
+
 ## 3.0.0-alpha.5 (2026-12-15)
 
 This was a version bump only for gui-mcp to align it with other projects, there were no code changes.

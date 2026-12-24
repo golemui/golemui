@@ -1,3 +1,13 @@
+## 3.0.0-alpha.6 (2026-12-24)
+
+### 🩹 Fixes
+
+- resolve the types of the packages with the nodenext module resolution ([#703](https://github.com/golemui/golemui/pull/703))
+
+### ❤️ Thank You
+
+- Joan Llenas @joanllenas
+
 ## 3.0.0-alpha.5 (2026-12-15)
 
 This was a version bump only for lit-utils to align it with other projects, there were no code changes.
