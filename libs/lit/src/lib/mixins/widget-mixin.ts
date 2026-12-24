@@ -51,11 +51,14 @@ type WidgetHost = HTMLElement & { widget?: FormWidget<string>; adapter?: unknown
 
 type FormStore = LitFormContext<any>['store'];
 
+/** The store that the form had when a load started, and if the host started it. */
+type StoreOfLoad = { store: FormStore | undefined; isStartedByHost: boolean };
+
 /** The class that a `gui-widget` loaded for one widget, and the store of that widget. */
 type LoadedComponent = {
   identity: string;
   component: new () => WidgetHost;
-  store: FormStore | undefined;
+  storeOfLoad: StoreOfLoad;
 };
 
 /**
@@ -313,10 +316,13 @@ export const WidgetMixin = <T extends new (...args: any[]) => LitElement>(superC
       this.failedIdentity = undefined;
       this.stopLoadAfterHealthOk?.();
       this.stopLoadAfterHealthOk = undefined;
-      // A new config gives the form context a new store while the load runs. The error belongs to
-      // the store of this widget.
+      // The form context can get a new store while the load runs. The error belongs to the store of
+      // this widget.
       // Without a form context, the load fails inside the `try` and is only logged.
-      const store = this.formContext?.store;
+      const storeOfLoad: StoreOfLoad = {
+        store: this.formContext?.store,
+        isStartedByHost: this.formContext?.startedStore !== undefined,
+      };
 
       try {
         const component = await this.formContext.widgetRegistry.loadWidget(widget.type!);
@@ -328,7 +334,7 @@ export const WidgetMixin = <T extends new (...args: any[]) => LitElement>(superC
         this.loadedComponent = {
           identity,
           component: component as unknown as new () => WidgetHost,
-          store,
+          storeOfLoad,
         };
         this.requestUpdate();
       } catch (err) {
@@ -336,7 +342,7 @@ export const WidgetMixin = <T extends new (...args: any[]) => LitElement>(superC
           return;
         }
         this.loadingIdentity = undefined;
-        this.failLoad(widget, identity, store, err);
+        this.failLoad(widget, identity, storeOfLoad, err);
       }
     }
 
@@ -353,20 +359,21 @@ export const WidgetMixin = <T extends new (...args: any[]) => LitElement>(superC
         this.loaded = { identity, element };
       } catch (err) {
         this.loadedComponent = undefined;
-        this.failLoad(widget, identity, loadedComponent.store, err);
+        this.failLoad(widget, identity, loadedComponent.storeOfLoad, err);
       }
     }
 
     private failLoad(
       widget: FormWidget<string>,
       identity: string,
-      store: FormStore | undefined,
+      { store, isStartedByHost }: StoreOfLoad,
       err: unknown,
     ) {
       // A gui-widget that left the form during the load shows nothing, so its failure is not an
       // error of the form. A move in the document connects it again before the load ends. After a
-      // new config the store of the load is an old store, and the failure goes into that store.
-      if (!this.isConnected && store === this.formContext?.store) {
+      // new config the store of the load is an old store, and the failure goes into that store. The
+      // host still uses a store that it started, so the failure does not go into such a store.
+      if (!this.isConnected && (isStartedByHost || store === this.formContext?.store)) {
         return;
       }
       this.failedIdentity = identity;
