@@ -145,7 +145,7 @@ describe('a widget that throws in its template', () => {
 });
 
 describe('a widget that fails to load', () => {
-  it('lets its sibling take a new value, and the form submits it', async () => {
+  it('lets its sibling take a new value, and the form sends no submit event', async () => {
     createForm({
       formDef: rootLayout([
         { uid: 'missing', kind: 'input', type: 'missing', path: 'missing' },
@@ -170,9 +170,7 @@ describe('a widget that fails to load', () => {
     formElement().dispatchEvent(new Event('submit', { cancelable: true }));
 
     expect(firstNameValue()).toBe('Grace');
-    const { submits } = fixture.componentInstance;
-    expect(submits).toHaveLength(1);
-    expect(submits[0].data).toEqual({ firstName: 'Grace' });
+    expect(fixture.componentInstance.submits).toEqual([]);
   });
 });
 

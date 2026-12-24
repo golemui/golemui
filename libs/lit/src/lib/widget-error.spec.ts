@@ -297,7 +297,7 @@ describe('a widget that throws while rendering', () => {
 });
 
 describe('a widget that fails to load', () => {
-  it('lets its sibling take a new value, and the form submits it', async () => {
+  it('lets its sibling take a new value, and the form sends no submit event', async () => {
     const submits: FormSubmitEvent[] = [];
     await mountForm({
       formDef: rootLayout([
@@ -323,8 +323,7 @@ describe('a widget that fails to load', () => {
     form.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
 
     expect(inputValue('firstName')).toBe('Grace');
-    expect(submits).toHaveLength(1);
-    expect(submits[0].data).toEqual({ firstName: 'Grace' });
+    expect(submits).toEqual([]);
   });
 });
 

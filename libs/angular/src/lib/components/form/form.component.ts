@@ -319,7 +319,8 @@ export class FormCoreComponent implements OnInit, OnDestroy {
 
   /**
    * Sets the form health. An errored health with a code outside the core's own derive errors
-   * shows the boundary and freezes the form until `{ status: 'ok' }` clears it.
+   * shows the boundary, freezes the form and stops its submit event until `{ status: 'ok' }`
+   * clears it.
    */
   setHealth(health: FormHealth): void {
     this.dispatchOrKeep({ type: 'SET_FORM_HEALTH', payload: { formHealth: health } });

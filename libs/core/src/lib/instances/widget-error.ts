@@ -3,6 +3,7 @@ import { type DotPath, type Uid } from '../shared.js';
 // From the module that defines the class. `justin` also exports it, and it brings the evaluator
 // of the expressions into every bundle that reads an error of a widget.
 import { ExpressionRejectedError } from '../utils/check-expression.js';
+import { ComputationTooLargeError } from '../utils/computation-budget.js';
 
 /**
  * The error of one widget. A condition, a value or the validator of the widget threw. The form
@@ -25,7 +26,8 @@ export type WidgetError = {
    * a condition that throws, 40 for a `{{ }}` or a param of a translation that throws, 50 for an
    * expression that the form rejects, and 60 for a validator that throws. Another failure of a
    * value, for example a translator that throws, gives 12, or the `code` of the thrown value when
-   * that is a number.
+   * that is a number. Only a form with the store option `limits` has 51, for a computation of the
+   * whole form that needs too much work, and 52, for a value that is too large.
    */
   code: number;
   /** The code in brackets, then the cause. */
@@ -66,15 +68,16 @@ export class FailedField {
 /**
  * @param thrown - What the evaluation of the conditions of a widget threw.
  * @param previous - The failure of the conditions of that widget in the computation before.
- * @returns The failure, with code 50 for a rejected expression and code 11 for every other
- *   thrown value. `previous` when it has the same values, so that the widget keeps its object.
+ * @returns The failure, with code 50 for a rejected expression, code 51 for a computation that
+ *   passed a limit and code 11 for every other thrown value. `previous` when it has the same
+ *   values, so that the widget keeps its object.
  */
 export function failureOfConditions(
   thrown: unknown,
   previous: WidgetFailure | undefined,
 ): WidgetFailure {
   const { field, cause } = fieldAndCauseOf(thrown);
-  const code = expressionRejectionCodeOf(cause) ?? errorCodes.calculateWidgetFlagsError;
+  const code = expressionErrorCodeOf(cause) ?? errorCodes.calculateWidgetFlagsError;
   const message = `[${code}] ${messageOfThrownValue(cause)}`;
   if (
     previous !== undefined &&
@@ -189,9 +192,16 @@ function fieldAndCauseOf(thrown: unknown): { field: string | undefined; cause: u
   return { field: undefined, cause: thrown };
 }
 
-export function expressionRejectionCodeOf(cause: unknown): number | undefined {
+/**
+ * @param cause - What the evaluation threw. It can be any value, also one of the host.
+ * @returns 50 or another code of a rejected expression, 51 for a computation that passed a limit,
+ *   and `undefined` for every other value.
+ */
+export function expressionErrorCodeOf(cause: unknown): number | undefined {
   try {
-    return cause instanceof ExpressionRejectedError ? cause.code : undefined;
+    return cause instanceof ExpressionRejectedError || cause instanceof ComputationTooLargeError
+      ? cause.code
+      : undefined;
   } catch {
     // Checking the type can throw for a value from the host, such as a revoked proxy.
     return undefined;

@@ -8,6 +8,7 @@ import {
 } from './check-expression.js';
 import { isDevMode } from './dev-mode.js';
 import { compileAcceptedExpression } from './expression-run-limits.js';
+import { withOptionalReads } from './optional-reads.js';
 import { parseExpression } from './parse-expression.js';
 
 export { ExpressionRejectedError, expressionWarning };
@@ -15,6 +16,11 @@ export { ExpressionRejectedError, expressionWarning };
 export const COMPILED_EXPRESSION_CACHE_LIMIT = 2000;
 // One cache per policy, because the same expression can fail with `strict` and run with `warn`.
 const compiledExpressionCaches: Record<ExpressionPolicy, Map<string, Evaluator>> = {
+  warn: new Map(),
+  strict: new Map(),
+};
+// The same expression can throw without the option `missingReadsGiveUndefined` and run with it.
+const cachesWithOptionalReads: Record<ExpressionPolicy, Map<string, Evaluator>> = {
   warn: new Map(),
   strict: new Map(),
 };
@@ -38,6 +44,8 @@ export type ExpressionEvaluator = (scope?: Record<string, unknown>) => unknown;
  *
  * @param expression - The expression as written, without `{{ }}`.
  * @param policy - Which issues of the expression check make the expression fail.
+ * @param missingReadsGiveUndefined - True gives `undefined` for a read through a missing value,
+ *   such as `$form.user.name` without `user`. False throws, as JavaScript does.
  * @returns The evaluator. With the `strict` policy it throws {@link ExpressionRejectedError}
  *   when an evaluation passes a run limit (`EXPRESSION_RUN_LIMITS`).
  * @throws {@link ExpressionRejectedError} when the check rejects the expression under the policy.
@@ -52,8 +60,10 @@ export type ExpressionEvaluator = (scope?: Record<string, unknown>) => unknown;
 export function compileExpression(
   expression: string,
   policy: ExpressionPolicy = 'warn',
+  missingReadsGiveUndefined = false,
 ): ExpressionEvaluator {
-  const cache = compiledExpressionCaches[policy];
+  const caches = missingReadsGiveUndefined ? cachesWithOptionalReads : compiledExpressionCaches;
+  const cache = caches[policy];
   const cached = cache.get(expression);
   if (cached !== undefined) {
     return cached;
@@ -78,7 +88,11 @@ export function compileExpression(
     // The cache keeps the evaluator, so this prints once per expression until the cache is cleared.
     console.warn(expressionWarning(expression, issues));
   }
-  const evaluate = compileAcceptedExpression(ast, expression, policy);
+  const evaluate = compileAcceptedExpression(
+    missingReadsGiveUndefined ? withOptionalReads(ast) : ast,
+    expression,
+    policy,
+  );
   if (cache.size >= COMPILED_EXPRESSION_CACHE_LIMIT) {
     cache.clear();
   }

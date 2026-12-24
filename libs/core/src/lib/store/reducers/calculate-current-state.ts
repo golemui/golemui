@@ -1,6 +1,7 @@
 import { type CompiledExpression, type ExpressionScope } from '../../compile/compiled-form.js';
 import { errorCodes } from '../../errors.js';
 import { type ExpressionFunctions } from '../../shared.js';
+import { ComputationTooLargeError } from '../../utils/computation-budget.js';
 import { type ValidationVariables } from '../../utils/form.js';
 import { ExpressionRejectedError } from '../../utils/justin.js';
 import { type State } from '../model.js';
@@ -13,7 +14,9 @@ import { formExpressionScope } from './form-scope.js';
  * A state is active only when its expression gives exactly `true`. An expression that throws
  * gives an inactive state. An expression that the expression check rejects gives an errored
  * form health, with the code of the rejection. So does an evaluation that passes a run limit with
- * the `strict` policy.
+ * the `strict` policy. When the complete computation passes its limit here, the states that were
+ * active stay active and the others stay inactive, as a condition of a widget keeps its last
+ * result.
  *
  * @param functions - The functions of the host, which an expression calls as `$fn.<name>(...)`.
  * @param metaScopeRoots - The names of the keys of `meta` that the expressions read as scope
@@ -39,6 +42,14 @@ export const calculateCurrentState =
         .map((compiledState) => compiledState.name);
       return { ...state, currentStates };
     } catch (err) {
+      if (err instanceof ComputationTooLargeError) {
+        const activeBefore = new Set(state.currentStates);
+        // A new definition can have other states.
+        const currentStates = compiledStates
+          .map(({ name }) => name)
+          .filter((name) => activeBefore.has(name));
+        return { ...state, currentStates };
+      }
       const error = err as Error;
       const code =
         error instanceof ExpressionRejectedError
@@ -60,8 +71,9 @@ function isTrue(condition: CompiledExpression, scope: ExpressionScope): boolean 
   try {
     return condition.evaluate(scope) === true;
   } catch (error) {
-    // A rejected expression is an error in the form definition, not a state that is false.
-    if (error instanceof ExpressionRejectedError) {
+    // A rejected expression is an error in the form definition, not a state that is false. The
+    // limit of the computation says nothing about the state.
+    if (error instanceof ExpressionRejectedError || error instanceof ComputationTooLargeError) {
       throw error;
     }
     return false;

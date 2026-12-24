@@ -107,6 +107,14 @@ export type State = {
   isFormValid: boolean;
 
   /**
+   * True when a computation of the form passed a limit of all its expressions together. Then some
+   * widgets have the values of an older computation, and the form sends no submit event. The key
+   * stays until a later computation of the states, the conditions and the values passes no limit.
+   * Only a form with the store option `limits` can have this key.
+   */
+  stoppedAtLimit?: true;
+
+  /**
    * The value that the expressions of the widgets read as `$errors`: the messages of the visible
    * inputs that fail, by the path of the input. Each computation of the widgets writes it. In a
    * form with a value that is exactly one `{{ }}` and reads `$errors`, it stays the same object

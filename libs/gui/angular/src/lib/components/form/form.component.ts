@@ -96,7 +96,10 @@ export class FormComponent implements AfterViewInit {
     this.passOrKeep((form) => form.setMeta(meta));
   }
 
-  /** Sets the form health. An errored health shows the boundary and freezes the form until `{ status: 'ok' }`. */
+  /**
+   * Sets the form health. An errored health shows the boundary, freezes the form and stops its
+   * submit event until `{ status: 'ok' }`.
+   */
   setHealth(health: FormHealth): void {
     this.passOrKeep((form) => form.setHealth(health));
   }
