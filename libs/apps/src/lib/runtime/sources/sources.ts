@@ -27,6 +27,8 @@ export type Sources = {
    * marks the sources that the request makes out of date. It rejects with a `StepFailure`.
    *
    * @param requestId - The id with no prefix.
+   * @param args - The computed values. They can share objects with the state of the app, so the
+   * host gets a copy.
    * @returns The answer as a copy, or `undefined` for a request with no answer.
    */
   request(requestId: string, args: JsonObject, cause: Cause): Promise<JsonValue | undefined>;

@@ -43,7 +43,9 @@ export type Routes = {
   answerLeave(answer: 'leave' | 'stay'): void;
   /**
    * A run of a page made a request, and the request succeeded. It is a save when it makes the
-   * source of the `draft` of the page out of date.
+   * source of the `draft` of the page out of date. The data has a key only for each
+   * value that the request sent. A value with no key stays an unsaved change, and the page keeps
+   * its text for a later visit. Give the same object to `Surface.markSaved`.
    *
    * @param data - The data of the page that the run read.
    */

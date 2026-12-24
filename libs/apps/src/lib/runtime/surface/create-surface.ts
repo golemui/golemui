@@ -24,13 +24,16 @@ import {
   makesTooManyWidgets,
   rowPathsOf,
   type ValueShape,
+  valueShapeAt,
 } from '../compile/surface-shape.js';
 import { LOAD_AGAIN_DELAY, MOST_WIDGETS } from '../runtime-limits.js';
-import { hasSameRows, isSameValue, rowFinder, rowsOf } from './compare-values.js';
+import { hasSameRows, idsOf, isSameValue, rowFinder, rowsOf } from './compare-values.js';
 import { type EnteredTimes, removeRowTimes, removeTimesAt } from './entered-times.js';
+import { createRowFollower, isAtOrAbove } from './followed-rows.js';
 import { keptValuesOf, withKeptValues, withoutSecretValues } from './kept-values.js';
 import { isSecretInput } from './secret-inputs.js';
-import type { OpenForm } from './surface.js';
+import { sentValuesOf } from './sent-values.js';
+import type { OpenForm, SentPaths, WrittenValues } from './surface.js';
 import {
   type ErrorContext,
   type IssuePlace,
@@ -47,9 +50,23 @@ import {
   withSavedValues,
   withTypedValues,
 } from './typed-values.js';
-import { isInRepeaterOf, uidsByName } from './widget-rows.js';
+import { isInGoneRow, isInRepeaterOf, uidsByName } from './widget-rows.js';
 
 type FormData = State['data'];
+
+/** A value that a request sent from one row. */
+type SentRowValue = {
+  readonly path: string;
+  readonly value: unknown;
+  /** The data in which the path names the row. */
+  readonly from: JsonObject;
+};
+
+/** Gives the index of a removed row. The form ignores a removal with an index that no list has. */
+function removedIndexOf(rowChange: { readonly index: number } | undefined): number | undefined {
+  const index = rowChange?.index;
+  return Number.isInteger(index) && Number(index) >= 0 ? index : undefined;
+}
 
 /** What a page or dialog needs to open. */
 export type SurfaceSetup = {
@@ -145,6 +162,14 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     pointers: compiled.pointers,
   };
   let times: EnteredTimes = new Map();
+  const followedRows = createRowFollower(shape);
+  /** The moment in which `data()` gave these values. */
+  const momentsOfData = new WeakMap<JsonObject, number>();
+  /** How to save what `sentData()` gave. A row can have another index in the start values. */
+  const partsOfSentData = new WeakMap<
+    JsonObject,
+    { readonly outsideOfRows: JsonObject; readonly inRows: readonly SentRowValue[] }
+  >();
   /** The values that the unsaved changes are compared with. */
   let startData: FormData = {};
   /** The text of an earlier visit, until the form has the data of its source. */
@@ -183,9 +208,11 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
   let hasChanged = false;
 
   const followActions: Middleware<State, Action> = (api) => (next) => (action) => {
-    const rowChange = action.type === 'SET_WIDGET_DATA' ? action.payload.rowChange : undefined;
-    if (action.type === 'SET_WIDGET_DATA' && rowChange !== undefined) {
-      removeRowTimes(times, action.payload.path, rowChange.index);
+    const change = action.type === 'SET_WIDGET_DATA' ? action.payload : undefined;
+    const removedIndex = removedIndexOf(change?.rowChange);
+    if (change !== undefined && removedIndex !== undefined) {
+      removeRowTimes(times, change.path, removedIndex);
+      followedRows.removeRow(change.path, removedIndex);
     }
     const newHealth = action.type === 'SET_FORM_HEALTH' ? action.payload.formHealth : undefined;
     if (newHealth !== undefined && isLoadFailed(newHealth)) {
@@ -196,6 +223,9 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     const after = api.getState();
     if (action.type === 'VALIDATE_ALL') {
       validatedState = after;
+    }
+    if (change !== undefined && removedIndex === undefined) {
+      followedRows.write(before.data, after.data, [change.path]);
     }
     if (after === before) {
       return;
@@ -338,7 +368,9 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
       return undefined;
     }
     times = filled.times;
+    const { data: dataBefore } = getState();
     dispatch({ type: 'SET_DATA', payload: { data: filled.data } });
+    followedRows.write(dataBefore, getState().data);
     endPause();
     // The form wrote each `defaultValue`, and a default is no change of the user.
     startData = typed.reduce<FormData>(
@@ -451,6 +483,7 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
 
   /** Computes the form one time for its first data and its first values, also after `clear`. */
   function open(data: JsonObject | undefined): void {
+    followedRows.forgetAll();
     startData = {};
     times = new Map();
     isFilled = data !== undefined;
@@ -534,7 +567,9 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
       return;
     }
     times = newTimes;
+    const { data: dataBefore } = getState();
     dispatch({ type: 'SET_DATA', payload: { data: newData } });
+    followedRows.write(dataBefore, getState().data, written);
     removeMessages(written, true);
     validateInputs(written);
   }
@@ -572,6 +607,7 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
   function setErrors(
     messages: { readonly [path: string]: string | readonly string[] | null },
     sent: JsonObject,
+    written: WrittenValues = {},
   ): void {
     const current = data();
     const uids = new Map<string, string[]>();
@@ -579,7 +615,14 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
       uids.set(path, [...(uids.get(path) ?? []), uid]);
     });
     const actions: Action[] = [];
-    const isInSentRow = sameRowsOf(current, sent);
+    const writes = Object.entries(written).reverse();
+    const sameRows = new Map<JsonObject, (path: string) => boolean>();
+    const isInSentRow = (path: string, sentData: JsonObject) => {
+      const isSameRow =
+        sameRows.get(sentData) ?? sameRowsOf(current, sentData, momentsOfData.get(sentData));
+      sameRows.set(sentData, isSameRow);
+      return isSameRow(path);
+    };
     for (const [path, message] of Object.entries(messages)) {
       const texts = [message ?? []].flat().filter((text) => text !== '');
       if (texts.length === 0) {
@@ -588,7 +631,12 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
         }
         continue;
       }
-      const reason = reasonForNoMessage(path, uids.get(path), current, sent, isInSentRow);
+      const sentData = writes.find(([written]) => isAtOrAbove(written, path))?.[1] ?? sent;
+      const reason = reasonForNoMessage(path, uids.get(path), {
+        value: get(current, path),
+        sentValue: get(sentData, path),
+        isInSentRow: isInSentRow(path, sentData),
+      });
       if (reason === undefined) {
         actions.push(messageAction(path, texts));
       } else {
@@ -601,9 +649,7 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
   function reasonForNoMessage(
     path: string,
     uids: readonly string[] | undefined,
-    current: JsonObject,
-    sent: JsonObject,
-    isInSentRow: (path: string) => boolean,
+    change: { value: unknown; sentValue: unknown; isInSentRow: boolean },
   ): string | undefined {
     if (uids === undefined) {
       return 'the user sees no input with';
@@ -613,8 +659,8 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     }
     const valueShape = inputShapeAt(shape, path, getState().data);
     const isUnchanged =
-      isInSentRow(path) &&
-      isSameValue(get(current, path), get(sent, path), valueShape) &&
+      change.isInSentRow &&
+      isSameValue(change.value, change.sentValue, valueShape) &&
       // The input itself has a message for a text that is not in the data, such as half a date.
       !Object.hasOwn(getState().widgetReportedIssuePaths, path);
     return isUnchanged ? undefined : 'the user already changed the input with';
@@ -624,9 +670,14 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
    * After a removal, a row can have the index of another row of the older data. The function
    * compares each list one time, because a server can give a message for each row.
    *
+   * @param moment - When the form had the older data. Without it, only the values are compared.
    * @returns A function that says if a path is in the same row of both data.
    */
-  function sameRowsOf(current: FormData, older: FormData): (path: string) => boolean {
+  function sameRowsOf(
+    current: FormData,
+    older: FormData,
+    moment?: number,
+  ): (path: string) => boolean {
     const lists = new Map<string, (index: number) => boolean>();
     const compareList = (listPath: string) => {
       const row = inputShapeAt(shape, listPath, getState().data)?.row;
@@ -636,6 +687,14 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
       }
       const rows = rowsOf(get(current, listPath));
       const olderRows = rowsOf(get(older, listPath));
+      if (moment !== undefined) {
+        const hasMoved = followedRows.hasMoved(listPath, moment);
+        const ids = idsOf(rows, row);
+        const olderIds = idsOf(olderRows, row);
+        return (index: number) =>
+          index < olderRows.length &&
+          (!hasMoved || (ids[index] !== undefined && ids[index] === olderIds[index]));
+      }
       if (hasSameRows(rows, olderRows, row)) {
         return () => true;
       }
@@ -652,13 +711,18 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
   }
 
   function data(): JsonObject {
-    return leavingData(getState(), context.getData(), shape, times);
+    const leaving = leavingData(getState(), context.getData(), shape, times);
+    momentsOfData.set(leaving, followedRows.moment());
+    return leaving;
   }
 
-  function setProp(name: string, prop: string, value: JsonValue, row?: FormEventRow): void {
+  function setProp(name: string, prop: string, value: JsonValue, row?: FormEventRow): boolean {
     if (!compiled.pointers.has(name)) {
       reportNotFound('A prop was not changed, because no widget has the name', name);
-      return;
+      return true;
+    }
+    if (row !== undefined && isInGoneRow(shape, name, row)) {
+      return false;
     }
     const input = shape.widgets.get(name)?.value;
     if (input !== undefined && isSecretInput({ [prop]: value })) {
@@ -670,6 +734,7 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
       propsOfEachRow.set(name, props.set(prop, value));
     }
     dispatchAll(uids.map((uid) => propAction(uid, prop, value)));
+    return true;
   }
 
   /** Gives the changed props of each row to the rows that are new. */
@@ -847,7 +912,54 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     return hasVisibleChange;
   }
 
-  function markSaved(saved: JsonObject): void {
+  function markSaved(sent: JsonObject): void {
+    const { outsideOfRows, inRows } = partsOfSentData.get(sent) ?? {
+      outsideOfRows: sent,
+      inRows: [],
+    };
+    markDataSaved(outsideOfRows);
+    const sentInRows = new Map<string, unknown>();
+    const finders = new Map<JsonObject, ReturnType<typeof startPathFinder>>();
+    for (const { path, value, from } of inRows) {
+      const startPathOf = finders.get(from) ?? startPathFinder(from);
+      finders.set(from, startPathOf);
+      const startPath = startPathOf(path);
+      const valueShape =
+        startPath === undefined ? undefined : valueShapeAt(shape, startPath, startData);
+      if (startPath !== undefined && valueShape !== undefined) {
+        const entered = enteringValue(value as JsonValue, valueShape, startPath, new Map());
+        const saved = withSavedValues(get(startData, startPath), entered, entered, valueShape);
+        startData = copyOnWriteSet(startData, startPath, saved);
+        sentInRows.set(startPath, value);
+      }
+    }
+    if (sentInRows.size > 0) {
+      markWrittenWaysSaved(sentInRows);
+    }
+  }
+
+  /** Does for the values in rows what the end of `markDataSaved()` does for the other ones. */
+  function markWrittenWaysSaved(sentInRows: ReadonlyMap<string, unknown>): void {
+    const current = data();
+    // `typedNow()` names a value in a row only when the start values have this row at the same
+    // index. For a list with other rows it gives the complete list.
+    for (const { path, value, shape: valueShape } of typedNow()) {
+      const keys = path.split('.');
+      const length = keys.findIndex((_, index) =>
+        sentInRows.has(keys.slice(0, index + 1).join('.')),
+      );
+      if (length === -1) {
+        continue;
+      }
+      const sent = { value: sentInRows.get(keys.slice(0, length + 1).join('.')) };
+      const sentValue = get(sent, ['value', ...keys.slice(length + 1)].join('.'));
+      if (isSameValue(get(current, path), sentValue, valueShape)) {
+        startData = copyOnWriteSet(startData, path, value);
+      }
+    }
+  }
+
+  function markDataSaved(saved: JsonObject): void {
     const entered = enteringData(saved).data;
     startData = withSavedValues(startData, entered, getState().data, shape.data) as FormData;
     const current = data();
@@ -860,12 +972,90 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     }
   }
 
+  /**
+   * Finds the values of some data in the start values.
+   *
+   * @returns A function from the path of a value to its path in the start values. `undefined` means
+   * that nothing says which row it is there, and then the value counts as not saved.
+   */
+  function startPathFinder(from: JsonObject): (path: string) => string | undefined {
+    const lists = new Map<string, (index: number) => number | undefined>();
+    const compareList = (listPath: string, startListPath: string) => {
+      const row = inputShapeAt(shape, startListPath, startData)?.row;
+      if (row === undefined) {
+        return () => undefined;
+      }
+      const rows = rowsOf(get(from, listPath));
+      const startRows = rowsOf(get(startData, startListPath));
+      const ids = idsOf(rows, row);
+      const startIndexes = new Map(idsOf(startRows, row).map((id, index) => [id, index]));
+      const isSameList = hasSameRows(rows, startRows, row);
+      return (index: number) =>
+        ids[index] !== undefined
+          ? startIndexes.get(ids[index])
+          : isSameList && index < startRows.length
+            ? index
+            : undefined;
+    };
+    return (path) => {
+      const keys = path.split('.');
+      const startKeys = [...keys];
+      for (const rowPath of rowPathsOf(shape, path)) {
+        const position = rowPath.split('.').length - 1;
+        const listPath = keys.slice(0, position).join('.');
+        const startIndexOf =
+          lists.get(listPath) ?? compareList(listPath, startKeys.slice(0, position).join('.'));
+        lists.set(listPath, startIndexOf);
+        const startIndex = startIndexOf(Number(keys[position]));
+        if (startIndex === undefined) {
+          return undefined;
+        }
+        startKeys[position] = String(startIndex);
+      }
+      return startKeys.join('.');
+    };
+  }
+
+  function sentData(before: JsonObject, paths: SentPaths, written: WrittenValues): JsonObject {
+    const current = data();
+    let outsideOfRows = sentValuesOf(before, paths, shape.data);
+    let sent = outsideOfRows;
+    const inRows: SentRowValue[] = [];
+    const add = (path: string, value: unknown, from: JsonObject) => {
+      sent = copyOnWriteSet(sent, path, value) as JsonObject;
+      if (rowPathsOf(shape, path).length > 0) {
+        inRows.push({ path, value, from });
+      } else {
+        outsideOfRows = copyOnWriteSet(outsideOfRows, path, value) as JsonObject;
+      }
+    };
+    for (const path of paths.values) {
+      // `sentValuesOf()` has each row of a list that the request sent with all its rows.
+      if (rowPathsOf(shape, path).length > 0 && !hasPath(sent, path)) {
+        add(path, get(before, path), before);
+      }
+    }
+    for (const [path, dataAfter] of Object.entries(written)) {
+      const value = get(dataAfter, path);
+      const valueShape = inputShapeAt(shape, path, getState().data);
+      if (hasPath(current, path) && isSameValue(get(current, path), value, valueShape)) {
+        add(path, value, current);
+      }
+    }
+    partsOfSentData.set(sent, { outsideOfRows, inRows });
+    return sent;
+  }
+
   asOneChange(() => open(setup.data));
+
+  const recordKey = () => (clears === 0 ? key : `${key}:${clears}`);
 
   return {
     key,
     id,
     kind,
+    recordKey,
+    rows: followedRows,
     store: { ...store, state$: store.state$.pipe(filter(() => !isSilent)) },
     data,
     fill: (incoming) => asOneChange(() => fill(incoming)),
@@ -875,6 +1065,7 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     }),
     hasUnsavedChanges,
     markSaved,
+    sentData,
     widgetErrors,
     setData: (newValues) => asOneChange(() => setData(newValues)),
     setErrors,
@@ -886,10 +1077,7 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
       }
       return canSubmit();
     },
-    viewKey() {
-      const clearedKey = clears === 0 ? key : `${key}:${clears}`;
-      return loadedAgain.size === 0 ? clearedKey : `${clearedKey}:again`;
-    },
+    viewKey: () => (loadedAgain.size === 0 ? recordKey() : `${recordKey()}:again`),
     health,
     settle: () => asOneChange(settle),
     clear() {

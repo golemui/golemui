@@ -5,6 +5,7 @@ import { MOST_WIDGETS } from '../runtime-limits.js';
 import { openSurface } from '../testing/open-surface.js';
 import { validator } from '../testing/spec-catalog.js';
 import { button, input, type Json, repeater, text } from '../testing/widgets.js';
+import { GONE_ROW } from './followed-rows.js';
 
 const required = { validator: { required: true } };
 const rowOf = (path: string, ...indexes: number[]) => ({
@@ -35,6 +36,63 @@ describe('setProp', () => {
     form.type('taxes', [{}, {}, {}, {}]);
     surface.settle();
     expect(form.widget('taxes.items.tax[3]').props.autocomplete).toBe('off');
+  });
+
+  it('changes only the row in a repeater below a fixed index, also beside a repeater of the same list', () => {
+    const { surface, form } = openSurface(
+      [
+        repeater('teams', [input('teams.items.title')]),
+        repeater('teams.0.members', [input('teams.0.members.items.name')]),
+      ],
+      { data: { teams: [{ members: [{}, {}, {}] }] } },
+    );
+
+    surface.setProp('teams.0.members.items.name', 'autocomplete', 'off', {
+      ...rowOf('teams.0.members.1', 1),
+    });
+
+    const names = [0, 1, 2].map((index) => form.widget(`teams.0.members.items.name[${index}]`));
+    expect(names.map(({ props }) => props?.autocomplete)).toEqual([undefined, 'off', undefined]);
+  });
+
+  it.each([rowOf('teams.0', 0), rowOf(`teams.${GONE_ROW}`, GONE_ROW)])(
+    'changes each row of a repeater below a fixed index for the outer row $path',
+    (row) => {
+      const { surface, form } = openSurface(
+        [
+          repeater('teams', [input('teams.items.title')]),
+          repeater('teams.0.members', [input('teams.0.members.items.name')]),
+        ],
+        { data: { teams: [{ members: [{}] }] } },
+      );
+
+      expect(surface.setProp('teams.0.members.items.name', 'autocomplete', 'off', row)).toBe(true);
+      form.type('teams.0.members', [{}, {}]);
+      surface.settle();
+
+      const names = [0, 1].map((index) => form.widget(`teams.0.members.items.name[${index}]`));
+      expect(names.map(({ props }) => props?.autocomplete)).toEqual(['off', 'off']);
+    },
+  );
+
+  it('changes each row of another repeater in a group with the name `items`', () => {
+    const { surface, form } = openSurface(
+      ['lines', 'taxes'].map((list) =>
+        repeater(`order.items.${list}`, [input(`order.items.${list}.items.price`)]),
+      ),
+      { data: { order: { items: { lines: [{}, {}], taxes: [{}, {}] } } } },
+    );
+
+    surface.setProp('order.items.taxes.items.price', 'autocomplete', 'off', {
+      ...rowOf('order.items.lines.0', 0),
+    });
+
+    // The change is for each row, so a new one gets it too.
+    form.type('order.items.taxes', [{}, {}, {}]);
+    surface.settle();
+
+    const taxes = [0, 1, 2].map((index) => form.widget(`order.items.taxes.items.price[${index}]`));
+    expect(taxes.map(({ props }) => props?.autocomplete)).toEqual(['off', 'off', 'off']);
   });
 
   it('changes the widget of the outer row for an inner row', () => {
@@ -85,7 +143,8 @@ describe('setProp', () => {
   it('gives a warning for a name that no widget has', () => {
     const { surface, issues } = openSurface([LINES], { data: DATA });
 
-    surface.setProp('nothing', 'note', 'x');
+    // `false` would say that the row of the event is gone.
+    expect(surface.setProp('nothing', 'note', 'x')).toBe(true);
 
     expect(issues).toEqual([
       {
@@ -279,6 +338,113 @@ describe('setErrors', () => {
 
     expect(form.messages('lines.items.qty[0]')).toEqual([]);
     expect(issues.map(({ code }) => code)).toEqual(['INPUT_NOT_FOUND']);
+  });
+
+  describe('for rows with no `id`', () => {
+    function openLines(...prices: string[]) {
+      const opened = openSurface([repeater('lines', [input('lines.items.price')]), input('name')], {
+        data: { lines: prices.map((price) => ({ price })) },
+      });
+      return {
+        ...opened,
+        sent: opened.surface.data(),
+        messages: () =>
+          opened.form
+            .uids()
+            .filter((uid) => uid.startsWith('lines.items.price['))
+            .map((uid) => opened.form.messages(uid)),
+      };
+    }
+
+    it('shows no message after a removal, because an equal row can be at the index', () => {
+      const { surface, form, sent, messages, issues } = openLines('1', '5', '5');
+      form.removeRow('lines', 0);
+
+      surface.setErrors({ 'lines.1.price': 'Too high' }, sent);
+
+      expect(messages()).toEqual([[], []]);
+      expect(issues.map(({ code }) => code)).toEqual(['INPUT_NOT_FOUND']);
+    });
+
+    it('shows no message after new data for the list', () => {
+      const { surface, sent, messages } = openLines('5', '5');
+      surface.setData({ lines: [{ price: '5' }, { price: '5' }, { price: '1' }] });
+      surface.setErrors({ 'lines.0.price': 'Too high' }, sent);
+      expect(messages()).toEqual([['Too high'], [], []]);
+
+      surface.setData({ lines: [{ price: '2' }, { price: '5' }] });
+      surface.setErrors({ 'lines.1.price': 'Too high' }, sent);
+
+      expect(messages()).toEqual([[], []]);
+    });
+
+    it('shows no message after the form got another record with an equal row', () => {
+      const { surface, sent, messages } = openLines('5');
+      surface.clear();
+      surface.fill({ lines: [{ price: '5' }] });
+
+      surface.setErrors({ 'lines.0.price': 'Too high' }, sent);
+
+      expect(messages()).toEqual([[]]);
+    });
+
+    it('shows a message while the user adds a row and types in other inputs', () => {
+      const { surface, form, sent, messages } = openLines('1', '5');
+      form.addRow('lines');
+      form.type('lines.items.price[0]', '2');
+      form.type('name', 'Ada');
+
+      surface.setErrors({ 'lines.1.price': 'Too high', 'lines.2.price': 'Wrong' }, sent);
+
+      expect(messages()).toEqual([[], ['Too high'], []]);
+    });
+
+    it('shows a message for data that `data()` gave after the removal', () => {
+      const { surface, form, messages } = openLines('1', '5', '5');
+      form.removeRow('lines', 0);
+
+      surface.setErrors({ 'lines.1.price': 'Too high' }, surface.data());
+
+      expect(messages()).toEqual([[], ['Too high']]);
+    });
+  });
+
+  it('compares an input with the newest value that code wrote into it', () => {
+    const { surface, form } = openSurface([repeater('lines', [input('lines.items.qty')])], {
+      data: { lines: [{ qty: '0' }] },
+    });
+    const sent = surface.data();
+    const write = (path: string, value: Json) => {
+      surface.setData({ [path]: value });
+      return surface.data();
+    };
+    const list = write('lines', [{ qty: '1' }, { qty: '2' }]);
+    const input1 = write('lines.1.qty', '3');
+
+    surface.setErrors({ 'lines.1.qty': 'Too few' }, sent, { lines: list, 'lines.1.qty': input1 });
+
+    expect(form.messages('lines.items.qty[1]')).toEqual(['Too few']);
+  });
+
+  it('shows a message for a row of a group after a load, and not when its list was another one', () => {
+    const { surface, form } = openSurface([
+      input('order.note'),
+      repeater('order.lines', [input('order.lines.items.qty')]),
+    ]);
+    const load = (note: string, qty: string) => surface.fill({ order: { note, lines: [{ qty }] } });
+    const messages = () => form.messages('order.lines.items.qty[0]');
+    load('a', '1');
+    const sent = surface.data();
+
+    load('b', '1');
+    surface.setErrors({ 'order.lines.0.qty': 'Too few' }, sent);
+    expect(messages()).toEqual(['Too few']);
+
+    // The row has the same text again, but nothing says that it is the same row.
+    load('b', '2');
+    load('b', '1');
+    surface.setErrors({ 'order.lines.0.qty': 'Wrong' }, sent);
+    expect(messages()).toEqual([]);
   });
 
   it('shows a message in its row while the user adds a row', () => {

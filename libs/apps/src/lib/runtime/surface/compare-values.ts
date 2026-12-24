@@ -166,8 +166,14 @@ const ID_KEY = 'id';
 
 type RowIds = readonly (string | undefined)[];
 
-/** Gives the id that each row has, also an id that two rows have. */
-function writtenIdsOf(rows: readonly unknown[], shape: ValueShape): RowIds {
+/**
+ * Gives the id that each row has, also an id that two rows have.
+ *
+ * @param rows - The rows of a repeater.
+ * @param shape - The shape of one row.
+ * @returns `undefined` for a row with no id. An `id` that an input edits names no record.
+ */
+export function writtenIdsOf(rows: readonly unknown[], shape: ValueShape): RowIds {
   const isEdited = shape.isInput || shape.keys.has(ID_KEY);
   return rows.map((row) => {
     const id = isEdited ? undefined : childOf(row, ID_KEY);
