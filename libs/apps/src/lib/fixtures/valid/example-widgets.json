@@ -26,13 +26,13 @@
       {
         "effect": "set",
         "path": "app.opened",
-        "value": "{{ $sources.products.data?.find((product) => product.id === $event.detail.value)?.name ?? '' }}"
+        "value": "{{ $event.detail.row.name }}"
       },
       {
         "effect": "navigate",
         "page": "pages.product",
         "params": {
-          "id": "{{ $event.detail.value }}"
+          "id": "{{ $event.detail.row.id }}"
         }
       }
     ],
@@ -69,24 +69,12 @@
           }
         },
         {
-          "kind": "action",
-          "type": "menuButton",
-          "uid": "open",
-          "label": "Open a product",
-          "include": {
-            "when": "$sources.products.data?.length > 0"
-          },
-          "on": {
-            "click": "handlers.openProduct"
-          },
-          "props": {
-            "items": "{{ $sources.products.data?.map((product) => ({ label: product.name, value: product.id })) ?? [] }}"
-          }
-        },
-        {
           "kind": "display",
           "type": "table",
           "uid": "list",
+          "on": {
+            "click": "handlers.openProduct"
+          },
           "props": {
             "caption": "Products",
             "columns": [
