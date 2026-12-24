@@ -6,6 +6,7 @@ import {
   type BuiltCatalog,
   type WidgetList,
 } from '../../../tools/catalog/build-catalog.js';
+import type { DateTimeTable } from '../../../tools/catalog/date-time-inputs.js';
 import { createSchemaDocuments } from '../../../tools/catalog/schema-documents.js';
 import { type EventTables, guiEventTables } from '../../../tools/catalog/widget-events.js';
 
@@ -204,12 +205,13 @@ export function widgetSchema(
 /**
  * Builds a catalog from schema files that a spec writes, with the common schema files beside
  * them. A file of the spec with the `$id` of a common file takes its place. By default no type
- * sends an event of its own, and no prop holds an address.
+ * sends an event of its own, no prop holds an address, and no value is a date with a time.
  *
  * @param widgetLists - The widget types of each kind.
  * @param widgetSchemas - The schema files of the widget types, and any other file of the spec.
  * @param eventTables - The events that the widgets send.
  * @param addressTables - The props that hold an address.
+ * @param dateTimeTable - The inputs whose value is a date with a time.
  * @returns The catalog and the source names of its shapes.
  */
 export function catalogOf(
@@ -217,6 +219,7 @@ export function catalogOf(
   widgetSchemas: readonly SchemaFile[],
   eventTables: EventTables = { ...guiEventTables, onlyForSomeTypes: { filter: [] } },
   addressTables: AddressTables = { images: {}, others: {} },
+  dateTimeTable: DateTimeTable = {},
 ): BuiltCatalog {
   const idsOfTheSpec = new Set(widgetSchemas.map((schema) => schema.$id));
   const commonFiles = [commonSchema, rangesSchema, layoutWidgetSchema, widgetsSchema].filter(
@@ -232,6 +235,7 @@ export function catalogOf(
     componentSchemasFolder: 'components',
     eventTables,
     addressTables,
+    dateTimeTable,
   });
 }
 

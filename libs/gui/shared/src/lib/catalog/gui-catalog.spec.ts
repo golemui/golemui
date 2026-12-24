@@ -224,6 +224,42 @@ describe('the catalog of the gui widgets', () => {
     });
   });
 
+  describe('the date with a time', () => {
+    it('is on the nine inputs with such a value, with the form of the value', () => {
+      const dateTimeOfTypes = Object.fromEntries(
+        widgetTypes
+          .filter((widgetType) => entryOf(widgetType).dateTime !== undefined)
+          .map((widgetType) => [widgetType, entryOf(widgetType).dateTime]),
+      );
+
+      expect(dateTimeOfTypes).toEqual({
+        dateTimeCalendar: 'value',
+        dateTimeInput: 'value',
+        dateTimePicker: 'value',
+        rangeDateTimeCalendar: 'range',
+        rangeDateTimeInput: 'range',
+        rangeDateTimePicker: 'range',
+        multiRangeDateTimeCalendar: 'ranges',
+        multiRangeDateTimeInput: 'ranges',
+        multiRangeDateTimePicker: 'ranges',
+      });
+    });
+
+    it('has the form that the first value of the input has', () => {
+      const formOf = ({ defaultValue }: AppCatalogEntry) => {
+        const type = defaultValue?.type;
+        return type === 'string' ? 'value' : type === 'object' ? 'range' : 'ranges';
+      };
+
+      for (const widgetType of inputWidgets) {
+        const entry = entryOf(widgetType);
+        if (entry.dateTime !== undefined) {
+          expect(entry.dateTime, widgetType).toBe(formOf(entry));
+        }
+      }
+    });
+  });
+
   describe('the number of children', () => {
     it.each([...layoutWidgets])(
       'of %s has the limits of its schema file, without a smallest number of 0 or 1',
@@ -323,6 +359,7 @@ describe('the catalog of the gui widgets', () => {
         'required',
         'dependentRequired',
         'defaultValue',
+        'dateTime',
         'minChildren',
         'maxChildren',
         '$defs',

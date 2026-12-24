@@ -175,6 +175,26 @@ export type AppCatalogEntry = {
    */
   readonly defaultValue?: AppPropShape;
   /**
+   * Says that the value of an input is a date with a time and no time zone, such as
+   * `2027-03-01T09:30:00`. Only an entry of the kind `input` has this key.
+   *
+   * - `value`: the value is one text.
+   * - `range`: the value is an object with the texts `start` and `end`.
+   * - `ranges`: the value is a list of such objects.
+   *
+   * A runtime of `@golemui/apps/runtime` adds the time zone of the user to such a value before it
+   * leaves the page. With no key, the value leaves as it is.
+   *
+   * @example
+   * const appointment: AppCatalogEntry = {
+   *   kind: 'input',
+   *   events: ['change'],
+   *   defaultValue: { type: 'string' },
+   *   dateTime: 'value',
+   * };
+   */
+  readonly dateTime?: 'value' | 'range' | 'ranges';
+  /**
    * The smallest number of children of a layout. Only an entry of the kind `layout` has this key.
    * An empty list of children is always valid, so the numbers 0 and 1 have no effect.
    *

@@ -315,6 +315,7 @@ const entryRules: ObjectRules<AppCatalogEntry> = {
     required: optional(decodePropNames),
     dependentRequired: optional(mapOf('needed props of', decodePropNames)),
     defaultValue: optional(decodeShape),
+    dateTime: optional(oneOf(['value', 'range', 'ranges'])),
     minChildren: optional(decodeCount),
     maxChildren: optional(decodeCount),
     $defs: optional(shapesByName('shape', nameOfNamedShape)),
@@ -580,6 +581,7 @@ function checkEntry(entry: AppCatalogEntry, entryPlace: Place, context: DecodeCo
     const defaultValuePointer = childPointer(entryPointer, 'defaultValue');
     checkShape(entry.defaultValue, defaultValuePointer, namedShapes, context);
   }
+  reportKeyOfOtherKind(entry, 'dateTime', 'input', entryPlace, context);
   reportKeyOfOtherKind(entry, 'minChildren', 'layout', entryPlace, context);
   reportKeyOfOtherKind(entry, 'maxChildren', 'layout', entryPlace, context);
   checkNumbersOfChildren(entry, entryPlace, context);
@@ -620,8 +622,8 @@ const decodeCatalogEntries = mapOf('catalog entry', decodeEntry);
  *   `object` beside it.
  * - `required` and each list of `dependentRequired` name a prop of the entry one time, when the
  *   entry has `props`.
- * - Only an entry of the kind `input` has `defaultValue`. Only one of the kind `layout` has
- *   `minChildren` and `maxChildren`, and `minChildren` is not above `maxChildren`.
+ * - Only an entry of the kind `input` has `defaultValue` and `dateTime`. Only one of the kind
+ *   `layout` has `minChildren` and `maxChildren`, and `minChildren` is not above `maxChildren`.
  * - No shape leads back to itself through `$ref` and `anyOf` alone. A check of a value against
  *   such a shape never ends.
  *

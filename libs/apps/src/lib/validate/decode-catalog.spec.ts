@@ -160,7 +160,7 @@ describe('decodeCatalog', () => {
         issue(
           'UNKNOWN_KEY',
           '/x/prop',
-          'Unknown key "prop" on catalog entry "x". Allowed keys: kind, events, props, required, dependentRequired, defaultValue, minChildren, maxChildren, $defs. Did you mean "props"?',
+          'Unknown key "prop" on catalog entry "x". Allowed keys: kind, events, props, required, dependentRequired, defaultValue, dateTime, minChildren, maxChildren, $defs. Did you mean "props"?',
         ),
         issue('FORBIDDEN_KEY', '/x/__proto__', 'The key "__proto__" is forbidden. Remove it.'),
       ]);
@@ -349,6 +349,32 @@ describe('decodeCatalog', () => {
           'Invalid prop name at index 1: expected each item one time, got the string "title" a second time.',
         ),
       ]);
+    });
+  });
+
+  describe('the date with a time of an input', () => {
+    it.each(['value', 'range', 'ranges'])('accepts %s on an input', (dateTime) => {
+      const catalog = { x: { kind: 'input', events: [], dateTime } };
+
+      expect(decodeCatalog(catalog)).toStrictEqual({ ok: true, value: catalog, issues: [] });
+    });
+
+    it.each(['action', 'display', 'layout'])('is a fault on an entry of the kind %s', (kind) => {
+      expect(issuesOfEntry({ kind, events: [], dateTime: 'value' })).toStrictEqual([
+        issue(
+          'INVALID_VALUE',
+          '/x/dateTime',
+          `Invalid key "dateTime" on catalog entry "x": expected it only on an entry of the kind "input", got the kind "${kind}".`,
+        ),
+      ]);
+    });
+
+    it('refuses each other value', () => {
+      for (const dateTime of ['list', true, null]) {
+        const issues = issuesOfEntry({ kind: 'input', events: [], dateTime });
+
+        expect(issues.map(({ path }) => path)).toEqual(['/x/dateTime']);
+      }
     });
   });
 

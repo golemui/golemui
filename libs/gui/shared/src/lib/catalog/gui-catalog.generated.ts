@@ -183,6 +183,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       timeLabel: localizable,
     },
     defaultValue: { type: 'string' },
+    dateTime: 'value',
   },
   checkbox: {
     kind: 'input',
@@ -292,6 +293,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       dayPeriodAriaLabel: localizable,
     },
     defaultValue: { type: 'string' },
+    dateTime: 'value',
   },
   dateTimePicker: {
     kind: 'input',
@@ -337,6 +339,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       timeLabel: localizable,
     },
     defaultValue: { type: 'string' },
+    dateTime: 'value',
   },
   dropdown: {
     kind: 'input',
@@ -668,6 +671,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       editCancelledMessage: localizable,
     },
     defaultValue: disabledRangesProp,
+    dateTime: 'ranges',
   },
   multiRangeDateTimeCalendar: {
     kind: 'input',
@@ -710,6 +714,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       editCancelledMessage: localizable,
     },
     defaultValue: disabledRangesProp,
+    dateTime: 'ranges',
   },
   multiRangeDateTimePicker: {
     kind: 'input',
@@ -764,6 +769,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       editCancelledMessage: localizable,
     },
     defaultValue: disabledRangesProp,
+    dateTime: 'ranges',
   },
   rangeCalendar: {
     kind: 'input',
@@ -863,6 +869,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       dayPeriodAriaLabel: localizable,
     },
     defaultValue: completeDateRange,
+    dateTime: 'range',
   },
   rangeDateTimeCalendar: {
     kind: 'input',
@@ -895,6 +902,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       disabledDayCountAriaLabel: localizable,
     },
     defaultValue: completeDateRange,
+    dateTime: 'range',
   },
   rangeDateTimePicker: {
     kind: 'input',
@@ -939,6 +947,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
       disabledDayCountAriaLabel: localizable,
     },
     defaultValue: completeDateRange,
+    dateTime: 'range',
   },
   rangeSlider: {
     kind: 'input',

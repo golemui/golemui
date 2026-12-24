@@ -243,6 +243,7 @@ describe('a catalog entry', () => {
       readonly required?: readonly string[];
       readonly dependentRequired?: { readonly [prop: string]: readonly string[] };
       readonly defaultValue?: AppPropShape;
+      readonly dateTime?: 'value' | 'range' | 'ranges';
       readonly minChildren?: number;
       readonly maxChildren?: number;
       readonly $defs?: { readonly [name: string]: AppPropShape };
@@ -357,6 +358,14 @@ describe('a catalog entry', () => {
     accept<AppCatalogEntry>({ kind: 'input', events: [], defaultValue: { type: 'boolean' } });
     // @ts-expect-error the shape of a first value is an object
     accept<AppCatalogEntry>({ kind: 'input', events: [], defaultValue: 'boolean' });
+  });
+
+  it('says how an input writes a date with a time', () => {
+    accept<AppCatalogEntry>({ kind: 'input', events: [], dateTime: 'value' });
+    accept<AppCatalogEntry>({ kind: 'input', events: [], dateTime: 'range' });
+    accept<AppCatalogEntry>({ kind: 'input', events: [], dateTime: 'ranges' });
+    // @ts-expect-error the key has one of three texts
+    accept<AppCatalogEntry>({ kind: 'input', events: [], dateTime: true });
   });
 
   it('has the smallest and the largest number of children, each one alone or both', () => {

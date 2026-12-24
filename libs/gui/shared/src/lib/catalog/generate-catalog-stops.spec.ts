@@ -2,6 +2,7 @@ import { tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AddressTables } from '../../../tools/catalog/address-props';
+import type { DateTimeTable } from '../../../tools/catalog/date-time-inputs';
 import { formatModule } from '../../../tools/catalog/generate-catalog-module';
 import { renderCatalogModule } from '../../../tools/catalog/render-catalog-module';
 import { createSchemaDocuments } from '../../../tools/catalog/schema-documents';
@@ -1554,6 +1555,48 @@ describe('the generator of the widget catalog', () => {
           '"prefixItems"',
         );
       });
+    });
+  });
+
+  describe('the date with a time of an input', () => {
+    const buildWith = (kind: 'input' | 'display', widgetType: string, table: DateTimeTable) => {
+      return () =>
+        catalogOf(
+          [{ kind, types: [widgetType] }],
+          [widgetSchema(widgetType, kind, {})],
+          undefined,
+          undefined,
+          table,
+        );
+    };
+
+    it('gives the key of the table to the entry of the input, and to no other entry', () => {
+      const { catalog } = buildWith('input', 'dateTimeInput', { dateTimeInput: 'value' })();
+      const { catalog: withNoTable } = buildWith('input', 'textinput', {})();
+
+      expect(catalog['dateTimeInput']?.dateTime).toBe('value');
+      expect(withNoTable['textinput']).not.toHaveProperty('dateTime');
+    });
+
+    it.each(['dateTimeInput', 'weekDateTimePicker', 'datetime'])(
+      'stops at the input %s that the table does not name',
+      (widgetType) => {
+        expect(buildWith('input', widgetType, {})).toThrow(
+          `The name of the input "${widgetType}" says that its value is a date with a time, but ` +
+            'the table in tools/catalog/date-time-inputs.ts does not name it. Add it to the table.',
+        );
+      },
+    );
+
+    it('accepts a widget with such a name that is no input', () => {
+      expect(buildWith('display', 'dateTimeLabel', {})).not.toThrow();
+    });
+
+    it('stops when the table names a type that does not exist or that is no input', () => {
+      const message = 'The table of the date-time inputs names "clock", which is no input.';
+
+      expect(buildWith('input', 'textinput', { clock: 'value' })).toThrow(message);
+      expect(buildWith('display', 'clock', { clock: 'value' })).toThrow(message);
     });
   });
 
