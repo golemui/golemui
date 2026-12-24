@@ -14,7 +14,9 @@ const ENTRY_LIMITS: Record<string, number> = {
   '.': 8 * 1024,
   './validator': 52 * 1024,
   './operations': 61 * 1024,
-  './runtime': 112 * 1024,
+  // This limit has space for the dialogs and the addresses of a running app. With both, the entry
+  // has 118,373 bytes. The final limit comes with the last part of the runtime.
+  './runtime': 120 * 1024,
   './internals': 18 * 1024,
 };
 
