@@ -64,6 +64,9 @@ export { createWidgetErrorLogger } from './lib/store/widget-error-logger.js';
 export { createWidgetErrorSource, noWidgetErrorSource } from './lib/store/widget-error-source.js';
 export type { WidgetErrorSource } from './lib/store/widget-error-source.js';
 
+// The component that shows a running app asks if the code of a widget is loaded already.
+export { WidgetRegistry } from './lib/context/widget-registry.js';
+
 // The options of `FormContext.initialize` for a runtime that renders a form as one part of a larger
 // document. No config of a form component has them.
 export type { FormLimits, FormStoreOptions } from './lib/form-store-options.js';

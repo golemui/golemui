@@ -1,0 +1,61 @@
+.gui-app {
+  display: block;
+  font-family: var(--gui-font-family);
+  font-size: var(--gui-font-sm);
+  color: var(--gui-text-default);
+
+  // The display above overrides the [hidden] rule of the browser.
+  &[hidden] {
+    display: none;
+  }
+}
+
+// The CSS of a host can give this element a display, which overrides the [hidden] rule of the
+// browser.
+.gui-app-surface[hidden] {
+  display: none !important;
+}
+
+.gui-app-error,
+.gui-app-widget-error {
+  padding: var(--gui-space-3) var(--gui-space-4);
+  border: 1px solid var(--gui-intent-error);
+  border-radius: var(--gui-radius-md);
+  background-color: var(--gui-intent-error-bg);
+  color: var(--gui-intent-error-text);
+  line-height: 1.4;
+
+  p,
+  pre {
+    margin: 0;
+  }
+
+  // Only a developer sees it. A long message without a space must not make the page wider.
+  pre {
+    margin-block-start: var(--gui-space-2);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.gui-app-error {
+  margin-block-end: var(--gui-space-4);
+}
+
+.gui-app-dialog {
+  > h2,
+  > p {
+    margin: 0 0 var(--gui-space-4);
+  }
+
+  > h2 {
+    font-size: var(--gui-font-lg);
+  }
+}
+
+.gui-app-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--gui-space-3);
+}

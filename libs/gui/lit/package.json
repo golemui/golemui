@@ -43,6 +43,7 @@
     "styles.css"
   ],
   "peerDependencies": {
+    "@golemui/apps": "*",
     "@golemui/lit": "*",
     "@golemui/core": "*",
     "@golemui/gui-components": "*",

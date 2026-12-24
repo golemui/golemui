@@ -2,11 +2,13 @@
   "extends": "./tsconfig.lib.json",
   "compilerOptions": {
     // The runtime imports the form engine of core, whose source files need the DOM types. ESLint
-    // refuses the most common globals of a browser in the runtime itself, such as `window`.
+    // refuses the most common globals of a browser in the runtime itself, such as `window`. The code
+    // in `lib/component` is for a component in a browser, so it uses the DOM.
     "lib": ["es2022", "dom", "dom.iterable"]
   },
   // Every entry, because the build writes the declaration files of the package in one run. The
-  // files outside the runtime are also in `tsconfig.lib.json`, which has no DOM types.
+  // files outside the runtime, `internals.ts` and `lib/component` are also in `tsconfig.lib.json`,
+  // which has no DOM types.
   "include": ["src/**/*.ts"],
   "exclude": [
     "src/**/*.spec.ts",

@@ -42,6 +42,11 @@
       "import": "./catalog.js",
       "require": "./catalog.umd.cjs"
     },
+    "./runtime": {
+      "types": "./runtime.d.ts",
+      "import": "./runtime.js",
+      "require": "./runtime.umd.cjs"
+    },
     "./forms.css": "./forms.css"
   },
   "files": [
@@ -55,6 +60,9 @@
     "catalog.d.ts",
     "catalog.js",
     "catalog.umd.cjs",
+    "runtime.d.ts",
+    "runtime.js",
+    "runtime.umd.cjs",
     "*.js",
     "*.cjs",
     "*.md",

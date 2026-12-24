@@ -29,6 +29,7 @@ export default defineConfig(() => ({
         index: 'src/index.ts',
         internals: 'src/internals.ts',
         catalog: 'src/catalog.ts',
+        runtime: 'src/runtime.ts',
       },
       formats: ['es', 'cjs'],
       fileName: (format, entryName) =>
@@ -42,7 +43,7 @@ export default defineConfig(() => ({
         '@golemui/gui-components',
         /^@golemui\/gui-components\/.+/,
         '@golemui/gui-validators',
-        '@golemui/apps',
+        /^@golemui\/apps($|\/)/,
       ],
     },
   },
@@ -61,6 +62,7 @@ export default defineConfig(() => ({
       enabled: true,
       include: [
         'src/dependency-types.spec.ts',
+        'src/runtime.types.spec.ts',
         'src/lib/golem-form.spec.ts',
         'src/lib/form-init-config.spec.ts',
       ],

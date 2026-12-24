@@ -52,10 +52,13 @@ const GUI_PACKAGES = [
   { comment: 'Lit AND vanilla JS (web component)', folder: 'libs/gui/lit' },
 ];
 
+/** npm installs a missing peer, and a form does not use this one, so the skill does not name it. */
+const PACKAGE_OF_APPS = '@golemui/apps';
+
 function packagesToInstall(folder: string): string[] {
   const gui = readJson<PackageJson>(`${folder}/package.json`);
-  const peers = Object.keys(gui.peerDependencies ?? {}).filter((name) =>
-    name.startsWith('@golemui/'),
+  const peers = Object.keys(gui.peerDependencies ?? {}).filter(
+    (name) => name.startsWith('@golemui/') && name !== PACKAGE_OF_APPS,
   );
   const core = '@golemui/core';
   const adapter = peers.find((name) => !name.startsWith('@golemui/gui-') && name !== core);
@@ -161,15 +164,72 @@ unit(
 // Render snippets — every type-checked example synced under its own subheading
 // ---------------------------------------------------------------------------
 const [REACT, ANGULAR, VUE, LIT] = [0, 1, 2, 3];
-const SNIPPETS: Array<{ id: string; file: string; framework: number; heading: string; lang: string; index?: number }> = [
-  { id: 'framework-setup-react-render', file: 'react-render.tsx', framework: REACT, heading: 'react', lang: 'tsx' },
-  { id: 'framework-setup-next-provider', file: 'next-provider.tsx', framework: REACT, heading: 'react-ssr-nextjs-app-router', lang: 'tsx' },
-  { id: 'framework-setup-angular-ssr', file: 'angular-ssr.ts', framework: ANGULAR, heading: 'angular-ssr', lang: 'ts' },
-  { id: 'framework-setup-nuxt-plugin', file: 'nuxt-plugin.ts', framework: VUE, heading: 'vue-ssr-nuxt', lang: 'ts' },
-  { id: 'framework-setup-lit-render', file: 'lit-render.ts', framework: LIT, heading: 'lit', lang: 'ts' },
-  { id: 'framework-setup-lit-ssr-server', file: 'lit-ssr-server.ts', framework: LIT, heading: 'lit-ssr-astro-or-any-node-server', lang: 'ts', index: 0 },
-  { id: 'framework-setup-lit-ssr-client', file: 'lit-ssr-client.ts', framework: LIT, heading: 'lit-ssr-astro-or-any-node-server', lang: 'ts', index: 1 },
-  { id: 'framework-setup-vanilla', file: 'vanilla.ts', framework: LIT, heading: 'vanilla-js', lang: 'ts' },
+const SNIPPETS: Array<{
+  id: string;
+  file: string;
+  framework: number;
+  heading: string;
+  lang: string;
+  index?: number;
+}> = [
+  {
+    id: 'framework-setup-react-render',
+    file: 'react-render.tsx',
+    framework: REACT,
+    heading: 'react',
+    lang: 'tsx',
+  },
+  {
+    id: 'framework-setup-next-provider',
+    file: 'next-provider.tsx',
+    framework: REACT,
+    heading: 'react-ssr-nextjs-app-router',
+    lang: 'tsx',
+  },
+  {
+    id: 'framework-setup-angular-ssr',
+    file: 'angular-ssr.ts',
+    framework: ANGULAR,
+    heading: 'angular-ssr',
+    lang: 'ts',
+  },
+  {
+    id: 'framework-setup-nuxt-plugin',
+    file: 'nuxt-plugin.ts',
+    framework: VUE,
+    heading: 'vue-ssr-nuxt',
+    lang: 'ts',
+  },
+  {
+    id: 'framework-setup-lit-render',
+    file: 'lit-render.ts',
+    framework: LIT,
+    heading: 'lit',
+    lang: 'ts',
+  },
+  {
+    id: 'framework-setup-lit-ssr-server',
+    file: 'lit-ssr-server.ts',
+    framework: LIT,
+    heading: 'lit-ssr-astro-or-any-node-server',
+    lang: 'ts',
+    index: 0,
+  },
+  {
+    id: 'framework-setup-lit-ssr-client',
+    file: 'lit-ssr-client.ts',
+    framework: LIT,
+    heading: 'lit-ssr-astro-or-any-node-server',
+    lang: 'ts',
+    index: 1,
+  },
+  {
+    id: 'framework-setup-vanilla',
+    file: 'vanilla.ts',
+    framework: LIT,
+    heading: 'vanilla-js',
+    lang: 'ts',
+  },
 ];
 
 for (const { id, file, framework, heading, lang, index = 0 } of SNIPPETS) {
@@ -188,7 +248,10 @@ unit('framework-setup-angular-template', { target: `${FILE}#angular` }, (u) => {
     'libs/gui/angular/src/lib/components/form/form.component.ts',
     'FormComponent',
   );
-  u.syncCodeBlock('html', `<${angularTag} [config]="{ formDef: form }" (${events.angular})="onSubmit($event)"></${angularTag}>`);
+  u.syncCodeBlock(
+    'html',
+    `<${angularTag} [config]="{ formDef: form }" (${events.angular})="onSubmit($event)"></${angularTag}>`,
+  );
 });
 
 unit('framework-setup-vue-template', { target: `${FILE}#vue` }, (u) => {
@@ -216,10 +279,14 @@ unit('framework-setup-ssr-and-validate-on', { target: `${FILE}#render-snippets` 
   expect(starterStylesheets('templates/nextjs/src/app/layout.tsx')).toEqual([components, shared]);
   const reactConfig: FormInitConfig<never> = { widgetLoaders: {}, formDef: { form: [] } };
   const reactId1 = /<form id="([^"]+)"/.exec(
-    renderToString(createElement(ReactFormComponent, { config: reactConfig, validators: initValidators() })),
+    renderToString(
+      createElement(ReactFormComponent, { config: reactConfig, validators: initValidators() }),
+    ),
   )?.[1];
   const reactId2 = /<form id="([^"]+)"/.exec(
-    renderToString(createElement(ReactFormComponent, { config: reactConfig, validators: initValidators() })),
+    renderToString(
+      createElement(ReactFormComponent, { config: reactConfig, validators: initValidators() }),
+    ),
   )?.[1];
   expect(reactId1).toBeTruthy();
   expect(reactId1).toBe(reactId2);
@@ -411,5 +478,8 @@ unit('framework-setup-ssr-starters', { target: `${FILE}#full-component-reference
   expect(starters.length).toBeGreaterThan(0);
 
   const list = starters.map((s) => `\`${s.dir}\` (${s.framework})`).join(', ');
-  u.syncMatch(/SSR starters in the GolemUI repo: [^\n]+/, `SSR starters in the GolemUI repo: ${list}.`);
+  u.syncMatch(
+    /SSR starters in the GolemUI repo: [^\n]+/,
+    `SSR starters in the GolemUI repo: ${list}.`,
+  );
 });

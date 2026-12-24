@@ -3,6 +3,9 @@
   "compilerOptions": {
     "noEmit": true,
     "target": "es2022",
+    // The examples import the source of the packages, and `@golemui/apps` compiles only with these two.
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "strict": true,
     "module": "esnext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",

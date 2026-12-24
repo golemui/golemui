@@ -7,6 +7,14 @@ export {
 export { inputContext, InputWidgetAdapter } from './lib/adapters/input-widget.adapter.js';
 export { layoutContext, LayoutWidgetAdapter } from './lib/adapters/layout-widget.adapter.js';
 
+export { createAppComponent } from './lib/components/app/createAppComponent.js';
+export type {
+  AppElement,
+  AppElementClass,
+  AppErrorView,
+  AppWidgetSet,
+  WidgetErrorView,
+} from './lib/components/app/createAppComponent.js';
 export { FormElement } from './lib/components/form/form.element.js';
 export { createFormComponent } from './lib/components/form/createFormComponent.js';
 export type {

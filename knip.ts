@@ -34,6 +34,7 @@ const config = {
     'libs/**/src/index.ts',
     'libs/**/src/internals.ts',
     'libs/gui/shared/src/catalog.ts',
+    'libs/gui/shared/src/runtime.ts',
     'libs/apps/src/validator.ts',
     'libs/apps/src/operations.ts',
     'libs/apps/src/runtime.ts',

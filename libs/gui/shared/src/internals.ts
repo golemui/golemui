@@ -128,6 +128,10 @@ export { actionWidgets, displayWidgets, inputWidgets, layoutWidgets } from './li
 
 export { golemForm } from './lib/golem-form.js';
 
+// The parts of a running app that draw with GolemUI Components.
+
+export { showAppMessage } from './lib/app/show-app-message.js';
+
 // ─── Utils ───
 
 export { isOption } from './lib/utils/one-of.js';

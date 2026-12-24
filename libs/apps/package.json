@@ -12,6 +12,7 @@
     "access": "public"
   },
   "type": "module",
+  "sideEffects": false,
   "main": "./index.js",
   "module": "./index.js",
   "types": "./index.d.ts",
@@ -36,6 +37,11 @@
       "import": "./runtime.js",
       "default": "./runtime.js"
     },
+    "./internals": {
+      "types": "./internals.d.ts",
+      "import": "./internals.js",
+      "default": "./internals.js"
+    },
     "./schemas/*.schema.json": "./schemas/*.schema.json",
     "./package.json": "./package.json"
   },
@@ -50,6 +56,8 @@
     "operations.js",
     "runtime.d.ts",
     "runtime.js",
+    "internals.d.ts",
+    "internals.js",
     "*.js",
     "*.md"
   ],

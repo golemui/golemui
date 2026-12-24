@@ -858,7 +858,8 @@ an ancestor, for example of an outer page form, must not run for it.
 
   -> the listener is not called when the GolemUI form submits.
 
-- Status: follows in Vue. Not yet in React, Angular and Lit.
+- Status: follows in Vue. Not yet in React, Angular and Lit. The page of a running app follows it in
+  Lit too (rule 68).
 
 ### 28. Nothing is sent after the form is removed
 
@@ -2002,4 +2003,171 @@ server. The host parses a JSON text itself, so a text that is no JSON is an erro
 - Example: a page body with a widget type that the catalog does not have, and with an unknown prop
   at another widget -> one `AppDocumentError` whose `issues` has both faults. No callback of the host
   is called.
+- Status: follows.
+
+## Running apps and page bodies
+
+`createPageRuntime` and `createAppRuntime` start a page body or an app without a form component. The
+app component shows the running page: `<gui-app>` in Lit. React, Vue and Angular have no such
+component yet, so the status of each rule below is about Lit.
+
+### 61. The app component starts the runtime after its first draw, and stops it when it leaves
+
+The host creates the runtime, and only the component calls `start()` and `stop()`. The page exists
+since the creation of the runtime, so the component draws it first. Then it follows the runtime, and
+then it calls `start()`. When the component leaves the document, it calls `stop()`. When it comes
+back, it calls `start()` again.
+
+- A move to another place of the document is one `stop()` and one `start()`. The typed text, the
+  shown errors and the elements stay.
+- The runtime keeps the typed text. So a new component for the same runtime shows it too.
+- The component never calls `dispose()`. An error that `start()` throws goes to the host.
+- One runtime is in one component at a time. A host can move it to another component in one render, and
+  the runtime then stays started.
+- The start does not wait for the code of the widgets (rule 64). So it can come before the page is in
+  the document.
+- A server render calls neither `start()` nor `stop()`.
+
+- Scenario: a host shows a sign-up page in a side panel. The user types a name, closes the panel and
+  opens it again.
+- Example: `const runtime = createPageRuntime(body, { name: 'signup' })`, and
+  `<gui-app .runtime=${runtime}>` in the panel. The panel removes the element and later draws a new
+  one with the same `runtime` -> the name is in the input. The runtime got `start`, `stop` and
+  `start`.
+- Status: follows.
+
+### 62. Another runtime keeps no element of the runtime before, and `undefined` shows nothing
+
+A new `runtime` stops the old one, draws the page of the new one and starts it. All elements are new,
+also when both pages have the same body and the same names. Else the text of the old page can stay in
+an input of the new one. With `undefined` the component is empty, and nothing fails.
+
+- Scenario: a host shows one page body for each customer, with the option `data`. The user goes from
+  one customer to the next one.
+- Example: the runtime of Ada has `{ name: 'Ada' }`, and the user typed `Ada L.`. The host gives the
+  component the runtime of Grace, with the same body -> the input shows `Grace`, and it is another
+  element. The runtime of Ada got `stop` before the runtime of Grace got `start`.
+- Status: follows.
+
+### 63. An equal map builds no widget again
+
+A host often writes its maps in the template, so each render gives new objects. The component compares
+`customWidgetLoaders`, `itemRenderers` and `dependencies` by their keys and their values (`===`). A
+new object with the same entries changes nothing. With another value, the component builds the widgets
+again with the new value. The typed text stays, but the input loses the focus.
+
+- A function that the template creates is another value at each render. Define a loader and a renderer
+  one time, outside the template.
+- A new `errorView` or `widgetErrorView` builds no widget again.
+- A new loader does not end the error 30 of a page (rule 65). So the host gives `customWidgetLoaders`
+  before the runtime or together with it.
+
+- Scenario: the host renders again at each key press, for example to show the number of characters
+  beside the app.
+- Example: `.dependencies=${{ markdown }}` -> the user goes on typing in the same input.
+  `.customWidgetLoaders=${{ 'acme-map': () => import('./map').then((module) => module.AcmeMap) }}` ->
+  the function is new at each render, so each render builds the widgets again. The correct form is
+  `const loadMap = () => import('./map').then((module) => module.AcmeMap)` outside the template, and
+  `{ 'acme-map': loadMap }` in it.
+- Status: follows.
+
+### 64. A page appears complete, and after two seconds in any case
+
+The component loads the code of all widgets of a page before it draws the page, also of the hidden
+ones and of the ones in a repeater. So the widgets do not appear one after the other. A slow or
+broken widget must not hide the page for long.
+
+- When `preloadFormWidgets` loaded the code before, the page is in the first draw. A server render
+  shows a page only in this case.
+- After two seconds the component draws the page without the widgets that are missing. Each one
+  appears when its code comes.
+- A page waits only one time. A page that the user sees does not disappear for a second wait.
+- When the code of a widget cannot load, the component draws the page, and the form loads that code
+  again. When it fails again, the runtime waits half a second and draws the page one more time from
+  the start. In this time the user sees the page without the widget, and no error. When it still
+  fails, the page has the error 30 and rule 65 applies.
+- The error of a page shows also while the code loads.
+
+- Scenario: a page has an own map widget of the host, and the server of the map has a problem.
+- Example: `customWidgetLoaders: { 'acme-map': loadMap }`, and the promise of `loadMap` stays open
+  -> nothing of the page shows for two seconds, then the page shows without the map.
+- Status: follows.
+
+### 65. A page with an error shows one text, and keeps what the user typed
+
+The component draws the error view before the page. The page stays in the document, so a view of the
+host cannot destroy the typed text. When the error ends, the user goes on with the same text.
+
+- The default view is one box with `role="alert"`:
+
+  | The health of the page                               | The text                                  | The page                       |
+  | ---------------------------------------------------- | ----------------------------------------- | ------------------------------ |
+  | the code 100: the first data makes too many widgets  | The data has too many rows for this page. | hidden                         |
+  | another code below 1000, such as 30                  | This page cannot be shown.                | hidden                         |
+  | `setError` of the host: no code, or a code from 1000 | the message of the host                   | visible, and nobody can use it |
+  | `setError` with an empty message                     | This page cannot be shown.                | visible, and nobody can use it |
+
+- "Nobody can use it" is the attribute `inert`: the user can read the page, and no click and no key
+  reaches it.
+- An input of the page loses the focus while the page is hidden or `inert`, and it does not get the
+  focus back.
+- The message of a code below 1000 is for a developer. It is in the page only after
+  `enableDevMode()`, below the text.
+- The prop `errorView` replaces the box in each case. It gets the complete health. The column "The
+  page" does not change.
+- Each text is text and never HTML.
+
+- Scenario: the server of a sign-up page stops while the user types.
+- Example: `runtime.setError({ message: 'The server cannot be reached' })` -> the box shows this text
+  before the page, and the page is `inert`. `runtime.setError(null)` -> the box is gone, and the
+  typed text is there.
+- Status: follows.
+
+### 66. A widget with no computed values shows a fixed text in a running app
+
+It is rule 52 for a running app. The user of the app cannot do anything with a technical message. So
+the component shows "This part cannot be shown." in the place of the widget. After `enableDevMode()`
+the type, the uid and the message stand below it. The box has no `role="alert"`, because a page with
+ten such widgets would interrupt a screen reader ten times.
+
+- The prop `widgetErrorView` replaces the box. It gets the error and the widget, as
+  `widgetErrorFallback` of a form does.
+- A widget that worked before keeps its last values (rule 46).
+
+- Scenario: a text of the page calls a function of the host that throws.
+- Example: `{ "kind": "display", "type": "typography", "props": { "text": "{{ $fn.price() }}" } }`,
+  and `price` throws at the first computation -> the box in the place of the text. The rest of the
+  page works.
+- Status: follows.
+
+### 67. The fixed texts of the app component have public keys
+
+The component translates its own texts with the `localization` of the runtime. A host gives them in
+the same place as the texts of its page.
+
+- The keys: `golemui.app.pageError`, `golemui.app.tooManyRows` and `golemui.app.widgetError`.
+- The English text shows when the translation is empty, when the translator gives the key back, and
+  when it throws.
+- A change of the language changes a text that is on the screen.
+
+- Scenario: a host has its texts in Spanish and forgets one key.
+- Example: the translator gives `Esta pagina no se puede mostrar.` for `golemui.app.pageError` and
+  the key itself for `golemui.app.widgetError` -> the box of the page is Spanish, and the box of a
+  widget says "This part cannot be shown.".
+- Status: follows.
+
+### 68. No event of a page leaves the app component, except the ones of a widget element
+
+The callbacks of the runtime, such as `onSubmit` and `onEvent`, tell the host everything. The native
+`submit` event of the page stops at the page (rule 27), and so do `formEvent`, `formSubmit`,
+`formHealth` and `widgetErrors`. An event of a widget element, such as `gui-input-error`, goes on to
+the elements around the app.
+
+- The submit of an own `<form>` that a widget draws is no submit of the page. The component does not
+  stop it. The same holds for the events of a form component inside an own widget.
+
+- Scenario: a script of the web page listens to `submit` on `document` and sends each form with
+  `fetch`. It must not send the page of the app too.
+- Example: the user submits a page in `<gui-app>` -> `onSubmit` of the runtime gets the data, and the
+  listener on `document` gets no call.
 - Status: follows.
