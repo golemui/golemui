@@ -2,7 +2,7 @@ import type { AppCatalog } from '../catalog/app-catalog.js';
 import { newDecodeContext, reportedIssues, ROOT_PLACE } from '../decode/decoders.js';
 import type { AppResult } from '../issues/app-issue.js';
 import { checkSurface, sharedRulesOf } from './check-surface.js';
-import { checkedOptionsOf, checkedScopeRoots } from './checked-options.js';
+import { type CheckedOptions, checkedOptionsOf, checkedScopeRoots } from './checked-options.js';
 import { pageBodyScope } from './expression-scope.js';
 import type { AppPageBody } from './page-body.js';
 import { decodePageBody } from './page-body.js';
@@ -221,8 +221,31 @@ export function validatePageBody(
   pageBody: unknown,
   options: ValidatePageBodyOptions,
 ): AppResult<AppPageBody> {
-  const checkedOptions = checkedOptionsOf(options, ['scopeRoots'], FUNCTION_NAME);
-  const scopeRoots = checkedScopeRoots(options.scopeRoots, FUNCTION_NAME);
+  return pageBodyValidatorOf(options, FUNCTION_NAME)(pageBody);
+}
+
+/**
+ * Checks the options of a call, and gives the function that checks a page body with them.
+ *
+ * @param options - The options of the call.
+ * @param functionName - The name of the function that the host called, for the message of a fault.
+ * @returns The check of one page body. It has the result of {@link validatePageBody}.
+ * @throws A `TypeError` when an option has a fault.
+ */
+export function pageBodyValidatorOf(
+  options: ValidatePageBodyOptions,
+  functionName: string,
+): (pageBody: unknown) => AppResult<AppPageBody> {
+  const checkedOptions = checkedOptionsOf(options, ['scopeRoots'], functionName);
+  const scopeRoots = checkedScopeRoots(options.scopeRoots, functionName);
+  return (pageBody) => checkWithOptions(pageBody, checkedOptions, scopeRoots);
+}
+
+function checkWithOptions(
+  pageBody: unknown,
+  checkedOptions: CheckedOptions,
+  scopeRoots: ReturnType<typeof checkedScopeRoots>,
+): AppResult<AppPageBody> {
   const context = newDecodeContext();
   const decodedPageBody = decodePageBody(pageBody, ROOT_PLACE, context);
   if (decodedPageBody === undefined) {

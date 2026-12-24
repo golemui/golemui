@@ -24,6 +24,11 @@
         "packageRoot": "dist/{projectRoot}"
       }
     },
+    "typecheck": {
+      "options": {
+        "command": "tsc --noEmit -p tsconfig.lib.json && tsc --noEmit -p tsconfig.runtime.json"
+      }
+    },
     "lint": {
       "executor": "@nx/eslint:lint"
     }

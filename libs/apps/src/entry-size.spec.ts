@@ -14,6 +14,7 @@ const ENTRY_LIMITS: Record<string, number> = {
   '.': 8 * 1024,
   './validator': 52 * 1024,
   './operations': 61 * 1024,
+  './runtime': 112 * 1024,
 };
 
 /** The keys of `exports` in `package.json` that hold code. The other entries are JSON files. */

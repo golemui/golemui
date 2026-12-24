@@ -68,6 +68,19 @@ export type { WidgetErrorSource } from './lib/store/widget-error-source.js';
 // document. No config of a form component has them.
 export type { FormLimits, FormStoreOptions } from './lib/form-store-options.js';
 
+// A runtime that shows a form as one part of a larger document reads the widgets of the store and
+// writes several values in one action.
+export { instancesByUid } from './lib/instances/instances-by-uid.js';
+export { forEachInstance } from './lib/instances/widget-instance.js';
+export type { WidgetInstance } from './lib/instances/widget-instance.js';
+export { getFormEventRow } from './lib/utils/repeater.js';
+export { copyOnWriteSet, get, set } from './lib/utils/object.js';
+// The check of the size of one computed value. It is not in expression-internals.ts, because that
+// entry imports no file that needs the DOM types.
+export { ValueTooLargeError, withinPlaces } from './lib/utils/value-places.js';
+// The function behind `$log`, so that a runtime with its own expressions gives the same one.
+export { Debug } from './lib/utils/debug.js';
+
 // Helpers of the bindings, of @golemui/gui-angular and of @golemui/gui-validators.
 export { filterTap } from './lib/utils/array.js';
 export { assertNoPropCollisions } from './lib/utils/assert-no-prop-collisions.js';

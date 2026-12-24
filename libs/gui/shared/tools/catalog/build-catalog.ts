@@ -6,6 +6,7 @@ import {
   checkTypesWithAnAddress,
   namesProp,
 } from './address-props';
+import { checkDateTimeTypes, type DateTimeTable, dateTimeOf } from './date-time-inputs';
 import {
   annotationKeywords,
   asImageAddress,
@@ -814,6 +815,8 @@ export type CatalogEntryInput = {
   readonly documents: SchemaDocuments;
   readonly eventTables: EventTables;
   readonly addressTables: AddressTables;
+  /** The inputs whose value is a date with a time. */
+  readonly dateTimeTable: DateTimeTable;
   /** Receives the `$defs` name of the source of each generated shape. */
   readonly sourceNames: WeakMap<AppPropShape, string>;
 };
@@ -821,14 +824,14 @@ export type CatalogEntryInput = {
 /**
  * Builds the catalog entry of one widget type from its schema file.
  *
- * @param input - The widget type, its kind, its schema file, and the tables of the events and of
- * the addresses.
+ * @param input - The widget type, its kind, its schema file, and the tables of the events, of the
+ * addresses and of the date-time inputs.
  * @returns The entry, with the keys `kind`, `events`, `props`, `required`, `dependentRequired`,
- * `defaultValue`, `minChildren`, `maxChildren` and `$defs`, in this order. An entry has a key after
- * `props` only with content.
+ * `defaultValue`, `dateTime`, `minChildren`, `maxChildren` and `$defs`, in this order. An entry has
+ * a key after `props` only with content.
  */
 export function buildCatalogEntry(input: CatalogEntryInput): AppCatalogEntry {
-  const { widgetType, kind, document, documents, addressTables } = input;
+  const { widgetType, kind, document, documents, addressTables, dateTimeTable } = input;
   const root: SchemaLocation = { document, pointer: '' };
   checkTopLevel(document.content, root);
   checkAllOf(document.content, root, documents, new Set());
@@ -929,6 +932,7 @@ export function buildCatalogEntry(input: CatalogEntryInput): AppCatalogEntry {
     ...(required.length > 0 ? { required } : {}),
     ...(Object.keys(dependentRequired).length > 0 ? { dependentRequired } : {}),
     ...(defaultValue === undefined ? {} : { defaultValue }),
+    ...dateTimeOf(widgetType, dateTimeTable),
     ...childrenLimits,
     ...(context.namedShapes.size > 0 ? { $defs: Object.fromEntries(context.namedShapes) } : {}),
   };
@@ -944,6 +948,8 @@ export type CatalogInput = {
   readonly componentSchemasFolder: string;
   readonly eventTables: EventTables;
   readonly addressTables: AddressTables;
+  /** The inputs whose value is a date with a time. */
+  readonly dateTimeTable: DateTimeTable;
 };
 
 /**
@@ -961,13 +967,16 @@ export type CatalogInput = {
  *   eventTables: guiEventTables,
  *   // A table names only widget types of the lists. These two types have no address.
  *   addressTables: { images: {}, others: {} },
+ *   dateTimeTable: {},
  * });
  */
 export function buildCatalog(input: CatalogInput): BuiltCatalog {
   const { widgetLists, documents, componentSchemasFolder, eventTables, addressTables } = input;
+  const { dateTimeTable } = input;
   const widgetTypes = widgetLists.flatMap((list) => list.types);
   checkTypesThatSendAnEvent(widgetTypes, eventTables);
   checkTypesWithAnAddress(widgetTypes, addressTables);
+  checkDateTimeTypes(widgetLists, dateTimeTable);
   const sourceNames = new WeakMap<AppPropShape, string>();
   const catalog: Record<string, AppCatalogEntry> = {};
   for (const { kind, types } of widgetLists) {
@@ -989,6 +998,7 @@ export function buildCatalog(input: CatalogInput): BuiltCatalog {
         documents,
         eventTables,
         addressTables,
+        dateTimeTable,
         sourceNames,
       });
     }

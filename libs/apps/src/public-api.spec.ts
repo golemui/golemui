@@ -79,3 +79,20 @@ describe('the entry @golemui/apps/operations', () => {
     `);
   });
 });
+
+describe('the entry @golemui/apps/runtime', () => {
+  it('exports exactly these values', async () => {
+    const runtimeApi = await import('./runtime');
+
+    expect(Object.keys(runtimeApi).sort()).toMatchInlineSnapshot(`
+      [
+        "AppDocumentError",
+        "createAppRuntime",
+        "createHistoryRouter",
+        "createMemoryRouter",
+        "createPageRuntime",
+        "tooManyRowsHealthCode",
+      ]
+    `);
+  });
+});

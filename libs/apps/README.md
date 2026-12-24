@@ -2,7 +2,7 @@
 
 [GolemUI](https://golemui.com): dynamic forms from JSON for React, Angular, Vue, Lit and vanilla JS.
 
-The format of a GolemUI app document: an app with its pages, dialogs, data sources and handlers as one JSON object. The package has the TypeScript types of the document, a decoder that checks a JSON value against the format, the JSON Schema of the format, and the types of a widget catalog. The entry `@golemui/apps/validator` has two validators: `validatePageBody` checks the widgets of one page against a catalog, and `validateAppDocument` checks a whole document. The entry `@golemui/apps/operations` has `applyOperations`, which changes a document with a batch of operations: the ones of JSON Patch, and three that change a widget by its name.
+The format of a GolemUI app document: an app with its pages, dialogs, data sources and handlers as one JSON object. The package has the TypeScript types of the document, a decoder that checks a JSON value against the format, the JSON Schema of the format, and the types of a widget catalog. The entry `@golemui/apps/validator` has two validators: `validatePageBody` checks the widgets of one page against a catalog, and `validateAppDocument` checks a whole document. The entry `@golemui/apps/operations` has `applyOperations`, which changes a document with a batch of operations: the ones of JSON Patch, and three that change a widget by its name. The entry `@golemui/apps/runtime` runs one page body as a form with `createPageRuntime`, and an app document with `createAppRuntime`.
 
 ## Install
 
@@ -49,7 +49,7 @@ The JSON Schema of the format is the raw file `@golemui/apps/schemas/app.schema.
 A catalog lists the widget types that an app can use. Three types describe it:
 
 - `AppCatalog` maps each widget type to its entry.
-- `AppCatalogEntry` is the entry of one widget type: its `kind`, the `events` that the widget sends, the shape of each prop in `props`, the `required` props, the props that another prop needs in `dependentRequired`, and the named shapes in `$defs`. An entry with no `props` says nothing about the props of its type. The entry of an input can also have `defaultValue`, the shape of its first value. The entry of a layout can also have `minChildren` and `maxChildren`, the limits for the number of its children. An entry with none of these keys says nothing about them.
+- `AppCatalogEntry` is the entry of one widget type: its `kind`, the `events` that the widget sends, the shape of each prop in `props`, the `required` props, the props that another prop needs in `dependentRequired`, and the named shapes in `$defs`. An entry with no `props` says nothing about the props of its type. The entry of an input can also have `defaultValue`, the shape of its first value, and `dateTime`, which says that the value is a date with a time and no time zone: one text (`value`), an object with `start` and `end` (`range`), or a list of such objects (`ranges`). The entry of a layout can also have `minChildren` and `maxChildren`, the limits for the number of its children. An entry with none of these keys says nothing about them.
 - `AppPropShape` is the shape of a value that a document writes: the value of a prop, or the first value of an input. It uses keywords of JSON Schema, each with its meaning of draft 2020-12: `type`, `enum`, `const`, `anyOf`, `$ref`, `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `items`, `minItems`, `maxItems`, `properties`, `required`, `additionalProperties`, `minProperties`, `maxProperties` and `format`. The only `format` is `image-url`, which marks a text as the address of an image. It stands on the shape of the text itself, which has the `type` `string` and no `array` and no `object` beside it. A list of addresses has it in `items`. JSON Schema does not have this format, so a host that also reads the shapes with Ajv adds the option `formats: { 'image-url': true }`. A shape has no other keyword. A `$ref` names a shape in `$defs` of the same entry, so a shape can contain itself.
 
 Two rules hold for every prop, and an entry does not repeat them. A text that is exactly one `{{ }}` can stand in place of the value. A key with a state suffix, such as `zoom.compact`, has the shape of `zoom`. The prop `template` of a `repeater` follows neither rule, because its value is always a layout widget.
@@ -355,6 +355,133 @@ A host that applies the operations of a language model must know these points:
 - The function checks a name against a list only when the host gives the list. So give the lists of the requests, the host events, the functions, the validators and the origins of images.
 - The new document shares parts with the old one. Do not write into either of them, and give the newest document to the next batch.
 - The function cannot know which document the model read. When a person can change the document at the same time, compare the two documents before the call, or start the batch with a `test`.
+
+## The runtime of a page
+
+`createPageRuntime` of the entry `@golemui/apps/runtime` runs one page body as a form, with no app around it. The host gets the events and the data, and it decides what happens.
+
+```ts
+import { createPageRuntime } from '@golemui/apps/runtime';
+import { guiCatalog } from '@golemui/gui-shared/catalog';
+import { initValidators } from '@golemui/gui-validators';
+
+const runtime = createPageRuntime(
+  [
+    {
+      kind: 'input',
+      type: 'textinput',
+      path: 'email',
+      label: 'Email',
+      validator: { type: 'string', required: true, format: 'email' },
+    },
+    { kind: 'action', type: 'button', label: 'Sign up', actionType: 'submit' },
+  ],
+  {
+    catalog: guiCatalog,
+    name: 'signup',
+    validator: initValidators(),
+    data: { email: user.email },
+    onSubmit: (data) => api.signUp(data),
+    onIssue: (issue) => log(issue),
+  },
+);
+```
+
+The function checks the page body with the rules of `validatePageBody`, so nobody needs to check it before. A page body with a fault throws an `AppDocumentError`, whose `issues` has the faults, at most 100 of them. A wrong option throws a `TypeError`. The page body is a parsed JSON value and not a JSON text. The runtime works with a copy of it.
+
+These options have a rule that a host must know:
+
+- `name` is the start of each DOM id. Two page bodies in one web page need two names.
+- `validator` is the code that checks a value with a validation rule. A page body with a rule and no `validator` throws a `TypeError` that names the rule.
+- `data` has the first values of the inputs. It must be JSON. A key with the value `undefined` is left out, so the first value of the document counts. `null` is an input with no value. Another value that JSON does not have, such as a date object or a function, throws a `TypeError` that names each place. For a date object, write an ISO text such as `"2026-12-23"`.
+- `values` has the values that an expression reads as `$meta.<name>`. `setValues` replaces all of them.
+- `imageOrigins` lists the origins that the address of an image can name. With no list, a page body with an address of another server throws an `AppDocumentError`. An address with no scheme and no server, such as `/photo.png`, and a `data:` address of an image are always accepted. A complete address of the own server needs its origin in the list. `'any'` accepts each address. The next section says what this version does not check.
+- `functions` has the functions that an expression calls as `$fn.<name>(...)`. A function gives its result at once, and a promise is an error. A function and a validator must not call the runtime, because they run while the page is computed.
+- `onSubmit` gets the data of a valid form. A rejection with `fields`, such as `{ fields: { email: 'Email is taken' } }`, shows the messages at the inputs. The value of a field is a text or a list of texts.
+- `onEvent` gets each event that a widget names in `on`. The key `data` of the event has the value of each input, also of an input for a password.
+- `onIssue` gets one call for each thing that goes wrong, and `onWidgetErrors` gets the list of the widgets that have an error now. No text of them has a value that the user typed.
+- `devTools: true` shows each action of the form in the browser extension Redux DevTools. The extension also shows each typed value, also a password. Use it only for development.
+
+### Page bodies of other authors
+
+A page body can come from a language model or from another person. The runtime checks it before it runs. A host that shows such page bodies must know these points:
+
+- This version checks only the image address of a prop or of a first value that the page body writes. It does not check an address that an expression computes, such as `{{ $form.photo }}`, an image inside a Markdown text or the `href` of a link. Each of them can send a value of the form to another server. Send the header `Content-Security-Policy` with `img-src 'self' data:` and the origins of the list. This header does not stop a link.
+- The data of a submit can have values that the user did not see. An input in a tab that the user did not open sends its `defaultValue`, and a row of a `defaultValue` sends each of its keys, also a key with no input.
+- An expression can write a value of the form to the console of the browser with `$log`, and the console also shows the text of an error of an expression.
+- The author writes each text, so a page body can ask for a password in an input for text. Show the user that the page body does not come from your app.
+- A widget that shows Markdown puts the result of your parser into the page as HTML. So the parser must remove scripts, see the type `MarkdownParser` of `@golemui/gui-shared`.
+- Set lower `limits` on a server that renders page bodies of many authors.
+
+### The data
+
+The data that leaves the form is JSON, except the value of a file input, which stays a `File` object. An input with no value is `null`, a hidden input has no key, and a date with a time has its time zone. The key `dateTime` of a catalog entry says which inputs have such a value.
+
+`updateData` writes the values of some inputs and keeps all other values:
+
+```ts
+runtime.updateData({ 'address.city': 'Girona', 'lines.0.price': 12 });
+```
+
+A key is the path of an input, with the index of a row. `null` empties the input. An input that shows half a date keeps it, because its value is `null` already. A value `undefined` or another value that is no JSON throws a `TypeError`, and nothing is written. A path with no input gives the issue `INPUT_NOT_FOUND`, and the other values are written. `onEvent` gets no call for these values.
+
+### The runtime in a component
+
+No widget set has a component for a runtime in this version, so a host writes its own one. The component reads `runtime.view`, calls `start()` when it is on the screen, and calls `stop()` when it leaves. A host follows these rules:
+
+- Create the runtime one time for each page body, and not at each render. In React, use `useMemo` or `useState`. In another framework, create it when the component is created.
+- Create a new runtime for a new page body or a new `name`. For new values, call `updateData` or `setValues`.
+- Draw the form again from the start when the `key` of its page changes, and for another runtime. Two runtimes can have the same key.
+- Show one runtime in one place at a time. A second component with the same runtime shows the same text, and then each DOM id is in the page two times.
+- `dispose()` is optional. After `stop()` the browser can free the memory. Call it only to end all work at once, for example at a logout. After `dispose()` a call of `start()` throws, so do not call it in the cleanup of a component: React in strict mode runs each cleanup one time and then starts the component again.
+
+### The limits of a page
+
+- One computation of a page has a limit for the steps and for the built size of all its expressions together, and one computed value has a limit for its size. The option `limits` changes them. A server that renders documents of many authors sets lower numbers.
+- The data of a page makes at most 10,000 widgets. A widget of a row that has more than 100 keys and places of a `defaultValue` counts as more than one. A page whose first data makes more widgets shows an error view with the code `tooManyRowsHealthCode`, and it sends nothing. Then the host creates the runtime again with smaller data. Later data that makes more is not written, and the page stays as it is. The host gets the issue `VALUE_TOO_LARGE` in both cases.
+- One change causes at most 1,000 rounds of work. After them the runtime stops the work and gives the issue `TOO_MUCH_WORK`.
+
+## The runtime of an app
+
+`createAppRuntime` runs an app document. The options are the ones of a page body with no `data`, `values`, `states` and `onSubmit`, and the options of an app: the code of each request, the router and what the host shows itself.
+
+```ts
+import { createAppRuntime, createMemoryRouter } from '@golemui/apps/runtime';
+import { guiCatalog } from '@golemui/gui-shared/catalog';
+import { initValidators } from '@golemui/gui-validators';
+
+const runtime = createAppRuntime(appDocument, {
+  catalog: guiCatalog,
+  validator: initValidators(),
+  router: createMemoryRouter('/customers'),
+  requests: {
+    'customers.list': {
+      readOnly: true,
+      run: (args, { signal }) => api.get('/customers', { signal }),
+    },
+  },
+});
+```
+
+This version shows the pages of the document with the values of `app` and of the address. The next sections say what each other part does in this version. The method `applyOperations` changes nothing yet, and its promise rejects.
+
+A request with `readOnly: true` changes nothing, so a source can load it with no action of the user. For this reason a request with `readOnly: true` cannot also have `userGesture: true` or a request in `invalidates`. The creation throws a `TypeError` that names the request.
+
+### Sources
+
+This version loads no source, so the status of each source is `idle`. A page with a `draft` waits for its source, so its inputs stay read-only.
+
+### Handlers
+
+This version runs no handler. An event that names a host event goes to `onEvent`.
+
+### Dialogs
+
+This version opens no dialog.
+
+### Addresses
+
+This version finds a page only by its complete `path` with no param, and it opens the page `start` for each other address. It reads the address one time, at the creation, and it does not follow a later change of the router. `createHistoryRouter` throws an error.
 
 ## Documentation
 

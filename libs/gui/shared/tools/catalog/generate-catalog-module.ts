@@ -3,6 +3,7 @@ import { format, resolveConfig } from 'prettier';
 import { actionWidgets, displayWidgets, inputWidgets, layoutWidgets } from '../../src/lib/widgets';
 import { guiAddressTables } from './address-props';
 import { buildCatalog, type WidgetList } from './build-catalog';
+import { guiDateTimeTable } from './date-time-inputs';
 import { renderCatalogModule } from './render-catalog-module';
 import { readSchemaDocuments } from './schema-documents';
 import { guiEventTables } from './widget-events';
@@ -54,6 +55,7 @@ export async function generateCatalogModule(repositoryRoot: string): Promise<str
     componentSchemasFolder,
     eventTables: guiEventTables,
     addressTables: guiAddressTables,
+    dateTimeTable: guiDateTimeTable,
   });
   return formatModule(renderCatalogModule(built), join(repositoryRoot, catalogModuleFile));
 }

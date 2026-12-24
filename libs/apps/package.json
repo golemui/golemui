@@ -31,6 +31,11 @@
       "import": "./operations.js",
       "default": "./operations.js"
     },
+    "./runtime": {
+      "types": "./runtime.d.ts",
+      "import": "./runtime.js",
+      "default": "./runtime.js"
+    },
     "./schemas/*.schema.json": "./schemas/*.schema.json",
     "./package.json": "./package.json"
   },
@@ -43,6 +48,8 @@
     "validator.js",
     "operations.d.ts",
     "operations.js",
+    "runtime.d.ts",
+    "runtime.js",
     "*.js",
     "*.md"
   ],
@@ -52,6 +59,12 @@
     "directory": "libs/apps"
   },
   "peerDependencies": {
-    "@golemui/core": "*"
+    "@golemui/core": "*",
+    "rxjs": "^7.8.0"
+  },
+  "peerDependenciesMeta": {
+    "rxjs": {
+      "optional": true
+    }
   }
 }

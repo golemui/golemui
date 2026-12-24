@@ -35,26 +35,35 @@ describe('@golemui/core entry points', () => {
 
     expect(Object.keys(internalsEntry).sort()).toEqual([
       'ALLOWED_EXPRESSION_METHODS',
+      'Debug',
       'EXPRESSION_LIMITS',
+      'ValueTooLargeError',
       'assertNoPropCollisions',
       'buildWidgetSetForm',
       'checkExpression',
       'cloneObject',
       'collectWidgetUids',
+      'copyOnWriteSet',
       'createUidCollisionChecker',
       'createWidgetErrorLogger',
       'createWidgetErrorSource',
       'errorOfWidgetError',
       'filterTap',
+      'forEachInstance',
+      'get',
+      'getFormEventRow',
       'hasSubmitAction',
+      'instancesByUid',
       'isDevMode',
       'isI18nParamExpression',
       'isOneTemplate',
       'noWidgetErrorSource',
       'resolveItemRenderer',
+      'set',
       'shortUUID',
       'toDomId',
       'warnOfInnerFormSubmit',
+      'withinPlaces',
       'writtenUidIssue',
     ]);
   });
@@ -63,11 +72,14 @@ describe('@golemui/core entry points', () => {
     const expressionInternalsEntry = await import('./expression-internals');
 
     expect(Object.keys(expressionInternalsEntry).sort()).toEqual([
+      'ComputationTooLargeError',
+      'DEFAULT_FORM_LIMITS',
       'ExpressionRejectedError',
       'compileExpression',
       'isI18nParamExpression',
       'parseAndCheckExpression',
       'readsOfExpression',
+      'runComputation',
       'transformRepeaterItemWhenExpression',
     ]);
   });

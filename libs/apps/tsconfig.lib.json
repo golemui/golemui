@@ -8,13 +8,16 @@
     "outDir": "../../dist/out-tsc",
     "declaration": true,
     // No DOM types and no Node types: the package must load in a browser and in a server
-    // runtime that has neither, so a use of their globals must fail the type check. One use passes:
+    // runtime that has neither, so a use of their globals must fail the type check. The entry
+    // `./runtime` has its own file, `tsconfig.runtime.json`. One use passes:
     // `console.warn`, which `src/core-source.d.ts` declares for the source files of core.
     "lib": ["es2022"],
     "types": []
   },
   "include": ["src/**/*.ts"],
   "exclude": [
+    "src/runtime.ts",
+    "src/lib/runtime/**/*",
     "vite.config.ts",
     "vite.config.mts",
     "vitest.config.ts",

@@ -1,0 +1,935 @@
+import { filter } from 'rxjs';
+import {
+  errorCodes,
+  devToolsMiddleware,
+  FormContext,
+  type FormEventRow,
+  type FormHealth,
+  type Middleware,
+  type State,
+  type ValidatorFn,
+  type Action,
+  widgetViewModel,
+} from '@golemui/core';
+import { copyOnWriteSet, get, instancesByUid } from '@golemui/core/internals';
+import { quoteText } from '../../decode/describe-value.js';
+import type { JsonObject, JsonValue } from '../../format/json-value.js';
+import { tooManyRowsHealthCode } from '../app-health-codes.js';
+import type { AppRuntimeIssue, AppWidgetError } from '../app-runtime-issue.js';
+import type { AppHealth } from '../app-runtime-view.js';
+import type { CheckedSharedOptions } from '../checked-runtime-options.js';
+import { type CompiledSurface, LOCK_ROOT } from '../compile/compile-surface.js';
+import {
+  inputShapeAt,
+  makesTooManyWidgets,
+  rowPathsOf,
+  type ValueShape,
+} from '../compile/surface-shape.js';
+import { LOAD_AGAIN_DELAY, MOST_WIDGETS } from '../runtime-limits.js';
+import { hasSameRows, isSameValue, rowFinder, rowsOf } from './compare-values.js';
+import { type EnteredTimes, removeRowTimes, removeTimesAt } from './entered-times.js';
+import { keptValuesOf, withKeptValues, withoutSecretValues } from './kept-values.js';
+import { isSecretInput } from './secret-inputs.js';
+import type { OpenForm } from './surface.js';
+import {
+  type ErrorContext,
+  type IssuePlace,
+  issuesOfErrors,
+  pointerOfPlace,
+  widgetErrorsOf,
+  wordsForPlace,
+} from './surface-errors.js';
+import { enteringValue, forEachVisibleInput, leavingData } from './surface-values.js';
+import {
+  type FilledData,
+  hasPath,
+  typedValuesOf,
+  withSavedValues,
+  withTypedValues,
+} from './typed-values.js';
+import { isInRepeaterOf, uidsByName } from './widget-rows.js';
+
+type FormData = State['data'];
+
+/** What a page or dialog needs to open. */
+export type SurfaceSetup = {
+  readonly key: string;
+  readonly id: string;
+  readonly kind: 'page' | 'dialog';
+  /** The start of each DOM id of the form. */
+  readonly formName: string;
+  readonly place: IssuePlace;
+  readonly compiled: CompiledSurface;
+  readonly options: CheckedSharedOptions;
+  /**
+   * The names with no `$` that the expressions read beside the ones of a form. `meta` is always
+   * there and cannot be one of them.
+   */
+  readonly scopeRoots: readonly string[];
+  /** The values of these names. */
+  readonly values: State['meta'];
+  /** The first values of the inputs. With none, the first `fill` gives them. */
+  readonly data?: JsonObject;
+  /**
+   * The result of `typedText()` of an earlier visit. The form of a draft gets it after the first
+   * `fill`. Another form does not use it.
+   */
+  readonly typedText?: JsonObject;
+  report(issue: AppRuntimeIssue): void;
+  /** Tells the runtime that something in the form changed. */
+  onChange(): void;
+  /** Counts work that is not finished. The function that it returns ends the count. */
+  busy(): () => void;
+};
+
+const HEALTHY: AppHealth = { status: 'ok' };
+const TOO_MANY_ROWS: AppHealth = {
+  status: 'errored',
+  message: 'The data has too many rows for this page.',
+  code: tooManyRowsHealthCode,
+};
+/**
+ * The smallest code of a host. Each code that core does not own stops the computations of a form.
+ */
+const HOST_CODE = 1000;
+
+function healthAction(formHealth: FormHealth): Action {
+  return { type: 'SET_FORM_HEALTH', payload: { formHealth } };
+}
+const END_PAUSE = healthAction({ status: 'ok' });
+/** Between this action and `END_PAUSE` the form computes nothing. */
+const PAUSE = healthAction({
+  status: 'errored',
+  message: 'The form waits for the end of a change.',
+  code: HOST_CODE,
+});
+
+/** The runtime opens no page with a rule and no validator, so a form never calls this function. */
+const NO_VALIDATOR: ValidatorFn<unknown> = () => {
+  throw new Error('The option "validator" is missing.');
+};
+
+function healthOf({ formHealth }: State): AppHealth {
+  return formHealth.status === 'ok' ? HEALTHY : { ...formHealth };
+}
+
+function isSameHealth(first: AppHealth, second: AppHealth): boolean {
+  return (
+    first.status === second.status && first.message === second.message && first.code === second.code
+  );
+}
+
+type FormError = Extract<FormHealth, { status: 'errored' }>;
+
+function isLoadFailed(health: FormHealth): health is FormError {
+  return health.status === 'errored' && health.code === errorCodes.widgetCouldNotBeLoaded;
+}
+
+/** With the error in the store, the form computes nothing. */
+function errorAction({ message = '', code = HOST_CODE }: AppHealth): Action {
+  return healthAction({ status: 'errored', message, code });
+}
+
+/**
+ * Opens a page or dialog: it creates the form store and computes the form one time.
+ *
+ * @param setup - What the page or dialog needs.
+ * @returns The open form. Call `close()` when the page or dialog is gone.
+ */
+export function createSurface(setup: SurfaceSetup): OpenForm {
+  const { key, id, kind, compiled, options, place, report } = setup;
+  const { shape } = compiled;
+  const errorContext: ErrorContext = {
+    place,
+    pointer: pointerOfPlace(place),
+    pointers: compiled.pointers,
+  };
+  let times: EnteredTimes = new Map();
+  /** The values that the unsaved changes are compared with. */
+  let startData: FormData = {};
+  /** The text of an earlier visit, until the form has the data of its source. */
+  let keptText = compiled.hasLock ? setup.typedText : undefined;
+  let isFilled = false;
+  let hasTooManyRows = false;
+  /** The form computes nothing before it has data that it can show. */
+  let isPaused = false;
+  /** The component gets no state of the time between two actions of one change. */
+  let isSilent = false;
+  let hostError: AppHealth | null = null;
+  /** The health of the form before the error of the host. */
+  let healthBeforeHostError: FormHealth = { status: 'ok' };
+  let isClosed = false;
+  let values = setup.values;
+  /** The messages of the failed loads since the last load. Each one names a widget type. */
+  let failedLoads = new Set<string>();
+  /** The failed loads that the form did one more time. */
+  const loadedAgain = new Set<string>();
+  /** Ends the wait for the second load of the code of the widgets. */
+  let endLoadWait: (() => void) | undefined;
+  /** How often the source of the draft had no data any more. */
+  let clears = 0;
+  let currentHealth = HEALTHY;
+  let errors: readonly AppWidgetError[] = [];
+  let errorsOfCore: State['instances']['errors'] | undefined;
+  let activeIssues: ReadonlyMap<string, AppRuntimeIssue> = new Map();
+  const loadedWidgets = new Set<string>();
+  /** The props that a step changed in each row, for the rows that come later. */
+  const propsOfEachRow = new Map<string, Map<string, JsonValue>>();
+  let widgetsWithProps: State['instances']['root'];
+  /** The values of the inputs that a step made secret. They stay secret after the row is gone. */
+  const secretValues = new Set<ValueShape>();
+  let validatedState: State | undefined;
+  let isChanging = false;
+  let hasChanged = false;
+
+  const followActions: Middleware<State, Action> = (api) => (next) => (action) => {
+    const rowChange = action.type === 'SET_WIDGET_DATA' ? action.payload.rowChange : undefined;
+    if (action.type === 'SET_WIDGET_DATA' && rowChange !== undefined) {
+      removeRowTimes(times, action.payload.path, rowChange.index);
+    }
+    const newHealth = action.type === 'SET_FORM_HEALTH' ? action.payload.formHealth : undefined;
+    if (newHealth !== undefined && isLoadFailed(newHealth)) {
+      failedLoads.add(newHealth.message);
+    }
+    const before = api.getState();
+    next(action);
+    const after = api.getState();
+    if (action.type === 'VALIDATE_ALL') {
+      validatedState = after;
+    }
+    if (after === before) {
+      return;
+    }
+    if (after.instances.root !== before.instances.root) {
+      forgetRemovedWidgets(after);
+    }
+    // Not in a listener of the store: an action that starts there gives its state to the later
+    // listeners before the state of this action, and a component would keep the older one.
+    if (isChanging) {
+      hasChanged = true;
+    } else {
+      setup.onChange();
+    }
+  };
+
+  const context = new FormContext<never>();
+  context.initialize(
+    {},
+    [followActions, ...(options.devTools ? [devToolsMiddleware(setup.formName)] : [])],
+    options.validator ?? NO_VALIDATOR,
+    options.validateOn,
+    {},
+    options.localization,
+    {},
+    options.functions,
+    'strict',
+    [...setup.scopeRoots, ...(compiled.hasLock ? [LOCK_ROOT] : [])],
+    { missingReadsGiveUndefined: true, limits: options.limits, injectedIssuesDoNotBlock: true },
+  );
+  const { store } = context;
+  const { dispatch, getState } = store;
+
+  const metaNow = (): State['meta'] =>
+    compiled.hasLock ? { ...values, [LOCK_ROOT]: { isFilled } } : values;
+
+  /** Tells the runtime about several actions one time, after the last one. */
+  function asOneChange<Result>(work: () => Result): Result {
+    if (isChanging) {
+      return work();
+    }
+    isChanging = true;
+    hasChanged = false;
+    try {
+      return work();
+    } finally {
+      isChanging = false;
+      if (hasChanged) {
+        setup.onChange();
+      }
+    }
+  }
+
+  /** Does several actions, and the form computes its widgets one time, after the last one. */
+  function dispatchAll(actions: readonly Action[]): void {
+    asOneChange(() => {
+      const isStopped = isPaused || hostError !== null || isLoadFailed(getState().formHealth);
+      if (actions.length < 2 || isStopped) {
+        actions.forEach((action) => dispatch(action));
+        return;
+      }
+      isSilent = true;
+      try {
+        [PAUSE, ...actions].forEach((action) => dispatch(action));
+      } finally {
+        // The code of the browser extension for `devTools` can throw in an action.
+        isSilent = false;
+        dispatch(END_PAUSE);
+      }
+    });
+  }
+
+  /** A new row can get the uid of a removed one, and its event `load` is the first one again. */
+  function forgetRemovedWidgets({ instances }: State): void {
+    if (loadedWidgets.size === 0) {
+      return;
+    }
+    const widgets = instancesByUid(instances);
+    for (const uid of loadedWidgets) {
+      if (!widgets.has(uid)) {
+        loadedWidgets.delete(uid);
+      }
+    }
+  }
+
+  function reportNotFound(what: string, name: string): void {
+    report({
+      code: 'INPUT_NOT_FOUND',
+      severity: 'warning',
+      message: `${what} ${quoteText(name)}${wordsForPlace(place)}.`,
+      ...place,
+    });
+  }
+
+  function reportTooManyWidgets(): void {
+    report({
+      code: 'VALUE_TOO_LARGE',
+      severity: 'error',
+      message:
+        `The data makes more than ${MOST_WIDGETS} widgets${wordsForPlace(place)}. A repeater makes ` +
+        'its widgets for each row. Load fewer rows.',
+      ...place,
+    });
+  }
+
+  function endPause(): void {
+    if (!isPaused) {
+      return;
+    }
+    isPaused = false;
+    isSilent = false;
+    healthBeforeHostError = { status: 'ok' };
+    dispatch(hostError === null ? END_PAUSE : errorAction(hostError));
+  }
+
+  const refusedPaths = () => Object.keys(getState().widgetReportedIssuePaths);
+
+  /**
+   * Writes incoming data into the form, and the changes of the user into this data.
+   *
+   * @returns The paths of the changes. `undefined` when the data makes too many widgets. Then
+   * nothing is written.
+   */
+  function writeData(
+    incoming: FilledData,
+    current: FilledData,
+    start: FormData,
+    emptiedPaths?: readonly string[],
+  ): readonly string[] | undefined {
+    const typed = typedValuesOf({
+      shape: shape.data,
+      current: current.data,
+      start,
+      incoming: incoming.data,
+      refusedPaths: refusedPaths(),
+      emptiedPaths,
+    });
+    const filled = withTypedValues(typed, incoming, current.times);
+    if (makesTooManyWidgets(shape, filled.data, MOST_WIDGETS)) {
+      return undefined;
+    }
+    times = filled.times;
+    dispatch({ type: 'SET_DATA', payload: { data: filled.data } });
+    endPause();
+    // The form wrote each `defaultValue`, and a default is no change of the user.
+    startData = typed.reduce<FormData>(
+      (data, { target, shape: valueShape }) =>
+        copyOnWriteSet(
+          data,
+          target,
+          hasPath(incoming.data, target) ? get(incoming.data, target) : valueShape.defaultValue,
+        ),
+      getState().data,
+    );
+    return typed.map(({ target }) => target);
+  }
+
+  function enteringData(incoming: JsonObject): FilledData {
+    const enteredTimes: EnteredTimes = new Map();
+    const entered = enteringValue(incoming, shape.data, '', enteredTimes) as FormData;
+    return { data: entered, times: enteredTimes };
+  }
+
+  function fill(incoming: JsonObject): boolean {
+    const isFirst = !isFilled;
+    const before = getState();
+    const current = { data: before.data, times };
+    if (writeData(enteringData(incoming), current, startData) === undefined) {
+      hasTooManyRows ||= isFirst;
+      reportTooManyWidgets();
+      hasChanged = true;
+      return false;
+    }
+    isFilled = true;
+    hasTooManyRows = false;
+    if (isFirst && compiled.hasLock) {
+      dispatch({ type: 'SET_META', payload: { meta: metaNow() } });
+    }
+    writeKeptText();
+    checkNewValues(before);
+    hasChanged = true;
+    return true;
+  }
+
+  const typedTextNow = () => keptValuesOf(getState(), shape, startData, times, secretValues);
+
+  /** Before the first data, a repeater has no row for the text of one of its inputs. */
+  function writeKeptText(): void {
+    if (keptText === undefined) {
+      return;
+    }
+    const newerText = typedTextNow();
+    const olderText = Object.fromEntries(
+      Object.entries(keptText).filter(([path]) => !Object.hasOwn(newerText, path)),
+    );
+    const filled = { data: getState().data, times };
+    const kept = withKeptValues(olderText, filled, startData, shape);
+    const { current, start, emptiedPaths, unknownPaths } = kept;
+    const changedPaths = writeData({ data: startData, times }, current, start, emptiedPaths);
+    if (changedPaths === undefined) {
+      // The text stays for later data with fewer rows.
+      reportTooManyWidgets();
+      return;
+    }
+    keptText = undefined;
+    for (const path of unknownPaths) {
+      reportNotFound(
+        'A text of an earlier visit was not written, because no input has the path',
+        path,
+      );
+    }
+    validateInputs(new Set(changedPaths));
+  }
+
+  /** An input that got another value or another record still has the messages of before. */
+  function checkNewValues(before: State): void {
+    const { data: newData, injectedValidations } = getState();
+    const isInSameRow = sameRowsOf(newData, before.data);
+    const changed = new Set<string>();
+    forEachVisibleInput(getState(), ({ path }) => {
+      const valueShape = inputShapeAt(shape, path, newData);
+      const hasMessage = (injectedValidations[path] ?? null) !== null;
+      if (
+        !isSameValue(get(before.data, path), get(newData, path), valueShape) ||
+        (hasMessage && !isInSameRow(path))
+      ) {
+        changed.add(path);
+      }
+    });
+    removeMessages(changed);
+    if (changed.size > 0) {
+      validateAgain();
+    }
+  }
+
+  /** Validates the complete form after new values, when the user was in one of its inputs. */
+  function validateAgain(): void {
+    const { touchedControls } = getState();
+    let touched: { path: string; uid: string } | undefined;
+    forEachVisibleInput(getState(), ({ path, uid }) => {
+      touched ??= touchedControls[path] ? { path, uid } : undefined;
+    });
+    if (touched !== undefined) {
+      const reason = isValidatedOn('change') ? 'change' : 'blur';
+      dispatch({ type: 'ATTEMPT_VALIDATION', payload: { reason, ...touched } });
+    }
+  }
+
+  function isValidatedOn(moment: 'change' | 'blur'): boolean {
+    const { validateOn } = options;
+    return validateOn === 'eager' || [validateOn].flat().includes(moment);
+  }
+
+  /** Computes the form one time for its first data and its first values, also after `clear`. */
+  function open(data: JsonObject | undefined): void {
+    startData = {};
+    times = new Map();
+    isFilled = data !== undefined;
+    isSilent = true;
+    try {
+      dispatch({
+        type: 'INITIALIZE',
+        payload: { formDef: compiled.formDef, formName: setup.formName },
+      });
+      isPaused = getState().formHealth.status === 'ok';
+      if (isPaused) {
+        dispatch(PAUSE);
+      }
+      dispatch({ type: 'SET_META', payload: { meta: metaNow() } });
+      const isTooLarge = data !== undefined && makesTooManyWidgets(shape, data, MOST_WIDGETS);
+      const firstData = data === undefined || isTooLarge ? {} : data;
+      const noData = { data: {}, times: new Map() };
+      // The rows of a `defaultValue` can be too many too. Then the form stays paused.
+      const isWritten = writeData(enteringData(firstData), noData, {}) !== undefined;
+      hasTooManyRows = isTooLarge || !isWritten;
+    } finally {
+      isSilent = false;
+    }
+    if (hasTooManyRows) {
+      reportTooManyWidgets();
+    }
+    if (isPaused) {
+      dispatch(errorAction(hostError ?? TOO_MANY_ROWS));
+    }
+  }
+
+  function isEditable(uid: string): boolean {
+    const { widget } = widgetViewModel(getState(), uid) as {
+      widget?: { disabled?: unknown; readonly?: unknown };
+    };
+    return widget !== undefined && widget.disabled !== true && widget.readonly !== true;
+  }
+
+  /** Removes the messages of a server. The one of the input itself stays until the input ends it. */
+  function removeMessages(paths: ReadonlySet<string>, isAlsoBelow = false): void {
+    const { injectedValidations, widgetReportedIssuePaths } = getState();
+    const isBelow = (path: string) =>
+      path.split('.').some((_, index, parts) => paths.has(parts.slice(0, index).join('.')));
+    const isNamed = (path: string) => paths.has(path) || (isAlsoBelow && isBelow(path));
+    dispatchAll(
+      Object.keys(injectedValidations)
+        .filter(
+          (path) =>
+            injectedValidations[path] !== null &&
+            !Object.hasOwn(widgetReportedIssuePaths, path) &&
+            isNamed(path),
+        )
+        .map((path) => messageAction(path, null)),
+    );
+  }
+
+  function setData(newValues: { readonly [path: string]: JsonValue }): void {
+    // A list before a value of one of its rows, so the order of the keys does not count.
+    const paths = Object.keys(newValues).sort(
+      (first, second) => first.split('.').length - second.split('.').length,
+    );
+    const written = new Set<string>();
+    const newTimes: EnteredTimes = new Map(times);
+    let { data: newData } = getState();
+    for (const path of paths) {
+      const valueShape = inputShapeAt(shape, path, newData);
+      if (valueShape === undefined) {
+        reportNotFound('A value was not written, because no input has the path', path);
+        continue;
+      }
+      removeTimesAt(newTimes, path);
+      const value = enteringValue(newValues[path], valueShape, path, newTimes);
+      newData = copyOnWriteSet(newData, path, value);
+      written.add(path);
+    }
+    if (written.size === 0) {
+      return;
+    }
+    if (makesTooManyWidgets(shape, newData, MOST_WIDGETS)) {
+      reportTooManyWidgets();
+      return;
+    }
+    times = newTimes;
+    dispatch({ type: 'SET_DATA', payload: { data: newData } });
+    removeMessages(written, true);
+    validateInputs(written);
+  }
+
+  /** Validates the visible inputs of these paths, as after a change of the user. */
+  function validateInputs(paths: ReadonlySet<string>): void {
+    if (!isValidatedOn('change')) {
+      validateAgain();
+      return;
+    }
+    const uids = new Map<string, string>();
+    forEachVisibleInput(getState(), ({ path, uid }) => {
+      if (paths.has(path)) {
+        uids.set(path, uid);
+      }
+    });
+    const inputs = [...uids].map(([path, uid]) => ({ path, uid }));
+    const last = inputs.pop();
+    if (last === undefined) {
+      return;
+    }
+    const { data: newData, touchedControls } = getState();
+    const unmarked = inputs.filter(
+      ({ path }) =>
+        touchedControls[path] !== true && inputShapeAt(shape, path, newData)?.hasRule === true,
+    );
+    dispatchAll([
+      // `ATTEMPT_VALIDATION` runs each validator of the form. A message that goes away again only
+      // marks the input, and the last action then validates all of them.
+      ...unmarked.flatMap(({ path }) => [messageAction(path, ['']), messageAction(path, null)]),
+      { type: 'ATTEMPT_VALIDATION', payload: { reason: 'change', ...last } },
+    ]);
+  }
+
+  function setErrors(
+    messages: { readonly [path: string]: string | readonly string[] | null },
+    sent: JsonObject,
+  ): void {
+    const current = data();
+    const uids = new Map<string, string[]>();
+    forEachVisibleInput(getState(), ({ path, uid }) => {
+      uids.set(path, [...(uids.get(path) ?? []), uid]);
+    });
+    const actions: Action[] = [];
+    const isInSentRow = sameRowsOf(current, sent);
+    for (const [path, message] of Object.entries(messages)) {
+      const texts = [message ?? []].flat().filter((text) => text !== '');
+      if (texts.length === 0) {
+        if ((getState().injectedValidations[path] ?? null) !== null) {
+          actions.push(messageAction(path, null));
+        }
+        continue;
+      }
+      const reason = reasonForNoMessage(path, uids.get(path), current, sent, isInSentRow);
+      if (reason === undefined) {
+        actions.push(messageAction(path, texts));
+      } else {
+        reportNotFound(`A message is not shown, because ${reason} the path`, path);
+      }
+    }
+    dispatchAll(actions);
+  }
+
+  function reasonForNoMessage(
+    path: string,
+    uids: readonly string[] | undefined,
+    current: JsonObject,
+    sent: JsonObject,
+    isInSentRow: (path: string) => boolean,
+  ): string | undefined {
+    if (uids === undefined) {
+      return 'the user sees no input with';
+    }
+    if (!uids.some(isEditable)) {
+      return 'the user cannot change the input with';
+    }
+    const valueShape = inputShapeAt(shape, path, getState().data);
+    const isUnchanged =
+      isInSentRow(path) &&
+      isSameValue(get(current, path), get(sent, path), valueShape) &&
+      // The input itself has a message for a text that is not in the data, such as half a date.
+      !Object.hasOwn(getState().widgetReportedIssuePaths, path);
+    return isUnchanged ? undefined : 'the user already changed the input with';
+  }
+
+  /**
+   * After a removal, a row can have the index of another row of the older data. The function
+   * compares each list one time, because a server can give a message for each row.
+   *
+   * @returns A function that says if a path is in the same row of both data.
+   */
+  function sameRowsOf(current: FormData, older: FormData): (path: string) => boolean {
+    const lists = new Map<string, (index: number) => boolean>();
+    const compareList = (listPath: string) => {
+      const row = inputShapeAt(shape, listPath, getState().data)?.row;
+      if (row === undefined) {
+        // During an error the form still has the widgets of a row that is gone.
+        return () => false;
+      }
+      const rows = rowsOf(get(current, listPath));
+      const olderRows = rowsOf(get(older, listPath));
+      if (hasSameRows(rows, olderRows, row)) {
+        return () => true;
+      }
+      const indexOf = rowFinder(olderRows, rows, row);
+      return (index: number) => indexOf(index) === index;
+    };
+    return (path) =>
+      rowPathsOf(shape, path).every((rowPath) => {
+        const listPath = rowPath.slice(0, rowPath.lastIndexOf('.'));
+        const isSameRow = lists.get(listPath) ?? compareList(listPath);
+        lists.set(listPath, isSameRow);
+        return isSameRow(Number(rowPath.slice(listPath.length + 1)));
+      });
+  }
+
+  function data(): JsonObject {
+    return leavingData(getState(), context.getData(), shape, times);
+  }
+
+  function setProp(name: string, prop: string, value: JsonValue, row?: FormEventRow): void {
+    if (!compiled.pointers.has(name)) {
+      reportNotFound('A prop was not changed, because no widget has the name', name);
+      return;
+    }
+    const input = shape.widgets.get(name)?.value;
+    if (input !== undefined && isSecretInput({ [prop]: value })) {
+      secretValues.add(input);
+    }
+    const uids = uidsByName(getState(), shape, row).get(name) ?? [];
+    if (row === undefined || !isInRepeaterOf(shape, name, row)) {
+      const props = propsOfEachRow.get(name) ?? new Map<string, JsonValue>();
+      propsOfEachRow.set(name, props.set(prop, value));
+    }
+    dispatchAll(uids.map((uid) => propAction(uid, prop, value)));
+  }
+
+  /** Gives the changed props of each row to the rows that are new. */
+  function setPropsOfNewRows(): void {
+    const state = getState();
+    if (state.instances.root === widgetsWithProps) {
+      return;
+    }
+    const actions: Action[] = [];
+    const uids = propsOfEachRow.size === 0 ? undefined : uidsByName(state, shape);
+    for (const [name, props] of propsOfEachRow) {
+      for (const uid of uids?.get(name) ?? []) {
+        const known = state.widgetPropOverrides[uid] ?? {};
+        for (const [prop, value] of props) {
+          if (!Object.hasOwn(known, prop)) {
+            actions.push(propAction(uid, prop, value));
+          }
+        }
+      }
+    }
+    dispatchAll(actions);
+    widgetsWithProps = getState().instances.root;
+  }
+
+  function health(): AppHealth {
+    const isWaitingForLoad = endLoadWait !== undefined && isLoadFailed(getState().formHealth);
+    const formHealth = isWaitingForLoad ? HEALTHY : healthOf(getState());
+    const next = hostError ?? (hasTooManyRows ? TOO_MANY_ROWS : formHealth);
+    if (!isSameHealth(currentHealth, next)) {
+      currentHealth = next;
+    }
+    return currentHealth;
+  }
+
+  function widgetErrors(): readonly AppWidgetError[] {
+    const state = getState();
+    if (state.instances.errors !== errorsOfCore) {
+      errorsOfCore = state.instances.errors;
+      const next = widgetErrorsOf(state, errorContext);
+      errors = JSON.stringify(errors) === JSON.stringify(next) ? errors : next;
+    }
+    return errors;
+  }
+
+  /**
+   * The load can work the next time, for example after a lost connection. The widgets of one page fail
+   * together, so the second load starts after a short time, when all of them have failed. A widget
+   * type that fails two times shows the error.
+   */
+  function followFailedLoads(): void {
+    if (failedLoads.size === 0) {
+      return;
+    }
+    const { formHealth } = getState();
+    if (hostError !== null && isLoadFailed(formHealth)) {
+      // The failed load took the place of the error of the host.
+      healthBeforeHostError = formHealth;
+      dispatch(errorAction(hostError));
+    }
+    if ([...failedLoads].some((message) => loadedAgain.has(message))) {
+      failedLoads = new Set();
+      endLoadWait?.();
+    } else if (endLoadWait === undefined) {
+      const endWork = setup.busy();
+      const timer = setTimeout(() => {
+        endLoadWait?.();
+        asOneChange(loadAgain);
+      }, LOAD_AGAIN_DELAY);
+      endLoadWait = () => {
+        endLoadWait = undefined;
+        clearTimeout(timer);
+        endWork();
+      };
+    }
+  }
+
+  /** Each widget whose load failed starts another one when the health changes to `ok`. */
+  function loadAgain(): void {
+    if (loadedAgain.size === 0) {
+      // The page gets a new key now, so the text that an input refused is gone.
+      dispatchAll(
+        refusedPaths().map((path) => ({
+          type: 'INJECT_VALIDATION_ISSUES',
+          payload: { path, issues: null, reportedByWidget: true },
+        })),
+      );
+    }
+    failedLoads.forEach((message) => loadedAgain.add(message));
+    failedLoads = new Set();
+    // Also during an error of the host, because the widgets start the load only at the health `ok`.
+    dispatch(isPaused ? errorAction(TOO_MANY_ROWS) : END_PAUSE);
+    if (hostError !== null) {
+      healthBeforeHostError = { status: 'ok' };
+      dispatch(errorAction(hostError));
+    }
+  }
+
+  function settle(): void {
+    if (isClosed) {
+      return;
+    }
+    followFailedLoads();
+    setPropsOfNewRows();
+    const issues = issuesOfErrors(widgetErrors(), getState().stoppedAtLimit === true, errorContext);
+    for (const [issueKey, issue] of issues) {
+      if (!activeIssues.has(issueKey)) {
+        report(issue);
+      }
+    }
+    activeIssues = new Map([...hiddenIssues(), ...issues]);
+  }
+
+  /**
+   * A widget has one error at a time, so a second fault can hide the first one. The first one is not
+   * new when the second one ends.
+   */
+  function hiddenIssues(): [string, AppRuntimeIssue][] {
+    const failingWidgets = new Set(widgetErrors().map(({ uid }) => uid));
+    return [...activeIssues].filter(
+      ([, { code, uid }]) =>
+        code !== 'COMPUTATION_TOO_LARGE' && uid !== undefined && failingWidgets.has(uid),
+    );
+  }
+
+  /** A form that waits for its first data would send `null` for each value of the record. */
+  function canSubmit(): boolean {
+    const state = getState();
+    return (
+      !isClosed &&
+      isFilled &&
+      state.isFormValid &&
+      state.stoppedAtLimit !== true &&
+      state.formHealth.status === 'ok' &&
+      health().status === 'ok'
+    );
+  }
+
+  /** The error stands in the store too, so the form computes nothing until the host ends it. */
+  function setHostError(error: AppHealth | null): void {
+    if (hostError === null) {
+      if (error === null) {
+        return;
+      }
+      healthBeforeHostError = getState().formHealth;
+    }
+    hostError = error;
+    if (error !== null) {
+      dispatch(errorAction(error));
+      return;
+    }
+    dispatch(isPaused ? errorAction(TOO_MANY_ROWS) : healthAction(healthBeforeHostError));
+    if (healthBeforeHostError.status !== 'ok') {
+      // The data can be right now, and the form checks its own errors only when it computes.
+      dispatch({ type: 'SET_META', payload: { meta: metaNow() } });
+    }
+  }
+
+  function typedNow() {
+    const state = getState();
+    return typedValuesOf({
+      shape: shape.data,
+      current: state.data,
+      start: startData,
+      incoming: startData,
+      refusedPaths: refusedPaths(),
+    });
+  }
+
+  function hasUnsavedChanges(): boolean {
+    const paths = new Set(typedNow().map(({ path }) => path));
+    let hasVisibleChange = false;
+    forEachVisibleInput(getState(), ({ path }) => {
+      hasVisibleChange ||= paths.has(path);
+    });
+    return hasVisibleChange;
+  }
+
+  function markSaved(saved: JsonObject): void {
+    const entered = enteringData(saved).data;
+    startData = withSavedValues(startData, entered, getState().data, shape.data) as FormData;
+    const current = data();
+    // The form can write a value in another way than the data that enters, such as an hour that does
+    // not exist. An input that still has the sent value has no change.
+    for (const { path, value, shape: valueShape } of typedNow()) {
+      if (hasPath(saved, path) && isSameValue(get(current, path), get(saved, path), valueShape)) {
+        startData = copyOnWriteSet(startData, path, value);
+      }
+    }
+  }
+
+  asOneChange(() => open(setup.data));
+
+  return {
+    key,
+    id,
+    kind,
+    store: { ...store, state$: store.state$.pipe(filter(() => !isSilent)) },
+    data,
+    fill: (incoming) => asOneChange(() => fill(incoming)),
+    typedText: () => ({
+      ...withoutSecretValues(keptText ?? {}, shape, secretValues),
+      ...typedTextNow(),
+    }),
+    hasUnsavedChanges,
+    markSaved,
+    widgetErrors,
+    setData: (newValues) => asOneChange(() => setData(newValues)),
+    setErrors,
+    setProp,
+    validate() {
+      // The component validated the form already for its own submit.
+      if (getState() !== validatedState) {
+        dispatch({ type: 'VALIDATE_ALL' });
+      }
+      return canSubmit();
+    },
+    viewKey() {
+      const clearedKey = clears === 0 ? key : `${key}:${clears}`;
+      return loadedAgain.size === 0 ? clearedKey : `${clearedKey}:again`;
+    },
+    health,
+    settle: () => asOneChange(settle),
+    clear() {
+      keptText = undefined;
+      clears += 1;
+      // The component draws the form again now, and this loads the code of the widgets too.
+      failedLoads = new Set();
+      endLoadWait?.();
+      asOneChange(() => open(undefined));
+    },
+    eventOf: (text) => compiled.events.get(text),
+    isFirstLoadEvent(uid) {
+      const isFirst = !loadedWidgets.has(uid);
+      loadedWidgets.add(uid);
+      return isFirst;
+    },
+    setValues(newValues) {
+      if (newValues !== values) {
+        values = newValues;
+        dispatch({ type: 'SET_META', payload: { meta: metaNow() } });
+      }
+    },
+    languageChanged(lang) {
+      dispatch({ type: 'SET_LANGUAGE', payload: { lang } });
+    },
+    setHostError: (error) => asOneChange(() => setHostError(error)),
+    close() {
+      isClosed = true;
+      endLoadWait?.();
+    },
+  };
+}
+
+function messageAction(path: string, issues: readonly string[] | null): Action {
+  return {
+    type: 'INJECT_VALIDATION_ISSUES',
+    payload: { path, issues: issues === null ? null : [...issues] },
+  };
+}
+
+function propAction(uid: string, prop: string, value: JsonValue): Action {
+  return { type: 'OVERRIDE_WIDGET_PROP', payload: { uid, prop, value } };
+}

@@ -1,5 +1,6 @@
 /**
- * Errors in the < 1000 range are core
+ * The codes below 100 belong to core. The codes from 100 to 999 belong to a runtime that shows a
+ * form as one part of a larger document, and a host uses a code from 1000.
  */
 export const errorCodes = {
   calculateCurrentStateError: 10,
