@@ -47,8 +47,8 @@ In headless mode:
 
 The form ref has `setHealth`, next to `setData` and `setMeta`. It reports an error the form cannot
 see, for example a server that cannot be reached. An errored health freezes the form and shows the
-`formHealthBoundary` until a call with `{ status: 'ok' }` clears it. The form sends `formHealth`
-for both calls. Codes below 1000 belong to the core.
+`formHealthBoundary` until a call with `{ status: 'ok' }` clears it. Until then a submit sends no
+`formSubmit`. The form sends `formHealth` for both calls. Codes below 1000 belong to the core.
 
 ```tsx
 import { useRef } from 'react';
