@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FormContext } from '../context/form.context';
 import { type WidgetError } from '../instances/widget-error';
 import { createWidgetErrorLogger } from './widget-error-logger';
 
@@ -14,6 +15,12 @@ const errorWith = (message: string, hasGoodUpdate = true): WidgetError => ({
   field: 'props.text',
   hasGoodUpdate,
 });
+
+const createStore = () => {
+  const context = new FormContext<unknown>();
+  context.initialize({}, [], () => ({}) as never, 'eager', {}, undefined, {});
+  return context.store;
+};
 
 describe('createWidgetErrorLogger', () => {
   afterEach(() => {
@@ -78,5 +85,19 @@ describe('createWidgetErrorLogger', () => {
     createWidgetErrorLogger()({ title });
 
     expect(consoleError).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives the same function for the same store, and another function for another store', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const [store, otherStore] = [createStore(), createStore()];
+    const title = errorWith('[40] no name');
+
+    createWidgetErrorLogger(store)({ title });
+    createWidgetErrorLogger(store)({ title });
+    expect(consoleError).toHaveBeenCalledTimes(1);
+
+    createWidgetErrorLogger(otherStore)({ title });
+    expect(consoleError).toHaveBeenCalledTimes(2);
+    expect(createWidgetErrorLogger(store)).toBe(createWidgetErrorLogger(store));
   });
 });

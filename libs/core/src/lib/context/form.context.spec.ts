@@ -3,6 +3,7 @@ import { type ValidatorFn } from '../form-validator';
 import { type ActionWidget, type FormWidget, type InputWidget } from '../form-widget';
 import { instancesByUid } from '../instances/instances-by-uid';
 import { type WidgetFlags } from '../instances/widget-instance';
+import { identityTranslator } from '../i18n';
 import { type FormEvent, type FormSubmitEvent } from '../shared';
 import { type Action } from '../store/actions';
 import { type DerivedWidget, type Middleware, type State } from '../store/model';
@@ -1318,5 +1319,361 @@ describe('FormContext.initialize', () => {
 
       expect(context.store.getState().currentStates).toEqual(['adult']);
     });
+  });
+});
+
+describe('FormContext.useStore', () => {
+  const formDef = {
+    form: [
+      { uid: 'name', kind: 'input', type: 'textinput', path: 'name', on: { change: 'named' } },
+    ],
+  };
+
+  it('shows the given store and sends it no action', () => {
+    const started = createForm(formDef, { name: 'Ada' });
+    const store = started.context.store;
+    const stateBefore = store.getState();
+    const context = new FormContext<unknown>();
+
+    context.useStore(store, {});
+
+    expect(context.store === store).toBe(true);
+    expect(started.actions).toEqual([]);
+    expect(store.getState() === stateBefore).toBe(true);
+    expect(context.getData()).toEqual({ name: 'Ada' });
+  });
+
+  it('sends the events of its widgets with the data of the store, and not through another context of that store', () => {
+    const started = createForm(formDef, { name: 'Ada' });
+    const context = new FormContext<unknown>();
+    context.useStore(started.context.store, {});
+    const events: FormEvent[] = [];
+    context.events$.subscribe((event) => events.push(event));
+
+    context.emitEvent(
+      'change',
+      sourceOf(started.context.store.getState(), 'name') as EventWidget,
+      'detail',
+    );
+
+    expect(events).toEqual([expect.objectContaining({ name: 'named', data: { name: 'Ada' } })]);
+    expect(started.events).toEqual([]);
+  });
+
+  describe('and a callback that the host calls after the form shows another store', () => {
+    /** The callback of a widget event, and the callback of a submit event. */
+    const keepCallbacks = (context: FormContext<unknown>) => {
+      const callbacks: FormEvent['callback'][] = [];
+      context.events$.subscribe((event) => callbacks.push(event.callback));
+      context.submit$.subscribe((event) => callbacks.push(event.callback));
+      context.emitEvent('change', sourceOf(context.store.getState(), 'name') as EventWidget);
+      context.emitSubmitEvent();
+      return callbacks;
+    };
+    const injectIssue = (callback: FormEvent['callback'], issue: string) =>
+      callback({ type: 'INJECT_VALIDATION_ISSUES', payload: { path: 'name', issues: [issue] } });
+    const issuesOf = (store: FormContext<unknown>['store']) =>
+      store.getState().injectedValidations['name'];
+    const storeOf = (name: string) => createForm(formDef, { name }).context.store;
+
+    it('acts on the started store of its event', () => {
+      const context = new FormContext<unknown>();
+      const [first, second] = [storeOf('Ada'), storeOf('Grace')];
+      context.useStore(first, {});
+      const [callbackOfEvent, callbackOfSubmit] = keepCallbacks(context);
+      context.useStore(second, {});
+
+      injectIssue(callbackOfEvent, 'from the event');
+      expect(issuesOf(first)).toEqual(['from the event']);
+      injectIssue(callbackOfSubmit, 'from the submit');
+      expect(issuesOf(first)).toEqual(['from the submit']);
+      expect(issuesOf(second)).toBeUndefined();
+    });
+
+    it('acts on the new store when the form created the store of its event', () => {
+      const { context } = createForm(formDef, { name: 'Ada' });
+      const [callbackOfEvent, callbackOfSubmit] = keepCallbacks(context);
+      const second = storeOf('Grace');
+      context.useStore(second, {});
+
+      injectIssue(callbackOfEvent, 'from the event');
+      expect(issuesOf(second)).toEqual(['from the event']);
+      injectIssue(callbackOfSubmit, 'from the submit');
+      expect(issuesOf(second)).toEqual(['from the submit']);
+    });
+
+    it('acts on the new store when the form had a started store only before its event', () => {
+      const context = new FormContext<unknown>();
+      const started = storeOf('Ada');
+      context.useStore(started, {});
+      context.initialize({}, [], acceptEveryValue, 'eager', {}, identityTranslator(), {});
+      context.store.dispatch({ type: 'INITIALIZE', payload: { formName: 'own', formDef } });
+      context.store.dispatch({ type: 'SET_DATA', payload: { data: { name: 'Grace' } } });
+      const [callbackOfEvent, callbackOfSubmit] = keepCallbacks(context);
+
+      injectIssue(callbackOfEvent, 'from the event');
+      expect(issuesOf(context.store)).toEqual(['from the event']);
+      injectIssue(callbackOfSubmit, 'from the submit');
+      expect(issuesOf(context.store)).toEqual(['from the submit']);
+      expect(issuesOf(started)).toBeUndefined();
+    });
+  });
+
+  it('keeps the loaders, the item renderers, the translator and the dependencies', async () => {
+    const { store } = createForm(formDef, {}).context;
+    const context = new FormContext<unknown>();
+    const languageBefore = store.getState().lang;
+    const component = {};
+    const itemRenderers = { option: () => null };
+    const localization = { ...identityTranslator('ar') };
+    const dependencies = { service: {} };
+
+    context.useStore(
+      store,
+      { textinput: async () => component },
+      itemRenderers as never,
+      localization,
+      dependencies,
+    );
+
+    expect(await context.widgetRegistry.loadWidget('textinput')).toBe(component);
+    expect(context.itemRenderers).toBe(itemRenderers);
+    expect(context.localization).toBe(localization);
+    expect(context.dependencies).toBe(dependencies);
+    // The translator does not change the language of the store.
+    expect(store.getState().lang).toBe(languageBefore);
+  });
+
+  it('has no item renderer, no dependency and a translator that returns the key when only the store and the loaders are given', () => {
+    const context = new FormContext<unknown>();
+
+    context.useStore(createForm(formDef, {}).context.store, {});
+
+    expect(context.itemRenderers).toEqual({});
+    expect(context.dependencies).toEqual({});
+    expect(context.localization.translate('some.key')).toBe('some.key');
+  });
+});
+
+describe('FormContext.callFromWidget', () => {
+  const formDef = {
+    form: [
+      { uid: 'name', kind: 'input', type: 'textinput', path: 'name' },
+      { uid: 'save', kind: 'action', type: 'button', on: { click: 'saveClicked' } },
+    ],
+  };
+  const form = { isConnected: true };
+  const endOfScript = () => new Promise<void>((resolve) => queueMicrotask(resolve));
+
+  /** A form that writes the calls of its widgets, its events and its submits into one list. */
+  const createRecordedForm = (kind: 'a started store' | 'its own store') => {
+    const calls: string[] = [];
+    const own = createForm(formDef, { name: 'Ada' }).context;
+    let context = own;
+    if (kind === 'a started store') {
+      context = new FormContext<unknown>();
+      context.useStore(own.store, {});
+    }
+    context.events$.subscribe((event) => calls.push(event.name));
+    context.submit$.subscribe(() => calls.push('submit'));
+    return {
+      context,
+      calls,
+      callFromWidget: (name: string) => context.callFromWidget(() => calls.push(name)),
+      clickSave: () =>
+        context.emitEvent('click', sourceOf(context.store.getState(), 'save') as EventWidget),
+    };
+  };
+
+  it.each(['a started store', 'its own store'] as const)(
+    'runs a call at once in a form with %s',
+    (kind) => {
+      const { calls, callFromWidget } = createRecordedForm(kind);
+
+      callFromWidget('value');
+
+      expect(calls).toEqual(['value']);
+    },
+  );
+
+  it('runs the calls during a blur that a script causes after the script, in their order', async () => {
+    const { context, calls, callFromWidget } = createRecordedForm('a started store');
+
+    context.inputEventStarts(form);
+    callFromWidget('value');
+    callFromWidget('blur');
+    expect(calls).toEqual([]);
+    await endOfScript();
+
+    expect(calls).toEqual(['value', 'blur']);
+    callFromWidget('next value');
+    expect(calls).toEqual(['value', 'blur', 'next value']);
+  });
+
+  it('keeps the calls of two blurs of one script', async () => {
+    const { context, calls, callFromWidget } = createRecordedForm('a started store');
+
+    context.inputEventStarts(form);
+    callFromWidget('first blur');
+    context.inputEventStarts(form);
+    callFromWidget('second blur');
+    await endOfScript();
+
+    expect(calls).toEqual(['first blur', 'second blur']);
+  });
+
+  it('runs the calls of a blur that a waiting call causes', async () => {
+    const { context, calls, callFromWidget } = createRecordedForm('a started store');
+
+    context.inputEventStarts(form);
+    context.callFromWidget(() => {
+      calls.push('first blur');
+      context.inputEventStarts(form);
+      callFromWidget('second blur');
+    });
+    await endOfScript();
+    await endOfScript();
+
+    expect(calls).toEqual(['first blur', 'second blur']);
+  });
+
+  it('drops the calls during a blur when the script takes the form out of the document', async () => {
+    const { context, calls, callFromWidget } = createRecordedForm('a started store');
+    const removedForm = { isConnected: true };
+
+    context.inputEventStarts(removedForm);
+    callFromWidget('value');
+    removedForm.isConnected = false;
+    await endOfScript();
+    expect(calls).toEqual([]);
+
+    // The form is back, for example after `<KeepAlive>`.
+    callFromWidget('next value');
+    expect(calls).toEqual(['next value']);
+  });
+
+  it('drops the calls during a blur when the form is gone, also while its elements stay in the document', async () => {
+    const { context, calls, callFromWidget } = createRecordedForm('a started store');
+
+    context.inputEventStarts(form);
+    callFromWidget('value');
+    context.isFormGone = true;
+    await endOfScript();
+
+    expect(calls).toEqual([]);
+  });
+
+  it('runs no call after the form is gone', () => {
+    const { context, calls, callFromWidget } = createRecordedForm('a started store');
+    context.isFormGone = true;
+
+    callFromWidget('value');
+
+    expect(calls).toEqual([]);
+  });
+
+  it('runs the calls during a blur before a click and a submit of the same script', async () => {
+    const { context, calls, callFromWidget, clickSave } = createRecordedForm('a started store');
+
+    context.inputEventStarts(form);
+    callFromWidget('blur before the click');
+    clickSave();
+    context.inputEventStarts(form);
+    callFromWidget('blur before the submit');
+    context.emitSubmitEvent();
+    expect(calls).toEqual([
+      'blur before the click',
+      'saveClicked',
+      'blur before the submit',
+      'submit',
+    ]);
+
+    await endOfScript();
+    expect(calls).toHaveLength(4);
+  });
+
+  it('runs the calls during a blur before it returns the data in the same script', () => {
+    const { context } = createRecordedForm('a started store');
+
+    context.inputEventStarts(form);
+    context.callFromWidget(() =>
+      context.store.dispatch({ type: 'SET_DATA', payload: { data: { name: 'Grace' } } }),
+    );
+
+    expect(context.getData()).toEqual({ name: 'Grace' });
+  });
+
+  it('drops the calls during a blur when the script takes the form out of the document and reads its data', async () => {
+    const { context, calls, callFromWidget } = createRecordedForm('a started store');
+    const removedForm = { isConnected: true };
+
+    context.inputEventStarts(removedForm);
+    callFromWidget('value');
+    removedForm.isConnected = false;
+
+    expect(context.getData()).toEqual({ name: 'Ada' });
+    await endOfScript();
+    expect(calls).toEqual([]);
+  });
+
+  it('runs the calls after a call that throws, and reports the exception as a listener does', async () => {
+    const { context, calls, callFromWidget } = createRecordedForm('a started store');
+    const reports: (() => void)[] = [];
+
+    context.inputEventStarts(form);
+    context.callFromWidget(() => {
+      throw new Error('The middleware failed');
+    });
+    callFromWidget('blur');
+    vi.stubGlobal('queueMicrotask', (report: () => void) => reports.push(report));
+    context.runWaitingCalls();
+    vi.unstubAllGlobals();
+
+    expect(calls).toEqual(['blur']);
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toThrow('The middleware failed');
+  });
+
+  it('keeps no call when the browser cannot queue a microtask', () => {
+    const { context, calls, callFromWidget } = createRecordedForm('a started store');
+    vi.stubGlobal('queueMicrotask', undefined);
+    expect(() => context.inputEventStarts(form)).toThrow();
+    vi.unstubAllGlobals();
+
+    callFromWidget('value');
+
+    expect(calls).toEqual(['value']);
+  });
+
+  it('gives the calls that waited to runInZone, and nothing when no call waited', async () => {
+    const { context, calls, callFromWidget } = createRecordedForm('a started store');
+    context.runInZone = (runCalls) => {
+      calls.push('start');
+      runCalls();
+      calls.push('end');
+    };
+
+    context.inputEventStarts(form);
+    await endOfScript();
+    expect(calls).toEqual([]);
+
+    context.inputEventStarts(form);
+    callFromWidget('value');
+    await endOfScript();
+    expect(calls).toEqual(['start', 'value', 'end']);
+  });
+
+  it('runs each call at once in a form with its own store, also during a blur and after the form is gone', () => {
+    const { context, calls, callFromWidget } = createRecordedForm('its own store');
+    const queueMicrotaskSpy = vi.spyOn(globalThis, 'queueMicrotask');
+
+    context.inputEventStarts(form);
+    callFromWidget('during a blur');
+    context.isFormGone = true;
+    callFromWidget('after the end');
+
+    expect(calls).toEqual(['during a blur', 'after the end']);
+    expect(queueMicrotaskSpy).not.toHaveBeenCalled();
+    queueMicrotaskSpy.mockRestore();
   });
 });
