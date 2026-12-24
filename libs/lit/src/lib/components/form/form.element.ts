@@ -55,7 +55,7 @@ export class FormElement extends LitElement {
   /**
    * Renders a `div` with the `id` and the `dir` of the form in the place of the `<form>` when the
    * definition has no action with `actionType: 'submit'`. Without it, every definition gets a
-   * `<form>`.
+   * `<form>`. In Lit it also stops the native `submit` event at the form.
    *
    * @internal
    */
@@ -374,7 +374,10 @@ export class FormElement extends LitElement {
         }
         this.sentHealth = health;
         this.health = health;
-        if (health.status === 'errored') {
+        // A code from 1000 in a started store is an error that the host of the store set itself.
+        const isErrorOfHost =
+          this.startedStore !== undefined && health.status === 'errored' && health.code >= 1000;
+        if (health.status === 'errored' && !isErrorOfHost) {
           console.error('GolemUI form failed to initialize:', health.message);
         }
         this.dispatchEvent(
@@ -518,6 +521,11 @@ export class FormElement extends LitElement {
 
   private onFormSubmit(event: SubmitEvent) {
     event.preventDefault();
+    if (this.formOnlyWithSubmit) {
+      // The form is a part of a running app. An element around the app must not take it for its own
+      // submit.
+      event.stopPropagation();
+    }
     this.context.emitSubmitEvent();
   }
 

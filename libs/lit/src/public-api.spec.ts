@@ -15,6 +15,7 @@ describe('public exports', () => {
         "LitFormContext",
         "WidgetElement",
         "actionContext",
+        "createAppComponent",
         "createFormComponent",
         "defaultFormHealthBoundary",
         "displayWidgetContext",

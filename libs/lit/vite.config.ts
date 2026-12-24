@@ -33,6 +33,7 @@ export default defineConfig(() => ({
     },
     rollupOptions: {
       external: [
+        /^@golemui\/apps($|\/)/,
         '@golemui/core',
         /^@golemui\/core\/.+/,
         /^@golemui\/lit-utils($|\/)/,

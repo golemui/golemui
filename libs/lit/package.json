@@ -55,6 +55,7 @@
     "@golemui/lit-utils": "*"
   },
   "peerDependencies": {
+    "@golemui/apps": "*",
     "@golemui/core": "*",
     "@lit/context": "^1.1.6",
     "@lit-labs/ssr": "^4.1.0",
