@@ -582,7 +582,42 @@ In a test, a `change` that comes directly after a run counts as work of the app.
 
 ### Dialogs
 
-This version opens no dialog.
+A step `openDialog` opens a dialog of the document beside the page. The page keeps its form and its text. `view.surfaces()` gives the page and then the open dialog. The component calls `view.closeDialog()` when the user closes the dialog, for example with the Escape key.
+
+```json
+{
+  "handlers": {
+    "rename": [
+      {
+        "effect": "openDialog",
+        "id": "renamed",
+        "dialog": "dialogs.rename",
+        "context": { "oldName": "{{ $event.data.name }}" },
+        "data": { "name": "{{ $event.data.name }}" }
+      },
+      {
+        "effect": "formData",
+        "when": "$results.renamed !== null",
+        "path": "name",
+        "value": "{{ $results.renamed.name }}"
+      }
+    ],
+    "confirmRename": [
+      { "effect": "validate" },
+      { "effect": "closeDialog", "result": { "name": "{{ $event.data.name }}" } }
+    ]
+  }
+}
+```
+
+- **The result.** A step `openDialog` with an `id` waits until the dialog closes. Then `$results.<id>` is the `result` of the step `closeDialog`. It is `null` when the step has no `result`, when the user closes the dialog, and when another page or another dialog opens. It is also `null` when the dialog cannot open because the user left the page or the app is stopped, and it is `undefined` when the step does not run because of its own `when`. So check the result with `when` before a later step uses it. With no `id`, the next step runs while the dialog is open.
+- **The rules of the inputs.** A step `closeDialog` does not check the inputs of the dialog. So the example has a step `validate` before it. When an input is not valid, the dialog stays open and shows the message.
+- **A request after the answer.** The run that waits keeps the event that started it, and the click in the dialog does not change it. After a `change`, a request with `userGesture: true` is refused, and after a `blur` each request with no `readOnly: true`. Put such a request into the handler of the button in the dialog.
+- **`context` and `data`.** The title, the widgets and the handlers of the dialog read `context` as `$dialog`. It does not change while the dialog is open. `data` has the first values of the inputs, and the user can change them. Both are copies, so a source that loads again changes nothing in them.
+- **One dialog at a time.** A step `openDialog` closes the open dialog before the new one opens, also when the step belongs to the open dialog.
+- **Typed text is lost.** A dialog closes with no question about unsaved changes, also when the user typed text in it.
+
+The open dialog stays after `stop()`, and the next `start()` shows it again. When the `data` of a dialog makes too many widgets, the dialog shows an error view, and the page still works. The host gets the issue `VALUE_TOO_LARGE`, and `onHealth` gets `errored` until the dialog closes.
 
 ### Addresses
 
