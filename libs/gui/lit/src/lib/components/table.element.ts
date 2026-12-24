@@ -9,7 +9,13 @@ import {
   displayWidgetContext,
   formContext,
 } from '@golemui/lit';
-import { tableCellClass, tableCellText, type TableProps } from '@golemui/gui-shared/internals';
+import type { RowPickDetail } from '@golemui/gui-components';
+import {
+  pickableRows,
+  tableCellClass,
+  tableCellText,
+  type TableProps,
+} from '@golemui/gui-shared/internals';
 import { type Subscription } from 'rxjs';
 import '@golemui/gui-components/table';
 
@@ -43,7 +49,11 @@ export class TableElement extends LitElement implements WithWidget {
   override render() {
     const { caption, columns, rows, emptyMessage, lang } = this.adapter.templateData;
     const shown = columns ?? [];
-    return html`<gui-table id=${this.adapter.domId}>
+    return html`<gui-table
+      id=${this.adapter.domId}
+      .rows=${pickableRows(this.widget.on, rows)}
+      @gui-select=${this.onSelect}
+    >
       <table>
         <caption>
           ${caption}
@@ -80,6 +90,11 @@ export class TableElement extends LitElement implements WithWidget {
       </table>
     </gui-table>`;
   }
+
+  /** Emits `click` with the row that the user picked. */
+  private onSelect = (event: CustomEvent<RowPickDetail>) => {
+    this.adapter.emitClick(event.detail);
+  };
 
   override disconnectedCallback() {
     super.disconnectedCallback();

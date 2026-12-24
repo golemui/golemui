@@ -707,14 +707,6 @@ describe('json_validate_form_definition', () => {
       { type: 'markdownText', props: { md: '# Hi' } },
       { type: 'progress', props: { label: 'Loading' } },
       { type: 'spinner', props: undefined },
-      {
-        type: 'table',
-        props: {
-          caption: 'Customers',
-          columns: [{ key: 'name', label: 'Name' }],
-          rows: [{ name: 'Ada' }],
-        },
-      },
       { type: 'typography', props: { text: 'Hi' } },
     ])('keeps on an unknown property of the gui display $type', ({ type, props }) => {
       const result = validateFormDefinition({

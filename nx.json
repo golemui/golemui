@@ -52,7 +52,7 @@
     "@nx/vite:build": {
       "cache": true,
       "dependsOn": ["^build"],
-      "inputs": ["production", "^production"]
+      "inputs": ["production", "^production", "{workspaceRoot}/tools/vite/**/*"]
     },
     "@nx/angular:package": {
       "cache": true,

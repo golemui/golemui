@@ -7,7 +7,13 @@ import {
 } from '@angular/core';
 import { DisplayWidgetAdapter } from '@golemui/angular';
 import type { DisplayWidget, WithWidget } from '@golemui/core';
-import { tableCellClass, tableCellText, type TableProps } from '@golemui/gui-shared/internals';
+import type { RowPickDetail } from '@golemui/gui-components';
+import {
+  pickableRows,
+  tableCellClass,
+  tableCellText,
+  type TableProps,
+} from '@golemui/gui-shared/internals';
 import '@golemui/gui-components/table';
 import { deferHydrationAttr } from '../../utils/defer-hydration';
 
@@ -26,6 +32,7 @@ export class TableComponent implements OnInit, OnDestroy, WithWidget {
 
   protected adapter: DisplayWidgetAdapter<TableProps> = inject(DisplayWidgetAdapter);
   protected readonly deferHydration = deferHydrationAttr();
+  protected readonly pickableRows = pickableRows;
   protected readonly tableCellClass = tableCellClass;
   protected readonly tableCellText = tableCellText;
 
@@ -35,5 +42,10 @@ export class TableComponent implements OnInit, OnDestroy, WithWidget {
 
   ngOnDestroy(): void {
     this.adapter.destroy();
+  }
+
+  /** Emits `click` with the row that the user picked. */
+  onSelect(event: Event) {
+    this.adapter.emitClick((event as CustomEvent<RowPickDetail>).detail);
   }
 }

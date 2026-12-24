@@ -61,6 +61,8 @@ type WaitingWarning = { code: AppIssueCode; path: string; messageOf: () => strin
 
 /** The state of one call of the decoder. */
 export type DecodeContext = {
+  /** What the call reads, for the message of the limit of its items and keys. */
+  inputName: string;
   /** The issues that the call reports, in the order in which it finds them. */
   issues: AppIssue[];
   /**
@@ -146,10 +148,12 @@ type UntypedObjectRules = {
 /**
  * Starts the state of one call of the decoder.
  *
+ * @param inputName - What the call reads, with its article.
  * @returns A context with no issue and no open container.
  */
-export function newDecodeContext(): DecodeContext {
+export function newDecodeContext(inputName = 'a document'): DecodeContext {
   return {
+    inputName,
     issues: [],
     warnings: [],
     issueCount: 0,
@@ -459,7 +463,7 @@ export function insideContainer<Value>(
     ? container.length
     : Object.keys(container).length;
   if (context.itemAndKeyCount > MOST_ITEMS_AND_KEYS) {
-    const expected = `at most ${MOST_ITEMS_AND_KEYS} items and keys in a document`;
+    const expected = `at most ${MOST_ITEMS_AND_KEYS} items and keys in ${context.inputName}`;
     reportWrongValue(context, 'INVALID_VALUE', place, expected, 'more');
     return undefined;
   }

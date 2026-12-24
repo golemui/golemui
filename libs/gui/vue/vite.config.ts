@@ -5,6 +5,7 @@ import dts from 'vite-plugin-dts';
 import { join } from 'path';
 import { nxViteTsPaths } from '@nx/vite/plugins/nx-tsconfig-paths.plugin';
 import { nxCopyAssetsPlugin } from '@nx/vite/plugins/nx-copy-assets.plugin';
+import { compileStyles } from '../../../tools/vite/compile-styles';
 
 export default defineConfig(() => ({
   root: __dirname,
@@ -30,6 +31,7 @@ export default defineConfig(() => ({
         content: content.replace(/(['"]\.{1,2}\/[^'"]*\.vue)(['"])/g, '$1.js$2'),
       }),
     }),
+    compileStyles(__dirname, { '../shared/src/styles/styles.scss': 'styles.css' }),
   ],
   build: {
     outDir: '../../../dist/libs/gui/vue',

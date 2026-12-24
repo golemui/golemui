@@ -30,7 +30,8 @@
       "types": "./index.d.ts",
       "import": "./index.js",
       "require": "./index.umd.cjs"
-    }
+    },
+    "./styles.css": "./styles.css"
   },
   "files": [
     "lib",
@@ -38,7 +39,8 @@
     "index.js",
     "index.umd.cjs",
     "*.js",
-    "*.md"
+    "*.md",
+    "styles.css"
   ],
   "peerDependencies": {
     "@golemui/lit": "*",
@@ -47,7 +49,6 @@
     "@golemui/gui-shared": "*",
     "@golemui/gui-validators": "*",
     "@lit/context": "^1.1.6",
-    "lit-html": "^3.3.1",
     "lit": "^3.3.1",
     "rxjs": "^7.8.0"
   },

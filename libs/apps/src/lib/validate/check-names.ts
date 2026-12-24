@@ -1,6 +1,7 @@
 import { widgetOwner } from '../decode/decode-widget.js';
 import { reportIssue, reportWrongValue } from '../decode/decoders.js';
-import { describeValue, quoteText } from '../decode/describe-value.js';
+import type { PlainObject } from '../decode/describe-value.js';
+import { describeValue, quoteText, valueOfKey } from '../decode/describe-value.js';
 import { childPointer } from '../decode/json-pointer.js';
 import type { AppStates } from '../format/app-document.js';
 import type { AppWidget } from '../format/app-widget.js';
@@ -88,6 +89,21 @@ function writtenUidOf(widget: AppWidget): string | undefined {
   return widget.uid === undefined || widget.uid === '' ? undefined : widget.uid;
 }
 
+/**
+ * Gives the name of a widget: its uid, or the path of an input with no uid.
+ *
+ * @param widget - A widget. The keys can have wrong values, because nobody checked them.
+ * @returns `undefined` for a widget with no name.
+ */
+export function nameOfWidget(widget: PlainObject): string | undefined {
+  const uid = valueOfKey(widget, 'uid');
+  if (uid !== undefined && uid !== '') {
+    return typeof uid === 'string' ? uid : undefined;
+  }
+  const path = valueOfKey(widget, 'kind') === 'input' ? valueOfKey(widget, 'path') : undefined;
+  return typeof path === 'string' && path !== '' ? path : undefined;
+}
+
 function duplicateMessage(
   name: string,
   isPathName: boolean,
@@ -137,8 +153,7 @@ export function checkNameOfWidget(
   const { widget, pointer } = placed;
   const uid = writtenUidOf(widget);
   const isRight = uid === undefined ? hasRightPath : checkUid(uid, placed, validation);
-  const pathName = widget.kind === 'input' && widget.path !== '' ? widget.path : undefined;
-  const name = uid ?? pathName;
+  const name = nameOfWidget(widget);
   if (name === undefined) {
     return;
   }

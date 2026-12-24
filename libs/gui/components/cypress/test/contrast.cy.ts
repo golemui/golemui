@@ -1,5 +1,6 @@
 import { html, type TemplateResult } from 'lit';
 import { options } from '../support/elements';
+import { realPress, takesRealInput } from '../support/real-input';
 
 // WCAG 1.4.11: the boundary that shows where a control is needs 3:1 against the page. axe doesn't
 // check it, so this measures the border of each control, in the light and the dark theme.
@@ -390,6 +391,37 @@ describe('control boundaries (WCAG 1.4.11)', () => {
           const ring = toRgb(getComputedStyle(table).outlineColor, page);
           expect(contrast(ring, page), 'focus ring against the page').to.be.gte(3);
         });
+      });
+
+      // The ring of a row that the user can pick sits inside the row, against the page.
+      it('gui-table: the focus ring of a row reaches 3:1 against the page', function () {
+        if (!takesRealInput()) this.skip();
+        cy.mount(
+          html`<button id="before">Before</button>
+            <gui-table .rows=${[{ id: 'A-1042' }]}>
+              <table>
+                <caption>
+                  Open orders
+                </caption>
+                <tbody>
+                  <tr>
+                    <td>A-1042</td>
+                  </tr>
+                </tbody>
+              </table>
+            </gui-table>`,
+        );
+
+        cy.get('#before').focus();
+        realPress('Tab');
+        cy.get('gui-table tbody tr')
+          .should('have.focus')
+          .should(([row]) => {
+            const page = toRgb(getComputedStyle(document.body).backgroundColor, [255, 255, 255]);
+            const { outlineStyle, outlineColor } = getComputedStyle(row);
+            expect(outlineStyle).to.equal('solid');
+            expect(contrast(toRgb(outlineColor, page), page), 'ring against the page').to.be.gte(3);
+          });
       });
 
       // A pill's text is 12px, so it needs 4.5:1 against the pill's fill (WCAG 1.4.3), and its

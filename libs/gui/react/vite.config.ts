@@ -5,6 +5,7 @@ import dts from 'vite-plugin-dts';
 import { join, resolve } from 'path';
 import { nxViteTsPaths } from '@nx/vite/plugins/nx-tsconfig-paths.plugin';
 import { nxCopyAssetsPlugin } from '@nx/vite/plugins/nx-copy-assets.plugin';
+import { compileStyles } from '../../../tools/vite/compile-styles';
 
 // React 18 pin (REACT18=1): resolve the adapter against the advertised floor, not React 19.
 const react18Alias = process.env.REACT18
@@ -37,6 +38,7 @@ export default defineConfig(() => ({
       tsconfigPath: join(__dirname, 'tsconfig.lib.json'),
       pathsToAliases: false,
     }),
+    compileStyles(__dirname, { '../shared/src/styles/styles.scss': 'styles.css' }),
   ],
   build: {
     outDir: '../../../dist/libs/gui/react',
