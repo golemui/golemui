@@ -5,6 +5,7 @@ import dts from 'vite-plugin-dts';
 import { join } from 'path';
 import { compileStyles } from '../../../tools/vite/compile-styles';
 import { customElementsManifest } from '../../../tools/vite/custom-elements-manifest';
+import { importTypesFromLit } from '../../../tools/vite/lit-type-imports';
 
 // The public stylesheets. index.css is tokens.css plus components.css.
 const STYLES: Record<string, string> = {
@@ -24,6 +25,10 @@ export default defineConfig(() => ({
       entryRoot: 'src',
       tsconfigPath: join(__dirname, 'tsconfig.lib.json'),
       pathsToAliases: false,
+      beforeWriteFile: (filePath, content) => ({
+        filePath,
+        content: importTypesFromLit(content),
+      }),
     }),
     compileStyles(__dirname, STYLES),
     customElementsManifest(__dirname),

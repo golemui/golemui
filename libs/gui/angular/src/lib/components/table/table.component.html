@@ -1,7 +1,12 @@
 @let templateData = adapter.templateData();
 @let columns = templateData.columns;
 
-<gui-table [attr.defer-hydration]="deferHydration" [id]="adapter.domId">
+<gui-table
+  [attr.defer-hydration]="deferHydration"
+  [id]="adapter.domId"
+  [rows]="pickableRows(widget.on, templateData.rows)"
+  (gui-select)="onSelect($event)"
+>
   <table>
     <caption>
       {{

@@ -445,8 +445,10 @@ const EXAMPLES: Record<string, Record<string, unknown>> = {
     },
   },
   table: {
+    uid: 'openOrders',
     kind: 'display',
     type: 'table',
+    on: { click: 'openOrder' },
     props: {
       caption: 'Open orders',
       columns: [
@@ -840,7 +842,8 @@ const NOTES: Record<string, string[]> = {
   table: [
     "A data table. `props.caption` (localizable) is REQUIRED: it names the table for screen readers. `props.columns` is an array of `{ key, label, type?, align? }`; `props.rows` an array of objects keyed by the columns' `key`, each cell a string, a number, a boolean or null. Keys no column names are ignored, so a record can be passed as it is. `props.emptyMessage` is the one row shown when `rows` is empty.",
     'Column `type`: `text` (default) shows the value as it is; `number` formats it in the form\'s language (and aligns it at the end unless `align` says otherwise); `date` formats an ISO date such as `"2026-11-20"`. Pass numbers and ISO dates, not formatted strings: the widget formats them. A value that doesn\'t parse is shown as it is.',
-    '`rows` is a list written in the definition (or in a state override such as `"rows.<stateName>"`), or the whole list from the data with a value that is exactly one `{{ }}`: `"rows": "{{ $form.orders }}"`. Strings inside a written `rows` list do NOT interpolate `{{ }}`. Keep a table to a few dozen rows: there is no sorting, paging, row selection or row actions.',
+    '`rows` is a list written in the definition (or in a state override such as `"rows.<stateName>"`), or the whole list from the data with a value that is exactly one `{{ }}`: `"rows": "{{ $form.orders }}"`. Strings inside a written `rows` list do NOT interpolate `{{ }}`. Keep a table to a few dozen rows: there is no sorting and no paging.',
+    'When the user picks a row, with a click or with the keyboard, the table sends its `click` event with the detail `{ row, index }`: the row object of `rows`, also with the keys that no column shows, and its position from 0. Map it in `on: { click: "<action>" }`, for example to open the page of that record. A table with no `click` in `on` only shows its rows. The whole row is one action: there is no row selection, and no button or link in a cell.',
     'A table wider than its cell scrolls sideways inside its own region, never the page, and the region is keyboard-focusable while it does. Labels and the caption are localizable; cell text is not translated.',
   ],
   chart: [

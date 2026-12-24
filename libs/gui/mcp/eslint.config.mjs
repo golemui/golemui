@@ -20,7 +20,8 @@ export default [
             // Repository-only generator scripts, not part of the published package.
             '{projectRoot}/tools/**',
           ],
-          ignoredDependencies: ['vitest'],
+          // The build includes the source of @golemui/core, which imports ts.data.json.
+          ignoredDependencies: ['vitest', 'ts.data.json'],
         },
       ],
     },

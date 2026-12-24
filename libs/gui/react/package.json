@@ -29,7 +29,8 @@
       "types": "./index.d.ts",
       "import": "./index.js",
       "require": "./index.umd.cjs"
-    }
+    },
+    "./styles.css": "./styles.css"
   },
   "files": [
     "lib",
@@ -37,9 +38,9 @@
     "index.js",
     "index.umd.cjs",
     "*.js",
-    "*.md"
+    "*.md",
+    "styles.css"
   ],
-  "dependencies": {},
   "peerDependencies": {
     "react": ">=18.0.0",
     "react-dom": ">=18.0.0",
@@ -47,7 +48,8 @@
     "@golemui/core": "*",
     "@golemui/gui-components": "*",
     "@golemui/gui-shared": "*",
-    "@golemui/gui-validators": "*"
+    "@golemui/gui-validators": "*",
+    "@lit/react": "^1.0.8"
   },
   "repository": {
     "type": "git",

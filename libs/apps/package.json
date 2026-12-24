@@ -26,6 +26,11 @@
       "import": "./validator.js",
       "default": "./validator.js"
     },
+    "./operations": {
+      "types": "./operations.d.ts",
+      "import": "./operations.js",
+      "default": "./operations.js"
+    },
     "./schemas/*.schema.json": "./schemas/*.schema.json",
     "./package.json": "./package.json"
   },
@@ -36,6 +41,8 @@
     "index.js",
     "validator.d.ts",
     "validator.js",
+    "operations.d.ts",
+    "operations.js",
     "*.js",
     "*.md"
   ],
@@ -44,7 +51,7 @@
     "url": "https://github.com/golemui/golemui.git",
     "directory": "libs/apps"
   },
-  "dependencies": {
+  "peerDependencies": {
     "@golemui/core": "*"
   }
 }

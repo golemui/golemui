@@ -36,6 +36,7 @@
     "test:ssr-parity": "tsx tools/ssr-parity.ts",
     "test:ssr-parity-components": "tsx tools/ssr-parity-components.ts",
     "test:components-isolation": "tsx tools/check-components-isolation.ts",
+    "test:package-imports": "tsx tools/check-package-imports.ts",
     "test:release-tools": "tsx --test tools/release-rules.test.ts",
     "test:skill": "skillunit proof",
     "lint:affected": "nx affected -t lint test --no-cloud",

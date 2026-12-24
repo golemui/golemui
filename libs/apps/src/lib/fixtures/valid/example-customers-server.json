@@ -24,10 +24,9 @@
     "openCustomer": [
       {
         "effect": "navigate",
-        "when": "!!$event.data.customer",
         "page": "pages.customer",
         "params": {
-          "id": "{{ $event.data.customer }}"
+          "id": "{{ $event.detail.row.id }}"
         }
       }
     ],
@@ -157,23 +156,12 @@
           }
         },
         {
-          "kind": "input",
-          "type": "dropdown",
-          "path": "customer",
-          "label": "Open a customer",
-          "on": {
-            "change": "handlers.openCustomer"
-          },
-          "props": {
-            "items": "{{ $sources.customers.data ?? [] }}",
-            "labelField": "name",
-            "valueField": "id"
-          }
-        },
-        {
           "kind": "display",
           "type": "table",
           "uid": "list",
+          "on": {
+            "click": "handlers.openCustomer"
+          },
           "props": {
             "caption": "Customers",
             "columns": [

@@ -1,0 +1,4 @@
+// The stylesheet that each gui-* framework package publishes as `styles.css`: the tokens, the
+// components and the form markup in one file, for an app that installs only that package.
+@use '../../../components/src/styles/index';
+@use 'forms';

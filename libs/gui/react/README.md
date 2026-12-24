@@ -8,6 +8,21 @@
 npm install @golemui/gui-react
 ```
 
+npm and pnpm also install the peer dependencies of this package. Yarn does not, so name them:
+
+```bash
+yarn add @golemui/gui-react @golemui/react @golemui/core @golemui/gui-shared @golemui/gui-components @golemui/gui-validators lit @lit/react rxjs zod
+```
+
+An app that imports from one of these packages, for example in a custom widget, adds that package to
+its own dependencies.
+
+Import the stylesheet one time in the entry of the app:
+
+```ts
+import '@golemui/gui-react/styles.css';
+```
+
 ## Documentation
 
 - Website: https://golemui.com

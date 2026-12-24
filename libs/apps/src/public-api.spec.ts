@@ -66,3 +66,15 @@ describe('the entry @golemui/apps/validator', () => {
     `);
   });
 });
+
+describe('the entry @golemui/apps/operations', () => {
+  it('exports exactly these values', async () => {
+    const operationsApi = await import('./operations');
+
+    expect(Object.keys(operationsApi).sort()).toMatchInlineSnapshot(`
+      [
+        "applyOperations",
+      ]
+    `);
+  });
+});

@@ -2,6 +2,7 @@ import { closestName } from '../decode/closest-name.js';
 import { widgetOwner } from '../decode/decode-widget.js';
 import { countInFullList, reportWrongValue, TEMPLATE_HINT } from '../decode/decoders.js';
 import { describeValue, LONGEST_QUOTED_TEXT, quoteText } from '../decode/describe-value.js';
+import { FORBIDDEN_NAMES } from '../decode/forbidden-names.js';
 import { childPointer } from '../decode/json-pointer.js';
 import { MEMBER_NAMES } from './member-names.js';
 import type { PlacedWidget } from './page-body.js';
@@ -10,7 +11,7 @@ import type { Validation } from './validation.js';
 /** The key of the data of a repeater that represents each of its rows. */
 export const ROWS_KEY = 'items';
 /** A write below one of these keys reaches the prototype of an object. */
-const FORBIDDEN_PART = /(?:^|\.)(?:__proto__|constructor|prototype)(?:\.|$)/;
+const FORBIDDEN_PART = new RegExp(`(?:^|\\.)(?:${FORBIDDEN_NAMES.join('|')})(?:\\.|$)`);
 
 /** The words for a dot path in the message of a path with an empty part. */
 export const DOT_PATH_EXPECTED = 'keys joined by single dots, such as "address.city"';

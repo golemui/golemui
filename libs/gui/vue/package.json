@@ -29,7 +29,8 @@
       "types": "./index.d.ts",
       "import": "./index.js",
       "require": "./index.umd.cjs"
-    }
+    },
+    "./styles.css": "./styles.css"
   },
   "files": [
     "lib",
@@ -37,7 +38,8 @@
     "index.js",
     "index.umd.cjs",
     "*.js",
-    "*.md"
+    "*.md",
+    "styles.css"
   ],
   "peerDependencies": {
     "vue": ">=3.5.0",

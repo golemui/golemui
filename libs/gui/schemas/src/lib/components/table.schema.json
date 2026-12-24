@@ -82,6 +82,9 @@
     "type": {
       "const": "table"
     },
+    "on": {
+      "$ref": "../core/common.schema.json#/$defs/displayOn"
+    },
     "props": {
       "type": "object",
       "properties": {

@@ -27,6 +27,9 @@ export default [
             // custom elements, so they only run under it. The peer range is also
             // the react-dom range the hydration and server-render specs cover.
             'react-dom',
+            // An optional peer of @golemui/gui-components, whose React components this package
+            // imports. A package manager installs it only when a package needs it as a peer.
+            '@lit/react',
           ],
         },
       ],

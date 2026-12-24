@@ -13,6 +13,7 @@ import {
   SOURCE_WORDS,
 } from './check-references.js';
 import { sharedRulesOf } from './check-surface.js';
+import type { CheckedOptions, DeclaredRequests } from './checked-options.js';
 import { checkedOptionsOf, checkedRequests } from './checked-options.js';
 import type { DocumentRules } from './document-rules.js';
 import type { DocumentScope } from './validation.js';
@@ -244,8 +245,32 @@ export function validateAppDocument(
   document: unknown,
   options: ValidateAppDocumentOptions,
 ): AppResult<AppDocument> {
-  const checkedOptions = checkedOptionsOf(options, ['requests'], FUNCTION_NAME);
-  const declaredRequests = checkedRequests(options.requests, FUNCTION_NAME);
+  return documentValidatorOf(options, FUNCTION_NAME)(document);
+}
+
+/**
+ * Checks the options of a call, and gives the function that checks a document with them. So a
+ * function that does other work before the check of the document reports wrong options first.
+ *
+ * @param options - The options of the call.
+ * @param functionName - The name of the function that the host called, for the message of a fault.
+ * @returns The check of one document. It has the result of {@link validateAppDocument}.
+ * @throws A `TypeError` when an option has a fault.
+ */
+export function documentValidatorOf(
+  options: ValidateAppDocumentOptions,
+  functionName: string,
+): (document: unknown) => AppResult<AppDocument> {
+  const checkedOptions = checkedOptionsOf(options, ['requests'], functionName);
+  const declaredRequests = checkedRequests(options.requests, functionName);
+  return (document) => checkWithOptions(document, checkedOptions, declaredRequests);
+}
+
+function checkWithOptions(
+  document: unknown,
+  checkedOptions: CheckedOptions,
+  declaredRequests: DeclaredRequests | undefined,
+): AppResult<AppDocument> {
   const decodeContext = newDecodeContext();
   const decodedDocument = decodeDocument(document, ROOT_PLACE, decodeContext);
   if (decodedDocument === undefined) {
