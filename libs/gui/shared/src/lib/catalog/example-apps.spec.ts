@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AppDocument, AppIssue, JsonValue } from '@golemui/apps';
+import type { AppDocument, AppIssue, AppWidget, JsonValue } from '@golemui/apps';
 import { decodeAppDocument } from '@golemui/apps';
 import type { AppOperation } from '@golemui/apps/operations';
 import { applyOperations } from '@golemui/apps/operations';
@@ -205,6 +205,37 @@ function operationsAt(pointer: string, value: JsonValue): AppOperation[] {
   ];
 }
 
+/** The operations that the test applies to the widget at a place. Other places have none. */
+function widgetOperationsAt(pointer: string, value: JsonValue): AppOperation[] {
+  const [, collection, id] = pointer.split('/');
+  const isInBody = /^\/(?:pages|dialogs)\/[^/]+\/body\/./.test(pointer);
+  const widget = value as AppWidget;
+  if (!isInBody || value === null || typeof value !== 'object' || widget.kind === undefined) {
+    return [];
+  }
+  const name = widget.uid ?? (widget.kind === 'input' ? widget.path : undefined);
+  if (name === undefined) {
+    return [];
+  }
+  const surface: { page: `pages.${string}` } | { dialog: `dialogs.${string}` } =
+    collection === 'pages' ? { page: `pages.${id}` } : { dialog: `dialogs.${id}` };
+  const newWidget: AppWidget = {
+    kind: 'display',
+    type: 'heading',
+    uid: 'newHeading',
+    props: { text: 'New' },
+  };
+  return [
+    { op: 'removeWidget', ...surface, uid: name },
+    { op: 'setProps', ...surface, uid: name, props: {} },
+    { op: 'setProps', ...surface, uid: name, props: { unknownProp: 'text' } },
+    { op: 'upsertWidget', ...surface, widget },
+    { op: 'upsertWidget', ...surface, widget: newWidget, after: name },
+    { op: 'upsertWidget', ...surface, widget: newWidget, parent: name },
+    { op: 'upsertWidget', ...surface, widget, after: name },
+  ];
+}
+
 /** Each card of a value, at each depth. */
 function cardsIn(value: unknown): JsonObject[] {
   if (typeof value !== 'object' || value === null) {
@@ -249,9 +280,10 @@ describe('the example apps of @golemui/apps with guiCatalog', () => {
         const acceptedOperations = new Set<string>();
         const refusedOperations = new Set<string>();
         const document = readExample(name) as AppDocument;
-        const operations = placesIn(document as JsonValue).flatMap(([pointer, value]) =>
-          operationsAt(pointer, value),
-        );
+        const operations = placesIn(document as JsonValue).flatMap(([pointer, value]) => [
+          ...operationsAt(pointer, value),
+          ...widgetOperationsAt(pointer, value),
+        ]);
 
         for (const operation of operations) {
           const result = applyOperations(document, [operation], optionsFor(host));
@@ -263,9 +295,14 @@ describe('the example apps of @golemui/apps with guiCatalog', () => {
         }
 
         expect(document).toEqual(readExample(name));
-        const operationNames = ['add', 'copy', 'move', 'remove', 'replace', 'test'];
+        const operationNames = [
+          ...['add', 'copy', 'move', 'remove', 'removeWidget', 'replace', 'setProps', 'test'],
+          'upsertWidget',
+        ];
         expect([...acceptedOperations].sort()).toEqual(operationNames);
-        expect([...refusedOperations].sort()).toEqual(operationNames);
+        // An example with no row template accepts each removal.
+        const refusedNames = operationNames.filter((name) => name !== 'removeWidget');
+        expect([...refusedOperations].sort()).toEqual(expect.arrayContaining(refusedNames));
       },
       EVERY_PLACE_TIMEOUT,
     );
