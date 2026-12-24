@@ -20,11 +20,16 @@ export type AppHostEvent = {
   /** The `payload` of a step with the effect `emit`. */
   payload?: unknown;
   /**
-   * The data of the page or dialog at the moment of the event, as `getData()` gives it. It also has
-   * the value of an input for a password, so do not write the event to a log.
+   * The data of the page or dialog at the moment of the event. The value of an input for a
+   * password, a one-time code, a card number or a card code is `'[redacted]'`. `getData()` and
+   * `onSubmit` give the value itself.
    */
   data: JsonObject;
-  /** What the widget sends with the event. Each widget type has its own form. */
+  /**
+   * What the widget sends with the event. Each widget type has its own form. The event of an input
+   * with a secret value has no detail. Another widget can have a secret value in its detail, when
+   * an expression of the page writes the value into a prop of this widget.
+   */
   detail?: unknown;
   /** The page of the event. One page body has no such key. */
   page?: PageReference;

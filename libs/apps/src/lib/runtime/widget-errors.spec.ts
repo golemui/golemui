@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppRuntimeIssue, AppWidgetError } from './app-runtime-issue.js';
 import type { PageRuntimeOptions } from './app-runtime-options.js';
+import { WHERE_CAUSE_IS } from './secrets/cause-of-expression.js';
 import { issuesOfErrors, widgetErrorsOf, wordsForPlace } from './surface/surface-errors.js';
 import { openPage } from './testing/open-page.js';
 import { input, type Json, repeater, text } from './testing/widgets.js';
@@ -77,8 +78,9 @@ describe('the errors of the widgets', () => {
       code: 'WIDGET_ERROR',
       severity: 'error',
       message:
-        'The widget "total" has an error in "props.value": the expression throws. The form ' +
-        'component writes the cause to the console.',
+        'The widget "total" has an error in "props.value": the expression throws. The option ' +
+        '"devTools: true" writes the cause to the console. The cause can have a value that the user ' +
+        'typed.',
       path: '/body/1',
       uid: 'total',
     };
@@ -99,7 +101,9 @@ describe('the errors of the widgets', () => {
     },
   });
 
-  it.each<[string, Json, string, Partial<PageRuntimeOptions>]>([
+  const IN_CONSOLE = 'The form component writes the cause to the console.';
+
+  it.each<[string, Json, string, Partial<PageRuntimeOptions>, string?]>([
     [
       'the condition throws',
       input('x', { readonly: { when: '$form.name && $form.name.length.map(part => part)' } }),
@@ -111,18 +115,21 @@ describe('the errors of the widgets', () => {
       text('x', '{{ $form.name && $meta.rows.map(a => $meta.rows.map(b => b).length).length }}'),
       'props.value',
       { values: { rows: ROWS } },
+      IN_CONSOLE,
     ],
     [
       'the value is too large',
       text('x', `{{ $form.name && ${LIST} }}`),
       'props.value',
       { limits: { valuePlaces: 5 } },
+      IN_CONSOLE,
     ],
     [
       'the expressions of the page need too much work, and the page did not reach this widget',
       text('x', `{{ $form.name && ${LIST}.map(n => n).length }}`),
       'props.value',
       { limits: { steps: 5 } },
+      IN_CONSOLE,
     ],
     [
       'the validator throws',
@@ -130,7 +137,7 @@ describe('the errors of the widgets', () => {
       'validator',
       { validator: throwingValidator },
     ],
-  ])('say in words that %s', (fault, widget, field, options) => {
+  ])('say in words that %s', (fault, widget, field, options, where = WHERE_CAUSE_IS) => {
     const { runtime, form, issues } = open([input('name'), widget], {}, options);
     runtime.start();
 
@@ -138,8 +145,7 @@ describe('the errors of the widgets', () => {
     form.submit();
 
     expect(issues.map(({ message }) => message)).toEqual([
-      `The widget "x" has an error in "${field}": ${fault}. The form component writes the cause ` +
-        'to the console.',
+      `The widget "x" has an error in "${field}": ${fault}. ${where}`,
     ]);
   });
 
@@ -161,7 +167,7 @@ describe('the errors of the widgets', () => {
         severity: 'error',
         message:
           `The widget "${uid}" of the page "order" has an error: the value cannot be computed. ` +
-          'The form component writes the cause to the console.',
+          WHERE_CAUSE_IS,
         page: 'pages.order',
         uid,
       })),

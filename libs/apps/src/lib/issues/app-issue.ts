@@ -86,7 +86,8 @@ export const appIssueCodes = [
  * - `UNKNOWN_FUNCTION`: an expression reads `$fn.<name>`, and the host has no function with that
  *   name.
  * - `ORIGIN_NOT_ALLOWED`: the address of an image has an origin that the host does not allow, or a
- *   form that the validators refuse, such as a `blob:` address.
+ *   form that the validators refuse, such as a `blob:` address. A running app gives it also for an
+ *   address that an expression computed: one time when the fault starts, and again after it ended.
  *
  * For an expression, the validators also give `INVALID_VALUE` for a `{{ }}` at a place where
  * nothing evaluates it and for a wrong number of args of a function. They give `INVALID_TYPE` for

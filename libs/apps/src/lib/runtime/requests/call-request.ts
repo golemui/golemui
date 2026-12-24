@@ -1,8 +1,9 @@
 import { quoteText } from '../../decode/describe-value.js';
 import type { JsonObject, JsonValue } from '../../format/json-value.js';
-import type { CheckedRequest } from '../checked-runtime-options.js';
+import type { CheckedAppOptions, CheckedRequest } from '../checked-runtime-options.js';
 import { type JsonCopy, jsonCopyOf } from '../json-copy.js';
 import type { Cause, RuntimeCore, StepFailure } from '../runtime-core.js';
+import { WHERE_CAUSE_IS, WHERE_PLACES_ARE, writeCause } from '../secrets/cause-of-expression.js';
 import { rejectionOf } from './rejection.js';
 import { isUserGesture, refusalOfLoad, refusalOfStep } from './request-permission.js';
 import { isStepFailure, stepFailure } from './step-failure.js';
@@ -32,48 +33,61 @@ export type RunningCall = {
   abort(): void;
 };
 
+function writeFaults(faults: Extract<JsonCopy, { ok: false }>['faults'], owner: string): void {
+  const lines = faults
+    .slice(0, MOST_LISTED_FAULTS)
+    .map(({ path, found }) => `- ${path === '' ? 'the complete value' : path}: ${found}`);
+  const moreCount = faults.length - lines.length;
+  const more = moreCount > 0 ? [`- and ${moreCount} more`] : [];
+  console.error(`${owner} is no JSON:\n${[...lines, ...more].join('\n')}`);
+}
+
 /**
- * Copies a value of the host, and writes to the console why it is no JSON.
+ * Copies the computed args of a request.
  *
- * @param value - Any value.
- * @param owner - The words for the value, for the start of the text in the console.
- * @returns The copy, or the places that are no JSON. The list is empty when a getter throws.
+ * @param requestId - The request.
+ * @param args - The computed args.
+ * @param options - The requests and `devTools`. A key inside the args can be a text that the user
+ * typed, so only `devTools` writes the complete places to the console.
+ * @returns The copy, with no key for a value `undefined`.
+ * @throws StepFailure for args that are no JSON.
  */
-export function copyOrReasons(value: unknown, owner: string): JsonCopy {
+export function copyOfArgs(
+  requestId: string,
+  args: JsonObject,
+  { requests, devTools }: Pick<CheckedAppOptions, 'requests' | 'devTools'>,
+): JsonObject {
+  let copy: JsonCopy;
   try {
-    const copy = jsonCopyOf(value, 'leaveOut');
-    if (!copy.ok) {
-      const lines = copy.faults
-        .slice(0, MOST_LISTED_FAULTS)
-        .map(({ path, found }) => `- ${path === '' ? 'the complete value' : path}: ${found}`);
-      const moreCount = copy.faults.length - lines.length;
-      const more = moreCount > 0 ? [`- and ${moreCount} more`] : [];
-      console.error(`${owner} is no JSON:\n${[...lines, ...more].join('\n')}`);
-    }
-    return copy;
-  } catch (fault) {
-    console.error(fault);
-    return { ok: false, faults: [] };
+    copy = jsonCopyOf(args, 'leaveOut');
+  } catch (cause) {
+    writeCause(cause, { devTools });
+    const message = 'The args cannot be read.';
+    const issueText = `${message} ${WHERE_CAUSE_IS}`;
+    throw { ...stepFailure('INVALID_REQUEST_ARGS', message), issueText };
   }
+  if (copy.ok) {
+    return copy.value as JsonObject;
+  }
+  if (devTools) {
+    writeFaults(copy.faults, `The object with the args of the request ${quoteText(requestId)}`);
+  }
+  const message = messageOfNoJson(copy.faults, args, requests.get(requestId)?.args);
+  const issueText = `${message} ${WHERE_PLACES_ARE}`;
+  throw { ...stepFailure('INVALID_REQUEST_ARGS', message), issueText };
 }
 
 function checkedArgs(
   request: CheckedRequest,
   { requestId, args, cause, kind }: RequestCall,
+  options: CheckedAppOptions,
 ): JsonObject {
   const refusal = (kind === 'load' ? refusalOfLoad : refusalOfStep)(request, cause);
   if (refusal !== undefined) {
     throw stepFailure('REQUEST_NOT_ALLOWED', refusal);
   }
   // The host gets its own copy, so it can change the object.
-  const copy = copyOrReasons(
-    args,
-    `The object with the args of the request ${quoteText(requestId)}`,
-  );
-  if (!copy.ok) {
-    throw stepFailure('INVALID_REQUEST_ARGS', messageOfNoJson(copy.faults, args, request.args));
-  }
-  const ownArgs = copy.value as JsonObject;
+  const ownArgs = copyOfArgs(requestId, args, options);
   const faults = wrongArgsOf(ownArgs, request.args);
   if (faults.length > 0) {
     throw stepFailure(
@@ -88,9 +102,14 @@ function copyOfAnswer(requestId: string, answer: unknown): JsonValue | undefined
   if (answer === undefined) {
     return undefined;
   }
-  const copy = copyOrReasons(answer, `The answer of the request ${quoteText(requestId)}`);
-  if (copy.ok) {
-    return copy.value;
+  try {
+    const copy = jsonCopyOf(answer, 'leaveOut');
+    if (copy.ok) {
+      return copy.value;
+    }
+    writeFaults(copy.faults, `The answer of the request ${quoteText(requestId)}`);
+  } catch (cause) {
+    console.error(cause);
   }
   throw stepFailure(
     'INVALID_REQUEST_RESULT',
@@ -142,7 +161,7 @@ export function callRequest(core: RuntimeCore, call: RequestCall): RunningCall {
     if (request === undefined) {
       throw stepFailure('REQUEST_NOT_ALLOWED', 'The host has no such request.');
     }
-    const args = checkedArgs(request, call);
+    const args = checkedArgs(request, call, core.options);
     let answer: unknown;
     try {
       const context = { caller: cause.caller, userGesture: isUserGesture(cause), signal };

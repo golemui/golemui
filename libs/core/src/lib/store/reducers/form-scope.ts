@@ -15,6 +15,7 @@ import { type State } from '../model.js';
  *   the scope value `$n`, which is `state.meta[n]` when `state.meta` has `n` as an own key, and
  *   `undefined` otherwise. The function does not check the names, and a name never replaces a
  *   scope value of core such as `$fn`.
+ * @param writesNoValues - True gives a `$log` that writes nothing to the console.
  * @returns A new scope. A row of a repeater adds its `$item` and `$index` to it.
  *
  * @example
@@ -30,13 +31,14 @@ export function formExpressionScope(
   { $formIsInvalid, $errors }: ValidationVariables,
   functions: ExpressionFunctions,
   metaScopeRoots: readonly string[] = [],
+  writesNoValues = false,
 ): ExpressionScope {
   const coreValues: ExpressionScope = {
     $form: state.data,
     $meta: state.meta,
     $errors,
     $formIsInvalid,
-    $log: Debug.log,
+    $log: writesNoValues ? Debug.pass : Debug.log,
     // Outside a repeater row the two names of a row have no value.
     $item: undefined,
     $index: undefined,

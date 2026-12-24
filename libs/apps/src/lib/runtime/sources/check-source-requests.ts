@@ -1,7 +1,7 @@
 import { MOST_REPORTED_ISSUES } from '../../decode/decoders.js';
-import { quoteText } from '../../decode/describe-value.js';
+import { isPlainObject, quoteText } from '../../decode/describe-value.js';
 import { childPointer } from '../../decode/json-pointer.js';
-import type { AppDocument } from '../../format/app-document.js';
+import type { AppDocument, AppSource } from '../../format/app-document.js';
 import type { AppRuntimeIssue } from '../app-runtime-issue.js';
 import type { CheckedRequest } from '../checked-runtime-options.js';
 import { idOfReference } from '../state/app-scope.js';
@@ -23,7 +23,7 @@ function wordsForReadOnly(requests: ReadonlyMap<string, CheckedRequest>): string
  * Finds each source with a request that is not `readOnly`. A source loads with no action of the
  * user, so its request must change nothing.
  *
- * @param document - A document that the validator accepted.
+ * @param document - The sources of a document. Each one has a request that the host has.
  * @param requests - The requests of the host.
  * @returns One issue for each such source, or the first 100 and the issue `TOO_MANY_ISSUES` with
  * their number. The place is the key `request` of the source.
@@ -32,7 +32,7 @@ function wordsForReadOnly(requests: ReadonlyMap<string, CheckedRequest>): string
  * // [{ code: 'REQUEST_NOT_READ_ONLY', path: '/sources/orders/request', ... }]
  */
 export function issuesOfSourceRequests(
-  { sources = {} }: AppDocument,
+  { sources = {} }: Pick<AppDocument, 'sources'>,
   requests: ReadonlyMap<string, CheckedRequest>,
 ): AppRuntimeIssue[] {
   const wrong = Object.entries(sources).filter(
@@ -64,4 +64,38 @@ export function issuesOfSourceRequests(
       path: '',
     },
   ];
+}
+
+/**
+ * Adds these issues to the ones of a document that the validator refused, so that its author can
+ * correct all of them in one round.
+ *
+ * @param issues - The issues of the validator.
+ * @param input - The document as the host gave it. It can have any fault.
+ * @param requests - The requests of the host.
+ * @returns The errors, then the warnings. When the two lists have more than 100 issues together, it
+ * is only the list of the validator.
+ */
+export function withIssuesOfSourceRequests(
+  issues: readonly AppRuntimeIssue[],
+  input: unknown,
+  requests: ReadonlyMap<string, CheckedRequest>,
+): readonly AppRuntimeIssue[] {
+  const written = isPlainObject(input) && isPlainObject(input['sources']) ? input['sources'] : {};
+  // The validator reports each other fault of a source, also a request that the host does not have.
+  const sources = Object.entries(written).filter((entry): entry is [string, AppSource] => {
+    const request = isPlainObject(entry[1]) ? entry[1]['request'] : undefined;
+    return (
+      typeof request === 'string' &&
+      request.startsWith('requests.') &&
+      requests.has(idOfReference(request))
+    );
+  });
+  const more = issuesOfSourceRequests({ sources: Object.fromEntries(sources) }, requests);
+  const isFull =
+    issues.length + more.length > MOST_REPORTED_ISSUES ||
+    issues.some(({ code }) => code === 'TOO_MANY_ISSUES');
+  const firstWarning = issues.findIndex(({ severity }) => severity === 'warning');
+  const errorCount = firstWarning === -1 ? issues.length : firstWarning;
+  return isFull ? issues : [...issues.slice(0, errorCount), ...more, ...issues.slice(errorCount)];
 }

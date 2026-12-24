@@ -4,6 +4,7 @@ import { type DotPath, type Uid } from '../shared.js';
 // of the expressions into every bundle that reads an error of a widget.
 import { ExpressionRejectedError } from '../utils/check-expression.js';
 import { ComputationTooLargeError } from '../utils/computation-budget.js';
+import { ValueTooLargeError } from '../utils/value-places.js';
 
 /**
  * The error of one widget. A condition, a value or the validator of the widget threw. The form
@@ -26,8 +27,9 @@ export type WidgetError = {
    * a condition that throws, 40 for a `{{ }}` or a param of a translation that throws, 50 for an
    * expression that the form rejects, and 60 for a validator that throws. Another failure of a
    * value, for example a translator that throws, gives 12, or the `code` of the thrown value when
-   * that is a number. Only a form with the store option `limits` has 51, for a computation of the
-   * whole form that needs too much work, and 52, for a value that is too large.
+   * that is a number. With the store option `writesNoValues`, only an error of core gives its own
+   * code. Only a form with the store option `limits` has 51, for a computation of the whole form
+   * that needs too much work, and 52, for a value that is too large.
    */
   code: number;
   /** The code in brackets, then the cause. */
@@ -54,6 +56,27 @@ export type WidgetFailure = Pick<WidgetError, 'code' | 'message' | 'field'>;
 /** The errors of a form without an error. One object, so that it is the same in every state. */
 export const NO_WIDGET_ERRORS: WidgetErrors = Object.freeze({});
 
+/** The end of a message in a form with the store option `writesNoValues`. */
+export const CAUSE_LEFT_OUT =
+  'The text of the error is left out, because it can have a value of the form.';
+
+/** The error of a `{{ }}` or of a param of a translation that threw. */
+export class StringInterpolationError extends Error {
+  readonly code = errorCodes.resolveStringInterpolationError;
+  override name = 'StringInterpolationError';
+
+  /**
+   * @param place - The words with the expression, as the form definition writes it.
+   * @param cause - The text of the error. It can have a value of the form.
+   */
+  constructor(
+    readonly place: string,
+    cause: string,
+  ) {
+    super(`${place}: ${cause}`);
+  }
+}
+
 /**
  * A thrown value with the name of the condition or of the value whose computation threw it. The
  * computation of one widget throws it, and the catch of that widget reads it.
@@ -68,6 +91,7 @@ export class FailedField {
 /**
  * @param thrown - What the evaluation of the conditions of a widget threw.
  * @param previous - The failure of the conditions of that widget in the computation before.
+ * @param writesNoValues - True leaves the values of the form out of the message.
  * @returns The failure, with code 50 for a rejected expression, code 51 for a computation that
  *   passed a limit and code 11 for every other thrown value. `previous` when it has the same
  *   values, so that the widget keeps its object.
@@ -75,10 +99,11 @@ export class FailedField {
 export function failureOfConditions(
   thrown: unknown,
   previous: WidgetFailure | undefined,
+  writesNoValues = false,
 ): WidgetFailure {
   const { field, cause } = fieldAndCauseOf(thrown);
   const code = expressionErrorCodeOf(cause) ?? errorCodes.calculateWidgetFlagsError;
-  const message = `[${code}] ${messageOfThrownValue(cause)}`;
+  const message = `[${code}] ${messageOfCause(cause, field, writesNoValues)}`;
   if (
     previous !== undefined &&
     previous.code === code &&
@@ -92,13 +117,49 @@ export function failureOfConditions(
 
 /**
  * @param thrown - What the computation of the values of a widget threw.
+ * @param writesNoValues - True leaves the values of the form out of the message.
  * @returns The failure, with the `code` of the thrown value when that is a number, and with code
- *   12 for every other thrown value.
+ *   12 for every other thrown value. With `writesNoValues`, an error that is not one of core has
+ *   the code 12 too.
  */
-export function failureOfValues(thrown: unknown): WidgetFailure {
+export function failureOfValues(thrown: unknown, writesNoValues = false): WidgetFailure {
   const { field, cause } = fieldAndCauseOf(thrown);
-  const code = numberCodeOf(cause) ?? errorCodes.calculateWidgetPropsError;
-  return { code, message: `[${code}] ${messageOfThrownValue(cause)}`, field };
+  // The `code` of another error can come from a value of the form too.
+  const hasCode = !writesNoValues || isErrorOfCore(cause);
+  const code = (hasCode ? numberCodeOf(cause) : undefined) ?? errorCodes.calculateWidgetPropsError;
+  return { code, message: `[${code}] ${messageOfCause(cause, field, writesNoValues)}`, field };
+}
+
+/** The message of these errors has only text of core and of the form definition, or a `place`. */
+function isErrorOfCore(cause: unknown): boolean {
+  try {
+    return (
+      cause instanceof StringInterpolationError ||
+      cause instanceof ExpressionRejectedError ||
+      cause instanceof ComputationTooLargeError ||
+      cause instanceof ValueTooLargeError
+    );
+  } catch {
+    // Checking the type can throw for a value from the host, such as a revoked proxy.
+    return false;
+  }
+}
+
+function messageOfCause(
+  cause: unknown,
+  field: string | undefined,
+  writesNoValues: boolean,
+): string {
+  if (!writesNoValues) {
+    return messageOfThrownValue(cause);
+  }
+  if (!isErrorOfCore(cause)) {
+    const place = field === undefined ? 'The computation' : `The computation of "${field}"`;
+    return `${place} failed. ${CAUSE_LEFT_OUT}`;
+  }
+  return cause instanceof StringInterpolationError
+    ? `${cause.place}. ${CAUSE_LEFT_OUT}`
+    : messageOfThrownValue(cause);
 }
 
 /**
@@ -197,7 +258,7 @@ function fieldAndCauseOf(thrown: unknown): { field: string | undefined; cause: u
  * @returns 50 or another code of a rejected expression, 51 for a computation that passed a limit,
  *   and `undefined` for every other value.
  */
-export function expressionErrorCodeOf(cause: unknown): number | undefined {
+function expressionErrorCodeOf(cause: unknown): number | undefined {
   try {
     return cause instanceof ExpressionRejectedError || cause instanceof ComputationTooLargeError
       ? cause.code

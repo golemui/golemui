@@ -354,8 +354,9 @@ export const runPageErrorTests = (host: AppTestHost): void => {
       page.mount({ runtime, ...ownViews }).then((app) => {
         cy.get(`.${OWN_WIDGET_ERROR_VIEW_CLASS}`)
           .should('have.length', 1)
-          .and('contain.text', 'own: total: ')
-          .and('contain.text', TECHNICAL_TEXT);
+          .and('contain.text', "own: total: [40] Failed to evaluate '{{$fn.total()}}'")
+          // A thrown text can have a value of the form.
+          .and('not.contain.text', TECHNICAL_TEXT);
         field('name').type('Ada');
         field('name').then(($input) => {
           const expectSameInput = () => {
@@ -457,7 +458,9 @@ export const runPageErrorTests = (host: AppTestHost): void => {
           'golemui.app.widgetError': htmlText('widget error'),
         },
       });
-      const runtime = page.runtime([nameInput, textOf('total', 'Total: {{ $fn.total() }}')], {
+      // The error of a widget shows its expression, and leaves out the thrown text.
+      const expression = `$fn.total('${htmlText('expression')}')`;
+      const runtime = page.runtime([nameInput, textOf('total', `Total: {{ ${expression} }}`)], {
         localization,
         functions: {
           total: () => {
@@ -471,7 +474,8 @@ export const runPageErrorTests = (host: AppTestHost): void => {
       page.mount({ runtime }).then((app) => {
         cy.get('.gui-app-widget-error p').should('have.text', htmlText('widget error'));
         cy.get('.gui-app-widget-error pre')
-          .should('contain.text', htmlText('thrown'))
+          .should('contain.text', htmlText('expression'))
+          .and('not.contain.text', htmlText('thrown'))
           .then(() => expectNoElement(app));
 
         cy.then(() => runtime.setError({ message: htmlText('host') }));

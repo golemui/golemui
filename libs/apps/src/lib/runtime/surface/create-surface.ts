@@ -11,18 +11,13 @@ import {
   type Action,
   widgetViewModel,
 } from '@golemui/core';
-import {
-  copyOnWriteSet,
-  type FormStoreOptions,
-  get,
-  instancesByUid,
-} from '@golemui/core/internals';
+import { copyOnWriteSet, get, instancesByUid } from '@golemui/core/internals';
 import { quoteText } from '../../decode/describe-value.js';
 import type { JsonObject, JsonValue } from '../../format/json-value.js';
 import { tooManyRowsHealthCode } from '../app-health-codes.js';
 import type { AppRuntimeIssue, AppWidgetError } from '../app-runtime-issue.js';
 import type { AppHealth } from '../app-runtime-view.js';
-import type { CheckedSharedOptions } from '../checked-runtime-options.js';
+import type { CheckedAppOptions, CheckedPageOptions } from '../checked-runtime-options.js';
 import { type CompiledSurface, LOCK_ROOT } from '../compile/compile-surface.js';
 import {
   inputShapeAt,
@@ -31,7 +26,15 @@ import {
   type ValueShape,
   valueShapeAt,
 } from '../compile/surface-shape.js';
+import type { ChangeComputedProp } from '../images/image-props.js';
+import { createRefusedImages } from '../images/refused-images.js';
 import { LOAD_AGAIN_DELAY, MOST_WIDGETS } from '../runtime-limits.js';
+import {
+  hasSecretAt,
+  secretPlacesOf,
+  withoutSecrets,
+  writesRedactedText,
+} from '../secrets/secret-places.js';
 import { hasSameRows, idsOf, isSameValue, rowFinder, rowsOf } from './compare-values.js';
 import { type EnteredTimes, removeRowTimes, removeTimesAt } from './entered-times.js';
 import { createRowFollower, isAtOrAbove } from './followed-rows.js';
@@ -82,7 +85,7 @@ export type SurfaceSetup = {
   readonly formName: string;
   readonly place: IssuePlace;
   readonly compiled: CompiledSurface;
-  readonly options: CheckedSharedOptions;
+  readonly options: CheckedAppOptions | CheckedPageOptions;
   /**
    * The names with no `$` that the expressions read beside the ones of a form. `meta` is always
    * there and cannot be one of them.
@@ -97,8 +100,11 @@ export type SurfaceSetup = {
    * `fill`. Another form does not use it.
    */
   readonly typedText?: JsonObject;
-  /** Changes each computed prop of a widget, see the option of the form store. */
-  readonly changeProp?: FormStoreOptions['changeProp'];
+  /**
+   * Changes each computed prop of a widget. The key is required, because a page with no such
+   * function does not check its images.
+   */
+  readonly changeProp: ChangeComputedProp | undefined;
   report(issue: AppRuntimeIssue): void;
   /** Tells the runtime that something in the form changed. */
   onChange(): void;
@@ -161,7 +167,7 @@ function errorAction({ message = '', code = HOST_CODE }: AppHealth): Action {
  * @returns The open form. Call `close()` when the page or dialog is gone.
  */
 export function createSurface(setup: SurfaceSetup): OpenForm {
-  const { key, id, kind, compiled, options, place, report } = setup;
+  const { key, id, kind, compiled, options, place, report, changeProp } = setup;
   const { shape } = compiled;
   const errorContext: ErrorContext = {
     place,
@@ -204,12 +210,14 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
   let errors: readonly AppWidgetError[] = [];
   let errorsOfCore: State['instances']['errors'] | undefined;
   let activeIssues: ReadonlyMap<string, AppRuntimeIssue> = new Map();
+  const refusedImages = createRefusedImages(options.validation.imageOrigins);
   const loadedWidgets = new Set<string>();
   /** The props that a step changed in each row, for the rows that come later. */
   const propsOfEachRow = new Map<string, Map<string, JsonValue>>();
   let widgetsWithProps: State['instances']['root'];
   /** The values of the inputs that a step made secret. They stay secret after the row is gone. */
   const secretValues = new Set<ValueShape>();
+  const secretPlaces = () => secretPlacesOf(shape.data, secretValues);
   let validatedState: State | undefined;
   let isChanging = false;
   let hasChanged = false;
@@ -265,7 +273,11 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
       missingReadsGiveUndefined: true,
       limits: options.limits,
       injectedIssuesDoNotBlock: true,
-      changeProp: setup.changeProp,
+      writesNoValues: !options.devTools,
+      ...(changeProp && {
+        changeProp: (type, name, value, uid) =>
+          changeProp(type, name, value, uid, refusedImages.note),
+      }),
     },
   );
   const { store } = context;
@@ -854,7 +866,11 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     }
     followFailedLoads();
     setPropsOfNewRows();
-    const issues = issuesOfErrors(widgetErrors(), getState().stoppedAtLimit === true, errorContext);
+    const state = getState();
+    const issues = new Map([
+      ...issuesOfErrors(widgetErrors(), state.stoppedAtLimit === true, errorContext),
+      ...refusedImages.issues(state, errorContext),
+    ]);
     for (const [issueKey, issue] of issues) {
       if (!activeIssues.has(issueKey)) {
         report(issue);
@@ -871,7 +887,11 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     const failingWidgets = new Set(widgetErrors().map(({ uid }) => uid));
     return [...activeIssues].filter(
       ([, { code, uid }]) =>
-        code !== 'COMPUTATION_TOO_LARGE' && uid !== undefined && failingWidgets.has(uid),
+        code !== 'COMPUTATION_TOO_LARGE' &&
+        // The record of the refused images knows also the ones of a widget with an error.
+        code !== 'ORIGIN_NOT_ALLOWED' &&
+        uid !== undefined &&
+        failingWidgets.has(uid),
     );
   }
 
@@ -1077,6 +1097,12 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     rows: followedRows,
     store: { ...store, state$: store.state$.pipe(filter(() => !isSilent)) },
     data,
+    redacted(values) {
+      const places = secretPlaces();
+      return places === undefined ? values : (withoutSecrets(values, places) as JsonObject);
+    },
+    hasSecretAt: (path) => hasSecretAt(secretPlaces(), path),
+    writesRedactedText: (path, value) => writesRedactedText(secretPlaces(), value, path),
     fill: (incoming) => asOneChange(() => fill(incoming)),
     typedText: () => ({
       ...withoutSecretValues(keptText ?? {}, shape, secretValues),

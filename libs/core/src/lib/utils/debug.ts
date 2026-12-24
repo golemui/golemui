@@ -7,4 +7,6 @@ export const Debug = {
     }
     return value;
   },
+  /** The `$log` of a form that writes no value to the console. */
+  pass: <T>(value: T) => value,
 };

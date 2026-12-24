@@ -8,6 +8,7 @@ import { sourcesApp } from './fixtures/sources-app.js';
 import { createRoutes } from './routes/create-routes.js';
 import { createMemoryRouter } from './routes/routers.js';
 import type { AppState, RuntimeCore } from './runtime-core.js';
+import { WHERE_CAUSE_IS } from './secrets/cause-of-expression.js';
 import { createSources } from './sources/create-sources.js';
 import type { Surface } from './surface/surface.js';
 import { fakeTranslator } from './testing/fake-translator.js';
@@ -408,18 +409,25 @@ describe('createAppRuntime', () => {
       expect(onTitle.mock.calls).toEqual([['title in en'], ['title in es']]);
     });
 
-    it('gives an issue with a code for a value that has no text', () => {
-      const { issues, runtime } = runApp(
-        oneApp([input('name')], {
-          page: { title: '{{ $app.record }}' },
-          app: { record: { toString: 'x' } },
-        }),
-      );
+    it.each([
+      { devTools: true, lines: 1 },
+      { devTools: false, lines: 0 },
+    ])(
+      'gives an issue with a code for a value that has no text, with devTools $devTools',
+      ({ devTools, lines }) => {
+        const { issues, runtime } = runApp(
+          oneApp([input('name')], {
+            page: { title: '{{ $app.record }}' },
+            app: { record: { toString: 'x' } },
+          }),
+          { options: { devTools } },
+        );
 
-      expect(runtime.view.documentTitle()).toBeUndefined();
-      expect(issues).toMatchObject([{ code: 'WIDGET_ERROR', path: '/pages/home/title' }]);
-      expect(console.error).toHaveBeenCalledTimes(1);
-    });
+        expect(runtime.view.documentTitle()).toBeUndefined();
+        expect(issues).toMatchObject([{ code: 'WIDGET_ERROR', path: '/pages/home/title' }]);
+        expect(console.error).toHaveBeenCalledTimes(lines);
+      },
+    );
 
     it('names a title that is too large by its code', () => {
       const { issues } = runApp(titled('{{ $app.count }}'.repeat(20)), {
@@ -441,7 +449,7 @@ describe('createAppRuntime', () => {
         {
           code: 'WIDGET_ERROR',
           severity: 'error',
-          message: 'The title of the page "home" cannot be computed. The cause is in the console.',
+          message: `The title of the page "home" cannot be computed. ${WHERE_CAUSE_IS}`,
           path: '/pages/home/title',
           page: 'pages.home',
         },
@@ -723,11 +731,49 @@ describe('createAppRuntime', () => {
               starts.push({ surface: surface.id, id, event, cause }),
             startFromSubmit: (surface: Surface, id, cause) =>
               starts.push({ surface: surface.id, id, cause }),
+            noteUserAction: () => undefined,
           }),
         },
       });
       return { ...app, starts };
     }
+
+    it('tells the handlers about each action of the user that starts no handler', () => {
+      const noteUserAction = vi.fn();
+      const document = { ...handlersApp(), dialogs: { ask: { body: [] } } };
+      const { core, runtime, page } = runApp(document, {
+        requests: { 'orders.save': {}, 'prices.get': {}, 'customers.open': {} },
+        parts: {
+          handlers: () => ({
+            startFromEvent: () => undefined,
+            startFromSubmit: () => undefined,
+            noteUserAction,
+          }),
+        },
+      });
+      const { view } = runtime;
+
+      // A component can also call these after the app itself closed the dialog or the question.
+      view.closeDialog();
+      view.answerLeave('stay');
+      expect(noteUserAction).not.toHaveBeenCalled();
+
+      core.update((state) => ({
+        ...state,
+        dialog: { key: 'ask', id: 'ask', context: {}, opener: page.view() },
+        leaveQuestion: { page: 'home' },
+      }));
+      view.closeDialog();
+      expect(noteUserAction).toHaveBeenCalledTimes(1);
+      view.answerLeave('stay');
+      expect(noteUserAction).toHaveBeenCalledTimes(2);
+      view.openAddress('/');
+      expect(noteUserAction).toHaveBeenCalledTimes(3);
+
+      runtime.dispose();
+      expect(view.openAddress('/')).toBe(false);
+      expect(noteUserAction).toHaveBeenCalledTimes(3);
+    });
 
     it('starts its handler with the event and the cause', () => {
       const { page, runtime, starts, events } = appWithStarts();
@@ -1153,6 +1199,24 @@ describe('createAppRuntime', () => {
 
     expect(create).toThrow(AppDocumentError);
     expect(create).toThrow(issue.message);
+  });
+
+  it('gives the faults of the document and of its source requests together', () => {
+    const document = {
+      ...oneApp([{ ...input('name'), type: 'nothing' }]),
+      sources: { orders: { request: 'requests.save' }, other: { request: 'requests.nothing' } },
+    };
+    let issues: readonly { code: string; path?: string }[] = [];
+    try {
+      runApp(document, { requests: { save: {} } });
+    } catch (error) {
+      issues = (error as AppDocumentError).issues;
+    }
+
+    const places = issues.map(({ code, path }) => `${code} ${path}`);
+    expect(places).toContain('REQUEST_NOT_READ_ONLY /sources/orders/request');
+    expect(places.filter((place) => place.includes('/body/0'))).toHaveLength(1);
+    expect(places.filter((place) => place.includes('/sources/other'))).toHaveLength(1);
   });
 
   it('gives an issue for a callback that throws, and goes on', () => {

@@ -115,8 +115,30 @@ describe('the option changeProp', () => {
       { id: 4 },
     );
 
-    expect(changeProp).toHaveBeenLastCalledWith('link', 'href', '/4');
+    expect(changeProp).toHaveBeenLastCalledWith('link', 'href', '/4', 'target');
     expect(changeProp.mock.calls.some(([, name]) => name !== 'href')).toBe(false);
+  });
+
+  it('gets the uid of a widget in a row with the index of the row', () => {
+    const changeProp = vi.fn<ChangeProp>((_widgetType, _propName, value) => value);
+    const template = {
+      uid: 'row',
+      kind: 'layout',
+      type: 'flex',
+      children: [link('photo', { props: { href: '/{{ $item.id }}' } })],
+    };
+
+    startForm(
+      changeProp,
+      {
+        form: [{ uid: 'rows', kind: 'input', type: 'repeater', path: 'rows', props: { template } }],
+      },
+      { rows: [{ id: 1 }, { id: 2 }] },
+    );
+
+    const linkCalls = changeProp.mock.calls.filter(([widgetType]) => widgetType === 'link');
+    expect(linkCalls).toContainEqual(['link', 'href', '/1', 'photo[0]']);
+    expect(linkCalls).toContainEqual(['link', 'href', '/2', 'photo[1]']);
   });
 
   it('keeps the object of a widget while the changed value is equal', () => {

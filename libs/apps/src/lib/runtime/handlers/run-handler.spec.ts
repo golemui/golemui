@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppRuntimeIssueCode } from '../app-runtime-issue.js';
 import { MOST_ROUNDS } from '../runtime-limits.js';
+import { WHERE_CAUSE_IS } from '../secrets/cause-of-expression.js';
 import type { Surface } from '../surface/surface.js';
 import { lateAnswer, refusal } from '../testing/run-app.js';
 import { button, input, type Json, repeater, text } from '../testing/widgets.js';
@@ -455,40 +456,59 @@ describe('a run of a handler', () => {
         [
           'STEP_FAILED',
           '/handlers/when/0',
-          'The step "toast" of the handler "when" failed. The cause is in the console.',
+          `The step "toast" of the handler "when" failed. An expression of the app throws. ${WHERE_CAUSE_IS}`,
         ],
         [
           'VALUE_TOO_LARGE',
           '/handlers/large/0',
-          'The step "toast" of the handler "large" failed. A computed value is too large.',
+          `The step "toast" of the handler "large" failed. A computed value is too large. ${WHERE_CAUSE_IS}`,
         ],
       ]);
       expect(texts()).toContain('{"message":"An expression of the app throws."}');
+      // The `onError` handles this failure, so no issue names the wrong expression.
+      expect(consoleError.mock.calls).toEqual([
+        [
+          'The step "toast" of the handler "value" failed at /handlers/value/0. ' +
+            `An expression of the app throws. ${WHERE_CAUSE_IS}`,
+        ],
+      ]);
     });
 
     it.each([new Error('Ada'), 'Ada', null])(
-      'writes %s, which no part made, into the console',
+      'writes %s, which no part made, into the console only with `devTools`',
       async (fault) => {
-        const { page, runtime, issues, texts } = runHandlers(
-          stepsApp([request({ onError: [show('$error'), request()] })]),
-          {
-            requests: { call: {} },
-            parts: {
-              sources: (core) => ({
-                ...hostRequests(core),
-                request: () => Promise.reject(fault),
-              }),
+        for (const devTools of [false, true]) {
+          const { page, runtime, issues, texts } = runHandlers(
+            stepsApp([request({ onError: [show('$error'), request()] })]),
+            {
+              requests: { call: {} },
+              options: { devTools },
+              parts: {
+                sources: (core) => ({
+                  ...hostRequests(core),
+                  request: () => Promise.reject(fault),
+                }),
+              },
             },
-          },
-        );
+          );
 
-        page.send('go', 'click');
-        await runtime.idle();
+          page.send('go', 'click');
+          await runtime.idle();
 
-        expect(texts()[0]).toBe('{"message":"The step failed."}');
-        expect(consoleError).toHaveBeenCalledWith(fault);
-        expect(JSON.stringify(issues)).not.toContain('Ada');
-        expect(issues).toHaveLength(1);
+          expect(texts()[0]).toBe('{"message":"The step failed."}');
+          const handled = [
+            'The step "request" with the request "call" of the handler "go" failed at ' +
+              `/handlers/go/0. ${WHERE_CAUSE_IS}`,
+          ];
+          expect(consoleError.mock.calls).toEqual(
+            devTools ? [[fault], handled, [fault]] : [handled],
+          );
+          consoleError.mockClear();
+          expect(JSON.stringify(issues)).not.toContain('Ada');
+          expect(issues.map(({ message }) => message)).toEqual([
+            `The step "request" with the request "call" of the handler "go" failed. ${WHERE_CAUSE_IS}`,
+          ]);
+        }
       },
     );
 
@@ -508,6 +528,43 @@ describe('a run of a handler', () => {
 
       expect(issues).toHaveLength(1);
       expect(issues[0]).not.toHaveProperty('path');
+    });
+
+    it('writes no place for a handled step after the handler changed', async () => {
+      const late = lateAnswer();
+      const steps = [request(), toast('{{ $fn.fail() }}', { onError: [] })];
+      const { page, core, runtime } = runHandlers(stepsApp(steps), {
+        answers: { call: [late.answer] },
+        options: { functions: { fail } },
+      });
+
+      page.send('go', 'click');
+      core.update((state) => ({
+        ...state,
+        document: { ...state.document, handlers: { go: [toast('new')] } },
+      }));
+      late.give(null);
+      await runtime.idle();
+
+      expect(consoleError.mock.calls).toEqual([
+        [
+          'The step "toast" of the handler "go" failed. An expression of the app throws. ' +
+            WHERE_CAUSE_IS,
+        ],
+      ]);
+    });
+
+    it('writes nothing about a request that the host refused and the app handled', async () => {
+      const { page, runtime, issues } = runHandlers(stepsApp([request({ onError: [] })]), {
+        answers: { call: [refusal({ message: 'No' })] },
+        parts: { sources: hostRequests },
+      });
+
+      page.send('go', 'click');
+      await runtime.idle();
+
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(issues).toEqual([]);
     });
   });
 

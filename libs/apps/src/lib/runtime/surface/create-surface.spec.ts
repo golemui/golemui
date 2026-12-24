@@ -701,6 +701,56 @@ describe('an open page', () => {
     });
   });
 
+  it('gives one issue with no widget for states that need too much work together', () => {
+    const state = '$form.sizes.filter(a => a < 0).length > 0';
+    const { surface, issues } = openSurface([input('sizes')], {
+      data: { sizes: [] },
+      states: Object.fromEntries(
+        Array.from({ length: 20 }, (_item, index) => [`s${index}`, state]),
+      ),
+      options: { limits: { steps: 10_000 } },
+    });
+    surface.settle();
+    expect(issues).toEqual([]);
+
+    surface.setData({ sizes: Array.from({ length: 1_000 }, (_item, index) => index) });
+    surface.settle();
+    surface.settle();
+
+    expect(issues).toEqual([
+      {
+        code: 'COMPUTATION_TOO_LARGE',
+        severity: 'error',
+        message: 'The expressions of the page "page" need too much work.',
+        path: '/pages/page',
+        page: 'pages.page',
+      },
+    ]);
+  });
+
+  it('gives a second issue for too much work after its widget had another error', () => {
+    const fail = () => {
+      throw new Error('no');
+    };
+    const value = '{{ $form.isBroken ? $fn.fail() : $form.sizes.filter(a => a < 0).length }}';
+    const { surface, issues } = openSurface([input('sizes'), input('isBroken'), text('a', value)], {
+      data: { sizes: [] },
+      options: { functions: { fail }, limits: { steps: 1_000 } },
+    });
+    const sizes = Array.from({ length: 1_000 }, (_item, index) => index);
+
+    for (const isBroken of [false, true, false]) {
+      surface.setData({ sizes, isBroken });
+      surface.settle();
+    }
+
+    expect(issues.map(({ code, uid }) => [code, uid])).toEqual([
+      ['COMPUTATION_TOO_LARGE', 'a'],
+      ['WIDGET_ERROR', 'a'],
+      ['COMPUTATION_TOO_LARGE', 'a'],
+    ]);
+  });
+
   it('sends nothing after it is closed', () => {
     const { surface } = openSurface([input('name')], { data: { name: 'Ada' } });
     expect(surface.validate()).toBe(true);

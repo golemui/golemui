@@ -29,13 +29,15 @@ type RulesOfCall = {
   images: ImageRules | undefined;
 };
 
-type Search = {
+/** What the search for the shapes of a value reads. */
+export type ShapeSearch = {
   namedShapes: NamedShapes;
   fitsShape: FitsShape;
   /** `true` when no other rule reports a value that fits no branch of a union. */
   readsAllBranches: boolean;
-  visit: (address: string, pointer: string) => void;
 };
+
+type Search = ShapeSearch & { visit: (address: string, pointer: string) => void };
 
 /** What a shape says with the shapes inside it, and without the shapes behind each `$ref`. */
 type OwnMarks = { marksImage: boolean; readNames: string[] };
@@ -114,11 +116,16 @@ export function imageShapesOf(catalog: AppCatalog): ReadonlySet<AppPropShape> {
 /**
  * Adds the shapes behind each `$ref`, and each branch of a union that the value fits. Another
  * branch says nothing about the value. When the value fits none, the function can add them all.
+ *
+ * @param value - The value.
+ * @param shapes - The shapes of the place of the value.
+ * @param search - The named shapes of the catalog entry, and how to read a union.
+ * @returns The shapes and the added ones, each one time.
  */
-function allShapesOfValue(
+export function allShapesOfValue(
   value: unknown,
   shapes: readonly AppPropShape[],
-  { namedShapes, fitsShape, readsAllBranches }: Search,
+  { namedShapes, fitsShape, readsAllBranches }: ShapeSearch,
 ): AppPropShape[] {
   const allShapes = new Set(shapes);
   // The loop also reads the shapes that it adds.
@@ -136,8 +143,14 @@ function allShapesOfValue(
   return [...allShapes];
 }
 
-/** The shapes that a list of shapes gives to the value of one key. */
-function shapesOfKey(key: string, shapes: readonly AppPropShape[]): AppPropShape[] {
+/**
+ * Lists the shapes that the shapes of an object give to the value of one key.
+ *
+ * @param key - The key.
+ * @param shapes - The shapes of the object, as `allShapesOfValue` gives them.
+ * @returns The shape of the key in each of them. It is empty when no shape says something.
+ */
+export function shapesOfKey(key: string, shapes: readonly AppPropShape[]): AppPropShape[] {
   return shapes.flatMap(({ properties = {}, additionalProperties }) => {
     const shape = Object.hasOwn(properties, key) ? properties[key] : additionalProperties;
     return typeof shape === 'object' ? [shape] : [];
@@ -193,7 +206,13 @@ function visitAddresses(
   }
 }
 
-function allowedOriginsSentence(allowedOrigins: ReadonlySet<string>): string {
+/**
+ * Gives the sentences of a message about the images that pass.
+ *
+ * @param allowedOrigins - The origins that the host allows.
+ * @returns The text. It starts with a space.
+ */
+export function allowedOriginsSentence(allowedOrigins: ReadonlySet<string>): string {
   return allowedOrigins.size === 0
     ? ` The host allows no origin.${ALSO_ALLOWED}.`
     : ` Allowed origins: ${[...allowedOrigins].join(', ')}.${ALSO_ALLOWED} too.`;

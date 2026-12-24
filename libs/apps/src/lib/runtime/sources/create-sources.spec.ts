@@ -7,6 +7,7 @@ import { routesApp } from '../fixtures/routes-app.js';
 import { sourcesApp } from '../fixtures/sources-app.js';
 import type { Cause, RuntimeCore, SourceState, StepFailure } from '../runtime-core.js';
 import { MOST_ROUNDS, MOST_WIDGETS } from '../runtime-limits.js';
+import { WHERE_CAUSE_IS, WHERE_PLACES_ARE } from '../secrets/cause-of-expression.js';
 import {
   lateAnswer,
   refusal,
@@ -521,15 +522,13 @@ describe('createSources', () => {
       expect(tooLarge.issues.map(({ code }) => code)).toEqual(['VALUE_TOO_LARGE']);
       expect(recordOf(noJson, 'orders')).toEqual({
         status: 'error',
-        error: {
-          message:
-            'The args are no JSON: "count" has the number NaN. ' +
-            'The complete places are in the console.',
-        },
+        error: { message: 'The args are no JSON: "count" has the number NaN.' },
       });
-      expect(console.error).toHaveBeenCalledWith(
-        'The object with the args of the request "orders.list" is no JSON:\n- /count: the number NaN',
-      );
+      expect(noJson.issues.map(({ message }) => message)).toEqual([
+        'The source "orders" did not load with the request "orders.list". The args are no JSON: ' +
+          `"count" has the number NaN. ${WHERE_PLACES_ARE}`,
+      ]);
+      expect(console.error).not.toHaveBeenCalled();
     });
 
     it('have the reason of now when they fail again with the same code', async () => {
@@ -575,8 +574,10 @@ describe('createSources', () => {
       expect(app.issues).toHaveLength(1);
       expect(app.issues[0]).toMatchObject({
         code: 'INVALID_REQUEST_ARGS',
-        message: expect.stringMatching(/The args cannot be computed\.$/),
+        message: expect.stringContaining(`The args cannot be computed. ${WHERE_CAUSE_IS}`),
       });
+      expect(recordOf(app, 'orders')?.error).toEqual({ message: 'The args cannot be computed.' });
+      expect(console.error).not.toHaveBeenCalled();
 
       setApp(app.core, { filter: 'all' });
       await app.runtime.idle();
@@ -632,8 +633,9 @@ describe('createSources', () => {
           severity: 'error',
           message:
             `The source "source${loadedCount}" did not load with the request "orders.list". An ` +
-            'expression needs too much work. The args of all sources that the app computes together ' +
-            'share one limit, so each later source can have the same error, with no issue of its own.',
+            `expression needs too much work. ${WHERE_CAUSE_IS} The args of all sources that the app ` +
+            'computes together share one limit, so each later source can have the same error, with ' +
+            'no issue of its own.',
           path: `/sources/source${loadedCount}`,
         },
       ]);

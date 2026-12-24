@@ -9,6 +9,7 @@ import {
 import { type FormWidget, type InputWidget, isInputWidget } from '../../form-widget.js';
 import { type I18nTranslator } from '../../i18n.js';
 import { withValidatorErrors } from '../../instances/errors-of-tree.js';
+import { CAUSE_LEFT_OUT } from '../../instances/widget-error.js';
 import { validatorsOfInput } from '../../instances/validators-of-input.js';
 import { forEachInstance } from '../../instances/widget-instance.js';
 import { type DotPath, type ValidationStatus } from '../../shared.js';
@@ -18,7 +19,8 @@ import { type DerivedWidget, type State } from '../model.js';
 
 /**
  * The validation message of an input whose validator threw. The user sees it at the field. The
- * cause is in the error of the widget and in the console, not in this text.
+ * cause is in the error of the widget and in the console, not in this text. With `writesNoValues`,
+ * the form writes the cause nowhere.
  */
 export const VALIDATOR_FAILED_MESSAGE = 'This field cannot be validated';
 
@@ -33,10 +35,25 @@ export const VALIDATOR_FAILED_MESSAGE = 'This field cannot be validated';
  *
  * @param validators - The factory that makes a schema from a widget validator.
  * @param localization - The translator of the validation messages.
+ * @param writesNoValues - True leaves the text of what a validator throws out of the console and
+ *   out of the error of the widget, because it can have a value of the form.
  * @returns A function from the state to the state after validation.
  */
-export const validateAll = (validators: ValidatorFn<any>, localization: I18nTranslator) => {
+export const validateAll = (
+  validators: ValidatorFn<any>,
+  localization: I18nTranslator,
+  writesNoValues = false,
+) => {
   const loggedRejections = new Map<DotPath, { message?: string }>();
+  const messageOf = (thrown: unknown) =>
+    // Core itself writes the text for a schema that gives a Promise. It has no value of the form.
+    writesNoValues && schemaSettlementOf(thrown) === undefined
+      ? CAUSE_LEFT_OUT
+      : messageOfThrownValue(thrown);
+  const writeCause = (text: string, thrown: unknown) =>
+    writesNoValues
+      ? console.error(`[GolemUI] ${text} ${messageOf(thrown)}`)
+      : console.error(`[GolemUI] ${text}`, thrown);
   return (state: State): State => {
     const validations: State['validations'] = {};
     const validatorErrors: State['validatorErrors'] = {};
@@ -61,7 +78,7 @@ export const validateAll = (validators: ValidatorFn<any>, localization: I18nTran
           if (hasEarlierFailure) {
             continue;
           }
-          const cause = messageOfThrownValue(thrown);
+          const cause = messageOf(thrown);
           failedPaths.add(path);
           validatorErrors[path] = cause;
           status = [VALIDATOR_FAILED_MESSAGE];
@@ -69,7 +86,7 @@ export const validateAll = (validators: ValidatorFn<any>, localization: I18nTran
           // An error that stays is written one time, not at each validation.
           const sameCause = causeBeforeOf(state, path) === cause;
           if (!sameCause) {
-            console.error(`[GolemUI] The validator of input "${path}" failed:`, thrown);
+            writeCause(`The validator of input "${path}" failed:`, thrown);
           }
           const settlement = schemaSettlementOf(thrown);
           if (settlement !== undefined) {
@@ -79,13 +96,13 @@ export const validateAll = (validators: ValidatorFn<any>, localization: I18nTran
               if (!result.rejected) {
                 return;
               }
-              const message = messageOfThrownValue(result.reason);
+              const message = messageOf(result.reason);
               if (episode.message === message) {
                 return;
               }
               episode.message = message;
-              console.error(
-                `[GolemUI] The validator of input "${path}" gave a Promise that was rejected:`,
+              writeCause(
+                `The validator of input "${path}" gave a Promise that was rejected:`,
                 result.reason,
               );
             });

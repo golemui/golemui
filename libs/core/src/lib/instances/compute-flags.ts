@@ -20,6 +20,7 @@ const HIDDEN_BY_A_WIDGET_ABOVE: WidgetFlags = Object.freeze({ hidden: true });
 type FlagsContext = {
   data: Record<string, any>;
   activeStates: ReadonlySet<string>;
+  writesNoValues: boolean;
 };
 
 /**
@@ -37,6 +38,7 @@ type FlagsContext = {
  * @param data - The form data. A row reads its `$item` from it.
  * @param scope - The values that a condition reads outside a repeater row, for example `$form`.
  * @param activeStates - The names of the states that are active now.
+ * @param writesNoValues - True leaves the values of the form out of the message of an error.
  * @returns The tree with the flags. An instance whose flags have the same values, and that has
  *   no changed instance below it, is the previous object. So a computation that changes no flag
  *   returns `tree` itself.
@@ -54,11 +56,16 @@ export function computeWidgetFlags(
   data: Record<string, any>,
   scope: ExpressionScope,
   activeStates: ReadonlySet<string>,
+  writesNoValues = false,
 ): WidgetInstanceTree {
   if (tree.root === undefined || compiledRoot === undefined) {
     return tree;
   }
-  const root = withFlags(tree.root, compiledRoot, scope, false, { data, activeStates });
+  const root = withFlags(tree.root, compiledRoot, scope, false, {
+    data,
+    activeStates,
+    writesNoValues,
+  });
   return root === tree.root ? tree : { root, errors: tree.errors };
 }
 
@@ -84,7 +91,7 @@ function withFlags(
       ownFlags = flagsOfConditions(widget.conditions, scope, context.activeStates, instance.flags);
     } catch (thrown) {
       ownFlags = instance.ownFlags;
-      flagsError = failureOfConditions(thrown, instance.flagsError);
+      flagsError = failureOfConditions(thrown, instance.flagsError, context.writesNoValues);
     }
     flags = ownFlags;
   }

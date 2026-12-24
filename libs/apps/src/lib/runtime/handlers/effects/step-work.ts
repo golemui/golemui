@@ -14,7 +14,8 @@ export type StepWork = {
    * Computes a value of the step with the values of this moment.
    *
    * @param value - The value as the document has it.
-   * @param data - The value of `$event.data`. The default is the data of the event.
+   * @param data - The value of `$event.data`. The default is the data of the event with no secret
+   * value.
    */
   compute(value: TemplateValue, data?: JsonObject): unknown;
   /** Waits for an answer. `idle()` does not wait for it while `isWaiting()` is `true`. */

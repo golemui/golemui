@@ -1,5 +1,5 @@
 import { isPlainObject } from '../../../decode/describe-value.js';
-import { jsonOf, stepFailed } from '../step-failure.js';
+import { jsonOf, redactedTextFailed, stepFailed } from '../step-failure.js';
 import { DONE, type Effect, PAGE_GONE, ROW_GONE } from './step-work.js';
 
 type Messages = { [path: string]: string | readonly string[] | null };
@@ -38,13 +38,20 @@ export const validate: Effect<'validate'> = (_step, { place }) => {
   return { endsRun: !form.validate() };
 };
 
-/** Writes a value into the form, as if the user typed it. */
+/**
+ * Writes a value into the form, as if the user typed it. It fails for a value that was copied from
+ * `$event.data` with the place of a secret value in it.
+ */
 export const formData: Effect<'formData'> = ({ path, value }, { place, compute }) => {
   const form = place.form();
   if (form === undefined) {
     return { skipped: PAGE_GONE };
   }
-  place.write(form, path, jsonOf(compute(value)));
+  const newValue = jsonOf(compute(value));
+  if (form.writesRedactedText(path, newValue)) {
+    throw redactedTextFailed();
+  }
+  place.write(form, path, newValue);
   return DONE;
 };
 
@@ -54,7 +61,7 @@ export const formErrors: Effect<'formErrors'> = ({ issues }, { start, place, com
   if (form === undefined || place.hasOtherRecord()) {
     return { skipped: PAGE_GONE };
   }
-  form.setErrors(messagesOf(compute(issues)), start.event.data, place.written());
+  form.setErrors(messagesOf(compute(issues)), start.data, place.written());
   return DONE;
 };
 

@@ -604,6 +604,14 @@ describe('createPageRuntime', () => {
       },
     );
 
+    it.each([undefined, null])('reads the value %s as no message for the input', async (value) => {
+      const { form, issues } = await rejectWith({ fields: { email: 'Taken', name: value } });
+
+      expect(form.messages('email')).toEqual(['Taken']);
+      expect(form.messages('name')).toEqual([]);
+      expect(issues).toEqual([]);
+    });
+
     it('is a failed request when no value of `fields` is a text', async () => {
       const { form, issues } = await rejectWith({ fields: { email: '', name: ' ' } });
 

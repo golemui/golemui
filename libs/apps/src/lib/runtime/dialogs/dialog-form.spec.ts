@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tooManyRowsHealthCode } from '../app-health-codes.js';
 import { dialogsApp } from '../fixtures/dialogs-app.js';
 import { MOST_WIDGETS } from '../runtime-limits.js';
+import { WHERE_CAUSE_IS } from '../secrets/cause-of-expression.js';
 import { runApp } from '../testing/run-app.js';
 import { input, type Json, repeater, text } from '../testing/widgets.js';
 import { open, promisesDone } from './dialogs.spec.utils.js';
@@ -42,8 +43,7 @@ describe('the title of a dialog', () => {
       {
         code: 'WIDGET_ERROR',
         severity: 'error',
-        message:
-          'The title of the dialog "rename" cannot be computed. The cause is in the console.',
+        message: `The title of the dialog "rename" cannot be computed. ${WHERE_CAUSE_IS}`,
         path: '/dialogs/rename/title',
         dialog: 'dialogs.rename',
       },

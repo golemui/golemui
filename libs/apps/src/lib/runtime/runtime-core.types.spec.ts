@@ -226,6 +226,7 @@ const handlers: PartFactories['handlers'] = (core) => {
   return {
     startFromEvent: start,
     startFromSubmit: (surface, id, cause) => start(surface, id, { data: surface.data() }, cause),
+    noteUserAction: () => undefined,
   };
 };
 

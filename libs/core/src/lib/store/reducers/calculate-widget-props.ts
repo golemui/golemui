@@ -97,7 +97,7 @@ function computeIntoState(
   functions: ExpressionFunctions,
   expressionPolicy: ExpressionPolicy,
   metaScopeRoots: readonly string[],
-  { missingReadsGiveUndefined, maxValuePlaces, changeProp }: ComputeOptions,
+  { missingReadsGiveUndefined, maxValuePlaces, changeProp, writesNoValues }: ComputeOptions,
   onlyComputedWidgets: boolean,
 ): State {
   try {
@@ -120,6 +120,7 @@ function computeIntoState(
         { $formIsInvalid, $errors: expressionScopeErrors },
         functions,
         metaScopeRoots,
+        writesNoValues,
       ),
       {
         data: state.data,
@@ -131,6 +132,7 @@ function computeIntoState(
         missingReadsGiveUndefined,
         maxValuePlaces,
         changeProp,
+        writesNoValues,
         // Not `state.lang`: a host function and a translation give the language of the
         // translator, also when the form got no language change for it.
         lang: localization.lang,
@@ -146,7 +148,7 @@ function computeIntoState(
     // of before, where that widget has no computed widget, so it must hold no results.
     forgetResultsOfWidgetsNotComputed(state.instances);
     // The same code and message as for an error of one widget.
-    const { code, message } = failureOfValues(err);
+    const { code, message } = failureOfValues(err, writesNoValues);
     return { ...state, formHealth: { status: 'errored', message, code } };
   }
 }

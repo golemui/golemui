@@ -122,7 +122,6 @@ describe('messageOfNoJson', () => {
     return messageOfNoJson(copy.ok ? [] : copy.faults, args as JsonObject, schema);
   }
 
-  const PLACES = 'The complete places are in the console.';
   const customer = {
     type: 'object',
     properties: { 'a/b': {}, rows: { type: 'array', items: { properties: { photo: {} } } } },
@@ -138,7 +137,7 @@ describe('messageOfNoJson', () => {
     expect(messageOf({ size: Number.NaN, customer: { rows } }, schema)).toBe(
       'The args are no JSON: "size" has the number NaN, ' +
         `"customer" has an object of the class "${name}" at "/rows/1/photo". ` +
-        `${PLACES} A widget with a file must upload it, and its value must be the address or the ` +
+        'A widget with a file must upload it, and its value must be the address or the ' +
         'id of the file.',
     );
   });
@@ -147,11 +146,11 @@ describe('messageOfNoJson', () => {
     const at = new Map();
 
     expect(messageOf({ customer: { rows: [{ 'my secret': at }] } }, schema)).toBe(
-      `The args are no JSON: "customer" has an object of the class "Map" at "/rows/0". ${PLACES}`,
+      `The args are no JSON: "customer" has an object of the class "Map" at "/rows/0".`,
     );
     expect(messageOf({ customer: { 'a/b': at, 'my secret': { rows: at } } }, schema)).toBe(
       'The args are no JSON: "customer" has an object of the class "Map" at "/a~1b", ' +
-        `"customer" has an object of the class "Map". ${PLACES}`,
+        '"customer" has an object of the class "Map".',
     );
     expect(messageOf({ customer: { 'my secret': at } })).not.toContain('secret');
   });
@@ -159,14 +158,14 @@ describe('messageOfNoJson', () => {
   it('names at most 20 places', () => {
     const rows = Array.from({ length: 21 }, () => Number.NaN);
 
-    expect(messageOf({ customer: { rows } }, schema)).toMatch(/"\/rows\/19", and more\. The/);
+    expect(messageOf({ customer: { rows } }, schema)).toMatch(/"\/rows\/19", and more\.$/);
   });
 
   it('names the place of a list', () => {
     const faults = [{ path: '/customer/rows', found: 'more than 10 levels' }];
 
     expect(messageOfNoJson(faults, { customer: { rows: [] } }, schema)).toBe(
-      `The args are no JSON: "customer" has more than 10 levels at "/rows". ${PLACES}`,
+      `The args are no JSON: "customer" has more than 10 levels at "/rows".`,
     );
   });
 
@@ -174,7 +173,7 @@ describe('messageOfNoJson', () => {
     const faults = [{ path: '', found: 'more than 10 values' }];
 
     expect(messageOfNoJson(faults, {}, schema)).toBe(
-      `The args are no JSON: they have more than 10 values. ${PLACES}`,
+      `The args are no JSON: they have more than 10 values.`,
     );
   });
 });

@@ -110,6 +110,14 @@ export type FormStoreOptions = {
    * ```
    */
   readonly changeProp?: ChangeProp;
+  /**
+   * True keeps the values of the form out of the console, and out of the message and the code of
+   * each error. `$log` gives its value back and writes nothing. For an error that is not one of
+   * core, such as the error of a host function, a message names the place and leaves the text of
+   * the error out, because that text can have a value that the user typed. By default the text is
+   * there.
+   */
+  readonly writesNoValues?: boolean;
 };
 
 /**
@@ -118,9 +126,15 @@ export type FormStoreOptions = {
  * @param widgetType - The type of the widget.
  * @param propName - The name of the prop, with no state suffix.
  * @param value - The computed value, or the value of an override of the prop.
+ * @param uid - The uid of the widget, with the index of each row, such as `photo[2]`.
  * @returns The value for the widget: the same one, or another one in its place.
  */
-export type ChangeProp = (widgetType: string, propName: string, value: unknown) => unknown;
+export type ChangeProp = (
+  widgetType: string,
+  propName: string,
+  value: unknown,
+  uid: string,
+) => unknown;
 
 /** The options with a value for each key, as the reducer reads them. */
 export type ResolvedStoreOptions = {
@@ -132,6 +146,7 @@ export type ResolvedStoreOptions = {
   injectedIssuesDoNotBlock: boolean;
   /** `undefined` for a form that keeps each value. */
   changeProp: ChangeProp | undefined;
+  writesNoValues: boolean;
 };
 
 /**
@@ -147,6 +162,7 @@ export function resolveStoreOptions(
     limits,
     injectedIssuesDoNotBlock = false,
     changeProp,
+    writesNoValues = false,
   }: FormStoreOptions,
   expressionPolicy: ExpressionPolicy,
 ): ResolvedStoreOptions {
@@ -160,5 +176,6 @@ export function resolveStoreOptions(
     maxValuePlaces: limits === undefined ? undefined : (limits.valuePlaces ?? valuePlaces),
     injectedIssuesDoNotBlock,
     changeProp,
+    writesNoValues,
   };
 }

@@ -17,13 +17,13 @@ import { idOfReference } from '../state/app-scope.js';
 export function issueOfFailedLoad(
   id: string,
   { request }: AppSource,
-  { code, error }: StepFailure,
+  { code, error, issueText = error.message }: StepFailure,
 ): AppRuntimeIssue {
   // Each other code has a message of this package.
   const reason =
     code === 'REQUEST_FAILED'
       ? 'The code of the host threw or rejected. The cause is in the console.'
-      : error.message;
+      : issueText;
   const more =
     code === 'COMPUTATION_TOO_LARGE'
       ? ' The args of all sources that the app computes together share one limit, so each later ' +

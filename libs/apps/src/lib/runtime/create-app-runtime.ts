@@ -12,15 +12,18 @@ import { type CheckedAppOptions, checkedAppOptions } from './checked-runtime-opt
 import { missingValidatorMessage, pointerOfFirstValidator } from './compile/find-validator.js';
 import { createDialogs } from './dialogs/create-dialogs.js';
 import { createHandlers } from './handlers/create-handlers.js';
+import { createPropChange } from './images/change-props.js';
 import { createRoutes } from './routes/create-routes.js';
 import { createLinkProps } from './routes/link-props.js';
 import type { AppState, Cause, RuntimeCore, RuntimeParts } from './runtime-core.js';
+import { withIssuesOfSourceRequests } from './sources/check-source-requests.js';
 import { createSources } from './sources/create-sources.js';
 import { createAppForms } from './state/app-forms.js';
 import { failedStepToast, withMessage, withoutMessages } from './state/app-messages.js';
 import { handlerIdOf } from './state/app-scope.js';
 import { createEvaluator } from './state/create-evaluator.js';
-import { hostEventOf } from './state/host-event.js';
+import { createDrawingMoment } from './state/drawing-moment.js';
+import { handlerEventOf, hostEventOf } from './state/host-event.js';
 import { createRuntimeBase } from './state/runtime-base.js';
 import { createFormCalls, createSurfaceViews } from './state/runtime-view.js';
 
@@ -38,11 +41,14 @@ const PARTS: PartFactories = {
 
 function checkedDocument(
   input: unknown,
-  { validation }: CheckedAppOptions,
+  { validation, requests }: CheckedAppOptions,
 ): { document: AppDocument; warnings: readonly AppRuntimeIssue[] } {
   const result = documentValidatorOf(validation, 'createAppRuntime')(input);
   if (!result.ok) {
-    throw new AppDocumentError('The app document', result.issues);
+    throw new AppDocumentError(
+      'The app document',
+      withIssuesOfSourceRequests(result.issues, input, requests),
+    );
   }
   // Each widget has a name, so that an agent can name it in an operation.
   return { document: nameWidgets(result.value), warnings: result.issues };
@@ -113,6 +119,7 @@ export function createAppWithParts(
   checkValidator(document, checked);
   const { onToast, onTitle } = checked.appCallbacks;
   const evaluator = createEvaluator(checked);
+  const drawing = createDrawingMoment();
 
   let state: AppState | undefined;
   let lastSurfaceNumber = 0;
@@ -131,7 +138,11 @@ export function createAppWithParts(
     options: checked,
     getState,
     ...evaluator,
-    changeProp: createLinkProps(checked.catalog, (address) => parts.routes.hrefOf(address)),
+    changeProp: createPropChange(
+      checked.catalog,
+      checked.validation.imageOrigins,
+      createLinkProps(checked.catalog, (address) => parts.routes.hrefOf(address)),
+    ),
     report: (issue) => base.report(issue),
     onChange: () => base.changed(),
     busy: () => base.busy(),
@@ -191,14 +202,16 @@ export function createAppWithParts(
   });
 
   function update(change: (current: AppState) => AppState): void {
+    const changeState = () =>
+      drawing.change(() => {
+        state = change(getState());
+      });
     if (isConnecting) {
       // The address can be another one now. The app must not load the sources of the old page first.
-      state = change(getState());
+      changeState();
       return;
     }
-    base.run(() => {
-      state = change(getState());
-    });
+    base.run(changeState);
   }
 
   function showToast(toast: AppToast): void {
@@ -235,6 +248,9 @@ export function createAppWithParts(
         ),
       ),
     callHost: base.tellEvent,
+    isChanging: drawing.isNow,
+    noteChange: drawing.note,
+    watchQuestion: drawing.watchQuestion,
     busy: base.busy,
     disposed: base.disposed,
     parts,
@@ -262,6 +278,13 @@ export function createAppWithParts(
 
   const isDisposed = () => base.disposed.aborted;
 
+  /** A component can also answer a question that the app ended already. */
+  function noteUserActionIf(isAsked: boolean): void {
+    if (isAsked) {
+      parts.handlers.noteUserAction();
+    }
+  }
+
   return {
     ...base.life,
     get document() {
@@ -281,26 +304,30 @@ export function createAppWithParts(
       leaveQuestion,
       answerLeave(answer) {
         if (!isDisposed()) {
+          noteUserActionIf(leaveQuestion() !== null);
           parts.routes.answerLeave(answer);
         }
       },
       closeDialog() {
         if (!isDisposed()) {
+          noteUserActionIf(getState().dialog !== null);
           parts.dialogs.close();
         }
       },
       ...createFormCalls(appForms.all, base.run, {
         onEvent(form, { event, name, formEvent }) {
-          const hostEvent = hostEventOf(name, form, formEvent, appForms.placeOf(form));
+          const place = appForms.placeOf(form);
           const handlerId = handlerIdOf(name);
           if (handlerId === undefined) {
+            const hostEvent = hostEventOf(name, form, formEvent, place);
             base.tellEvent(() => checked.callbacks.onEvent?.(hostEvent));
             return;
           }
           // Core drops an event name that its `onDecoder` does not know, and the validator refuses a
           // handler on `load`. So only the events of `Cause` are left.
           const cause: Cause = { caller: 'user', by: event as Cause['by'] };
-          parts.handlers.startFromEvent(form, handlerId, hostEvent, cause);
+          const handlerEvent = handlerEventOf(name, form, formEvent, place);
+          parts.handlers.startFromEvent(form, handlerId, handlerEvent, cause);
         },
         onSubmit(form) {
           const isValid = form.validate();
@@ -313,7 +340,13 @@ export function createAppWithParts(
           }
         },
       }),
-      openAddress: (address) => !isDisposed() && parts.routes.openAddress(address),
+      openAddress(address) {
+        if (isDisposed()) {
+          return false;
+        }
+        parts.handlers.noteUserAction();
+        return parts.routes.openAddress(address);
+      },
     },
     getData(page) {
       const open = `pages.${getState().page.id}`;

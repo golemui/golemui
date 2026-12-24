@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PageRuntimeOptions } from '../app-runtime-options.js';
 import { checkedPageOptions } from '../checked-runtime-options.js';
+import { WHERE_CAUSE_IS } from '../secrets/cause-of-expression.js';
 import { CATALOG } from '../testing/spec-catalog.js';
 import type { Json } from '../testing/widgets.js';
 import { createEvaluator } from './create-evaluator.js';
@@ -80,11 +81,36 @@ describe('the evaluator', () => {
       kind: 'stepFailure',
       code: 'STEP_FAILED',
       error: { message: 'An expression of the app throws.' },
+      issueText: `An expression of the app throws. ${WHERE_CAUSE_IS}`,
     };
     expect(failureOf(() => evaluate(['{{ $fn.fail($app.name) }}'], secret))).toEqual(expected);
     expect(failureOf(() => isTrue('$fn.fail($app.name)', secret))).toEqual(expected);
-    // A developer finds the cause in the console.
-    expect(vi.mocked(console.error).mock.calls[0]).toEqual([new Error('Wrong value Confidential')]);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('writes the cause to the console only with `devTools`', () => {
+    const cause = new Error('Wrong value Confidential');
+    const functions = {
+      fail: () => {
+        throw cause;
+      },
+    };
+
+    failureOf(() => evaluator({ functions, devTools: true }).evaluate('{{ $fn.fail() }}', scope));
+
+    expect(vi.mocked(console.error).mock.calls).toEqual([[cause]]);
+  });
+
+  it('writes also the cause `undefined`, which a function of the host can throw', () => {
+    const functions = {
+      fail: () => {
+        throw undefined;
+      },
+    };
+
+    failureOf(() => evaluator({ functions, devTools: true }).evaluate('{{ $fn.fail() }}', scope));
+
+    expect(vi.mocked(console.error).mock.calls).toEqual([[undefined]]);
   });
 
   it('gives a failed step for a value that is too large', () => {
@@ -117,17 +143,18 @@ describe('the evaluator', () => {
       kind: 'stepFailure',
       code: 'VALUE_TOO_LARGE',
       error: { message: 'A computed value is too large.' },
+      issueText: `A computed value is too large. ${WHERE_CAUSE_IS}`,
     });
     const longest = Math.max(0, ...join.mock.results.map(({ value }) => String(value).length));
     expect(longest).toBeLessThan(1_000);
   });
 
-  it('writes a value for a developer to the console with `$log`', () => {
+  it('writes a value with `$log` to the console only with `devTools`', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
 
-    const { evaluate } = evaluator();
-    evaluate('{{ $log($app.name) }}', scope);
-
+    expect(evaluator().evaluate('{{ $log($app.name) }}', scope)).toBe('Ada');
+    expect(log).not.toHaveBeenCalled();
+    expect(evaluator({ devTools: true }).evaluate('{{ $log($app.name) }}', scope)).toBe('Ada');
     expect(log.mock.calls.flat()).toContain('Ada');
   });
 
@@ -157,6 +184,7 @@ describe('the evaluator', () => {
       kind: 'stepFailure',
       code: 'COMPUTATION_TOO_LARGE',
       error: { message: 'An expression needs too much work.' },
+      issueText: `An expression needs too much work. ${WHERE_CAUSE_IS}`,
     });
   });
 
@@ -165,7 +193,10 @@ describe('the evaluator', () => {
     const count = '{{ $app.rows.filter(row => row > 1).length }}';
 
     it('counts their work together, and each call after the limit fails', () => {
-      const { evaluate, isTrue, inOneComputation } = evaluator({ limits: { steps: 150 } });
+      const { evaluate, isTrue, inOneComputation } = evaluator({
+        limits: { steps: 150 },
+        devTools: true,
+      });
       const resultOf = (compute: () => unknown) => {
         const result = failureOf(compute);
         return result === 'no failure' ? result : (result as { code: string }).code;
@@ -190,7 +221,7 @@ describe('the evaluator', () => {
           throw cause;
         },
       };
-      const { evaluate, inOneComputation } = evaluator({ functions });
+      const { evaluate, inOneComputation } = evaluator({ functions, devTools: true });
       const failTwoTimes = () =>
         [1, 2].map(() => failureOf(() => evaluate('{{ $fn.fail() }}', scope)));
 
@@ -211,6 +242,7 @@ describe('the evaluator', () => {
         kind: 'stepFailure',
         code: 'COMPUTATION_TOO_LARGE',
         error: { message: 'An expression needs too much work.' },
+        issueText: `An expression needs too much work. ${WHERE_CAUSE_IS}`,
       });
     });
 

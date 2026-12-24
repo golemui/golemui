@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AppRouter } from '../app-router.js';
+import { createDialogs } from '../dialogs/create-dialogs.js';
+import { createMemoryRouter } from '../routes/routers.js';
 import type { Cause, RuntimeCore } from '../runtime-core.js';
-import type { RunAppSetup, TestApp } from '../testing/run-app.js';
+import { runApp, type RunAppSetup, type TestApp } from '../testing/run-app.js';
 import { button, input, type Json, text } from '../testing/widgets.js';
 import { appOf, hostRequests, openPage, routesWith, runHandlers } from './handlers.spec.utils.js';
 import { createWorkLimit, MOST_OPENINGS, MOST_RUNS } from './work-limit.js';
@@ -211,6 +214,94 @@ describe('the limit for work with no person', () => {
     await allDone();
 
     expect(loads).toBe(MOST_RUNS + 1);
+    expect(app.issues.map(({ code }) => code)).toEqual(['TOO_MUCH_WORK']);
+  });
+
+  /** A page with a picker whose items come from a source, and a save that loads it again. */
+  function savingApp(delay = 0) {
+    let version = 0;
+    const app = runApp(
+      appOf(
+        [PICKER, text('items', '{{ $sources.orders.data.version }}')],
+        { pick: [{ effect: 'request', request: 'requests.save' }] },
+        {
+          sources: { orders: { request: 'requests.list', auto: true } },
+          page: { uses: ['sources.orders'] },
+        },
+      ),
+      {
+        requests: {
+          save: { invalidates: ['list'], run: () => null },
+          list: {
+            readOnly: true,
+            async run() {
+              await new Promise((resolve) => setTimeout(resolve, delay));
+              version += 1;
+              return { version };
+            },
+          },
+        },
+      },
+    );
+    return { app, loads: () => version };
+  }
+
+  it.each([0, 100])(
+    'stops a widget that answers to each load of a source after a save, with a load of %i ms',
+    async (delay) => {
+      const { app, loads } = savingApp(delay);
+      await allDone();
+      expect(loads()).toBe(1);
+      const items = () => app.page.widget('items').props.value;
+      sendChanges(app, items, MOMENTS['in a timer']);
+
+      app.page.send('picker', 'change');
+      await allDone();
+
+      expect(loads()).toBe(MOST_RUNS + 1);
+      expect(app.issues.map(({ code }) => code)).toEqual(['TOO_MUCH_WORK']);
+    },
+  );
+
+  it('does not stop a user who types while a source loads each second', async () => {
+    const { app, loads } = savingApp();
+    await allDone();
+
+    for (let count = 0; count < MOST_RUNS + 10; count += 1) {
+      if (count % 10 === 0) {
+        // The next key comes in the moment in which the page is drawn after a change of the app.
+        app.runtime.refresh(['list']);
+        expect(app.core.isChanging()).toBe(true);
+      }
+      app.page.type('picker', String(count));
+      await allDone();
+    }
+
+    expect(loads()).toBeGreaterThan(MOST_RUNS);
+    expect(app.issues).toEqual([]);
+  });
+
+  it('stops a widget that answers to a step `formData` after a slow request', async () => {
+    const app = countingApp(
+      [
+        { effect: 'request', request: 'requests.log' },
+        { effect: 'formData', path: 'total', value: '{{ $fn.next() }}' },
+        { effect: 'request', request: 'requests.log' },
+      ],
+      { pages: { home: { path: '/', body: [PICKER, input('total')] } } },
+      {
+        options: { functions: { next: () => (count += 1) } },
+        requests: { log: { run: () => new Promise((resolve) => setTimeout(resolve, 100)) } },
+      },
+    );
+    let count = 0;
+    const total = () => app.runtime.getData()['total'];
+    const widget = sendChanges(app, total, MOMENTS['in a timer']);
+
+    app.page.send('picker', 'change');
+    await allDone();
+
+    expect(widget.sent()).toBeLessThan(MOST_RUNS * 2);
     expect(app.issues.map(({ code }) => code)).toEqual(['TOO_MUCH_WORK']);
   });
 
@@ -550,6 +641,155 @@ describe('the limit for work with no person', () => {
       expect(app.issues).toEqual([]);
     });
 
+    it('goes on after a dialog that the component closed at once, because no person is so fast', async () => {
+      const app = countingApp(
+        Array.from({ length: MOST_OPENINGS + 1 }, (_item, index) => ({ ...OPEN, id: `d${index}` })),
+        PAGES,
+      );
+      app.runtime.view.subscribe(() => {
+        if (app.core.getState().dialog !== null) {
+          setTimeout(() => app.runtime.view.closeDialog());
+        }
+      });
+
+      app.page.send('go', 'click');
+      await allDone();
+
+      expect(app.issues.map(({ code }) => code)).toEqual(['TOO_MUCH_WORK']);
+    });
+
+    it('goes on after a dialog that a step closed after a slow request', async () => {
+      const slow = () => new Promise((resolve) => setTimeout(resolve, 100));
+      const app = countingApp(
+        [],
+        {
+          dialogs: { info: { body: [PICKER] } },
+          handlers: {
+            pick: [
+              { effect: 'request', request: 'requests.slow' },
+              { effect: 'closeDialog', result: true },
+            ],
+            ask: Array.from({ length: MOST_OPENINGS + 1 }, (_item, index) => ({
+              ...OPEN,
+              id: `d${index}`,
+            })),
+          },
+          pages: { home: { path: '/', body: [button('go', { on: { click: 'handlers.ask' } })] } },
+        },
+        { requests: { slow: { run: slow } } },
+      );
+      let sentFor: string | undefined;
+      app.runtime.view.subscribe(() => {
+        const key = app.core.getState().dialog?.key;
+        if (key !== undefined && key !== sentFor) {
+          sentFor = key;
+          setTimeout(() => app.dialog.send('picker', 'change'));
+        }
+      });
+
+      app.page.send('go', 'click');
+      await allDone();
+
+      expect(app.issues.map(({ code }) => code)).toEqual(['TOO_MUCH_WORK']);
+    });
+
+    /** An app whose pages open a dialog each time when they are drawn. No step waits for it. */
+    function dialogOnEachPage(setup: RunAppSetup = {}) {
+      const app = countingApp([OPEN], PAGES, {
+        ...setup,
+        parts: { dialogs: createDialogs, ...setup.parts },
+      });
+      const drawn = new Set<string>();
+      app.runtime.view.subscribe(() => {
+        const [{ key, id }] = app.runtime.view.surfaces();
+        if (id !== 'home' && !drawn.has(key)) {
+          drawn.add(key);
+          queueMicrotask(() => app.page.send('picker', 'change'));
+        }
+      });
+      return { ...app, drawn };
+    }
+
+    it('counts again from 0 after a click on a link', async () => {
+      const app = dialogOnEachPage();
+
+      for (let count = 0; count < MOST_OPENINGS + 5; count += 1) {
+        app.runtime.view.openAddress(`/next/${count}`);
+        await allDone();
+        expect(app.core.getState().dialog).not.toBeNull();
+      }
+
+      expect(app.drawn.size).toBe(MOST_OPENINGS + 5);
+      expect(app.issues).toEqual([]);
+    });
+
+    it('counts again from 0 after another page of the router, such as "back"', async () => {
+      const router = createMemoryRouter('/');
+      const app = dialogOnEachPage({ options: { router } });
+
+      for (let count = 0; count < MOST_OPENINGS + 5; count += 1) {
+        router.push(`/next/${count}`);
+        await allDone();
+        expect(app.core.getState().dialog).not.toBeNull();
+      }
+
+      expect(app.drawn.size).toBe(MOST_OPENINGS + 5);
+      expect(app.issues).toEqual([]);
+    });
+
+    it('counts again from 0 after the user closed a dialog that no step waits for', async () => {
+      const app = countingApp([OPEN], PAGES, { parts: { dialogs: createDialogs } });
+      app.page.send('go', 'click');
+      await allDone();
+
+      for (let count = 0; count < MOST_OPENINGS + 5; count += 1) {
+        expect(app.core.getState().dialog).not.toBeNull();
+        app.runtime.view.closeDialog();
+        app.page.send('picker', 'change');
+        await allDone();
+      }
+
+      expect(app.issues).toEqual([]);
+    });
+
+    it('goes on after a dialog that a slow navigation of the app closed', async () => {
+      const memory = createMemoryRouter('/');
+      const router: AppRouter = {
+        ...memory,
+        async push(address, options) {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          memory.push(address, options);
+        },
+      };
+      const body = [PICKER, input('other', { on: { change: 'handlers.leave' } })];
+      const app = countingApp(
+        [],
+        {
+          ...PAGES,
+          pages: { next: { path: '/next/:count', body } },
+          handlers: { pick: [{ ...OPEN, id: 'ok' }], leave: TO_NEXT },
+        },
+        { options: { router }, parts: { dialogs: createDialogs } },
+      );
+      const drawn = new Set<string>();
+      app.runtime.view.subscribe(() => {
+        const [{ key, id }] = app.runtime.view.surfaces();
+        if (id === 'next' && !drawn.has(key) && drawn.size < MOST_OPENINGS * 2) {
+          drawn.add(key);
+          queueMicrotask(() => {
+            app.page.send('picker', 'change');
+            app.page.send('other', 'change');
+          });
+        }
+      });
+
+      app.runtime.view.openAddress('/next/first');
+      await allDone();
+
+      expect(drawn.size).toBeLessThan(MOST_OPENINGS);
+      expect(app.issues.map(({ code }) => code)).toEqual(['TOO_MUCH_WORK']);
+    });
+
     it('counts again from 0 after the user closed a dialog', async () => {
       const app = countingApp(
         Array.from({ length: MOST_OPENINGS + 1 }, (_item, index) => ({ ...OPEN, id: `d${index}` })),
@@ -570,32 +810,19 @@ describe('the limit for work with no person', () => {
 });
 
 describe('the counts of the limit', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   const CHANGE: Cause = { caller: 'user', by: 'change' };
   const CLICK: Cause = { caller: 'user', by: 'click' };
 
   function startedLimit() {
     const report = vi.fn();
-    const limit = createWorkLimit({ report } as unknown as RuntimeCore);
-    limit.noteStart(CHANGE);
-    /** Starts runs that end at once, and says if the last one started. */
+    const app = { isChanging: true };
+    const core = { report, isChanging: () => app.isChanging };
+    const limit = createWorkLimit(core as unknown as RuntimeCore);
+    /** Counts runs, and says if the last one can start. */
     function runTimes(count: number): boolean {
-      let isStarted = false;
-      for (let run = 0; run < count; run += 1) {
-        const endRun = limit.startRun('pick');
-        endRun?.();
-        isStarted = endRun !== undefined;
-      }
-      return isStarted;
+      return Array.from({ length: count }, () => limit.countRun('pick')).at(-1) === true;
     }
-    return { limit, report, runTimes };
+    return { app, limit, report, runTimes };
   }
 
   it('do not have the openings in the number of the runs', () => {
@@ -606,15 +833,26 @@ describe('the counts of the limit', () => {
     expect(runTimes(1)).toBe(false);
   });
 
-  it('start again at a click after an uncertain change while a step works', async () => {
-    const { limit, runTimes } = startedLimit();
-    runTimes(MOST_RUNS - 1);
-    const endStep = limit.startStep();
-    await allDone();
+  it('go on at a `change` while the page is drawn, and start again at one in another moment', () => {
+    const { app, limit, runTimes } = startedLimit();
+    runTimes(MOST_RUNS);
 
     limit.noteStart(CHANGE);
-    limit.noteStart(CLICK);
-    endStep();
+    expect(runTimes(1)).toBe(false);
+    app.isChanging = false;
+    limit.noteStart(CHANGE);
+
+    expect(runTimes(MOST_RUNS)).toBe(true);
+  });
+
+  it('start again after an action with no handler, except while the page is drawn', () => {
+    const { app, limit, runTimes } = startedLimit();
+    runTimes(MOST_RUNS);
+
+    limit.notePossibleUser();
+    expect(runTimes(1)).toBe(false);
+    app.isChanging = false;
+    limit.notePossibleUser();
 
     expect(runTimes(MOST_RUNS)).toBe(true);
   });
@@ -628,45 +866,5 @@ describe('the counts of the limit', () => {
     runTimes(MOST_RUNS + 5);
 
     expect(report).toHaveBeenCalledTimes(2);
-  });
-
-  it('start again after a loop, also when a run of an earlier loop still works', async () => {
-    const { limit, runTimes } = startedLimit();
-    limit.startRun('pick');
-    limit.startRun('pick');
-    limit.startStep();
-    limit.noteStart(CLICK);
-    expect(runTimes(MOST_RUNS + 1)).toBe(false);
-    await allDone();
-
-    limit.noteStart(CHANGE);
-
-    expect(runTimes(1)).toBe(true);
-  });
-
-  it('do not grow for a user whose changes run a quick step while another step works', async () => {
-    const { limit, report, runTimes } = startedLimit();
-    limit.startStep();
-
-    for (let count = 0; count < MOST_RUNS + 5; count += 1) {
-      await allDone();
-      limit.noteStart(CHANGE);
-      runTimes(1);
-      limit.startStep()();
-    }
-
-    expect(report).not.toHaveBeenCalled();
-  });
-
-  it('go on after a question that ended in the same moment, because no person was so fast', () => {
-    const { limit } = startedLimit();
-    for (let count = 0; count < MOST_OPENINGS; count += 1) {
-      const endStep = limit.startStep();
-      expect(limit.countOpening('pick')).toBe(true);
-      limit.noteAnswer();
-      endStep();
-    }
-
-    expect(limit.countOpening('pick')).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { errorCodes, messageOfThrownValue } from '../errors.js';
+import { errorCodes } from '../errors.js';
 import {
   type FormStoreOptions,
   type ResolvedStoreOptions,
@@ -10,7 +10,7 @@ import { isTreeBuiltFor } from '../instances/build-instances.js';
 import { hasWidgetErrorThatBlocksSubmit } from '../instances/errors-of-tree.js';
 import { instancesByUid } from '../instances/instances-by-uid.js';
 import { validatorsOfInput } from '../instances/validators-of-input.js';
-import { expressionErrorCodeOf } from '../instances/widget-error.js';
+import { failureOfConditions } from '../instances/widget-error.js';
 import {
   forEachInstance,
   type WidgetInstance,
@@ -94,9 +94,10 @@ export const reducer = ({
   const metaScopeRootsError =
     scopeNamesIssue === undefined ? undefined : configErrorHealth(scopeNamesIssue);
   const storeOptions = resolveStoreOptions(options, expressionPolicy);
-  const { missingReadsGiveUndefined, computationLimits, injectedIssuesDoNotBlock } = storeOptions;
+  const { missingReadsGiveUndefined, computationLimits, injectedIssuesDoNotBlock, writesNoValues } =
+    storeOptions;
   const derive = makeDerive(localization, functions, expressionPolicy, scopeNames, storeOptions);
-  const validateInputs = validateAll(validators, localization);
+  const validateInputs = validateAll(validators, localization, writesNoValues);
   // The texts of a form can use up the budget before the validation. With the same budget, a rule
   // that is an arrow function would then fail for a correct value.
   const validate = (state: State): State => runWithOwnBudget(() => validateInputs(state));
@@ -370,9 +371,9 @@ function makeDerive(
   metaScopeRoots: readonly string[],
   storeOptions: ResolvedStoreOptions,
 ) {
-  const { injectedIssuesDoNotBlock } = storeOptions;
-  const applyCurrentState = calculateCurrentState(functions, metaScopeRoots);
-  const applyWidgetFlags = calculateWidgetFlags(functions, metaScopeRoots);
+  const { injectedIssuesDoNotBlock, writesNoValues } = storeOptions;
+  const applyCurrentState = calculateCurrentState(functions, metaScopeRoots, writesNoValues);
+  const applyWidgetFlags = calculateWidgetFlags(functions, metaScopeRoots, writesNoValues);
   const applyWidgetProps = calculateWidgetProps(
     localization,
     functions,
@@ -434,12 +435,8 @@ function makeDerive(
       // The defaults, the build of the instances and the validation variables report the flags
       // code here. The next derive computes every derive code again, so only the name of the code
       // is wrong.
-      const code = expressionErrorCodeOf(err) ?? errorCodes.calculateWidgetFlagsError;
-      return discardPass({
-        status: 'errored',
-        code,
-        message: `[${code}] ${messageOfThrownValue(err)}`,
-      });
+      const { code, message } = failureOfConditions(err, undefined, writesNoValues);
+      return discardPass({ status: 'errored', code, message });
     }
   };
 }

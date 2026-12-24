@@ -3,7 +3,7 @@ import type { JsonObject } from '../../format/json-value.js';
 import type { AppStepError, RuntimeCore, StepFailure } from '../runtime-core.js';
 import { runEffect } from './effects/run-effect.js';
 import type { StepEnd, StepWork } from './effects/step-work.js';
-import type { HandlerStart } from './handler-start.js';
+import { eventWithNoSecret, type HandlerStart } from './handler-start.js';
 import type { RunPlace } from './run-place.js';
 import { failureOf } from './step-failure.js';
 import { reportFailedStep, reportSkippedStep, type StepPlace } from './step-issues.js';
@@ -27,8 +27,6 @@ export type RunSetup = {
  */
 type RunEnd = 'done' | 'ended' | 'failed' | 'unhandled';
 
-const NOTHING = (): void => undefined;
-
 /**
  * Runs the steps of a handler one after the other. The first steps run at once, so the page changes
  * in the moment of the click.
@@ -38,30 +36,24 @@ const NOTHING = (): void => undefined;
  */
 export async function runHandler(setup: RunSetup): Promise<void> {
   const { core, limit, start, place, steps, onEnd } = setup;
-  const { event, handlerId } = start;
+  const { handlerId } = start;
   let results: JsonObject = {};
   let endWork = core.busy();
-  let endStep = NOTHING;
 
   async function waitForPerson<Answer>(
     answer: Promise<Answer>,
     isWaiting: () => boolean,
   ): Promise<Answer> {
-    const isPersonAsked = isWaiting();
+    const isEndedByPerson = core.watchQuestion(isWaiting);
     const endWait = core.busy(isWaiting);
     endWork();
-    if (isPersonAsked) {
-      // The step does no work now, so a change of an input in the dialog is one of the user.
-      endStep();
-    }
     try {
       return await answer;
     } finally {
       endWork = core.busy();
       endWait();
-      if (isPersonAsked) {
-        limit.noteAnswer();
-        endStep = limit.startStep();
+      if (isEndedByPerson()) {
+        limit.noteUser();
       }
     }
   }
@@ -79,6 +71,8 @@ export async function runHandler(setup: RunSetup): Promise<void> {
 
   async function runStep(step: HandlerStep, error?: AppStepError): Promise<StepEnd> {
     const knownResults = results;
+    // An earlier step of the run can have made an input secret.
+    const event = eventWithNoSecret(start);
     const scope = stepScope(core, { handlerId, event, place, results: knownResults, error });
     if (step.when !== undefined && !core.isTrue(step.when, scope)) {
       return {};
@@ -107,12 +101,8 @@ export async function runHandler(setup: RunSetup): Promise<void> {
       waitForPerson,
       countOpening,
     };
-    endStep = limit.startStep();
-    try {
-      return await runEffect(step, work);
-    } finally {
-      endStep();
-    }
+    core.noteChange();
+    return runEffect(step, work);
   }
 
   async function runList(
@@ -140,7 +130,7 @@ export async function runHandler(setup: RunSetup): Promise<void> {
         if (core.disposed.aborted) {
           return 'ended';
         }
-        const failure = failureOf(reason);
+        const failure = failureOf(reason, core);
         reportFailedStep(core, stepPlace, failure);
         if (step.onError === undefined) {
           return 'unhandled';

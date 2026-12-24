@@ -12,7 +12,7 @@ import {
   type ExpressionScope,
   pickCandidate,
 } from '../compile/compiled-form.js';
-import { errorCodes, errorMessage } from '../errors.js';
+import { errorMessage } from '../errors.js';
 import { type ChangeProp } from '../form-store-options.js';
 import { type FormWidget, isLayoutWidget } from '../form-widget.js';
 import { type I18nParams, type I18nTranslator } from '../i18n.js';
@@ -33,6 +33,7 @@ import { scopeOfRow } from './row-scope.js';
 import {
   FailedField,
   failureOfValues,
+  StringInterpolationError,
   validatorErrorOf,
   type WidgetError,
   widgetErrorOf,
@@ -74,6 +75,8 @@ export type ComputeWidgetsContext = {
   maxValuePlaces?: number;
   /** Changes the value of a prop before the widget gets it. `undefined` keeps each value. */
   changeProp?: ChangeProp;
+  /** True leaves the values of the form out of the message of an error. Defaults to false. */
+  writesNoValues?: boolean;
   /**
    * The language of the translator in this computation. The result of a value that is exactly
    * one `{{ }}` is used again only in the language of its evaluation.
@@ -213,7 +216,7 @@ function withComputedWidget(
       calculated = computeWidget(instance, widget, scope, context);
     } catch (thrown) {
       calculated = lastValuesWithCurrentChildren(instance);
-      failure ??= failureOfValues(thrown);
+      failure ??= failureOfValues(thrown, context.writesNoValues);
       if (calculated === undefined) {
         // The computation kept results before it threw. A widget without a computed widget
         // never has kept results.
@@ -678,7 +681,7 @@ function writeProp(
   const value =
     changeProp === undefined
       ? computedValue
-      : changeProp(instance.source.type, name, computedValue);
+      : changeProp(instance.source.type, name, computedValue, instance.uid);
   const previousProps = previous['props'];
   // The path helpers read an array by index, also for a name that is no index.
   if (Array.isArray(previousProps) || name === '' || startsWithDigit(name)) {
@@ -794,11 +797,6 @@ function holdsVisibleChildSources(
 // -----------------------------------------------------------------------------
 // Values
 // -----------------------------------------------------------------------------
-
-class StringInterpolationError extends Error {
-  readonly code = errorCodes.resolveStringInterpolationError;
-  override name = 'StringInterpolationError';
-}
 
 function resolve(value: CompiledValue, computation: Computation): unknown {
   const { maxValuePlaces } = computation.context;
@@ -921,26 +919,23 @@ function evaluateTemplate<Result>(
 ): Result {
   return evaluateOrExplain(
     () => expression.evaluate(scope),
-    (cause) => `Failed to evaluate '{{${expression.source}}}': ${cause}`,
+    () => `Failed to evaluate '{{${expression.source}}}'`,
   );
 }
 
 /**
  * Runs the evaluation of an expression of a text or of a translation param. A rejected
  * expression keeps its own error and code, and so does a computation that passed a limit. Any
- * other error becomes a `StringInterpolationError` with the message that `explain` writes.
+ * other error becomes a `StringInterpolationError` with the text of `placeOf` before its cause.
  */
-function evaluateOrExplain<Result>(
-  evaluate: () => Result,
-  explain: (cause: string) => string,
-): Result {
+function evaluateOrExplain<Result>(evaluate: () => Result, placeOf: () => string): Result {
   try {
     return evaluate();
   } catch (error) {
     if (error instanceof ExpressionRejectedError || error instanceof ComputationTooLargeError) {
       throw error;
     }
-    throw new StringInterpolationError(explain(errorMessage(error)));
+    throw new StringInterpolationError(placeOf(), errorMessage(error));
   }
 }
 
@@ -959,7 +954,7 @@ function translate(value: CompiledTranslation, computation: Computation): unknow
           ? withinPlaces(
               evaluateOrExplain(
                 () => param.expression.evaluate(computation.scope),
-                (cause) => `Failed to evaluate i18n param '${param.expression.source}': ${cause}`,
+                () => `Failed to evaluate i18n param '${param.expression.source}'`,
               ),
               maxValuePlaces,
             )

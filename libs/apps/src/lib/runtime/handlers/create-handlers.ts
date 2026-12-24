@@ -43,8 +43,7 @@ export function createHandlers(core: RuntimeCore): Handlers {
         ...referenceOf(start.surface),
       });
     }
-    const endRun = steps === undefined ? undefined : limit.startRun(handlerId);
-    if (steps === undefined || endRun === undefined) {
+    if (steps === undefined || !limit.countRun(handlerId)) {
       runNext(start);
       return false;
     }
@@ -66,7 +65,6 @@ export function createHandlers(core: RuntimeCore): Handlers {
         }
         // The next run starts first, so the status stays `running` between the two.
         const isRunningAgain = runNext(start);
-        endRun();
         const isFailed = end === 'failed' || end === 'unhandled';
         statuses.ended(start, placeKey, isFailed && !isRunningAgain);
       },
@@ -85,14 +83,18 @@ export function createHandlers(core: RuntimeCore): Handlers {
         surface,
         record: surface.recordKey(),
         handlerId,
-        event: { data, detail, row, widget },
+        event: { data: surface.redacted(data), detail, row, widget },
+        data,
         row: row && surface.rows.follow(row, handlerId),
         cause,
       });
     },
     startFromSubmit(surface, handlerId, cause) {
       const record = surface.recordKey();
-      arrive({ surface, record, handlerId, event: { data: surface.data() }, cause });
+      const data = surface.data();
+      const event = { data: surface.redacted(data) };
+      arrive({ surface, record, handlerId, event, data, cause });
     },
+    noteUserAction: limit.notePossibleUser,
   };
 }
