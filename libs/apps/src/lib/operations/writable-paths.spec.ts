@@ -36,7 +36,7 @@ describe('refusalOfPath', () => {
     ['/pages/customer/body/-', 'the page "customer"'],
     ['/pages/customer/body/1/children/0/label', 'the page "customer"'],
     ['/dialogs/confirm/body/0', 'the dialog "confirm"'],
-  ])('lets a `test` read %j, and no operation write it', (pointer, words) => {
+  ])('lets a `test` read %j, and no operation with a path write it', (pointer, words) => {
     expect(refusalOfPath(partsOfPointer(pointer), 'read')).toBeUndefined();
     expect(refusalOfPath(partsOfPointer(pointer), 'write')).toContain(words);
   });
@@ -57,15 +57,16 @@ describe('refusalOfPath', () => {
 
   it('says what to use instead of a place below a body', () => {
     expect(refusalOfPath(partsOfPointer('/pages/customer/body/0/label'), 'write')).toBe(
-      'No operation writes, moves or copies a part of a "body", because a wrong position names ' +
-        'another widget. Use the whole "body" of the page "customer".',
+      'No operation with a path writes, moves or copies a part of a "body", because a wrong ' +
+        'position names another widget. Use "upsertWidget", "removeWidget" or "setProps" with the ' +
+        'name of the widget, or the whole "body" of the page "customer".',
     );
   });
 
   it('quotes at most 40 characters of a long id, and all of a shorter one', () => {
     const refusalFor = (id: string) => refusalOfPath(['pages', id, 'body', '0'], 'write');
 
-    expect(refusalFor('x'.repeat(1_000))?.length).toBeLessThan(250);
+    expect(refusalFor('x'.repeat(1_000))?.length).toBeLessThan(330);
     expect(refusalFor('x'.repeat(40))).toContain(`"${'x'.repeat(40)}"`);
   });
 });

@@ -37,11 +37,22 @@ describe('applyOperations', () => {
         { op: 'add', path: '/pages/customer/uses/-', value: 'sources.orders' },
         { op: 'remove', path: '/app/recent' },
       ]),
-    ).toEqual({ ok: true, value: expected, issues: [] });
+    ).toEqual({
+      ok: true,
+      value: expected,
+      changes: [
+        { path: '/app/view', change: 'changed' },
+        { path: '/app/recent', change: 'removed' },
+        { path: '/sources/orders', change: 'added' },
+        { path: '/pages/customer/title', change: 'changed' },
+        { path: '/pages/customer/uses', change: 'changed' },
+      ],
+      issues: [],
+    });
   });
 
   it('gives no other key in the result', () => {
-    expect(Object.keys(apply(newDocument(), []))).toEqual(['ok', 'value', 'issues']);
+    expect(Object.keys(apply(newDocument(), []))).toEqual(['ok', 'value', 'changes', 'issues']);
     expect(Object.keys(apply(newDocument(), {}))).toEqual(['ok', 'issues']);
   });
 
@@ -282,11 +293,14 @@ describe('applyOperations with an error of the validator', () => {
         path: `${start}/2/props/template/children/0/props/hnt`,
         uid: 'phones.items.number',
       },
+      // The heading comes from the batch, so it needs a name.
+      { ...place, code: 'MISSING_KEY', path: `${start}/1/children/0/uid` },
     ]);
   });
 
   it('puts the errors before the warnings', () => {
     const { on: _on, ...page } = newDocument().pages.customer;
+    page.body[1].children[0].uid = 'noName';
     const result = apply(newDocument(), [
       { op: 'replace', path: '/pages/customer', value: page },
       { op: 'replace', path: '/pages/customers/uses/0', value: 'sources.customrs' },

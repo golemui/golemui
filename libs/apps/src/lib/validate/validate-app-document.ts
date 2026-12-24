@@ -1,5 +1,6 @@
 import type { AppCatalog } from '../catalog/app-catalog.js';
 import { decodeDocument } from '../decode/decode-app-document.js';
+import type { DecodeContext } from '../decode/decoders.js';
 import { newDecodeContext, reportedIssues, ROOT_PLACE } from '../decode/decoders.js';
 import type { AppDocument } from '../format/app-document.js';
 import type { AppResult } from '../issues/app-issue.js';
@@ -19,6 +20,9 @@ import type { DocumentRules } from './document-rules.js';
 import type { DocumentScope } from './validation.js';
 
 const FUNCTION_NAME = 'validateAppDocument';
+
+/** A check that another function adds. It reports its issues to the state of the call. */
+type CheckOfDocument = (context: DecodeContext) => void;
 
 /**
  * The options of {@link validateAppDocument}. A key with another name is a fault, so the
@@ -254,26 +258,30 @@ export function validateAppDocument(
  *
  * @param options - The options of the call.
  * @param functionName - The name of the function that the host called, for the message of a fault.
- * @returns The check of one document. It has the result of {@link validateAppDocument}.
+ * @returns The check of one document. It has the result of {@link validateAppDocument}. The
+ * function `checkMore` can report more issues about the document, which stand in the same list.
  * @throws A `TypeError` when an option has a fault.
  */
 export function documentValidatorOf(
   options: ValidateAppDocumentOptions,
   functionName: string,
-): (document: unknown) => AppResult<AppDocument> {
+): (document: unknown, checkMore?: CheckOfDocument) => AppResult<AppDocument> {
   const checkedOptions = checkedOptionsOf(options, ['requests'], functionName);
   const declaredRequests = checkedRequests(options.requests, functionName);
-  return (document) => checkWithOptions(document, checkedOptions, declaredRequests);
+  return (document, checkMore = () => undefined) =>
+    checkWithOptions(document, checkedOptions, declaredRequests, checkMore);
 }
 
 function checkWithOptions(
   document: unknown,
   checkedOptions: CheckedOptions,
   declaredRequests: DeclaredRequests | undefined,
+  checkMore: CheckOfDocument,
 ): AppResult<AppDocument> {
   const decodeContext = newDecodeContext();
   const decodedDocument = decodeDocument(document, ROOT_PLACE, decodeContext);
   if (decodedDocument === undefined) {
+    checkMore(decodeContext);
     return { ok: false, issues: reportedIssues(decodeContext) };
   }
   const context = newDecodeContext();
@@ -308,6 +316,7 @@ function checkWithOptions(
     surfacesWithNoSource: { withCondition: new Map(), withNoCondition: new Map() },
   };
   checkDocument(sharedRulesOf(checkedOptions, context, scope), rules);
+  checkMore(context);
   const issues = reportedIssues(context, 'validator');
   return context.errorCount > 0
     ? { ok: false, issues }

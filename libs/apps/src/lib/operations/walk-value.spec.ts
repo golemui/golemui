@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { BatchWork } from './walk-value';
 import {
+  checkLevel,
   copyOfValue,
+  countCharacters,
   countPlaces,
   differenceOf,
   MOST_PLACES,
@@ -47,6 +49,26 @@ describe('countPlaces', () => {
   });
 });
 
+describe('countCharacters', () => {
+  it('counts one place for each 256 characters', () => {
+    for (const [length, places] of [
+      [0, 0],
+      [255, 0],
+      [256, 1],
+      [1_000, 3],
+    ]) {
+      expect(placesOfRun((work) => countCharacters(work, 'x'.repeat(length)))).toBe(places);
+    }
+  });
+});
+
+describe('checkLevel', () => {
+  it('accepts 99 levels around a container, and refuses 100', () => {
+    expect(faultOfRun(() => checkLevel(99))).toBeUndefined();
+    expect(faultOfRun(() => checkLevel(100))).toEqual(FAULT_OF_LIMIT);
+  });
+});
+
 describe('walkValue', () => {
   it('visits a value before the values inside it, each one time', () => {
     const visited: unknown[] = [];
@@ -58,6 +80,19 @@ describe('walkValue', () => {
     });
 
     expect(visited).toEqual([value, value.a, 1, 'x', null]);
+  });
+
+  it('leaves out the values inside a value when the visit says so', () => {
+    const visited: unknown[] = [];
+    const value = { a: [1, [2]], b: 3 };
+
+    const isComplete = walkValue(newBatchWork(), value, undefined, (part) => {
+      visited.push(part);
+      return Array.isArray(part) ? 'skip' : () => undefined;
+    });
+
+    expect(visited).toEqual([value, value.a, 3]);
+    expect(isComplete).toBe(true);
   });
 
   it('skips a key with the value `undefined`', () => {
@@ -105,6 +140,19 @@ describe('copyOfValue', () => {
     expect(Object.keys(copy)).toEqual(['__proto__']);
     expect(Object.getPrototypeOf(copy)).toBe(Object.prototype);
     expect('x' in copy).toBe(false);
+  });
+
+  it('gives each object and each list with its copy', () => {
+    const value = { a: [{ b: 1 }], c: 'x' };
+    const pairs: [unknown, unknown][] = [];
+
+    const copy = copyOfValue(newBatchWork(), value, (container, itsCopy) => {
+      pairs.push([container, itsCopy]);
+    }) as typeof value;
+
+    expect(pairs.map(([container]) => container)).toEqual([value, value.a, value.a[0]]);
+    const copies = [copy, copy.a, copy.a[0]];
+    expect(pairs.every(([, itsCopy], index) => itsCopy === copies[index])).toBe(true);
   });
 
   it('counts each value, each character of a text and each character of a key', () => {
@@ -182,6 +230,22 @@ describe('differenceOf', () => {
     expect(placesOfRun((work) => differenceOf(work, [], new Array(1_000).fill(0), 'ignored'))).toBe(
       1,
     );
+  });
+
+  it('visits no value inside one object that stands at both places', () => {
+    const shared = { list: new Array(1_000).fill(0) };
+
+    expect(
+      placesOfRun((work) => differenceOf(work, { a: shared }, { a: shared }, 'compared')),
+    ).toBe(2);
+  });
+
+  it('counts the characters of a long text', () => {
+    const text = 'x'.repeat(2_560);
+
+    expect(placesOfRun((work) => differenceOf(work, [text], ['y'], 'ignored'))).toBe(2 + 10);
+    // The comparison of two equal texts reads every character.
+    expect(placesOfRun((work) => differenceOf(work, [text], [text], 'ignored'))).toBe(2 + 10);
   });
 
   it('counts the keys of the other object when it has more of them', () => {

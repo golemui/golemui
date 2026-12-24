@@ -309,7 +309,7 @@ describe('add', () => {
     });
   });
 
-  it('says at once when no operation can write the suggested place', () => {
+  it('says at once when no operation with a path can write the suggested place', () => {
     const document = { formatVersion: 1, pages: { a: { body: [{}] } } };
 
     expect(patch(document, [{ op: 'replace', path: '/version', value: 2 }])).toMatchObject({
@@ -323,15 +323,16 @@ describe('add', () => {
     });
     expect(patch(document, [{ op: 'add', path: '/pages/a/form/-', value: 1 }])).toMatchObject({
       message:
-        '"/pages/a" has no key "form". Did you mean "body"? No operation writes, moves or copies ' +
-        'a part of a "body", because a wrong position names another widget. Use the whole "body" ' +
-        'of the page "a".',
+        '"/pages/a" has no key "form". Did you mean "body"? No operation with a path writes, moves ' +
+        'or copies a part of a "body", because a wrong position names another widget. Use ' +
+        '"upsertWidget", "removeWidget" or "setProps" with the name of the widget, or the whole ' +
+        '"body" of the page "a".',
     });
     expect(
       patch({ dialogs: { ask: { body: [] } } }, [
         { op: 'add', path: '/dialogs/ask/form/-', value: 1 },
       ]).message,
-    ).toContain('"/dialogs/ask" has no key "form". Did you mean "body"? No operation writes');
+    ).toContain('"/dialogs/ask" has no key "form". Did you mean "body"? No operation with a path');
   });
 
   it('suggests a key as a path needs it, and no key with the value `undefined`', () => {

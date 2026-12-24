@@ -1,6 +1,7 @@
 import type { AppOperationsResult } from './operation-issue.js';
 import type { Json, PlaceOfValue } from './operations.spec.utils.js';
 import { placesOf } from './operations.spec.utils.js';
+import { plainPlacesOf } from './plain-widgets.spec.utils.js';
 
 /** What happened to the batches of one kind. */
 type CountOfKind = { accepted: number; refused: number };
@@ -33,8 +34,41 @@ function batchesFor(place: PlaceOfValue, neighbor: PlaceOfValue): [string, Json[
   return operations.map((operation) => [operation.op, [operation]]);
 }
 
+const nameOf = (widget: Json): string | undefined => widget.uid ?? widget.path;
+
+/** The operations on each widget of a page, with the name of each widget of the document. */
+function widgetOperationsFor(document: Json): Json[] {
+  const surfaces = ['pages', 'dialogs'].flatMap((collection) =>
+    Object.keys(document[collection]).map((id) => {
+      const widgets = plainPlacesOf(document[collection][id].body).map(({ widget }) => widget);
+      const named = widgets.filter((widget) => nameOf(widget) !== undefined);
+      return { surface: { [collection.slice(0, -1)]: `${collection}.${id}` }, named };
+    }),
+  );
+  const allNames = surfaces.flatMap(({ named }) => named.map(nameOf));
+  const newWidget = { kind: 'display', type: 'heading', uid: 'newWidget' };
+  return surfaces.flatMap(({ surface, named }) => [
+    ...allNames.flatMap((name) => [
+      { op: 'removeWidget', ...surface, uid: name },
+      { op: 'setProps', ...surface, uid: name, props: {} },
+      { op: 'setProps', ...surface, uid: name, props: { unknown: 'x' } },
+      ...VALUES.map((text) => ({ op: 'setProps', ...surface, uid: name, props: { text } })),
+      ...['after', 'before', 'parent'].flatMap((key) =>
+        [newWidget, ...named].map((widget) => ({
+          op: 'upsertWidget',
+          ...surface,
+          widget,
+          [key]: name,
+        })),
+      ),
+    ]),
+    ...[newWidget, ...named].map((widget) => ({ op: 'upsertWidget', ...surface, widget })),
+  ]);
+}
+
 /**
- * Applies every operation at every place of a document, one operation in each batch.
+ * Applies every operation at every place of a document and at each of its widgets, one operation in
+ * each batch.
  *
  * @param document - A document that the validator accepts. It has `app`.
  * @param applyBatch - Applies one batch to the document.
@@ -48,14 +82,18 @@ export function applyAtEveryPlace(
 ): { [kind: string]: CountOfKind } {
   const places = placesOf(document);
   const counts: { [kind: string]: CountOfKind } = {};
-  places.forEach((place, index) => {
-    const neighbor = places[(index + 1) % places.length];
-    for (const [kind, batch] of batchesFor(place, neighbor)) {
-      const result = applyBatch(batch);
-      counts[kind] ??= { accepted: 0, refused: 0 };
-      counts[kind][result.ok ? 'accepted' : 'refused'] += 1;
-      check(result, batch);
-    }
-  });
+  const batches = [
+    ...places.flatMap((place, index) => batchesFor(place, places[(index + 1) % places.length])),
+    ...widgetOperationsFor(document).map((operation): [string, Json[]] => [
+      operation.op,
+      [operation],
+    ]),
+  ];
+  for (const [kind, batch] of batches) {
+    const result = applyBatch(batch);
+    counts[kind] ??= { accepted: 0, refused: 0 };
+    counts[kind][result.ok ? 'accepted' : 'refused'] += 1;
+    check(result, batch);
+  }
   return counts;
 }

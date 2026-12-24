@@ -3,6 +3,8 @@ import { validateAppDocument } from '../validate/validate-app-document';
 import { apply } from './apply-operations.spec.utils';
 import type { Json } from './operations.spec.utils';
 import { newDocument, OPTIONS, placesOf } from './operations.spec.utils';
+import { plainChangesOf } from './plain-changes.spec.utils';
+import { applyWidgetPlainly, PlainFault, plainPlacesOf } from './plain-widgets.spec.utils';
 
 const BATCH_COUNT = 2_000;
 const START_NUMBER = 20_261_223;
@@ -22,7 +24,14 @@ function randomNumbers(start: number): () => number {
 
 /** A page that an `add`, a `move` and a `copy` can replace, because its `body` is empty. */
 const EMPTY_PAGE_PATH = '/pages/empty';
-const NEW_PAGE = { path: '/new', title: 'New', body: [{ kind: 'display', type: 'heading' }] };
+const NEW_PAGE = {
+  path: '/new',
+  title: 'New',
+  body: [{ kind: 'display', type: 'heading', uid: 'first' }],
+};
+
+/** An input has its path as its name. */
+const KINDS_WITH_UID = ['display', 'action', 'layout'];
 
 const cloneOf = (value: Json): Json => (value === undefined ? undefined : structuredClone(value));
 
@@ -36,8 +45,6 @@ function sortedText(value: Json): string {
       : part,
   );
 }
-
-class PlainFault extends Error {}
 
 /** A value above a path, and the last part of the path. */
 function parentOf(document: Json, path: string): [Json, string] {
@@ -106,8 +113,27 @@ function checkWritable(path: string): void {
   }
 }
 
+/** Each widget with no name in the pages and the dialogs of a document, with its path. */
+function unnamedWidgetsOf(document: Json): [string, Json][] {
+  return ['pages', 'dialogs'].flatMap((collection) =>
+    Object.entries<Json>(document[collection] ?? {}).flatMap(([id, surface]) => {
+      const body = surface?.body;
+      const widgets = plainPlacesOf(Array.isArray(body) ? body : []).map(({ widget }) => widget);
+      return placesOf(body, `/${collection}/${id}/body`)
+        .filter(({ value }) => widgets.includes(value) && KINDS_WITH_UID.includes(value.kind))
+        .filter(({ value }) => !value.uid)
+        .map(({ pointer, value }): [string, Json] => [pointer, value]);
+    }),
+  );
+}
+
 /** Applies one operation to a separate copy of the document, in the most simple way. */
-function applyPlainly(document: Json, { op, path, from, value }: Json): void {
+function applyPlainly(document: Json, operation: Json, oldWidgets: Set<Json>): void {
+  const { op, path, from, value } = operation;
+  if (path === undefined) {
+    applyWidgetPlainly(document, operation);
+    return;
+  }
   if (op === 'test') {
     if (sortedText(path === '' ? document : read(document, path)) !== sortedText(value)) {
       throw new PlainFault('TEST_FAILED');
@@ -127,7 +153,17 @@ function applyPlainly(document: Json, { op, path, from, value }: Json): void {
   } else if (op === 'remove') {
     remove(document, path);
   } else {
-    const moved = cloneOf(read(document, from));
+    const source = read(document, from);
+    const moved = op === 'copy' ? cloneOf(source) : source;
+    if (op === 'copy') {
+      // The copy of an old widget is an old widget.
+      const copies = placesOf(moved);
+      placesOf(source).forEach((place, index) => {
+        if (oldWidgets.has(place.value)) {
+          oldWidgets.add(copies[index].value);
+        }
+      });
+    }
     if (op === 'move' && path !== from) {
       if (path.startsWith(`${from}/`)) {
         throw new PlainFault('INVALID_VALUE');
@@ -143,9 +179,10 @@ function applyPlainly(document: Json, { op, path, from, value }: Json): void {
 /** The result of the plain implementation: a value, or the code and the operation of a fault. */
 function plainResultOf(document: Json, batch: Json[]): Json {
   const copy = cloneOf(document);
+  const oldWidgets = new Set(unnamedWidgetsOf(copy).map(([, widget]) => widget));
   for (const [operation, item] of batch.entries()) {
     try {
-      applyPlainly(copy, item);
+      applyPlainly(copy, item, oldWidgets);
     } catch (error) {
       if (error instanceof PlainFault) {
         return { ok: false, faults: [[error.message, operation]] };
@@ -153,10 +190,19 @@ function plainResultOf(document: Json, batch: Json[]): Json {
       throw error;
     }
   }
-  const result = validateAppDocument(copy, OPTIONS);
-  return result.ok
-    ? { ok: true, value: copy }
-    : { ok: false, faults: result.issues.map((issue) => [issue.code, issue.path]) };
+  const { ok, issues } = validateAppDocument(copy, OPTIONS);
+  const faultsOfNames = unnamedWidgetsOf(copy)
+    .filter(([, widget]) => !oldWidgets.has(widget))
+    .map(([pointer]) => ['MISSING_KEY', `${pointer}/uid`]);
+  if (ok && faultsOfNames.length === 0) {
+    return { ok, value: copy, changes: plainChangesOf(document, copy) };
+  }
+  const faultsWith = (severity: string) =>
+    issues.filter((issue) => issue.severity === severity).map(({ code, path }) => [code, path]);
+  return {
+    ok: false,
+    faults: [...faultsWith('error'), ...faultsOfNames, ...faultsWith('warning')],
+  };
 }
 
 /** The code of each error, with its path in the document or with the operation of a fault. */
@@ -212,6 +258,99 @@ function batchesFrom(document: Json, random: () => number): () => Json[] {
   return () => Array.from({ length: 1 + Math.floor(random() * 4) }, newOperation);
 }
 
+/** Builds batches with operations on the widgets of the page `customer`. */
+function widgetBatches(random: () => number): () => Json[] {
+  const pick = (list: Json[]): Json => list[Math.floor(random() * list.length)];
+  const widgets = plainPlacesOf(newDocument().pages.customer.body).map(({ widget }) => widget);
+  const namedWidgets = widgets.filter((widget) => widget.uid ?? widget.path);
+  const oldNames = namedWidgets.map((widget) => widget.uid ?? widget.path);
+  const newNames = ['new1', 'new2', 'box'];
+  const names = [...oldNames, ...oldNames, ...newNames];
+  const heading = (uid?: string): Json => ({
+    kind: 'display',
+    type: 'heading',
+    ...(uid === undefined ? {} : { uid }),
+    props: { text: pick(['x', 'y']) },
+  });
+  const anyWidget = (): Json => {
+    const kind = random();
+    if (kind < 0.3) {
+      return heading(pick(newNames));
+    }
+    if (kind < 0.35) {
+      return heading();
+    }
+    if (kind < 0.5) {
+      const children = pick([[], [heading('inner')], [heading(pick(names))], [heading()]]);
+      return { kind: 'layout', type: 'grid', uid: pick(['box', 'buttons', 'new1']), children };
+    }
+    const { children: _children, ...widget } = structuredClone(pick(namedWidgets));
+    if (widget.type === 'repeater') {
+      delete widget.props;
+    }
+    return random() < 0.5 ? widget : { ...widget, label: pick(['A', 'B']) };
+  };
+  const anyPosition = (): Json =>
+    pick([
+      ...[{}, {}, {}, { after: pick(names) }, { before: pick(names) }, { parent: 'buttons' }],
+      ...[{ parent: 'phoneRow' }, { parent: 'box' }, { parent: 'buttons', after: 'save' }],
+    ]);
+  const newOperations = (): Json[] => {
+    const page = random() < 0.95 ? 'pages.customer' : 'pages.copied';
+    const kind = random();
+    if (kind < 0.5) {
+      return [{ op: 'upsertWidget', page, widget: anyWidget(), ...anyPosition() }];
+    }
+    if (kind < 0.65) {
+      return [{ op: 'removeWidget', page, uid: pick(names) }];
+    }
+    if (kind < 0.85) {
+      const [uid, props] = pick([
+        ['name', { hint: pick(['x', 'Full name', null]) }],
+        ['name', { size: 'small', hint: 'y' }],
+        ['save', { variant: pick(['x', null]) }],
+        ['buttons', { gap: 2 }],
+        ['phoneRow', { gap: 3 }],
+        [pick(names), {}],
+      ]);
+      return [{ op: 'setProps', page, uid, props }];
+    }
+    if (kind < 0.92) {
+      return [
+        { op: 'copy', from: '/pages/customer', path: '/pages/copied' },
+        { op: 'replace', path: '/pages/copied/path', value: '/copied/:id' },
+      ];
+    }
+    return [{ op: 'move', from: '/pages/customer/title', path: '/app/title' }];
+  };
+  return () => Array.from({ length: 1 + Math.floor(random() * 3) }, newOperations).flat();
+}
+
+/** Compares the result of a batch with the one of the plain implementation. */
+function expectPlainResult(document: Json, batch: Json[]): Json {
+  const result = apply(document, batch);
+  const expected = plainResultOf(document, batch);
+  expect(
+    {
+      ok: result.ok,
+      text: JSON.stringify(result.value),
+      changes: result.changes,
+      faults: faultsOf(result),
+    },
+    JSON.stringify(batch),
+  ).toEqual({
+    ok: expected.ok,
+    text: JSON.stringify(expected.value),
+    changes: expected.changes,
+    faults: expected.faults ?? [],
+  });
+  if (result.ok) {
+    const isEqual = JSON.stringify(result.value) === JSON.stringify(document);
+    expect(result.changes.length === 0, JSON.stringify(batch)).toBe(isEqual);
+  }
+  return result;
+}
+
 describe('applyOperations with random batches', () => {
   it(
     'gives the result of a plain implementation',
@@ -223,24 +362,46 @@ describe('applyOperations with random batches', () => {
       let replacedPageCount = 0;
 
       for (let index = 0; index < BATCH_COUNT; index += 1) {
-        const batch = nextBatch();
-        const result = apply(document, batch);
-        const expected = plainResultOf(document, batch);
-
-        expect(
-          { ok: result.ok, text: JSON.stringify(result.value), faults: faultsOf(result) },
-          JSON.stringify(batch),
-        ).toEqual({
-          ok: expected.ok,
-          text: JSON.stringify(expected.value),
-          faults: expected.faults ?? [],
-        });
+        const result = expectPlainResult(document, nextBatch());
         acceptedCount += result.ok ? 1 : 0;
         replacedPageCount += result.value?.pages.empty?.title === NEW_PAGE.title ? 1 : 0;
       }
 
       expect(acceptedCount).toBeGreaterThan(BATCH_COUNT / 3);
       expect(replacedPageCount).toBeGreaterThan(10);
+    },
+    RANDOM_BATCHES_TIMEOUT,
+  );
+
+  it(
+    'gives the result of a plain implementation for operations on widgets',
+    () => {
+      const document = newDocument();
+      const nextBatch = widgetBatches(randomNumbers(START_NUMBER));
+      let acceptedCount = 0;
+      const seenCodes = new Set<string>();
+      const seenChanges = new Set<string>();
+
+      for (let index = 0; index < BATCH_COUNT; index += 1) {
+        const result = expectPlainResult(document, nextBatch());
+        acceptedCount += result.ok ? 1 : 0;
+        result.issues.forEach(({ code }: Json) => seenCodes.add(code));
+        result.changes?.forEach(({ change }: Json) => seenChanges.add(change));
+      }
+
+      expect(acceptedCount).toBeGreaterThan(BATCH_COUNT / 3);
+      expect([...seenChanges].sort()).toEqual(['added', 'changed', 'moved', 'removed']);
+      expect([...seenCodes].sort()).toEqual([
+        'DUPLICATE_NAME',
+        'EXISTING_PATH',
+        'INVALID_POSITION',
+        'INVALID_VALUE',
+        'MISSING_KEY',
+        'UNKNOWN_KEY',
+        'UNKNOWN_PAGE',
+        'UNKNOWN_PATH',
+        'UNKNOWN_WIDGET',
+      ]);
     },
     RANDOM_BATCHES_TIMEOUT,
   );

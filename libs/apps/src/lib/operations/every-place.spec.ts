@@ -33,11 +33,17 @@ describe('applyOperations at every place of a document', () => {
         'copy',
         'move',
         'remove',
+        'removeWidget',
         'replace',
+        'setProps',
         'test',
+        'upsertWidget',
       ]);
       for (const [kind, { accepted, refused }] of Object.entries(counts)) {
-        expect(accepted, `${kind} accepted`).toBeGreaterThan(20);
+        // 11 widgets have a name. No operation removes the row template, and the `split` needs both
+        // of its children, so 8 removals are accepted.
+        const leastCount = kind === 'removeWidget' ? 7 : 20;
+        expect(accepted, `${kind} accepted`).toBeGreaterThan(leastCount);
         expect(refused, `${kind} refused`).toBeGreaterThan(20);
       }
     },

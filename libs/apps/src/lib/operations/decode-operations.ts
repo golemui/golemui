@@ -3,23 +3,47 @@ import {
   arrayOf,
   decodeJson,
   decodeString,
+  mapOf,
   newDecodeContext,
   oneOf,
+  optional,
+  reference,
   rejectType,
   reportedIssues,
+  reportIssue,
   reportMissingKey,
+  reportWrongValue,
   required,
   strictObject,
 } from '../decode/decoders.js';
-import { isPlainObject, quoteText, valueOfKey } from '../decode/describe-value.js';
+import type { PlainObject } from '../decode/describe-value.js';
+import { describeValue, isPlainObject, quoteText, valueOfKey } from '../decode/describe-value.js';
 import { childPointer } from '../decode/json-pointer.js';
+import type { AppPropValue } from '../format/app-widget.js';
+import type { DialogReference, PageReference } from '../format/references.js';
 import type { AppIssue } from '../issues/app-issue.js';
-import type { AppOperation } from './app-operation.js';
+import type { AppOperation, AppWidgetOperation, AppWidgetToWrite } from './app-operation.js';
 import type { AppOperationIssue } from './operation-issue.js';
 import { partsOfPointer } from './parse-pointer.js';
 
 type OperationName = AppOperation['op'];
 type OperationOf<Name extends OperationName> = Extract<AppOperation, { op: Name }>;
+
+/** The keys of the page and of the dialog, before the check that only one of them is there. */
+type KeysOfSurface = { page?: PageReference; dialog?: DialogReference };
+type UpsertWidgetKeys = KeysOfSurface & {
+  op: 'upsertWidget';
+  widget: AppWidgetToWrite;
+  parent?: string;
+  after?: string;
+  before?: string;
+};
+type RemoveWidgetKeys = KeysOfSurface & { op: 'removeWidget'; uid: string };
+type SetPropsKeys = KeysOfSurface & {
+  op: 'setProps';
+  uid: string;
+  props: { [name: string]: AppPropValue | null };
+};
 
 /** The operations of a batch, or the faults of its form. */
 export type DecodedBatch =
@@ -41,6 +65,68 @@ function operationDecoder<Name extends OperationName>(
     shape,
   });
 }
+
+/** The keys of a widget operation of which it can have only one. */
+type EitherOrKeys = KeysOfSurface & { after?: string; before?: string };
+
+/** Reports two keys that cannot stand together. It returns `false` for a fault. */
+function hasNotBoth(
+  operation: PlainObject,
+  first: keyof EitherOrKeys,
+  second: keyof EitherOrKeys,
+  place: Place,
+  context: DecodeContext,
+): boolean {
+  if (valueOfKey(operation, first) === undefined || valueOfKey(operation, second) === undefined) {
+    return true;
+  }
+  const expected = `"${first}" or "${second}"`;
+  reportWrongValue(context, 'INVALID_VALUE', place, expected, 'both keys', ' Keep one of them.');
+  return false;
+}
+
+/** Makes the decoder of an operation on a widget, which has exactly one of `page` and `dialog`. */
+function widgetOperationDecoder<Keys extends EitherOrKeys & Pick<AppWidgetOperation, 'op'>>(
+  name: Keys['op'],
+  shape: Shape<Keys>,
+  otherNames?: { [written: string]: string },
+): Decoder<Extract<AppWidgetOperation, { op: Keys['op'] }>> {
+  const owner = `operation ${quoteText(name)}`;
+  const decodeKeys = strictObject<Keys>({ expected: OPERATION_EXPECTED, owner, shape, otherNames });
+  return (input, place, context) => {
+    if (!isPlainObject(input)) {
+      return rejectType(context, place, OPERATION_EXPECTED, input);
+    }
+    const operation = decodeKeys(input, place, context);
+    // An operation with a fault has no copy. The checks then read the input, so that the author
+    // gets each fault at once.
+    const written = (operation ?? input) as PlainObject;
+    const hasSurface = ['page', 'dialog'].some((key) => valueOfKey(written, key) !== undefined);
+    if (!hasSurface) {
+      const message = `Missing required key "page" or "dialog" on ${owner}.`;
+      reportIssue(context, 'MISSING_KEY', place.pointer, message);
+    }
+    const hasOneSurface = hasNotBoth(written, 'page', 'dialog', place, context);
+    const hasOneSibling = hasNotBoth(written, 'after', 'before', place, context);
+    return hasSurface && hasOneSurface && hasOneSibling
+      ? (operation as unknown as Extract<AppWidgetOperation, { op: Keys['op'] }>)
+      : undefined;
+  };
+}
+
+const keysOfSurface = {
+  page: optional(reference('pages')),
+  dialog: optional(reference('dialogs')),
+};
+
+/** The nearest key of both is `page`, but an author means the name of the widget. */
+const OTHER_NAMES_OF_UID = { path: 'uid', name: 'uid' };
+
+/** The validator checks the keys of the widget at the end of the batch, as the ones of a value. */
+const decodeWidgetAsJson = mapOf(
+  'key',
+  decodeJson,
+) as Decoder<unknown> as Decoder<AppWidgetToWrite>;
 
 // The validator checks the content of a value at the end of the batch, so that one mistake has one
 // message. Here a value is any JSON.
@@ -74,10 +160,50 @@ const operationDecoders: { [Name in OperationName]: Decoder<OperationOf<Name>> }
     path: required(decodeString),
     value: required(decodeJson),
   }),
+  upsertWidget: widgetOperationDecoder<UpsertWidgetKeys>('upsertWidget', {
+    op: required(oneOf(['upsertWidget'])),
+    ...keysOfSurface,
+    widget: required(decodeWidgetAsJson),
+    parent: optional(decodeString),
+    after: optional(decodeString),
+    before: optional(decodeString),
+  }),
+  removeWidget: widgetOperationDecoder<RemoveWidgetKeys>(
+    'removeWidget',
+    {
+      op: required(oneOf(['removeWidget'])),
+      ...keysOfSurface,
+      uid: required(decodeString),
+    },
+    OTHER_NAMES_OF_UID,
+  ),
+  setProps: widgetOperationDecoder<SetPropsKeys>(
+    'setProps',
+    {
+      op: required(oneOf(['setProps'])),
+      ...keysOfSurface,
+      uid: required(decodeString),
+      props: required(mapOf('prop', decodeJson)),
+    },
+    OTHER_NAMES_OF_UID,
+  ),
 };
 
 const OPERATION_NAMES = Object.keys(operationDecoders) as OperationName[];
-const decodeName = oneOf(OPERATION_NAMES);
+const decodeKnownName = oneOf(OPERATION_NAMES);
+
+const decodeName: Decoder<OperationName> = (input, place, context) => {
+  if (input !== 'moveWidget') {
+    return decodeKnownName(input, place, context);
+  }
+  // The nearest name is `removeWidget`, and an author that follows such a hint loses the widget.
+  const expected = `one of ${OPERATION_NAMES.map(quoteText).join(', ')}`;
+  const hint =
+    ' To move a widget, send an "upsertWidget" with the whole widget and "after", "before" or ' +
+    '"parent".';
+  reportWrongValue(context, 'INVALID_VALUE', place, expected, describeValue(input), hint);
+  return undefined;
+};
 
 /** The name of an operation decides its keys. With no valid name, nothing checks its other keys. */
 const decodeOperation: Decoder<AppOperation> = (input, place, context) => {

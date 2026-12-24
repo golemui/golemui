@@ -6,7 +6,10 @@ import type { ValidateAppDocumentOptions } from '../validate/validate-app-docume
 import { documentValidatorOf } from '../validate/validate-app-document.js';
 import type { AppOperation } from './app-operation.js';
 import { applyPatchOperation } from './apply-patch.js';
+import { applyWidgetOperation } from './apply-widget.js';
+import { checkNewNames } from './check-new-names.js';
 import { decodeOperations } from './decode-operations.js';
+import { listChanges } from './list-changes.js';
 import { OperationFault } from './operation-fault.js';
 import type { AppOperationIssue, AppOperationsResult } from './operation-issue.js';
 import { partsOfPointer } from './parse-pointer.js';
@@ -26,15 +29,26 @@ export type ApplyOperationsOptions = ValidateAppDocumentOptions;
 
 /** Makes the issue of the operation that cannot apply. */
 function issueOfFault(fault: OperationFault, operation: number): AppOperationIssue {
-  const pointer = childPointer('', operation);
+  const parts = [...(fault.key === undefined ? [] : [fault.key]), ...fault.partsInside];
   return {
     code: fault.code,
     severity: 'error',
     message: fault.message,
-    path: fault.key === undefined ? pointer : childPointer(pointer, fault.key),
+    path: parts.reduce(childPointer, childPointer('', operation)),
     pathIn: 'operations',
     operation,
   };
+}
+
+function applyOperation(copy: WorkingCopy, operation: AppOperation): void {
+  switch (operation.op) {
+    case 'upsertWidget':
+    case 'removeWidget':
+    case 'setProps':
+      return applyWidgetOperation(copy, operation);
+    default:
+      return applyPatchOperation(copy, operation);
+  }
 }
 
 /** Applies the operations in their order. It gives the issue of the first one that cannot apply. */
@@ -45,7 +59,7 @@ function applyInOrder(
   for (const [index, operation] of operations.entries()) {
     copy.operation = index;
     try {
-      applyPatchOperation(copy, operation);
+      applyOperation(copy, operation);
     } catch (error) {
       if (error instanceof OperationFault) {
         return issueOfFault(error, index);
@@ -86,25 +100,28 @@ function issuesOfDocument(copy: WorkingCopy, issues: readonly AppIssue[]): AppOp
  * document, and an error refuses the batch. So a document that had an error before the batch
  * needs an operation that corrects it.
  *
- * The operations are the ones of JSON Patch (RFC 6902), with three differences:
+ * An operation is one of the six of JSON Patch (RFC 6902), or `upsertWidget`, `removeWidget` or
+ * `setProps`, which name a widget of a page or of a dialog. Each display, action and layout widget
+ * that a batch brings needs a `uid`. The operations of JSON Patch have three differences from the
+ * RFC:
  *
  * - An unknown key of an operation is an error.
  * - An `add` at a key that exists is an error, and so is the target of a `move` and of a `copy`.
  *   `replace` changes a value that exists. Only a page with an empty `body` is replaced. A `move`
  *   of a value to its own place is accepted and changes nothing.
- * - No operation writes the whole document, `/$schema`, `/formatVersion` or a place below a
- *   `body`, and no path has a part `__proto__`, `constructor` or `prototype`. An operation can
- *   replace a whole `body`.
+ * - No path writes the whole document, `/$schema`, `/formatVersion` or a place below a `body`, and
+ *   no path has a part `__proto__`, `constructor` or `prototype`. A `replace` can write a whole
+ *   `body`.
  *
  * One batch visits at most 1,000,000 places. The README of the package says what counts.
  *
  * @param document - The document before the batch. The function does not change it.
  * @param operations - The list of operations. Nobody checked it before.
  * @param options - The catalog and the declarations of the host.
- * @returns With `ok: true`, the new document and the warnings. The new document shares every part
- * that no operation wrote with the old one, so do not write into either of them. It is the old
- * document itself when no operation changed anything. With `ok: false`, the issues, with
- * the errors before the warnings.
+ * @returns With `ok: true`, the new document, the list `changes` and the warnings. The new document
+ * shares every part that no operation wrote with the old one, so do not write into either of them.
+ * It is the old document itself when no operation changed anything. With `ok: false`, the issues,
+ * with the errors before the warnings.
  * @throws A `TypeError` when an option has a fault, as `validateAppDocument` does.
  * @example
  * const result = applyOperations(
@@ -134,11 +151,17 @@ export function applyOperations(
   if (issueOfBatch !== undefined) {
     return { ok: false, issues: [issueOfBatch] };
   }
-  const result = checkDocument(copy.root.document);
+  const newDocument = copy.root.document;
+  const result = checkDocument(newDocument, (context) => checkNewNames(copy, context));
   const issues = issuesOfDocument(copy, result.issues);
   // The checked copy of the validator shares nothing with the old document, so it is not the
   // result.
   return result.ok
-    ? { ok: true, value: copy.root.document as AppDocument, issues }
+    ? {
+        ok: true,
+        value: newDocument as AppDocument,
+        changes: listChanges(document, newDocument),
+        issues,
+      }
     : { ok: false, issues };
 }
