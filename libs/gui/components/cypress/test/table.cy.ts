@@ -426,6 +426,62 @@ describe('gui-table', () => {
       element().should(([el]) => expect(el.scrollLeft).to.be.greaterThan(0));
     });
 
+    describe('when the rows change while one has the focus', () => {
+      /**
+       * Leaves the first `length` rows, as a renderer does: the data, and the rows it draws. Then
+       * runs `then`, in the same task.
+       */
+      const keepRows = (length: number, then?: () => void) =>
+        element().then(([el]) => {
+          (el as HTMLElement & { rows?: typeof data }).rows = data.slice(0, length);
+          Array.from(el.querySelectorAll('tbody tr'))
+            .slice(length)
+            .forEach((tr) => tr.remove());
+          then?.();
+        });
+
+      it('goes to the last row when there are fewer', () => {
+        mountPickable();
+
+        row(2).focus();
+        keepRows(2);
+        row(1).should('have.focus');
+        expectTabindexes(['-1', '0']);
+        expectPicked([]);
+      });
+
+      it('stays at the same position when a row before it goes', () => {
+        mountPickable();
+
+        row(1).focus();
+        element().then(([el]) => {
+          (el as HTMLElement & { rows?: typeof data }).rows = [data[0], data[2]];
+          el.querySelectorAll('tbody tr')[1].remove();
+        });
+        row(1).should('contain.text', 'A-1042').and('have.focus');
+        expectTabindexes(['-1', '0']);
+      });
+
+      it('takes no focus from the rest of the page', () => {
+        mountPickable();
+
+        row(2).focus();
+        cy.get('#after').focus();
+        keepRows(2);
+        expectTabindexes(['-1', '0']);
+        cy.get('#after').should('have.focus');
+      });
+
+      it('leaves the focus where the app sends it', () => {
+        mountPickable();
+
+        row(2).focus();
+        keepRows(2, () => document.querySelector<HTMLElement>('#before')?.focus());
+        expectTabindexes(['-1', '0']);
+        cy.get('#before').should('have.focus');
+      });
+    });
+
     it('goes back to a plain table when it loses its rows', () => {
       mountPickable({ width: 240, wide: true });
       expectTabindexes(['0', '-1', '-1']);

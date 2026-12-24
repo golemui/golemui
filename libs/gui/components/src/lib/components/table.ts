@@ -62,6 +62,8 @@ export class GuiTable extends ReactiveElement {
   private owned = new Set<RegionAttribute>();
   /** The rows the user can pick, in order: the ones this element gave a `tabindex`. */
   private pickable: HTMLTableRowElement[] = [];
+  /** The row that has the focus. It stays here when the app removes the row, until the next sync. */
+  private focused: HTMLTableRowElement | undefined;
   /** The table this element made a grid. */
   private grid: HTMLTableElement | undefined;
 
@@ -80,6 +82,7 @@ export class GuiTable extends ReactiveElement {
     this.addEventListener('click', this.onClick);
     this.addEventListener('keydown', this.onKeyDown);
     this.addEventListener('focusin', this.onFocusIn);
+    this.addEventListener('focusout', this.onFocusOut);
     this.resizes = new ResizeObserver(() => this.sync());
     this.resizes.observe(this);
     // The app renders, or re-renders, the table and its caption after the element connects.
@@ -100,6 +103,8 @@ export class GuiTable extends ReactiveElement {
     this.removeEventListener('click', this.onClick);
     this.removeEventListener('keydown', this.onKeyDown);
     this.removeEventListener('focusin', this.onFocusIn);
+    this.removeEventListener('focusout', this.onFocusOut);
+    this.focused = undefined;
     this.resizes?.disconnect();
     this.mutations?.disconnect();
     this.observedTable = undefined;
@@ -139,17 +144,29 @@ export class GuiTable extends ReactiveElement {
 
   /**
    * Gives each body row with data a `tabindex`, and one of them the tab stop: the row that had it,
-   * or the first one. A row with no data, such as the one that says the table is empty, gets none.
+   * or the row now at its position, or the last one when there are fewer. It starts at the first.
+   * A row with no data, such as the one that says the table is empty, gets none.
    */
   private syncPickableRows(table: HTMLTableElement | undefined) {
     const bodyRows = Array.from(table?.tBodies ?? []).flatMap((body) => Array.from(body.rows));
     const before = this.pickable;
+    const position = before.findIndex((row) => row.tabIndex === 0);
     this.pickable = bodyRows.slice(0, this.rows?.length ?? 0);
     for (const row of before) {
       if (!this.pickable.includes(row)) row.removeAttribute('tabindex');
     }
-    const stop = before.find((row) => row.tabIndex === 0 && this.pickable.includes(row));
-    this.setTabStop(stop ?? this.pickable[0]);
+    const stop = this.pickable.includes(before[position])
+      ? before[position]
+      : (this.pickable[Math.min(position, this.pickable.length - 1)] ?? this.pickable[0]);
+    this.setTabStop(stop);
+    // The row with the focus is gone, and the focus with it: it goes on from the same position,
+    // unless the app sent it somewhere else.
+    if (this.focused && !this.pickable.includes(this.focused)) {
+      const active = this.ownerDocument.activeElement;
+      const lost = !active || active === this.ownerDocument.body || this.hasFocus(this.focused);
+      this.focused = undefined;
+      if (lost) stop?.focus();
+    }
 
     // In a grid the browser names a row by its cells, and a screen reader leaves the arrows to it.
     if (table && this.pickable.length && !table.hasAttribute('role')) {
@@ -199,8 +216,23 @@ export class GuiTable extends ReactiveElement {
   /** The row that got the focus, with a key or with a click, is where Tab comes back to. */
   private onFocusIn = (event: FocusEvent) => {
     const row = event.target as HTMLTableRowElement;
-    if (this.pickable.includes(row)) this.setTabStop(row);
+    this.focused = this.pickable.includes(row) ? row : undefined;
+    if (this.focused) this.setTabStop(this.focused);
   };
+
+  /** Forgets the row that the user left. */
+  private onFocusOut = (event: FocusEvent) => {
+    const row = event.target as HTMLTableRowElement;
+    // Some browsers fire this for a row that the app is removing, before it leaves the page. The
+    // focus also comes back to a row that is still the active element, when the window gets it.
+    queueMicrotask(() => {
+      if (this.focused === row && row.isConnected && !this.hasFocus(row)) this.focused = undefined;
+    });
+  };
+
+  private hasFocus(row: HTMLTableRowElement) {
+    return (this.getRootNode() as Document | ShadowRoot).activeElement === row;
+  }
 
   private warnIfUnnamed(table: HTMLTableElement) {
     if (

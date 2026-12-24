@@ -1518,8 +1518,10 @@ the user picked, its position in `rows` from 0, and the key of the series. The d
 The user picks a row of a table with a click on it, or with Enter or Space while the row has the
 focus. A table with no `click` in `on`, with or without a state suffix, has no row that takes the
 focus. Three clicks send nothing: a click that ends a selection of text, a click on the header, and
-a click on the row that shows `emptyMessage`. In a repeater, `row` of the form event is the row of
-the repeater (rule 39), and `detail.row` is the row of the table.
+a click on the row that shows `emptyMessage`. When `rows` changes while a row has the focus, the
+focus stays at the same position, and it goes to the last row when there are fewer. In a repeater,
+`row` of the form event is the row of the repeater (rule 39), and `detail.row` is the row of the
+table.
 
 - Scenario: a custom list of customers opens a customer when the user clicks a row. The host gets
   the event and the key of the row, and the inputs of the form show no new error.
