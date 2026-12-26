@@ -93,7 +93,7 @@ export class FormCoreComponent implements OnInit, OnDestroy {
   /**
    * Renders a `div` with the `id` and the `dir` of the form in the place of the `<form>` when the
    * definition has no action with `actionType: 'submit'`. Without it, every definition gets a
-   * `<form>`.
+   * `<form>`. With it, the native `submit` event stops at the `<form>`.
    *
    * @internal
    */
@@ -439,6 +439,11 @@ export class FormCoreComponent implements OnInit, OnDestroy {
 
   protected onFormSubmit(event: SubmitEvent) {
     event.preventDefault();
+    if (this.formOnlyWithSubmit()) {
+      // The form is a part of a running app. An element around the app must not take it for its own
+      // submit.
+      event.stopPropagation();
+    }
     this.context.emitSubmitEvent();
   }
 }
