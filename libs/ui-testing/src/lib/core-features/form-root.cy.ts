@@ -114,6 +114,33 @@ export const runFormRootComponentTests = (mountFn: MountComponentFn) => {
         cy.get('@formSubmit').its('firstCall.args.0.data').should('deep.equal', { name: 'Joan' });
       });
 
+      it('stops the native submit event at the <form>, and still submits once', () => {
+        mountFn({
+          formDef: formOf([nameInput, submitButton]),
+          formName: FORM_NAME,
+          data: { name: 'Joan' },
+          formOnlyWithSubmit: true,
+          formSubmit: cy.stub().as('formSubmit'),
+        });
+
+        nameField().should('have.value', 'Joan');
+        const parentSubmit = cy.stub().as('parentSubmit');
+        rootElement()
+          .parent()
+          .then((parent) => parent[0].addEventListener('submit', () => parentSubmit()));
+        cy.get('[data-cy="save_button"]').click();
+        cy.get('@formSubmit').should('have.been.calledOnce');
+        cy.get('@parentSubmit').should('not.have.been.called');
+
+        // Control: the listener of the parent works.
+        rootElement()
+          .parent()
+          .then((parent) => {
+            parent[0].dispatchEvent(new SubmitEvent('submit', { cancelable: true }));
+          });
+        cy.get('@parentSubmit').should('have.been.calledOnce');
+      });
+
       it('renders a <form> for a submit button in a nested layout that a state excludes', () => {
         mountFn({
           formDef: formOf(
