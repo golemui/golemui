@@ -113,7 +113,7 @@
     "@vitejs/plugin-react": "^4.2.0",
     "@vitejs/plugin-vue": "^5.0.0",
     "@vitest/coverage-v8": "4.1.9",
-    "@vitest/ui": "4.1.9",
+    "@vitest/ui": "5.1.2",
     "ag-charts-community": "15.0.0",
     "ajv": "^8.0.0",
     "angular-eslint": "21.4.0",
