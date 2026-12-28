@@ -70,7 +70,7 @@
   },
   "devDependencies": {
     "@analogjs/content": "2.7.1",
-    "@analogjs/platform": "2.7.1",
+    "@analogjs/platform": "3.2.1",
     "@analogjs/router": "2.7.1",
     "@analogjs/vite-plugin-angular": "2.7.1",
     "@analogjs/vite-plugin-nitro": "2.7.1",
