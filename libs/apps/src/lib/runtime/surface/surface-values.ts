@@ -9,7 +9,7 @@ import {
   type SurfaceShape,
   type ValueShape,
 } from '../compile/surface-shape.js';
-import { isEmpty } from './compare-values.js';
+import { isEmpty, rowsOf } from './compare-values.js';
 import { type EnteredTimes, withLocalTimes, withZonedTimes } from './entered-times.js';
 import { pathBelow } from './typed-values.js';
 
@@ -171,40 +171,45 @@ export function leavingData(
     }
   });
   if (state.formHealth.status !== 'ok') {
-    completeNewRows(state, visibleData, shape.data, times);
+    completeNewInputs(state, visibleData, shape.data, times);
   }
   return visibleData as JsonObject;
 }
 
-/** Changes the rows that came during an error, because the form has no widget for them yet. */
-function completeNewRows(
+/**
+ * Changes the values that came during an error, because the form has no widget for them yet: the
+ * ones of a new row, and the ones of an input that only the definition that waits has.
+ */
+function completeNewInputs(
   state: State,
   visibleData: FormData,
   shape: ValueShape,
   times: EnteredTimes,
 ): void {
-  const rowsWithWidgets = new Set<string>();
-  forEachInstance(state.instances.root, ({ itemPath }) => {
-    if (itemPath !== undefined) {
-      rowsWithWidgets.add(itemPath);
-    }
+  const pathsWithWidgets = new Set<string | undefined>();
+  forEachInstance(state.instances.root, ({ path, itemPath }) => {
+    pathsWithWidgets.add(path).add(itemPath);
   });
-  function visit(value: unknown, { row, keys }: ValueShape, path: string): void {
-    if (row !== undefined && Array.isArray(value)) {
-      value.forEach((item, index) => {
-        const rowPath = pathBelow(path, index);
-        if (rowsWithWidgets.has(rowPath)) {
-          visit(item, row, rowPath);
-        } else {
-          value[index] = withEmptyInputs(leavingValue(item, row, rowPath, { times }), row);
-        }
-      });
-    }
-    for (const [key, below] of keys) {
-      visit(childOf(value, key), below, pathBelow(path, key));
+  function visit({ row, keys }: ValueShape, path: string): void {
+    const rows = row === undefined ? [] : rowsOf(get(visibleData, path));
+    const places = [
+      ...[...keys].map(([key, below]) => ({ key, below, isRow: false })),
+      ...rows.map((_, index) => ({ key: index, below: row as ValueShape, isRow: true })),
+    ];
+    for (const { key, below, isRow } of places) {
+      const belowPath = pathBelow(path, key);
+      const value: unknown = get(visibleData, belowPath);
+      // Each row of a list that has rows gets its own values.
+      const isOneValue = isRow || (below.isInput && (below.row === undefined || isEmpty(value)));
+      if (isOneValue && !pathsWithWidgets.has(belowPath)) {
+        const leaving = leavingValue(value, below, belowPath, { times });
+        set(visibleData, belowPath, withEmptyInputs(leaving, below));
+      } else {
+        visit(below, belowPath);
+      }
     }
   }
-  visit(visibleData, shape, '');
+  visit(shape, '');
 }
 
 /** Adds `null` for each input that a new row has no key for. */

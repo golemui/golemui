@@ -29,6 +29,8 @@ export type CompiledSurface = {
   readonly shape: SurfaceShape;
   /** The JSON Pointer of each widget from the page, by its name. */
   readonly pointers: ReadonlyMap<string, string>;
+  /** Each widget as the document has it, by its name. */
+  readonly widgets: ReadonlyMap<string, AppWidget>;
   /** Each input is read-only until the values say that the page is filled. */
   readonly hasLock: boolean;
 };
@@ -44,6 +46,7 @@ const LOCK_STATE = '$draft';
 type Compilation = {
   readonly events: Map<string, SurfaceEvent>;
   readonly pointers: Map<string, string>;
+  readonly widgets: Map<string, AppWidget>;
   /** The key that makes an input read-only, for a page with a lock. */
   readonly lockKey: string | undefined;
 };
@@ -83,6 +86,7 @@ function compiledEvents(on: { [event: string]: string }, { events }: Compilation
 function compiledWidget(widget: AppWidget, pointer: string, compilation: Compilation): object {
   const uid = nameOfWidget(widget) as string;
   compilation.pointers.set(uid, pointer);
+  compilation.widgets.set(uid, widget);
   const compiled: { [key: string]: unknown } = { ...widget, uid };
   if (widget.on !== undefined) {
     compiled['on'] = compiledEvents(widget.on, compilation);
@@ -138,6 +142,7 @@ export function compileSurface(
   const compilation: Compilation = {
     events: new Map(),
     pointers: new Map(),
+    widgets: new Map(),
     lockKey: hasLock ? `readonly.${lockState}` : undefined,
   };
   return {
@@ -148,6 +153,7 @@ export function compileSurface(
     events: compilation.events,
     shape: shapeOfSurface(body, catalog),
     pointers: compilation.pointers,
+    widgets: compilation.widgets,
     hasLock,
   };
 }

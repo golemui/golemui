@@ -1,7 +1,8 @@
 import { valueOfKey } from '../../decode/describe-value.js';
-import type { AppDialog, AppPage } from '../../format/app-document.js';
+import type { AppDialog, AppDocument, AppPage } from '../../format/app-document.js';
 import type { CompiledSurface } from '../compile/compile-surface.js';
 import type { AppState, HandlerState, OpenSurface, SourceState } from '../runtime-core.js';
+import { keysReadIn } from './keys-read.js';
 
 /** The names that the form of a page adds to its expressions, with no `$`. */
 export const PAGE_NAMES: readonly string[] = ['sources', 'route', 'app', 'handlers'];
@@ -54,19 +55,25 @@ export function handlerIdOf(name: string): string | undefined {
  *
  * @param part - The page or dialog of the document.
  * @param compiled - The same page or dialog after the compile.
+ * @param document - The document. An expression can name a handler that only a dialog starts.
  * @returns The ids of the sources and of the handlers, each one time.
  */
-export function readsOf(part: AppPage | AppDialog, compiled: CompiledSurface): SurfaceReads {
+export function readsOf(
+  part: AppPage | AppDialog,
+  compiled: CompiledSurface,
+  { handlers: allHandlers = {} }: AppDocument,
+): SurfaceReads {
   const page: Partial<AppPage> = part;
   const sources = [...(page.uses ?? []), ...(page.draft === undefined ? [] : [page.draft.from])];
   const names = [...compiled.events.values()].map(({ name }) => name);
   const submit = page.on?.submit;
-  const handlers = [...names, ...(submit === undefined ? [] : [submit])].flatMap(
+  const started = [...names, ...(submit === undefined ? [] : [submit])].flatMap(
     (name) => handlerIdOf(name) ?? [],
   );
+  const read = keysReadIn(part, '$handlers');
   return {
     sources: [...new Set(sources.map(idOfReference))],
-    handlers: [...new Set(handlers)],
+    handlers: [...new Set([...started, ...(read === 'every' ? Object.keys(allHandlers) : read)])],
   };
 }
 

@@ -56,7 +56,7 @@ export type AppRuntime = SharedRuntime & {
    *
    * @param operations - The list of operations. Nobody needs to check it before.
    * @param options - `missingParts: 'accept'` accepts a document that names a part which a later
-   * batch adds.
+   * batch adds. This version refuses such a document also with this option.
    * @returns The new document and its changes, or the issues.
    */
   applyOperations(

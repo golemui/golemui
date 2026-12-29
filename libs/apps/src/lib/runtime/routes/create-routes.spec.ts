@@ -509,6 +509,7 @@ describe('a change of the address', () => {
           startFromEvent: () => undefined,
           startFromSubmit: () => undefined,
           noteUserAction,
+          openRuns: () => [],
         }),
       },
     });

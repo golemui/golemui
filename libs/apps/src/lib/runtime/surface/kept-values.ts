@@ -57,6 +57,27 @@ function withSecretsOf(row: ValueShape, item: ValueShape): ValueShape {
 }
 
 /**
+ * Copies the shape of a page and marks each secret value. A secret input at a fixed index makes the
+ * value secret in each row, because its row can move to another index.
+ *
+ * @param shape - The shape of the data of the page.
+ * @param secretValues - The values that are secret since a step changed a prop of their input.
+ * @returns The shape in which only `isSecret` says what is secret.
+ */
+export function withSecretsInEachRow(
+  shape: ValueShape,
+  secretValues: ReadonlySet<ValueShape>,
+): ValueShape {
+  const keys = new Map(
+    [...shape.keys].map(([key, below]) => [key, withSecretsInEachRow(below, secretValues)]),
+  );
+  const items = [...keys].filter(([key]) => isRowIndex(key)).map(([, item]) => item);
+  const row =
+    shape.row && items.reduce(withSecretsOf, withSecretsInEachRow(shape.row, secretValues));
+  return { ...shape, keys, row, isSecret: shape.isSecret === true || secretValues.has(shape) };
+}
+
+/**
  * Copies the shape of a page and marks each value that a later visit does not get. Beside the
  * secret values, this is each value that cannot leave out only the secret one in it: a list with a
  * secret item, and an input whose own value has the secret one. A secret input at a fixed index
@@ -255,7 +276,13 @@ export function withoutSecretValues(
   }
   const isUnkept = (valueShape: ValueShape) => valueShape.isSecret === true;
   const versions = { shape, data, startData, times: new Map(), isUnkept, emptiedPaths };
-  return entriesToKeep(Object.keys(kept), versions);
+  const hasInput = (path: string) => inputShapeAt(shape, path, data) !== undefined;
+  const cleaned = entriesToKeep(Object.keys(kept).filter(hasInput), versions);
+  // An entry with no input now stays complete, because a later definition can have its input again.
+  const entries = Object.entries({ ...kept, ...cleaned });
+  return Object.fromEntries(
+    entries.filter(([path]) => Object.hasOwn(cleaned, path) || !hasInput(path)),
+  );
 }
 
 /**

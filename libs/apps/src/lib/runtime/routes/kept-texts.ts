@@ -28,6 +28,18 @@ export type KeptTexts = {
   /** Gives the key of the last visit that opened, when it started with the text of this one. */
   laterVisitOf(surface: Surface): string | undefined;
   isEmpty(): boolean;
+  /** Lists each kept text with its page and with the paths of its values. */
+  all(): readonly KeptPaths[];
+  /** Forgets the text of these pages, because no later visit can show it. */
+  forget(pageIds: ReadonlySet<string>): void;
+};
+
+/** Which values of a page have a kept text. */
+export type KeptPaths = {
+  readonly pageId: string;
+  /** The key of the visit in which the user typed the text. */
+  readonly surfaceKey: string;
+  readonly paths: readonly string[];
 };
 
 type KeptText = {
@@ -90,5 +102,18 @@ export function createKeptTexts(report: RuntimeCore['report']): KeptTexts {
     },
     laterVisitOf: ({ key }) => (taken?.from === key ? taken.by : undefined),
     isEmpty: () => texts.size === 0,
+    all: () =>
+      [...texts.values()].map(({ pageId, surfaceKey, text }) => ({
+        pageId,
+        surfaceKey,
+        paths: Object.keys(text),
+      })),
+    forget(pageIds) {
+      for (const [place, { pageId }] of texts) {
+        if (pageIds.has(pageId)) {
+          texts.delete(place);
+        }
+      }
+    },
   };
 }

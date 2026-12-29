@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AppDocument } from '../../format/app-document.js';
-import { addressOfPage, createPageAddresses, isSamePage, isSameRoute } from './page-addresses.js';
+import {
+  addressOfPage,
+  createPageAddresses,
+  isSamePage,
+  isSameRoute,
+  pathsThatWinAgainst,
+} from './page-addresses.js';
 
 /** A document with one page for each path. The id of the page is the name in the object. */
 function documentWith(paths: { [id: string]: string }, start = Object.keys(paths)[0]): AppDocument {
@@ -283,5 +289,28 @@ describe('two routes', () => {
     const inherited = { page: 'a', params: { toString: '1' }, query: {} };
 
     expect(isSamePage(inherited, { ...inherited, params: { constructor: '1' } })).toBe(false);
+  });
+});
+
+describe('the pages that open for an address of another page', () => {
+  const winnersOf = (path: string, others: { [id: string]: string }) => {
+    const pages = Object.fromEntries(
+      Object.entries({ page: path, ...others }).map(([id, other]) => [
+        id,
+        { path: other, body: [] },
+      ]),
+    );
+    const winners = pathsThatWinAgainst(pages, 'page');
+    expect(winners).toEqual(winners.map(({ id }) => ({ id, path: others[id] })));
+    return winners.map(({ id }) => id);
+  };
+
+  it.each<[string, { [id: string]: string }, string[]]>([
+    ['/orders/:id', { fixed: '/orders/new', other: '/customers/new' }, ['fixed']],
+    ['/orders/:id', { longer: '/orders/new/lines', root: '/' }, []],
+    ['/orders/new', { param: '/orders/:id' }, []],
+    ['/:a/:b', { first: '/orders/:id', second: '/:list/new' }, ['first', 'second']],
+  ])('are found for %s among %j', (path, others, winners) => {
+    expect(winnersOf(path, others).sort()).toEqual(winners);
   });
 });

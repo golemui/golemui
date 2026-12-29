@@ -219,6 +219,17 @@ describe('a followed row', () => {
 describe('createRowFollower', () => {
   const { shape } = compileSurface({ body: [LINES] }, CATALOG, false);
 
+  it('stays gone after each later definition, with its repeater or not', () => {
+    const { surface } = openLines(pen, ink);
+    const row = surface.rows.follow(rowAt('lines.1'), 'find');
+
+    for (const body of [[input('note')], [input('note'), input('more')], [LINES]]) {
+      surface.replaceDefinition(compileSurface({ body }, CATALOG, false), {});
+
+      expect(row.now()).toMatchObject({ index: GONE_ROW, indexes: [GONE_ROW] });
+    }
+  });
+
   it('gives one object for one row, and another key for each row', () => {
     const rows = createRowFollower(shape);
     const first = rows.follow(rowAt('lines.0'), 'find');

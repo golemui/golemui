@@ -1,7 +1,8 @@
-import type { AppDraftLeave, AppPage } from '../../format/app-document.js';
-import type { JsonObject } from '../../format/json-value.js';
+import type { AppDocument, AppDraftLeave, AppPage } from '../../format/app-document.js';
+import type { JsonObject, JsonValue } from '../../format/json-value.js';
 import { isPromise } from '../is-promise.js';
 import type { AppState, RouteState, RuntimeCore } from '../runtime-core.js';
+import { withSortedKeys } from '../sources/source-key.js';
 import { idOfReference } from '../state/app-scope.js';
 import type { Surface } from '../surface/surface.js';
 import { createKeptTexts } from './kept-texts.js';
@@ -12,6 +13,7 @@ import {
   createPageAddresses,
   isSamePage,
   isSameRoute,
+  needsNewForm,
   stepFailure,
   type Target,
 } from './page-addresses.js';
@@ -69,6 +71,16 @@ export function createRoutes(core: RuntimeCore): Routes {
   let searched: { readonly key: string; readonly data: unknown } | undefined;
   /** The address that gave the last issue, because `start()` reads the first address again. */
   let reportedAddress: string | undefined;
+  /** The last address that the router gave. */
+  let knownAddress = '';
+  /**
+   * The address of a visit that opens another page since a batch: its page has another path, or
+   * another page or `start` takes the address. The visit stays there, with its route.
+   */
+  let oldAddress:
+    | { readonly address: string; readonly key: string; readonly route: RouteState }
+    | undefined;
+  let hasStarted = false;
   let isPushing = false;
   let openNavigation: OpenNavigation | undefined;
   /** How often the router told the app about its address. */
@@ -80,8 +92,15 @@ export function createRoutes(core: RuntimeCore): Routes {
     core.callHost(() => {
       address = router.location();
     });
-    return typeof address === 'string' ? address : undefined;
+    if (typeof address !== 'string') {
+      return undefined;
+    }
+    knownAddress = address;
+    return address;
   }
+
+  /** The router tells its address only between `start()` and `stop()`. */
+  const addressNow = () => (core.isStarted() ? locationNow() : undefined) ?? knownAddress;
 
   /** The open page. A change of the document can have removed it. */
   function pageNow(): AppPage | undefined {
@@ -108,7 +127,8 @@ export function createRoutes(core: RuntimeCore): Routes {
     const draft = pages[route.page]?.draft;
     const args = draft === undefined ? undefined : sources[idOfReference(draft.from)]?.args;
     try {
-      return JSON.stringify(core.evaluate(args ?? {}, { $route: route, $app: app }));
+      const computed = core.evaluate(args ?? {}, { $route: route, $app: app }) as JsonValue;
+      return JSON.stringify(withSortedKeys(computed));
     } catch {
       // The source reports args that nobody can compute.
       return undefined;
@@ -176,6 +196,19 @@ export function createRoutes(core: RuntimeCore): Routes {
     });
   }
 
+  /** Gives the route of the open visit when the address was the one of its page before a batch. */
+  const routeOfOldAddress = (address: string): RouteState | undefined =>
+    oldAddress?.address === address && oldAddress.key === core.getState().page.key
+      ? oldAddress.route
+      : undefined;
+
+  /**
+   * Says if the router shows the address of the open page. It can also be at another one already.
+   */
+  const isAddressOfVisit = (address: string, { document, page }: AppState) =>
+    routeOfOldAddress(address) !== undefined ||
+    addresses.find(document, address).route.page === page.id;
+
   /**
    * Shows the page of the address.
    *
@@ -186,7 +219,7 @@ export function createRoutes(core: RuntimeCore): Routes {
     if (address === undefined) {
       return;
     }
-    const route = find(address);
+    const route = routeOfOldAddress(address) ?? find(address);
     if (!isSameRoute(route, core.getState().route)) {
       if (isOfApp) {
         // A router can need time, and then a dialog that closes here is not closed by a person.
@@ -245,7 +278,19 @@ export function createRoutes(core: RuntimeCore): Routes {
       const cancelled = new Promise<void>((resolve) => {
         cancel = resolve;
       });
-      const navigation = { route, result: resultOf(end, cancelled, before), isAgreed, cancel };
+      const result = isNavigationAtEnd(end, cancelled).then((isAtEnd) => {
+        if (!isAtEnd) {
+          return false;
+        }
+        if (locationNow() === address && routeOfOldAddress(address) !== undefined) {
+          // The page has the address of the open visit since a batch.
+          show(route);
+          return true;
+        }
+        follow(true);
+        return locationNow() !== before;
+      });
+      const navigation = { route, result, isAgreed, cancel };
       openNavigation = navigation;
       endQuestionOfRouter();
       void navigation.result.then(() => {
@@ -255,8 +300,9 @@ export function createRoutes(core: RuntimeCore): Routes {
       });
       return navigation.result;
     }
-    if (locationNow() === before && routerCalls === callsBefore) {
-      // This router changes its address later, and it does not say when.
+    if (locationNow() === before && (routerCalls === callsBefore || address === before)) {
+      // This router changes its address later, and it does not say when. Or the page has the
+      // address of an open visit since a batch, and the user goes away from this visit.
       show(route);
       return true;
     }
@@ -266,10 +312,9 @@ export function createRoutes(core: RuntimeCore): Routes {
   }
 
   /** Waits for a router that needs time, for example to load the code of a page of the host. */
-  async function resultOf(
+  async function isNavigationAtEnd(
     end: PromiseLike<unknown>,
     cancelled: Promise<void>,
-    before?: string,
   ): Promise<boolean> {
     // `callHost` reports the cause of a fault.
     const isAtEnd = await Promise.race([
@@ -280,11 +325,7 @@ export function createRoutes(core: RuntimeCore): Routes {
       cancelled,
     ]);
     // After a call of the listener, `stop()` does not know this navigation any more.
-    if (isAtEnd !== true || !core.isStarted()) {
-      return false;
-    }
-    follow(true);
-    return locationNow() !== before;
+    return isAtEnd === true && core.isStarted();
   }
 
   /** Says if the router has the address of a route. */
@@ -307,7 +348,16 @@ export function createRoutes(core: RuntimeCore): Routes {
     const isAsked = !isSameForm(route, current) && leaveNow() === 'confirm' && hasUnsavedChanges();
     if (isAsked) {
       const mayLeave = await question.ask();
-      if (!mayLeave || !core.isStarted() || core.getState().page.key !== page.key) {
+      const { document, page: pageThen } = core.getState();
+      // A batch can remove the target while the user decides, or give it another address.
+      const targetThen = addresses.find(document, target.address);
+      if (
+        !mayLeave ||
+        !core.isStarted() ||
+        pageThen.key !== page.key ||
+        targetThen.fault !== undefined ||
+        !isSameRoute(targetThen.route, route)
+      ) {
         return false;
       }
     }
@@ -317,7 +367,7 @@ export function createRoutes(core: RuntimeCore): Routes {
   /** The router asks before it changes the address, for example for the button "back". */
   function checkLeave(next: string): boolean | Promise<boolean> {
     // The router of a framework can still call the check of an app that ended.
-    if (isPushing || !core.isStarted()) {
+    if (isPushing || !core.isStarted() || routeOfOldAddress(next) !== undefined) {
       return true;
     }
     const { document, route } = core.getState();
@@ -394,8 +444,12 @@ export function createRoutes(core: RuntimeCore): Routes {
   }
 
   return {
-    first: (document) => find(router.location(), document),
+    first(document) {
+      knownAddress = router.location();
+      return find(knownAddress, document);
+    },
     start() {
+      hasStarted = true;
       // The router can call back at once, and the address can be another one since the creation.
       core.callHost(() => {
         ends.push(router.subscribe(followRouter));
@@ -446,6 +500,50 @@ export function createRoutes(core: RuntimeCore): Routes {
         }
         searchUnsavedChanges();
       }
+    },
+    keptTexts: kept.all,
+    followDocument(state, { document, app }, lostPages) {
+      const { page, route, leaveQuestion } = state;
+      const isGone = !Object.hasOwn(document.pages, page.id);
+      const isSamePath =
+        !isGone && document.pages[page.id].path === state.document.pages[page.id].path;
+      const address = addressNow();
+      const isAtItsAddress = isAddressOfVisit(address, state);
+      const found = addresses.find(document, address).route;
+      const isStillThere = found.page === page.id;
+      // The params can have other names now.
+      const hasOtherParams = isStillThere && !isSamePath && !isSameRoute(found, route);
+      const nextRoute = isGone ? find(address, document) : hasOtherParams ? found : route;
+      const isSameVisit = !needsNewForm(state.document, document, page.id);
+      const key = isSameVisit ? page.key : core.newSurfaceKey(nextRoute.page);
+      // At the end, so that an error before it leaves the text and the question.
+      kept.forget(lostPages);
+      // Before the first start nobody typed, so the app opens as with this document from the start.
+      if (!isGone && isAtItsAddress && hasStarted) {
+        // A later batch can give the page its address again, with other names of the params.
+        oldAddress = isStillThere ? undefined : { address, key, route: nextRoute };
+      }
+      if (isSameVisit) {
+        return { route: nextRoute, page, leaveQuestion };
+      }
+      question.drop();
+      const typedText = kept.take(placeOf(nextRoute, { document, app }), key);
+      const nextPage = { key, id: nextRoute.page };
+      return {
+        route: nextRoute,
+        page: typedText === undefined ? nextPage : { ...nextPage, typedText },
+        leaveQuestion: null,
+      };
+    },
+    opensOtherPage(state, document) {
+      if (needsNewForm(state.document, document, state.page.id)) {
+        return true;
+      }
+      const address = addressNow();
+      const pageIn = (each: AppDocument) => addresses.find(each, address).route.page;
+      // Before the first start, no visit stays at an address that opens another page.
+      const staysHere = hasStarted && isAddressOfVisit(address, state);
+      return !staysHere && pageIn(state.document) !== pageIn(document);
     },
     formsChanged() {
       links.reportFault();

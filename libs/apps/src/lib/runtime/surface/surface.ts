@@ -3,7 +3,7 @@ import type { FormStore } from '@golemui/core/internals';
 import type { JsonObject, JsonValue } from '../../format/json-value.js';
 import type { AppWidgetError } from '../app-runtime-issue.js';
 import type { AppHealth } from '../app-runtime-view.js';
-import type { SurfaceEvent } from '../compile/compile-surface.js';
+import type { CompiledSurface, SurfaceEvent } from '../compile/compile-surface.js';
 import type { FollowedRows } from './followed-rows.js';
 
 /** What a request sent of the data of a form. */
@@ -74,6 +74,11 @@ export type Surface = {
    * row with no `id`, when the new data has another row at its index.
    */
   typedText(): JsonObject;
+  /**
+   * The paths of the values that `typedText()` gives, and of the secret ones too. A path can name a
+   * complete list.
+   */
+  typedPaths(): readonly string[];
   /**
    * `true` when a visible input differs from the values of the last `fill` or the last `markSaved`,
    * and when it has a text that it refused, such as half a date. Before both, it compares with the
@@ -179,6 +184,16 @@ export type OpenForm = Surface & {
    * `true` for the first event `load` of a widget. A component sends it again after a new start.
    */
   isFirstLoadEvent(uid: string): boolean;
+  /**
+   * Shows another definition of the same page or dialog, in one computation with new values for the
+   * names that its expressions read. The typed text, the marks and the focus stay. A `defaultValue`
+   * that the definition brings is no change of the user. A definition with another `draft` needs a
+   * new form.
+   *
+   * @returns `true` when the form had to start again, because its first data made too many widgets.
+   * The form of a draft then waits for its data.
+   */
+  replaceDefinition(compiled: CompiledSurface, values: State['meta']): boolean;
   /** Gives the form new values for the names that its expressions read. */
   setValues(values: State['meta']): void;
   /** The language of the translator changed. */

@@ -1,3 +1,5 @@
+import { quoteText } from '../../decode/describe-value.js';
+import { childPointer } from '../../decode/json-pointer.js';
 import type { AppSource } from '../../format/app-document.js';
 import type { JsonValue } from '../../format/json-value.js';
 import { AppDocumentError } from '../app-document-error.js';
@@ -6,6 +8,7 @@ import { refusalOfLoad } from '../requests/request-permission.js';
 import { stepFailure } from '../requests/step-failure.js';
 import type { AppState, Cause, RuntimeCore, SourceState, StepFailure } from '../runtime-core.js';
 import { idOfReference } from '../state/app-scope.js';
+import { missingPlaceIn } from '../state/missing-parts.js';
 import { issuesOfSourceRequests } from './check-source-requests.js';
 import { openSourcesOf, sourceOf, type SourceUse } from './open-sources.js';
 import { pickKeys } from './pick-keys.js';
@@ -21,6 +24,7 @@ import { argsOfSource, keyOfSource } from './source-key.js';
 import type { Sources } from './sources.js';
 
 const AUTOMATIC_LOAD: Cause = { caller: 'user', by: 'source' };
+const LOAD_OF_AGENT: Cause = { caller: 'agent', by: 'source' };
 
 /**
  * Creates the part that calls the requests of the host and keeps the records of the sources.
@@ -36,6 +40,10 @@ export function createSources(core: RuntimeCore): Sources {
   const entries = new Map<string, SourceEntry>();
   const waitingSteps = new Set<WaitingStep>();
   let isDocumentChecked = false;
+  /** The sources that a change of an agent makes necessary. */
+  const agentSources = new Set<string>();
+  /** The sources with a missing part that gave their issue. */
+  const reportedMissing = new Set<string>();
 
   core.disposed.addEventListener('abort', () => {
     // The queue does no work any more, so nothing else ends these steps.
@@ -106,6 +114,14 @@ export function createSources(core: RuntimeCore): Sources {
       return known;
     }
     const entry = entryOf(id);
+    if (hasMissingPart(id, state)) {
+      reportMissing(id, isAutomatic);
+      stopLoad(entry);
+      endSteps(entry, partMissing());
+      entry.loadsFor = [];
+      return known?.status === 'loading' ? withData('idle', known) : known;
+    }
+    reportedMissing.delete(id);
     const loadsFor = isAutomatic ? openIn : [];
     const isOpening = loadsFor.some((key) => !entry.loadsFor.includes(key));
     entry.loadsFor = loadsFor;
@@ -116,7 +132,7 @@ export function createSources(core: RuntimeCore): Sources {
     const isNewKey = !isUnused && follow(id, entry, source, state);
     const needsAnswer = (isAutomatic && isNewKey) || (isOpening && !entry.isUpToDate);
     if (needsAnswer && entry.load === undefined) {
-      entry.nextLoad ??= AUTOMATIC_LOAD;
+      entry.nextLoad ??= agentSources.has(id) ? LOAD_OF_AGENT : AUTOMATIC_LOAD;
     }
     if (known !== entry.oldRecord) {
       entry.oldRecord = undefined;
@@ -128,6 +144,25 @@ export function createSources(core: RuntimeCore): Sources {
     }
     entry.lastError = record?.error;
     return withData('loading', record);
+  }
+
+  const hasMissingPart = (id: string, state: AppState) =>
+    missingPlaceIn(state, childPointer('/sources', id)) !== undefined;
+
+  /** A source that only a step loads gives the issue of this step. */
+  function reportMissing(id: string, isAutomatic: boolean): void {
+    if (!isAutomatic || reportedMissing.has(id)) {
+      return;
+    }
+    reportedMissing.add(id);
+    core.report({
+      code: 'PART_MISSING',
+      severity: 'warning',
+      message:
+        `The source ${quoteText(id)} did not load, because it names a part that the document does ` +
+        'not have yet.',
+      path: childPointer('/sources', id),
+    });
   }
 
   /** The source of a page that is gone. Its answer stays for the next visit. */
@@ -324,6 +359,10 @@ export function createSources(core: RuntimeCore): Sources {
       endStep(sourceGone());
       return;
     }
+    if (hasMissingPart(id, state)) {
+      endStep(partMissing());
+      return;
+    }
     const request = core.options.requests.get(idOfReference(source.request));
     const refusal = request === undefined ? undefined : refusalOfLoad(request, cause);
     if (refusal !== undefined) {
@@ -368,7 +407,12 @@ export function createSources(core: RuntimeCore): Sources {
 
   return {
     recordsFor: (state) => core.inOneComputation(() => recordsOf(state)),
-    loadWhatIsNeeded: startLoads,
+    loadWhatIsNeeded() {
+      startLoads();
+      // Not after the load of a step, because an app that is not started computes its loads later.
+      agentSources.clear();
+    },
+    startedByAgent: (sourceIds) => [...sourceIds].forEach((id) => agentSources.add(id)),
     reload,
     async request(requestId, args, cause) {
       const endWork = core.busy();
@@ -391,6 +435,11 @@ function appEnded(): StepFailure {
 
 function tooMuchWork(): StepFailure {
   return stepFailure('TOO_MUCH_WORK', 'The app had too much work, so the source did not load.');
+}
+
+function partMissing(): StepFailure {
+  const message = 'The source names a part that the document does not have yet.';
+  return stepFailure('PART_MISSING', message);
 }
 
 function sourceGone(): StepFailure {

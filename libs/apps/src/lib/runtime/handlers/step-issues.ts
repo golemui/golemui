@@ -19,6 +19,7 @@ const HAS_TEXT_FOR_AN_ISSUE: readonly AppRuntimeIssueCode[] = [
   'INVALID_REQUEST_RESULT',
   'VALUE_TOO_LARGE',
   'COMPUTATION_TOO_LARGE',
+  'PART_MISSING',
 ];
 
 /** An `onError` handles these two. Each other code names a fault of the document. */

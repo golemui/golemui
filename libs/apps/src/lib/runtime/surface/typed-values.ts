@@ -7,6 +7,7 @@ import {
   hasSameFixedPart,
   hasSameRows,
   isEmpty,
+  isListOrObject,
   isSameValue,
   olderVersionsOf,
   rowFinder,
@@ -191,6 +192,8 @@ function timePathsOf(times: EnteredTimes, path: string, shape: ValueShape): stri
  * @param typed - The changes, from `typedValuesOf`.
  * @param incoming - The new data. Its times are the ones of its own values.
  * @param times - The texts of the times that the form had before.
+ * @param areComplete - `true` when a missing key says that a step removed the value. Else it is a
+ * value that nobody kept, and it comes from the incoming data.
  * @returns New data with its times. A changed range keeps the text of the end that the user did not
  * change.
  */
@@ -198,6 +201,7 @@ export function withTypedValues(
   typed: readonly TypedValue[],
   incoming: FilledData,
   times: EnteredTimes,
+  { areComplete = false } = {},
 ): FilledData {
   let { data } = incoming;
   const nextTimes: EnteredTimes = new Map(incoming.times);
@@ -206,22 +210,60 @@ export function withTypedValues(
     /** The path of each part that comes from the incoming data, and its path in the new data. */
     const taken = new Map<string, string>();
     const place = { ...versions, shape, path: target, incomingPath: target };
-    data = copyOnWriteSet(data, target, withMissingValues(place, taken));
+    data = copyOnWriteSet(data, target, areComplete ? value : withMissingValues(place, taken));
     for (const timePath of timePathsOf(incoming.times, target, shape)) {
       nextTimes.delete(timePath);
     }
     for (const timePath of timePathsOf(times, path, shape)) {
       nextTimes.set(`${target}${timePath.slice(path.length)}`, times.get(timePath) as TextsOfTimes);
     }
-    for (const timePath of taken.size === 0 ? [] : timePathsOf(incoming.times, target, shape)) {
-      const takenPath = pathsAround(timePath).find((around) => taken.has(around));
-      if (takenPath !== undefined) {
-        const newPath = `${taken.get(takenPath)}${timePath.slice(takenPath.length)}`;
-        nextTimes.set(newPath, incoming.times.get(timePath) as TextsOfTimes);
-      }
-    }
+    copyTakenTimes(incoming.times, nextTimes, taken);
   }
   return { data, times: nextTimes };
+}
+
+/**
+ * Gives the start values of a form: its data with no change of the user.
+ *
+ * @param data - The data of the form.
+ * @param typed - The changes, from `typedValuesOf`.
+ * @param incoming - The data in which the changes got a place.
+ * @returns New data. A value that `incoming` does not have is the `defaultValue`.
+ */
+export function withoutTypedValues(
+  data: FormData,
+  typed: readonly TypedValue[],
+  incoming: FormData,
+): FormData {
+  return typed.reduce<FormData>(
+    (start, { target, shape: { defaultValue } }) =>
+      copyOnWriteSet(
+        start,
+        target,
+        hasPath(incoming, target) ? get(incoming, target) : defaultValue,
+      ),
+    data,
+  );
+}
+
+/**
+ * Copies the texts of the times in the values that a form took from other data.
+ *
+ * @param from - The times of the other data.
+ * @param to - The times of the form.
+ * @param taken - The path of each taken value there, and its path in the form.
+ */
+export function copyTakenTimes(
+  from: EnteredTimes,
+  to: EnteredTimes,
+  taken: ReadonlyMap<string, string>,
+): void {
+  for (const [timePath, texts] of taken.size === 0 ? [] : from) {
+    const takenPath = pathsAround(timePath).find((around) => taken.has(around));
+    if (takenPath !== undefined) {
+      to.set(`${taken.get(takenPath)}${timePath.slice(takenPath.length)}`, texts);
+    }
+  }
 }
 
 /** Gives a path and each path above it, such as `lines.0.at`, `lines.0` and `lines`. */
@@ -357,7 +399,7 @@ export function withSavedValues(
   shape: ValueShape | undefined,
 ): unknown {
   const row = shape?.row;
-  if (row !== undefined) {
+  if (row !== undefined && isListOrObject(saved)) {
     const startRows = rowsOf(start);
     const savedRows = rowsOf(saved);
     const currentRows = rowsOf(current);
@@ -387,13 +429,14 @@ export function withSavedValues(
     return saved;
   }
   if (Array.isArray(saved)) {
-    // An input with an index in its path. A hidden one gives an empty place.
-    return Array.from(saved, (item, index) => {
+    // An input with an index in its path. A hidden one, or one that was not sent, has no item.
+    const length = Math.max(saved.length, rowsOf(start).length);
+    return Array.from({ length }, (_, index) => {
       const startItem = childOf(start, String(index));
       return index in saved
         ? withSavedValues(
             startItem,
-            item,
+            saved[index],
             childOf(current, String(index)),
             shape.keys.get(String(index)),
           )

@@ -29,4 +29,9 @@ export type Dialogs = {
    * dialog, because the answer is not for that one.
    */
   close(result?: JsonValue): void;
+  /**
+   * Ends the step of the open dialog with `null`. A change of the document calls it in the same
+   * change of the state that removes the dialog.
+   */
+  drop(): void;
 };

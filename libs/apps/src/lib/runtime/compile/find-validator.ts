@@ -1,5 +1,6 @@
 import { REPEATER_TYPE, ROW_TEMPLATE_PROP } from '../../decode/decode-widget.js';
 import { childPointer } from '../../decode/json-pointer.js';
+import type { AppDialog, AppDocument, AppPage } from '../../format/app-document.js';
 import type { AppWidget } from '../../format/app-widget.js';
 
 const VALIDATOR_KEY = /^validator(?:\.|$)/;
@@ -46,6 +47,31 @@ export function pointerOfFirstValidator(
     const found = pointerInWidget(widget, childPointer(pointer, index));
     if (found !== undefined) {
       return found;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Finds the first validation rule of a document.
+ *
+ * @param document - A document that the validator accepted.
+ * @returns The JSON Pointer of the key `validator`, or `undefined` when no input has one.
+ */
+export function pointerOfFirstValidatorIn({
+  pages,
+  dialogs = {},
+}: AppDocument): string | undefined {
+  for (const [list, parts] of Object.entries<{ [id: string]: AppPage | AppDialog }>({
+    pages,
+    dialogs,
+  })) {
+    for (const [id, { body }] of Object.entries(parts)) {
+      const partPointer = childPointer(childPointer('', list), id);
+      const pointer = pointerOfFirstValidator(body, childPointer(partPointer, 'body'));
+      if (pointer !== undefined) {
+        return pointer;
+      }
     }
   }
   return undefined;

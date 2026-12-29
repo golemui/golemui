@@ -1,15 +1,15 @@
 import { describeValue, quoteText } from '../decode/describe-value.js';
-import { childPointer } from '../decode/json-pointer.js';
-import type { AppDialog, AppDocument, AppPage } from '../format/app-document.js';
+import type { AppDocument } from '../format/app-document.js';
 import { nameWidgets } from '../operations/name-widgets.js';
 import { documentValidatorOf } from '../validate/validate-app-document.js';
+import { createAgentChanges } from './agent/create-agent-changes.js';
 import { AppDocumentError } from './app-document-error.js';
 import type { AppRuntimeIssue } from './app-runtime-issue.js';
 import type { AppRuntimeOptions } from './app-runtime-options.js';
 import type { AppRuntime } from './app-runtime.js';
 import type { AppToast } from './app-runtime-view.js';
 import { type CheckedAppOptions, checkedAppOptions } from './checked-runtime-options.js';
-import { missingValidatorMessage, pointerOfFirstValidator } from './compile/find-validator.js';
+import { missingValidatorMessage, pointerOfFirstValidatorIn } from './compile/find-validator.js';
 import { createDialogs } from './dialogs/create-dialogs.js';
 import { createHandlers } from './handlers/create-handlers.js';
 import { createPropChange } from './images/change-props.js';
@@ -55,21 +55,9 @@ function checkedDocument(
 }
 
 function checkValidator(document: AppDocument, { validator }: CheckedAppOptions): void {
-  if (validator !== undefined) {
-    return;
-  }
-  const lists: [string, { [id: string]: AppPage | AppDialog }][] = [
-    ['pages', document.pages],
-    ['dialogs', document.dialogs ?? {}],
-  ];
-  for (const [list, parts] of lists) {
-    for (const [id, { body }] of Object.entries(parts)) {
-      const partPointer = childPointer(childPointer('', list), id);
-      const pointer = pointerOfFirstValidator(body, childPointer(partPointer, 'body'));
-      if (pointer !== undefined) {
-        throw new TypeError(missingValidatorMessage('The app document', pointer));
-      }
-    }
+  const pointer = validator === undefined ? pointerOfFirstValidatorIn(document) : undefined;
+  if (pointer !== undefined) {
+    throw new TypeError(missingValidatorMessage('The app document', pointer));
   }
 }
 
@@ -259,6 +247,7 @@ export function createAppWithParts(
   parts.handlers = factories.handlers(core);
   parts.dialogs = factories.dialogs(core);
   parts.routes = factories.routes(core);
+  const agentChanges = createAgentChanges(core);
 
   base.run(() => {
     warnings.forEach(base.report);
@@ -376,25 +365,6 @@ export function createAppWithParts(
       }
       parts.sources.refresh(requests, { caller: 'user', by: 'source' });
     },
-    applyOperations() {
-      return Promise.resolve(
-        isDisposed()
-          ? {
-              ok: false,
-              issues: [
-                {
-                  code: 'RUNTIME_DISPOSED',
-                  severity: 'error',
-                  message: 'The batch came after dispose(), so nothing changed.',
-                  pathIn: 'operations',
-                  path: '',
-                },
-              ],
-            }
-          : Promise.reject(
-              new Error('applyOperations does not work in this version of @golemui/apps.'),
-            ),
-      );
-    },
+    applyOperations: agentChanges.applyOperations,
   };
 }

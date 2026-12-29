@@ -1,7 +1,8 @@
 import type { AppDocument } from '../../format/app-document.js';
 import type { JsonObject } from '../../format/json-value.js';
-import type { RouteState } from '../runtime-core.js';
+import type { AppState, RouteState } from '../runtime-core.js';
 import type { Surface } from '../surface/surface.js';
+import type { KeptPaths } from './kept-texts.js';
 
 /** The part that chooses the page for an address and asks about unsaved changes. */
 export type Routes = {
@@ -50,6 +51,30 @@ export type Routes = {
    * @param data - The data of the page that the run read.
    */
   requestSucceeded(surface: Surface, requestId: string, data: JsonObject): void;
+  /** Lists the typed text that the app keeps of the pages that the user left. */
+  keptTexts(): readonly KeptPaths[];
+  /**
+   * Chooses the page for a changed document. Call it in the change of the state that has the new
+   * document.
+   *
+   * The open page stays when the new document has it. A page that is gone gives the page of the
+   * address, or the one of `start`. A page with another source for its `draft` opens again.
+   *
+   * @param state - The state with the document of before.
+   * @param changed - The new document, and the live values of now.
+   * @param lostPages - The ids of the pages whose kept text no later visit can show.
+   * @returns The new route, page and question. Each one that stays is the same object.
+   */
+  followDocument(
+    state: AppState,
+    changed: Pick<AppState, 'document' | 'app'>,
+    lostPages: ReadonlySet<string>,
+  ): Pick<AppState, 'route' | 'page' | 'leaveQuestion'>;
+  /**
+   * Says if another document opens a page: the open one is gone or needs a new form, or the address
+   * of now has another page and the app does not show it yet.
+   */
+  opensOtherPage(state: AppState, document: AppDocument): boolean;
   /** Something changed in the app or in a form. The part looks if the page has unsaved changes. */
   formsChanged(): void;
 };

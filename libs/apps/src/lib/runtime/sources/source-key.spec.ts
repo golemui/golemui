@@ -2,13 +2,23 @@ import { describe, expect, it } from 'vitest';
 import type { AppSource } from '../../format/app-document.js';
 import type { JsonObject } from '../../format/json-value.js';
 import { stepFailure } from '../requests/step-failure.js';
-import { keyOfSource } from './source-key.js';
+import { keyOfSource, withSortedKeys } from './source-key.js';
 
 const SOURCE: AppSource = { request: 'requests.orders.list' };
 
 function keyOf(args: JsonObject, source = SOURCE): string {
   return keyOfSource(source, { args });
 }
+
+describe('withSortedKeys', () => {
+  it('keeps the text of an object of the host, such as a `Date`', () => {
+    const textOf = (day: string) =>
+      JSON.stringify(withSortedKeys({ day: new Date(day) as unknown as string }));
+
+    expect(textOf('2026-01-05')).toBe('{"day":"2026-01-05T00:00:00.000Z"}');
+    expect(textOf('2026-01-05')).not.toBe(textOf('2026-01-06'));
+  });
+});
 
 describe('keyOfSource', () => {
   it('is the same for the same args in another order, at each depth', () => {

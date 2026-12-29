@@ -24,7 +24,13 @@ export function rowsOf(value: unknown): readonly unknown[] {
   return Array.isArray(value) ? Array.from(value) : [];
 }
 
-function isListOrObject(value: unknown): value is object {
+/**
+ * Says if a value can have values below it.
+ *
+ * @param value - Any value.
+ * @returns `false` for an object of a class, such as a `File`.
+ */
+export function isListOrObject(value: unknown): value is object {
   return Array.isArray(value) || isPlainObject(value);
 }
 

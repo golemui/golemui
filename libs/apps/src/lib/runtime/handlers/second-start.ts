@@ -20,6 +20,8 @@ export type StartQueue<Start extends HandlerStart> = {
    * @returns The start that waited for it. It runs now.
    */
   end(start: Start): Start | undefined;
+  /** Lists the starts that run and the ones that wait. */
+  all(): readonly Start[];
 };
 
 /**
@@ -129,5 +131,9 @@ export function createStartQueue<Start extends HandlerStart>(): StartQueue<Start
       }
       return next;
     },
+    all: () =>
+      [...places.values()].flatMap(({ running, waiting }) =>
+        waiting === undefined ? [running] : [running, waiting],
+      ),
   };
 }

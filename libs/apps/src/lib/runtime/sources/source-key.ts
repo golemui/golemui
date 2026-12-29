@@ -1,3 +1,4 @@
+import { isPlainObject } from '../../decode/describe-value.js';
 import type { AppSource } from '../../format/app-document.js';
 import type { JsonObject, JsonValue } from '../../format/json-value.js';
 import type { AppRuntimeIssueCode } from '../app-runtime-issue.js';
@@ -12,17 +13,23 @@ export type SourceArgs =
   | { readonly args: JsonObject; readonly failure?: undefined }
   | { readonly failure: StepFailure };
 
-function withSortedKeys(value: JsonValue): JsonValue {
+/**
+ * Sorts the keys of each object, so that two objects with the same values have the same JSON text.
+ *
+ * @param value - Any JSON. A function of the host can also give another object, such as a `Date`.
+ * @returns A copy with the same values.
+ */
+export function withSortedKeys(value: JsonValue): JsonValue {
   if (Array.isArray(value)) {
     return value.map(withSortedKeys);
   }
-  if (typeof value !== 'object' || value === null) {
+  if (!isPlainObject(value)) {
     return value;
   }
   return Object.fromEntries(
     Object.keys(value)
       .sort()
-      .map((key) => [key, withSortedKeys(value[key])]),
+      .map((key) => [key, withSortedKeys(value[key] as JsonValue)]),
   );
 }
 

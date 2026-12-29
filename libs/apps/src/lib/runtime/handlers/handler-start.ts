@@ -1,4 +1,5 @@
 import type { JsonObject } from '../../format/json-value.js';
+import type { DialogReference, PageReference } from '../../format/references.js';
 import type { AppHostEvent } from '../app-host-event.js';
 import type { Cause } from '../runtime-core.js';
 import type { FollowedRow } from '../surface/followed-rows.js';
@@ -37,6 +38,16 @@ export type HandlerStart = {
  */
 export function referenceOf({ kind, id }: Surface): Pick<AppHostEvent, 'page' | 'dialog'> {
   return kind === 'page' ? { page: `pages.${id}` } : { dialog: `dialogs.${id}` };
+}
+
+/**
+ * Gives the reference to a page or dialog as one text.
+ *
+ * @param surface - The page or dialog.
+ * @returns For example `pages.order`.
+ */
+export function referenceTextOf({ kind, id }: Surface): PageReference | DialogReference {
+  return kind === 'page' ? `pages.${id}` : `dialogs.${id}`;
 }
 
 /**

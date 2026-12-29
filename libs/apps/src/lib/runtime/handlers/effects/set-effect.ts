@@ -5,8 +5,15 @@ import { idOfReference } from '../../state/app-scope.js';
 import { jsonOf, stepFailed } from '../step-failure.js';
 import { afterCall, DONE, type Effect } from './step-work.js';
 
-/** Copies the lists and objects on the path. `undefined` means that the path has no place. */
-function withValueAt(
+/**
+ * Writes a value at a path. It copies the lists and objects on the path, and changes none.
+ *
+ * @param container - The value that the path starts in.
+ * @param keys - The keys of the path.
+ * @param value - The new value.
+ * @returns The new container. `undefined` when the path has no place, such as a key below a text.
+ */
+export function withValueAt(
   container: JsonValue | undefined,
   [key, ...keysBelow]: readonly string[],
   value: JsonValue,

@@ -1,3 +1,4 @@
+import type { OpenRun } from '../agent/open-runs.js';
 import type { AppHostEvent } from '../app-host-event.js';
 import type { Cause } from '../runtime-core.js';
 import type { Surface } from '../surface/surface.js';
@@ -21,4 +22,8 @@ export type Handlers = {
    * to a question. The limit of the work counts from 0 again, except while the app is changing.
    */
   noteUserAction(): void;
+  /**
+   * Lists the runs that did not end, for example because a dialog is open, and the ones that wait.
+   */
+  openRuns(): readonly OpenRun[];
 };

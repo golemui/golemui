@@ -146,7 +146,8 @@ export type AppLiveValue = { path: AppStateReference; before?: JsonValue; value:
  *   which needs a click.
  * - `sensitiveInput`: a page or a dialog with an input for a secret value.
  * - `typedText`: text that the user typed would be lost.
- * - `appValue`: a live value of `app` that such a request reads.
+ * - `appValue`: a live value of `app` that such a request reads, or that decides what the user sees
+ *   before the click. It has the ids of the requests, or the page or dialog of a secret input.
  *
  * A later release can add a kind.
  */
@@ -157,7 +158,10 @@ export type AppChangeToApprove = {
   changes: AppChange[];
   /** The live values that the change writes. */
   liveValues: AppLiveValue[];
-  /** Why the host decides. There is one reason at least. */
+  /**
+   * Why the host decides. There is one reason at least. `page` or `dialog` can be gone from both
+   * documents, because a run that it started goes on.
+   */
   reasons: {
     kind: 'request' | 'sensitiveInput' | 'typedText' | 'appValue';
     page?: PageReference;

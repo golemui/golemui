@@ -128,6 +128,11 @@ export type RuntimeParts = {
 /** Everything that a running app knows, without the data of the open forms. */
 export type AppState = {
   readonly document: AppDocument;
+  /**
+   * The JSON Pointers of the places that name a part which the document does not have yet. Without
+   * the key, the document is complete.
+   */
+  readonly missing?: readonly string[];
   readonly route: RouteState;
   /** The live values of `app`, read as `$app`. */
   readonly app: JsonObject;

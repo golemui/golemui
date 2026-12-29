@@ -37,6 +37,7 @@ export function sourcesWith(records: TestRecords): PartFactories['sources'] {
         return known.sources;
       },
       loadWhatIsNeeded: () => undefined,
+      startedByAgent: () => undefined,
       reload: () => Promise.resolve(),
       request: () => Promise.resolve(undefined),
       refresh: () => core.update((state) => ({ ...state })),

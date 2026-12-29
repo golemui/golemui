@@ -84,5 +84,6 @@ export function createDialogs(core: RuntimeCore): Dialogs {
         return { ...state, dialog: null };
       });
     },
+    drop: () => endStep(null),
   };
 }

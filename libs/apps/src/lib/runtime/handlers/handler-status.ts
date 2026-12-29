@@ -31,11 +31,14 @@ export function createHandlerStatuses(core: RuntimeCore): HandlerStatuses {
 
   function write(handlerId: string, status: HandlerState['status']): void {
     core.update((state) => {
-      const isKnown =
-        Object.hasOwn(state.handlers, handlerId) && state.handlers[handlerId].status === status;
-      return isKnown
+      const { handlers } = state;
+      const known = Object.hasOwn(handlers, handlerId) ? handlers[handlerId] : undefined;
+      // A batch removed the handler while it ran, and with it the record. A later handler with this
+      // id has no record until its first run. Then the old run counts too until it ends.
+      const isRemoved = known === undefined && status !== 'running';
+      return isRemoved || known?.status === status
         ? state
-        : { ...state, handlers: { ...state.handlers, [handlerId]: { status } } };
+        : { ...state, handlers: { ...handlers, [handlerId]: { status } } };
     });
   }
 
