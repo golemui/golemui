@@ -668,16 +668,18 @@ function checkErrorsRead(node: AST, context: CheckContext, isCalled: boolean): v
 /**
  * A row condition replaces the `items` of a path by the index of the row, also in a quoted text. A
  * `{{ }}` text does not, and it has only the index of the innermost row.
+ *
+ * Each read is a JSON text, because its keys can be any text of the form definition.
  */
 function suggestedErrorsRead(keys: AST[]): string {
-  const read = readOfErrorsPath(keys);
+  const read = JSON.stringify(readOfErrorsPath(keys));
   const isRowPart = (key: AST, position: number): boolean =>
     position > 0 && position < keys.length - 1 && literalKeyOf(key) === 'items';
   if (keys.filter(isRowPart).length !== 1) {
     return read;
   }
-  const readOfText = readOfErrorsPath(
-    keys.map((key, position) => (isRowPart(key, position) ? '$index' : key)),
+  const readOfText = JSON.stringify(
+    readOfErrorsPath(keys.map((key, position) => (isRowPart(key, position) ? '$index' : key))),
   );
   return `${read}, or ${readOfText} in a {{ }} text`;
 }

@@ -1913,7 +1913,7 @@ reads of the messages. It also does not find a read through an operator, such as
   alert with the text `{{ $errors.contacts?.[0] }}` shows `At least 2 contacts`, and an alert in
   the row with the text `{{ $errors['contacts.' + $index + '.name']?.[0] }}` shows `Required`.
 - Example: `"include": { "when": "!!$errors.address?.street" }` -> the widget stays hidden, and
-  the warning in dev mode has the text `Write $errors['address.street'].`
+  the warning in dev mode has the text `Write "$errors['address.street']".`
 - Status: follows.
 
 ### 56. Quoted text in an expression stays as written
