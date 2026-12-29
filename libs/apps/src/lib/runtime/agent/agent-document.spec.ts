@@ -889,7 +889,8 @@ describe('a load that a batch causes', () => {
           message:
             'The new document has a validation rule at /pages/home/body/1/validator, and the ' +
             'option "validator" is missing. For the rules of GolemUI, write `validator: ' +
-            'initValidators()` with the import from "@golemui/gui-validators".',
+            'initValidators()` with the import from "@golemui/gui-validators". A batch cannot ' +
+            'give this option, so leave the rule out of the batch.',
           operation: 1,
           path: '/pages/home/body/1/validator',
           pathIn: 'document',
