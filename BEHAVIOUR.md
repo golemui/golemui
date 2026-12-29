@@ -412,6 +412,14 @@ they send `issues: null` at each change of the user. So an edit of such an input
 issue of the app. `setData` removes an error that a widget injected when the new data has another
 value for that input. It keeps an issue of the app.
 
+An input that the form shows again is empty when the form has no value for it. So the error that the
+old input injected, such as an incomplete date, ends at that time. An error for a value that the form
+has, such as a date after `maxDate`, stays. So does an issue of the app, and the error of a `path`
+with two visible inputs, because the other input can still show the incomplete text.
+
+- Example: the user types only the day of a date, hides the input with a checkbox and shows it again
+  -> the input is empty, it has no error, and the form can be submitted.
+
 Each action with a new message for a visible input computes the form one time. So the issues of
 200 inputs need 200 computations.
 
@@ -445,8 +453,9 @@ Each action with a new message for a visible input computes the form one time. S
   app calls `setData` with a record that has a date for that input -> the error is gone, and
   `isFormValid` is true.
 
-- Status: follows. Not yet for an error of a date or time widget whose input is hidden and shown
-  again: the input shows its value, and the old error stays until the user edits it.
+- Status: follows. Not yet for an error of a text that the form never got, such as April 31, when the
+  form has an older value for the input. After the input is hidden and shown again, it shows the older
+  value, and the error stays until the user edits the input.
 
 ### 13. A language change translates the shown validation messages at once
 
@@ -2109,8 +2118,9 @@ host cannot destroy the typed text. When the error ends, the user goes on with t
 
 - "Nobody can use it" is the attribute `inert`: the user can read the page, and no click and no key
   reaches it.
-- An input of the page loses the focus while the page is hidden or `inert`, and it does not get the
-  focus back.
+- An input of the page loses the focus while the page is hidden or `inert`. When the error ends, it
+  gets the focus back at the same place in the text. It does not when the user moved the focus in the
+  meantime, for example into a chat beside the app.
 - The message of a code below 1000 is for a developer. It is in the page only after
   `enableDevMode()`, below the text.
 - The prop `errorView` replaces the box in each case. It gets the complete health. The column "The
@@ -2145,9 +2155,16 @@ ten such widgets would interrupt a screen reader ten times.
 The component translates its own texts with the `localization` of the runtime. A host gives them in
 the same place as the texts of its page.
 
-- The keys: `golemui.app.pageError`, `golemui.app.tooManyRows` and `golemui.app.widgetError`.
+- The keys for an error: `golemui.app.pageError`, `golemui.app.tooManyRows` and
+  `golemui.app.widgetError`.
+- The keys for the question about unsaved changes: `golemui.app.leaveTitle`, `golemui.app.leaveText`,
+  `golemui.app.stay` and `golemui.app.leave`.
+- The key for the button of a dialog with an error: `golemui.app.close` (rule 69).
+- The key for the message of a step that fails with no `onError`: `golemui.app.stepFailed` (rule 73).
+- The key for the sentence after a change of an agent: `golemui.app.pageChanged` (rule 74).
 - The English text shows when the translation is empty, when the translator gives the key back, and
   when it throws.
+- Only `golemui.app.pageChanged` can be empty. An empty text turns the sentence off.
 - A change of the language changes a text that is on the screen.
 
 - Scenario: a host has its texts in Spanish and forgets one key.
@@ -2170,4 +2187,140 @@ the elements around the app.
   `fetch`. It must not send the page of the app too.
 - Example: the user submits a page in `<gui-app>` -> `onSubmit` of the runtime gets the data, and the
   listener on `document` gets no call.
+- Status: follows.
+
+### 69. The app decides which dialog is open, and the component draws it as a modal dialog
+
+A step of the app opens and closes a dialog. The component draws it as a native modal `<dialog>`
+beside the page, so nobody can use the page behind it. The page keeps its elements and its text.
+
+- The key Escape closes the dialog, and the component tells the runtime. A click beside the dialog
+  closes nothing.
+- One dialog is open at a time. A dialog that opens another one is closed first, and the late close
+  event of the old one does not close the new one.
+- The dialog has its `title` as its name for a screen reader. With no title, the name is its id.
+- An error of the dialog shows inside the dialog, and an error of the page behind it. Rules 64 to 66
+  hold for each of them. A dialog with an error has a button "Close", because its own buttons are
+  hidden and a phone has no key Escape.
+- The first control of a dialog gets the focus when the dialog opens.
+- While the host hides the app, for example in a closed tab, the component draws no dialog. A modal
+  dialog that nobody sees would block the complete web page. The dialog opens when the app is visible
+  again.
+- The question about unsaved changes is a dialog too. The first focus is on the button "Stay", and
+  Escape means "Stay".
+- When the code of the dialog element cannot load, the runtime gets the close, and the question gets
+  the answer "Stay". The error is in the console.
+
+- Scenario: a user deletes a customer and must confirm it.
+- Example: a button runs `{ "effect": "openDialog", "dialog": "dialogs.confirmDelete" }` -> the dialog
+  is open, and its name is "Delete customer". The user presses Escape -> the dialog is closed, a step
+  that waits for its result gets `null`, and the button has the focus.
+- Status: follows.
+
+### 70. The focus follows the page, and it never comes into the app from outside
+
+A change of the page can remove the element that has the focus. Then a user of a keyboard or a screen
+reader is at the start of the web page again. So the component gives the focus to the right element.
+
+| What happens                                 | What gets the focus                                                               |
+| -------------------------------------------- | --------------------------------------------------------------------------------- |
+| The user opens another page of the app       | the first visible heading of the new page, or the page after one second with none |
+| A dialog opens                               | its first control, or its button "Stay" for the question about unsaved changes    |
+| A dialog closes                              | the element that had it before. When that one is gone, the heading of the page    |
+| The component draws a page or a dialog again | the same element, in an input also at the same place in the text                  |
+| An error of the page ends                    | the same element, in an input also at the same place in the text (rule 65)        |
+
+- When the user works outside the app, for example in a chat beside it, no change of the app moves the
+  focus. The start of the app moves no focus either. There is one exception: a dialog that opens takes
+  the focus, because it is modal. Then the dialog itself has it and not its first input, so the next
+  keys of the user write nothing into the app. After the dialog closes, the element outside the app
+  has the focus again.
+- The component waits at most five seconds for the element. When the user moves the focus in this
+  time, the component does nothing.
+- A heading with a new text keeps the focus. When another heading replaces it in these five seconds,
+  for example after the data loaded, the new one gets the focus.
+- A page with no heading gets the attributes `role="group"` and `aria-label` with its title, so that a
+  screen reader says something. Give each page a heading.
+- An own widget with a shadow root loses the focus when its page is drawn again.
+
+- Scenario: a user of a screen reader opens a customer from a list.
+- Example: the user presses Enter on a row -> the focus is on the `<h1>` "Customer Grace Hopper" of the
+  new page, and the key Tab goes to the first input after it.
+- Status: follows.
+
+### 71. The title of the page is the title of the document
+
+The component writes the `title` of the open page into `document.title`, and it writes each change of
+it. A page with no title, and the end of the component, give the title back that the document had
+before.
+
+- When somebody else wrote another title in the meantime, the component does not give the old one
+  back.
+- Two apps in one web page write the same title, and the last change wins. When one of them ends, the
+  title of the other one comes back. Give `onTitle` to each app but one, so that the title belongs to
+  one app.
+- With the option `onTitle` of the runtime, the host gets the title, and the component writes nothing.
+- A page body of `createPageRuntime` has no title.
+
+- Scenario: a user has three customers open in three tabs of the browser.
+- Example: `"title": "Customer {{ $sources.customer.data?.name }}"` -> the tab shows "Customer Grace
+  Hopper" after the source loaded.
+- Status: follows.
+
+### 72. A normal click on a link to a page of the app opens the page in the app
+
+An author writes a normal address in `href`. The component gives the click to the runtime. When the
+address is a page of the app, the app opens the page, and the browser loads nothing.
+
+- The browser gets each other click: one with Ctrl, Cmd, Shift or Alt, one with the middle button, one
+  on a link with `download` or with a `target` other than `_self`, and one whose event got
+  `preventDefault()` before.
+- The browser also gets a link to another site and a link to a place in a page, such as `#notes`.
+- A link in a Markdown text, and a link of an own widget, work in the same way for a normal click. For
+  each other click, they need the complete address in `href`. The runtime adds the `basePath` of the
+  router only to the `href` of a widget such as `link`.
+- The component does not read the `target` of a `<base>` element.
+- The component never changes the address itself.
+
+- Scenario: the user wants two customers beside each other.
+- Example: a link with the `href` `/customers/42` -> a click opens the page in the app. A click with
+  Ctrl opens it in a new tab, and the page of the app stays.
+- Status: follows.
+
+### 73. The component shows each message of the app one time
+
+A step `toast` and a step that fails with no `onError` make a message. The component shows it as a
+toast, in the `<gui-toaster>` of the web page. With none in the page, the component adds one to the
+app. A toast stays on the screen when the app opens another page.
+
+- A step that fails with no `onError` has the message "This did not work. Please try again.", with the
+  key `golemui.app.stepFailed`.
+- With the option `onToast` of the runtime, the host gets each message, and the component shows none.
+- While a dialog is open, the toasts are inside the dialog, so the user can close them.
+- The component shows no message of a runtime that it does not have any more. A toast that is already
+  in the toaster of the host stays there.
+- When the code of the toasts cannot load, the error is in the console. The text of the message is in
+  the console only after `enableDevMode()`, because it can have data of the user.
+
+- Scenario: a save works, and the app goes back to the list.
+- Example: the steps `{ "effect": "toast", "level": "success", "text": "Saved" }` and
+  `{ "effect": "navigate", "page": "pages.customers" }` -> the list is open, and the toast "Saved" is on
+  the screen one time.
+- Status: follows.
+
+### 74. A screen reader says one sentence after an agent changed the page
+
+A change of an agent comes with no action of the user. So a screen reader says nothing about it. The
+component writes "The page has changed." into an element with `role="status"`, which nobody sees.
+
+- The sentence comes one second after the last change. Several changes of an agent give one sentence.
+- A navigation, and a new form for another record, are changes of the user. They give no sentence.
+- While a dialog is open, the component moves the element into the dialog before it writes the text,
+  because a screen reader cannot read the page behind it.
+- The text has the key `golemui.app.pageChanged` (rule 67). An empty translation turns it off, for a
+  host that tells the user about the change itself.
+
+- Scenario: the user asks an agent for a new input, and goes on typing.
+- Example: the agent sends three batches in one second -> the text is there one time, one second after
+  the third one. After seven more seconds the element is empty again.
 - Status: follows.
