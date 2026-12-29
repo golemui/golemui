@@ -71,6 +71,7 @@ export class MultiRangeDateInputElement extends LitElement implements WithWidget
         .endDateAriaLabel=${this.adapter.templateData.endDateAriaLabel}
         @gui-input=${this.valueChanged}
         @gui-input-error=${this.onInputError}
+        @gui-blur=${() => this.adapter.onBlur()}
       ></gui-multi-range-date>
     `;
   }

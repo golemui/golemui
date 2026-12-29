@@ -71,6 +71,7 @@ export class RangeDateTimeInputElement extends LitElement implements WithWidget 
         .incompleteMessage=${this.adapter.templateData.incompleteMessage as string}
         @gui-input=${this.valueChanged}
         @gui-input-error=${this.onInputError}
+        @gui-blur=${() => this.adapter.onBlur()}
       ></gui-range-date-time>
     `;
   }

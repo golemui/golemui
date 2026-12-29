@@ -111,7 +111,7 @@ export class DropdownElement extends LitElement implements WithWidget {
     this._listItems = items;
 
     // Resolve selected item on initial load when a default value is set
-    if (!this._selectedItem && this.adapter.templateData.value != null) {
+    if (!this._selectedItem && this.adapter.templateData.value !== undefined) {
       const match = items.find(
         (item: ListItem<never>) => item.value === this.adapter.templateData.value,
       );
@@ -322,7 +322,7 @@ export class DropdownElement extends LitElement implements WithWidget {
             id=${`${domId}-list`}
             .uid=${this.widget.uid}
             .idPrefix=${this.adapter.formName}
-            .value=${live(templateData.value ?? '')}
+            .value=${live(templateData.value === undefined ? '' : templateData.value)}
             .valueField=${templateData.valueField! as string}
             .items=${this._isFiltering && !asyncFiltering
               ? this._filteredItems

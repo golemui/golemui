@@ -3,6 +3,7 @@ import type { InputWidget, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/vue';
 import type { OptionValue, SelectProps } from '@golemui/gui-shared/internals';
 import { computed, onUnmounted, ref, watch } from 'vue';
+import { vExactValue } from './shared/exact-value.js';
 import '@golemui/gui-components/select';
 
 const props = defineProps<WithWidget>();
@@ -49,6 +50,7 @@ onUnmounted(() => {
       :disabled="templateData.disabled"
       :readOnly="templateData.readonly"
       :value="templateData.value"
+      v-exact-value="templateData.value"
       :hint="templateData.hint"
       :placeholder="templateData.placeholder"
       :autocomplete="templateData.autocomplete ?? undefined"

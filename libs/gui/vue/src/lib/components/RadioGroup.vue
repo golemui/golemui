@@ -3,6 +3,7 @@ import type { InputWidget, WithWidget } from '@golemui/core';
 import { useInputWidget } from '@golemui/vue';
 import type { OptionValue, RadiogroupProps } from '@golemui/gui-shared/internals';
 import { computed } from 'vue';
+import { vExactValue } from './shared/exact-value.js';
 import '@golemui/gui-components/radiogroup';
 
 const props = defineProps<WithWidget>();
@@ -31,6 +32,7 @@ const appearance = computed(() => templateData.value.appearance || 'default');
       :disabled="templateData.disabled"
       :readOnly="templateData.readonly"
       :value="templateData.value"
+      v-exact-value="templateData.value"
       :hint="templateData.hint"
       :options="templateData.options"
       :labelField="templateData.labelField"

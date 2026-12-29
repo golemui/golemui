@@ -6,7 +6,7 @@ import { safeDefine } from '@golemui/lit-utils';
 import { GUIAriaController } from '../controllers/aria.controller.js';
 import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
 import { message } from '../utils/messages.js';
-import { inferOptionValue, isOptionValueOf, updateOptions } from './one-of.js';
+import { createOptionMatcher, updateOptions } from './one-of.js';
 import type { Option, OptionInput, OptionValue } from '../types.js';
 import { GuiFormControl } from '../gui-form-control.js';
 import { dispatchBlur, dispatchValue, valueEvents } from '../utils/events.js';
@@ -105,9 +105,12 @@ export class GuiCheckboxGroup extends GuiFormControl {
     this.values = values as OptionValue[] | undefined;
   }
 
+  /** Whether an option holds one of the values of the group. */
+  private isValueOf = createOptionMatcher([]);
+
   /** Whether an option's value is among the checked ones. */
   private isChecked(value: OptionValue): boolean {
-    return (this.values ?? []).some((checked) => isOptionValueOf(value, checked));
+    return (this.values ?? []).some((checked) => this.isValueOf(value, checked));
   }
 
   override render() {
@@ -131,6 +134,7 @@ export class GuiCheckboxGroup extends GuiFormControl {
       labelField: this.labelField,
       valueField: this.valueField,
     });
+    this.isValueOf = createOptionMatcher(this.normalizedOptions);
     templateData.options = this.normalizedOptions;
 
     const labelledBy = [
@@ -173,7 +177,7 @@ export class GuiCheckboxGroup extends GuiFormControl {
                 .checked=${live(this.isChecked(option.value))}
                 ?disabled=${templateData.disabled}
                 @click=${this.onClick}
-                @change=${this.valueChanged}
+                @change=${(event: Event) => this.valueChanged(event, index)}
               />
               ${option.label}
             </label>`,
@@ -185,24 +189,22 @@ export class GuiCheckboxGroup extends GuiFormControl {
   }
 
   /**
-   * A checkbox changed: the value is every checked option, in the options' order, then the values
-   * that match no option, which the user can't see or change.
+   * The checkbox of the option at `index` changed: the value is every checked option, in the
+   * options' order, then the values that match no option, which the user can't see or change.
    *
    * @internal
    */
-  valueChanged(event: Event) {
+  valueChanged(event: Event, index: number) {
     event.stopPropagation();
     if (this.readOnly) return;
 
     const target = event.target as HTMLInputElement;
-    const toggled = inferOptionValue(target.value, this.normalizedOptions);
+    const toggled = this.normalizedOptions[index]?.value;
     const checked = this.normalizedOptions
       .map((option) => option.value)
-      .filter((value) =>
-        isOptionValueOf(value, toggled) ? target.checked : this.isChecked(value),
-      );
+      .filter((value) => (value === toggled ? target.checked : this.isChecked(value)));
     const unknown = (this.values ?? []).filter(
-      (value) => !this.normalizedOptions.some((option) => isOptionValueOf(option.value, value)),
+      (value) => !this.normalizedOptions.some((option) => this.isValueOf(option.value, value)),
     );
     this.values = [...checked, ...unknown];
     dispatchValue(this, this.values);

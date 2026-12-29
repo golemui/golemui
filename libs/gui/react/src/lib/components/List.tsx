@@ -95,7 +95,7 @@ export function List(widgetInstance: WithWidget) {
           id={domId}
           uid={uid}
           idPrefix={formName}
-          value={value ?? ''}
+          value={value === undefined ? '' : value}
           valueField={templateData.valueField}
           items={templateData.items}
           itemHeight={templateData.itemHeight}

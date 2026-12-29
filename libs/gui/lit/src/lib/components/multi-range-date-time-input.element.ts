@@ -80,6 +80,7 @@ export class MultiRangeDateTimeInputElement extends LitElement implements WithWi
         .editCancelledMessage=${this.adapter.templateData.editCancelledMessage as string}
         @gui-input=${this.valueChanged}
         @gui-input-error=${this.onInputError}
+        @gui-blur=${() => this.adapter.onBlur()}
       ></gui-multi-range-date-time>
     `;
   }

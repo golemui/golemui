@@ -123,6 +123,68 @@ describe('gui-radiogroup', () => {
       cy.get('@change').its('firstCall.args.0.detail').should('deep.equal', { value: 3 });
     });
 
+    it('fires null for the option with the value null, and the value of an option after it', () => {
+      const onChange = cy.spy().as('change');
+      cy.mount(
+        html`<gui-radiogroup
+          label="Owner"
+          .options=${[
+            { label: 'Nobody', value: null },
+            { label: 'Ann', value: 'ann' },
+          ]}
+          @gui-change=${onChange}
+        ></gui-radiogroup>`,
+      );
+
+      radios().eq(1).check();
+      cy.get('@change').its('lastCall.args.0.detail').should('deep.equal', { value: 'ann' });
+
+      radios().eq(0).check();
+      cy.get('@change').its('lastCall.args.0.detail').should('deep.equal', { value: null });
+      radios().eq(0).should('be.checked').and('have.attr', 'tabindex', '0');
+    });
+
+    it('checks only the text "1" of a number 1 and a text "1"', () => {
+      cy.mount(
+        html`<gui-radiogroup
+          label="Code"
+          .value=${'1'}
+          .options=${[
+            { label: 'Text', value: '1' },
+            { label: 'Number', value: 1 },
+          ]}
+        ></gui-radiogroup>`,
+      );
+
+      radios().eq(0).should('be.checked');
+      radios().eq(1).should('not.be.checked').and('have.attr', 'tabindex', '-1');
+    });
+
+    it('gives the value of the option on the screen after the host changed its own array', () => {
+      const options = [
+        { label: 'Ann', value: 'ann' },
+        { label: 'Bob', value: 'bob' },
+      ];
+      const onChange = cy.spy().as('change');
+      cy.mount(
+        html`<gui-radiogroup
+          label="Owner"
+          .options=${options}
+          @gui-change=${onChange}
+        ></gui-radiogroup>`,
+      );
+
+      radios()
+        .eq(0)
+        .should('exist')
+        .then(() => {
+          // The same array, so the element does not draw again.
+          options.unshift({ label: 'Eve', value: 'eve' });
+        });
+      radios().eq(0).check();
+      cy.get('@change').its('firstCall.args.0.detail').should('deep.equal', { value: 'ann' });
+    });
+
     it('checks the number option of a value attribute', () => {
       const onChange = cy.spy().as('change');
       cy.mount(

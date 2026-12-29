@@ -80,7 +80,7 @@ export class ListElement extends LitElement implements WithWidget {
         <gui-list
           .uid=${this.widget.uid}
           .idPrefix=${this.adapter.formName}
-          .value=${live(templateData.value ?? '')}
+          .value=${live(templateData.value === undefined ? '' : templateData.value)}
           .valueField=${templateData.valueField as string}
           .items=${templateData.items}
           .itemHeight=${templateData.itemHeight}

@@ -27,12 +27,36 @@ export function isOptionValue(value: unknown): value is OptionValue {
  * Whether an option holds `value`. The `value` attribute always gives a string, so a string also
  * matches the number option written the same: `"2"` matches `2`.
  */
-export function isOptionValueOf(option: OptionValue, value: unknown): boolean {
+function isOptionValueOf(option: OptionValue, value: unknown): boolean {
   return option === value || (typeof option === 'number' && String(option) === value);
 }
 
+/**
+ * Makes the function that says whether an option holds the value of a control. A text matches the
+ * number option written the same only when no option holds exactly this text.
+ *
+ * @param options - The options of the control.
+ * @returns A function from the value of an option and the value of the control to the answer.
+ */
+export function createOptionMatcher(
+  options: readonly { value: OptionValue }[],
+): (option: OptionValue, value: unknown) => boolean {
+  const optionValues = new Set<unknown>(options.map((option) => option.value));
+  return (option, value) =>
+    optionValues.has(value) ? option === value : isOptionValueOf(option, value);
+}
+
+/**
+ * Finds the value of an option from its text, such as the `value` attribute of a native option. It
+ * gives the first match, so it cannot tell `1` from `'1'`, or one object from another.
+ *
+ * @param value - The text to look for.
+ * @param options - The options to look in.
+ * @returns The value of the first option with this text, or `undefined`.
+ */
 export function inferOptionValue(value: string, options: Option[]): OptionValue {
-  return options.find((op) => op.value.toString() === value)?.value as OptionValue;
+  // JSON can give an option the value `null`, which the types do not allow.
+  return options.find((op) => String(op.value) === value)?.value as OptionValue;
 }
 
 /**
@@ -42,8 +66,9 @@ export const updateOptions = (opts: OptionInput[], props: OptionFields): Option[
   if (Array.isArray(opts) && opts.length > 0) {
     // `labelField` and `valueField` win over the objects' own `label` and `value` keys.
     if (!props.labelField && !props.valueField && isOption(opts[0])) {
-      // Already normalized.
-      return opts as Option[];
+      // Already normalized. A copy, because a pick reads the option by its position on the screen,
+      // and the host can change its own array after that.
+      return [...(opts as Option[])];
     } else if (isOptionValue(opts[0])) {
       return (opts as unknown as OptionValue[]).map((opt) => ({
         label: opt.toString(),

@@ -155,6 +155,92 @@ describe('gui-select', () => {
       cy.get('@change').its('firstCall.args.0.detail').should('deep.equal', { value: 2 });
     });
 
+    it('fires null for the option with the value null, and the value of an option after it', () => {
+      const onChange = cy.spy().as('change');
+      cy.mount(
+        html`<gui-select
+          label="Owner"
+          .options=${[
+            { label: 'Nobody', value: null },
+            { label: 'Ann', value: 'ann' },
+          ]}
+          @gui-change=${onChange}
+        ></gui-select>`,
+      );
+
+      select().select('Ann');
+      cy.get('@change').its('lastCall.args.0.detail').should('deep.equal', { value: 'ann' });
+
+      select().select('Nobody');
+      cy.get('@change').its('lastCall.args.0.detail').should('deep.equal', { value: null });
+      select().should('have.prop', 'selectedIndex', 1);
+    });
+
+    it('keeps the number 1 and the text "1" apart', () => {
+      const onChange = cy.spy().as('change');
+      cy.mount(
+        html`<gui-select
+          label="Code"
+          .options=${[
+            { label: 'Text', value: '1' },
+            { label: 'Number', value: 1 },
+          ]}
+          @gui-change=${onChange}
+        ></gui-select>`,
+      );
+
+      select().select('Text');
+      cy.get('@change').its('lastCall.args.0.detail').should('deep.equal', { value: '1' });
+      select().should('have.prop', 'selectedIndex', 1);
+
+      select().select('Number');
+      cy.get('@change').its('lastCall.args.0.detail').should('deep.equal', { value: 1 });
+      select().should('have.prop', 'selectedIndex', 2);
+    });
+
+    it('gives the value of the option on the screen after the host changed its own array', () => {
+      const options = [
+        { label: 'Ann', value: 'ann' },
+        { label: 'Bob', value: 'bob' },
+      ];
+      const onChange = cy.spy().as('change');
+      cy.mount(
+        html`<gui-select label="Owner" .options=${options} @gui-change=${onChange}></gui-select>`,
+      );
+
+      select()
+        .should('exist')
+        .then(() => {
+          // The same array, so the element does not draw again.
+          options.unshift({ label: 'Eve', value: 'eve' });
+        });
+      select().select('Ann');
+      cy.get('@change').its('firstCall.args.0.detail').should('deep.equal', { value: 'ann' });
+    });
+
+    it('gives the value of the picked option when new options repeat a value', () => {
+      const labelled = (...values: string[]) =>
+        values.map((value, index) => ({ label: `${value}${index}`, value }));
+      const newOptions = labelled('c', 'k', 'b', 'e', 'm', 'k');
+      const onChange = cy.spy().as('change');
+      cy.mount(
+        html`<gui-select
+          label="Code"
+          .options=${labelled('a', 'b', 'c', 'm', 'e', 'k', 'd')}
+          @gui-change=${onChange}
+        ></gui-select>`,
+      );
+      cy.get('gui-select option').should('have.length', 8);
+
+      element().invoke('prop', 'options', newOptions);
+
+      cy.get('gui-select option').should('have.length', 7);
+      for (const { label, value } of newOptions) {
+        select().select(label);
+        cy.get('@change').its('lastCall.args.0.detail').should('deep.equal', { value });
+      }
+    });
+
     it('selects the number option of a value attribute', () => {
       const onError = cy.spy().as('error');
       const onChange = cy.spy().as('change');

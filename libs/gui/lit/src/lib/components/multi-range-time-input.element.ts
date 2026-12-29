@@ -77,6 +77,7 @@ export class MultiRangeTimeInputElement extends LitElement implements WithWidget
         .editCancelledMessage=${this.adapter.templateData.editCancelledMessage as string}
         @gui-input=${this.valueChanged}
         @gui-input-error=${this.onInputError}
+        @gui-blur=${() => this.adapter.onBlur()}
       ></gui-multi-range-time>
     `;
   }

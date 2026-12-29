@@ -76,7 +76,7 @@
       [id]="adapter.domId + '-list'"
       [uid]="widget.uid"
       [idPrefix]="adapter.formName"
-      [value]="templateData.value ?? ''"
+      [value]="templateData.value === undefined ? '' : templateData.value"
       [valueField]="templateData.valueField"
       [items]="displayItems()"
       [itemHeight]="templateData.itemHeight"

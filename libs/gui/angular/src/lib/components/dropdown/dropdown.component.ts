@@ -222,7 +222,7 @@ export class DropdownComponent implements OnInit, OnDestroy, WithWidget {
     this.listItems.set(items ? [...items] : []);
 
     // Resolve selected item on initial load when a default value is set
-    if (!this.selectedItem() && this.adapter.templateData().value != null) {
+    if (!this.selectedItem() && this.adapter.templateData().value !== undefined) {
       const match = (items ?? []).find(
         (item: ListItem<never>) => item.value === this.adapter.templateData().value,
       );

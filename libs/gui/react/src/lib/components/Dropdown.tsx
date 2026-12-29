@@ -12,6 +12,12 @@ import type { GuiList } from '@golemui/gui-components/list';
 import type { GuiVisibleItem } from '@golemui/gui-components';
 import type { GuiLabel } from '@golemui/gui-components/label';
 
+/** The text that the field shows for a picked item. */
+const itemText = (item: ListItem<any> | undefined, labelField = 'label') => {
+  const isObject = item?.template !== null && typeof item?.template === 'object';
+  return isObject ? item?.template[labelField] : item?.template;
+};
+
 export function Dropdown(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string | null>;
 
@@ -46,28 +52,10 @@ export function Dropdown(widgetInstance: WithWidget) {
   const handleValueChange = useCallback(
     (newValue: OptionValue | null) => {
       onValueChanged(newValue);
-
-      if (inputRef.current) {
-        const items = templateData.items || [];
-        const selectedItem = items.find((item: any) =>
-          templateData.valueField ? item[templateData.valueField] === newValue : item === newValue,
-        );
-
-        if (selectedItem) {
-          const displayValue = templateData.valueField
-            ? (selectedItem as any)[templateData.valueField]
-            : selectedItem;
-
-          inputRef.current.value = String(displayValue);
-        } else if (!newValue) {
-          inputRef.current.value = '';
-        }
-      }
-
       setIsListVisible(false);
       setIsFiltering(false);
     },
-    [onValueChanged, templateData],
+    [onValueChanged],
   );
 
   // A layout effect so these listeners exist before first paint. A passive effect
@@ -85,7 +73,7 @@ export function Dropdown(widgetInstance: WithWidget) {
       setListItems(items ? [...items] : []);
 
       // Resolve selected item on initial load when a default value is set
-      if (!selectedItem && value != null && items) {
+      if (!selectedItem && value !== undefined && items) {
         const match = items.find((item: ListItem<never>) => item.value === value);
         if (match) {
           setSelectedItem(match);
@@ -95,9 +83,12 @@ export function Dropdown(widgetInstance: WithWidget) {
 
     const handleChange = (e: Event) => {
       const val = (e as CustomEvent).detail.value;
+      const item = listItems.find((item) => item.value === val);
       handleValueChange(val);
       onFilter('');
-      setSelectedItem(listItems.find((item) => item.value === val));
+      setSelectedItem(item);
+      // A pick of the same item again runs no effect, and the user can have typed in the field.
+      inputRef.current!.value = itemText(item, templateData.labelField) ?? '';
       setIsFiltering(false);
       setIsListVisible(false);
     };
@@ -115,7 +106,15 @@ export function Dropdown(widgetInstance: WithWidget) {
       element.removeEventListener('gui-update-items', handleUpdateItems);
       element.removeEventListener('gui-input', handleChange);
     };
-  }, [handleValueChange, listItems, onFilter, onValueChanged]);
+  }, [
+    handleValueChange,
+    listItems,
+    onFilter,
+    onValueChanged,
+    selectedItem,
+    templateData.labelField,
+    value,
+  ]);
 
   useEffect(() => {
     const handleDocumentClick = (event: MouseEvent) => {
@@ -139,10 +138,9 @@ export function Dropdown(widgetInstance: WithWidget) {
   const unmatchedValue = selectedItem ? null : value;
 
   useEffect(() => {
-    const isObject = selectedItem?.template !== null && typeof selectedItem?.template === 'object';
-    const referenceField = isObject ? (templateData.labelField ?? 'label') : null;
-    const val = referenceField ? selectedItem?.template[referenceField] : selectedItem?.template;
-    inputRef.current!.value = val ?? (unmatchedValue != null ? String(unmatchedValue) : '');
+    inputRef.current!.value =
+      itemText(selectedItem, templateData.labelField) ??
+      (unmatchedValue != null ? String(unmatchedValue) : '');
   }, [selectedItem, templateData.labelField, unmatchedValue]);
 
   useEffect(() => {
@@ -359,7 +357,8 @@ export function Dropdown(widgetInstance: WithWidget) {
             id={`${domId}-list`}
             uid={uid}
             idPrefix={formName}
-            value={value ?? ''}
+            // JSON can give an item the value `null`, which the type does not allow.
+            value={value === undefined ? '' : (value as OptionValue)}
             valueField={templateData.valueField! as string}
             items={isFiltering && !asyncFiltering ? filteredItems : templateData.items}
             itemHeight={templateData.itemHeight}
