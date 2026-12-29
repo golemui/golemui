@@ -1,14 +1,14 @@
 import type { FormEventRow, State } from '@golemui/core';
 import { get } from '@golemui/core/internals';
 import {
-  childOf,
   isRowIndex,
   itemShapeOf,
   rowPathsOf,
   type SurfaceShape,
   type ValueShape,
 } from '../compile/surface-shape.js';
-import { isSameValue, rowsOf, writtenIdsOf } from './compare-values.js';
+import { childOrDefault, isSameValue, rowsOf, writtenIdsOf } from './compare-values.js';
+import { hasPath } from './typed-values.js';
 
 type FormData = State['data'];
 
@@ -46,17 +46,31 @@ export type RowFollower = FollowedRows & {
    * @param before - The data of before.
    * @param after - The data of now.
    * @param paths - Where the values were written. With no paths, each value can be new.
+   * @param shapeBefore - The shape of the data of before, when a new definition writes the values.
    */
-  write(before: FormData, after: FormData, paths?: Iterable<string>): void;
+  write(
+    before: FormData,
+    after: FormData,
+    paths?: Iterable<string>,
+    shapeBefore?: SurfaceShape,
+  ): void;
   /** The form starts again, for another record. */
   forgetAll(): void;
   /** Names the moment of now for `hasMoved`. */
   moment(): number;
   /** Says if an index of the list can name another row than at that moment. */
   hasMoved(listPath: string, moment: number): boolean;
+  /** The form has another definition. A row whose repeater is gone is gone too. */
+  replaceShape(newShape: SurfaceShape): void;
 };
 
-type Row = { path: string; readonly owners: Set<string>; readonly followed: FollowedRow };
+type Row = {
+  path: string;
+  readonly owners: Set<string>;
+  readonly followed: FollowedRow;
+  /** `true` when the definition of now has no repeater for the row. */
+  isRepeaterGone?: boolean;
+};
 
 /** The index of a row that is gone. No list is so long. */
 export const GONE_ROW = Number.MAX_SAFE_INTEGER;
@@ -128,7 +142,7 @@ function indexFinder(
  * with a new text, or another one. So the form tells each change at once. A repeater names the
  * row that it removes.
  *
- * @param shape - The shape of the page.
+ * @param firstShape - The shape of the page.
  * @returns The follower of one form.
  * @example
  * const rows = createRowFollower(shape);
@@ -136,21 +150,26 @@ function indexFinder(
  * rows.removeRow('lines', 0);
  * row.now(); // { index: 0, indexes: [0], path: 'lines.0' }
  */
-export function createRowFollower(shape: SurfaceShape): RowFollower {
+export function createRowFollower(firstShape: SurfaceShape): RowFollower {
+  let shape = firstShape;
   let rows: Row[] = [];
   let createdRows = 0;
   let moves = 0;
   /** The last move in each value. */
   const lastMoves = new Map<string, number>();
 
-  function shapeAt(path: string): ValueShape | undefined {
-    let current: ValueShape | undefined = shape.data;
+  function shapeAt(path: string, { data }: SurfaceShape = shape): ValueShape | undefined {
+    let current: ValueShape | undefined = data;
     for (const key of path.split('.')) {
       const isRow: boolean = current?.row !== undefined && isRowIndex(key);
       current = isRow ? itemShapeOf(current, Number(key)) : current?.keys.get(key);
     }
     return current;
   }
+
+  /** The form writes a `defaultValue` later, so a missing list already has its rows here. */
+  const valueAt = (data: FormData, path: string, dataShape = shape): unknown =>
+    hasPath(data, path) ? get(data, path) : shapeAt(path, dataShape)?.defaultValue;
 
   function noteMove(path: string): void {
     moves += 1;
@@ -159,7 +178,7 @@ export function createRowFollower(shape: SurfaceShape): RowFollower {
 
   /** Notes each list in a written value that has other rows than before. */
   function noteMovesIn(
-    written: ValueShape | undefined,
+    { before, after: written }: { before: ValueShape | undefined; after: ValueShape | undefined },
     path: string,
     value: unknown,
     newValue: unknown,
@@ -169,7 +188,12 @@ export function createRowFollower(shape: SurfaceShape): RowFollower {
     }
     if (written.row === undefined) {
       written.keys.forEach((child, key) =>
-        noteMovesIn(child, `${path}.${key}`, childOf(value, key), childOf(newValue, key)),
+        noteMovesIn(
+          { before: before?.keys.get(key), after: child },
+          `${path}.${key}`,
+          childOrDefault(value, key, before),
+          childOrDefault(newValue, key, written),
+        ),
       );
     } else if (!hasEachRow(rowsOf(value), rowsOf(newValue), written)) {
       noteMove(path);
@@ -196,7 +220,10 @@ export function createRowFollower(shape: SurfaceShape): RowFollower {
     }
   }
 
-  function rowAt(path: string): FormEventRow {
+  function rowAt({ path, isRepeaterGone }: Row): FormEventRow {
+    if (isRepeaterGone === true) {
+      return { index: GONE_ROW, indexes: [GONE_ROW], path };
+    }
     const indexes = rowPathsOf(shape, path).map((rowPath) =>
       Number(rowPath.slice(rowPath.lastIndexOf('.') + 1)),
     );
@@ -211,7 +238,7 @@ export function createRowFollower(shape: SurfaceShape): RowFollower {
         return known.followed;
       }
       createdRows += 1;
-      const followed = { key: String(createdRows), now: () => rowAt(created.path) };
+      const followed = { key: String(createdRows), now: () => rowAt(created) };
       const created: Row = { path, owners: new Set([owner]), followed };
       rows.push(created);
       return followed;
@@ -230,10 +257,15 @@ export function createRowFollower(shape: SurfaceShape): RowFollower {
         return index === removedIndex ? GONE_ROW : index - 1;
       });
     },
-    write(before, after, paths = shape.data.keys.keys()) {
+    write(before, after, paths = shape.data.keys.keys(), shapeBefore = shape) {
       const writtenPaths = [...paths];
       for (const path of writtenPaths) {
-        noteMovesIn(shapeAt(path), path, get(before, path), get(after, path));
+        noteMovesIn(
+          { before: shapeAt(path, shapeBefore), after: shapeAt(path) },
+          path,
+          valueAt(before, path, shapeBefore),
+          valueAt(after, path),
+        );
       }
       const finders = new Map<string, (index: number) => number>();
       moveRows((index, listPath, newListPath) => {
@@ -243,7 +275,11 @@ export function createRowFollower(shape: SurfaceShape): RowFollower {
         }
         const newIndexOf =
           finders.get(listPath) ??
-          indexFinder(rowsOf(get(before, listPath)), rowsOf(get(after, newListPath)), list);
+          indexFinder(
+            rowsOf(valueAt(before, listPath, shapeBefore)),
+            rowsOf(valueAt(after, newListPath)),
+            list,
+          );
         finders.set(listPath, newIndexOf);
         return newIndexOf(index);
       });
@@ -251,6 +287,21 @@ export function createRowFollower(shape: SurfaceShape): RowFollower {
     forgetAll() {
       [...shape.data.keys.keys()].forEach(noteMove);
       moveRows(() => GONE_ROW);
+    },
+    replaceShape(newShape) {
+      const oldRowPaths = new Map(rows.map((row) => [row, rowPathsOf(shape, row.path)]));
+      shape = newShape;
+      for (const row of rows) {
+        const rowPaths = rowPathsOf(shape, row.path);
+        const lostPaths = oldRowPaths.get(row)?.filter((path) => !rowPaths.includes(path)) ?? [];
+        const keys = row.path.split('.');
+        for (const lostPath of lostPaths) {
+          // A later repeater with this path has other rows.
+          keys[lostPath.split('.').length - 1] = String(GONE_ROW);
+        }
+        row.path = keys.join('.');
+        row.isRepeaterGone ||= lostPaths.length > 0;
+      }
     },
     moment: () => moves,
     hasMoved: (listPath, moment) =>

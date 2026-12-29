@@ -39,6 +39,15 @@ import { hasSameRows, idsOf, isSameValue, rowFinder, rowsOf } from './compare-va
 import { type EnteredTimes, removeRowTimes, removeTimesAt } from './entered-times.js';
 import { createRowFollower, isAtOrAbove } from './followed-rows.js';
 import { keptValuesOf, shapeToKeep, withKeptValues, withoutSecretValues } from './kept-values.js';
+import {
+  joinedShapeOf,
+  secretValuesOfNewShape,
+  withoutLostInputs,
+  withoutRemovedSecrets,
+  withRecordAtLostInputs,
+  withTimesOfNewShape,
+} from './replaced-data.js';
+import { isSameComponent, isSameWidget, keepsPropOfStep } from './replaced-widgets.js';
 import { isSecretInput } from './secret-inputs.js';
 import { sentValuesOf } from './sent-values.js';
 import type { OpenForm, SentPaths, WrittenValues } from './surface.js';
@@ -50,11 +59,12 @@ import {
   widgetErrorsOf,
   wordsForPlace,
 } from './surface-errors.js';
-import { enteringValue, forEachVisibleInput, leavingData } from './surface-values.js';
+import { enteringValue, forEachVisibleInput, leavingData, leavingValue } from './surface-values.js';
 import {
   type FilledData,
   hasPath,
   typedValuesOf,
+  withoutTypedValues,
   withSavedValues,
   withTypedValues,
 } from './typed-values.js';
@@ -62,12 +72,14 @@ import { isInGoneRow, isInRepeaterOf, uidsByName } from './widget-rows.js';
 
 type FormData = State['data'];
 
-/** A value that a request sent from one row. */
-type SentRowValue = {
+/** One value that a request sent. */
+type SentValue = {
   readonly path: string;
   readonly value: unknown;
-  /** The data in which the path names the row. */
+  /** The data of the form in which the path names the row. */
   readonly from: JsonObject;
+  /** The form at the moment of this data. */
+  readonly version: FormVersion;
 };
 
 /** Gives the index of a removed row. The form ignores a removal with an index that no list has. */
@@ -160,6 +172,43 @@ function errorAction({ message = '', code = HOST_CODE }: AppHealth): Action {
   return healthAction({ status: 'errored', message, code });
 }
 
+/** An open page keeps no more versions, so its memory does not grow with each batch. */
+const MOST_KEPT_VERSIONS = 100;
+
+/** What one definition of an open form says about its values. */
+type FormVersion = {
+  readonly shape: ValueShape;
+  readonly secretValues: ReadonlySet<ValueShape>;
+  /** The version after the next new definition. */
+  next?: FormVersion;
+  /** The record of the form when the next new definition came. */
+  recordAtEnd?: JsonObject;
+};
+
+function versionsFrom(first: FormVersion): FormVersion[] {
+  const versions: FormVersion[] = [];
+  for (let version: FormVersion | undefined = first; version; version = version.next) {
+    versions.push(version);
+  }
+  return versions;
+}
+
+/**
+ * How to save what `sentData()` gave. A row can have another index in the start values. A later
+ * visit of the page gets the same object, so all forms share this map.
+ */
+const partsOfSentData = new WeakMap<
+  JsonObject,
+  {
+    readonly outsideOfRows: JsonObject;
+    readonly inRows: readonly SentValue[];
+    /** The values outside of rows that steps wrote after the click. */
+    readonly written: readonly SentValue[];
+    /** The form at the moment of the click. */
+    readonly sentVersion: FormVersion;
+  }
+>();
+
 /**
  * Opens a page or dialog: it creates the form store and computes the form one time.
  *
@@ -167,28 +216,28 @@ function errorAction({ message = '', code = HOST_CODE }: AppHealth): Action {
  * @returns The open form. Call `close()` when the page or dialog is gone.
  */
 export function createSurface(setup: SurfaceSetup): OpenForm {
-  const { key, id, kind, compiled, options, place, report, changeProp } = setup;
-  const { shape } = compiled;
-  const errorContext: ErrorContext = {
+  const { key, id, kind, options, place, report, changeProp } = setup;
+  let { compiled } = setup;
+  let { shape } = compiled;
+  const errorContext = (): ErrorContext => ({
     place,
     pointer: pointerOfPlace(place),
     pointers: compiled.pointers,
-  };
+  });
   let times: EnteredTimes = new Map();
   const followedRows = createRowFollower(shape);
-  /** The moment in which `data()` gave these values. */
-  const momentsOfData = new WeakMap<JsonObject, number>();
-  /** How to save what `sentData()` gave. A row can have another index in the start values. */
-  const partsOfSentData = new WeakMap<
-    JsonObject,
-    { readonly outsideOfRows: JsonObject; readonly inRows: readonly SentRowValue[] }
-  >();
+  /** The moment in which `data()` gave these values, and the form of this moment. */
+  const momentsOfData = new WeakMap<JsonObject, { moment: number; version: FormVersion }>();
   /** The values that the unsaved changes are compared with. */
   let startData: FormData = {};
+  /** The record that the form got or saved, as the server has it, also the values with no input. */
+  let record: JsonObject = {};
   /** The text of an earlier visit, until the form has the data of its source. */
   let keptText = compiled.hasLock ? setup.typedText : undefined;
   let isFilled = false;
   let hasTooManyRows = false;
+  /** `true` when the data was right, and a new definition makes too many widgets of it. */
+  let hasTooLargeDefinition = false;
   /** The form computes nothing before it has data that it can show. */
   let isPaused = false;
   /** The component gets no state of the time between two actions of one change. */
@@ -216,7 +265,11 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
   const propsOfEachRow = new Map<string, Map<string, JsonValue>>();
   let widgetsWithProps: State['instances']['root'];
   /** The values of the inputs that a step made secret. They stay secret after the row is gone. */
-  const secretValues = new Set<ValueShape>();
+  let secretValues = new Set<ValueShape>();
+  let version: FormVersion = { shape: shape.data, secretValues };
+  /** For a request of an earlier visit. A request of this visit has the version of its click. */
+  let oldestVersion = version;
+  let keptVersions = 1;
   const secretPlaces = () => secretPlacesOf(shape.data, secretValues);
   let validatedState: State | undefined;
   let isChanging = false;
@@ -398,15 +451,7 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     followedRows.write(dataBefore, getState().data);
     endPause();
     // The form wrote each `defaultValue`, and a default is no change of the user.
-    startData = typed.reduce<FormData>(
-      (data, { target, shape: { defaultValue } }) =>
-        copyOnWriteSet(
-          data,
-          target,
-          hasPath(incoming.data, target) ? get(incoming.data, target) : defaultValue,
-        ),
-      getState().data,
-    );
+    startData = withoutTypedValues(getState().data, typed, incoming.data);
     return typed.map(({ target }) => target);
   }
 
@@ -420,14 +465,17 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     const isFirst = !isFilled;
     const before = getState();
     const current = { data: before.data, times };
-    if (writeData(enteringData(incoming), current, startData) === undefined) {
+    const entered = enteringData(incoming);
+    if (writeData(entered, current, startData) === undefined) {
       hasTooManyRows ||= isFirst;
       reportTooManyWidgets();
       hasChanged = true;
       return false;
     }
     isFilled = true;
+    record = incoming;
     hasTooManyRows = false;
+    hasTooLargeDefinition = false;
     if (isFirst && compiled.hasLock) {
       dispatch({ type: 'SET_META', payload: { meta: metaNow() } });
     }
@@ -513,7 +561,9 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
   function open(data: JsonObject | undefined): void {
     followedRows.forgetAll();
     startData = {};
+    record = {};
     times = new Map();
+    hasTooLargeDefinition = false;
     isFilled = data !== undefined;
     isSilent = true;
     try {
@@ -529,8 +579,10 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
       const isTooLarge = data !== undefined && makesTooManyWidgets(shape, data, MOST_WIDGETS);
       const firstData = data === undefined || isTooLarge ? {} : data;
       const noData = { data: {}, times: new Map() };
+      const entered = enteringData(firstData);
+      record = firstData;
       // The rows of a `defaultValue` can be too many too. Then the form stays paused.
-      const isWritten = writeData(enteringData(firstData), noData, {}) !== undefined;
+      const isWritten = writeData(entered, noData, {}) !== undefined;
       hasTooManyRows = isTooLarge || !isWritten;
     } finally {
       isSilent = false;
@@ -542,6 +594,131 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
       dispatch(errorAction(hostError ?? TOO_MANY_ROWS));
     }
   }
+
+  /** Removes what the runtime remembers for the widgets that a new definition changes. */
+  function forgetChangedWidgets(before: CompiledSurface): void {
+    for (const [name, widget] of before.widgets) {
+      const newWidget = compiled.widgets.get(name);
+      if (isSameWidget(widget, newWidget)) {
+        continue;
+      }
+      if (newWidget === undefined || !isSameComponent(widget, newWidget)) {
+        // The component of the new widget sends its own event `load`.
+        for (const uid of loadedWidgets) {
+          if (uid === name || uid.startsWith(`${name}[`)) {
+            loadedWidgets.delete(uid);
+          }
+        }
+      }
+      // A fault that the change did not correct is a new one for the author of the change.
+      activeIssues = new Map([...activeIssues].filter(([, { uid }]) => uid !== name));
+      for (const prop of propsOfEachRow.get(name)?.keys() ?? []) {
+        if (!keepsPropOfStep(widget, newWidget, prop)) {
+          propsOfEachRow.get(name)?.delete(prop);
+        }
+      }
+    }
+  }
+
+  /**
+   * Computes the data for a new definition: the record, and the changes of the user in each input
+   * that both definitions have.
+   */
+  function dataForNewShape(shapes: { before: ValueShape; after: ValueShape }) {
+    const withoutSecrets = (data: FormData) => withoutRemovedSecrets(data, shapes, secretValues);
+    const newRecord = withoutSecrets(record) as JsonObject;
+    const incoming = enteringData(newRecord);
+    const inNewShape = (old: FilledData) => {
+      const newTimes: EnteredTimes = new Map(old.times);
+      const data = withTimesOfNewShape(withoutSecrets(old.data), shapes, old.times, newTimes);
+      return withRecordAtLostInputs({ data, times: newTimes }, incoming, shapes);
+    };
+    const current = inNewShape({ data: getState().data, times });
+    const emptyPaths = refusedPaths().filter(
+      (path) => get(current.data, path) === undefined && inputShapeAt(shape, path, current.data),
+    );
+    // With a key, a new `defaultValue` does not replace half a date, which only the component has.
+    const currentData = emptyPaths.reduce<FormData>(
+      (data, path) => copyOnWriteSet(data, path, undefined),
+      current.data,
+    );
+    // The start values are only compared, so they need no text of the server for their times.
+    const { data: start } = inNewShape({ data: startData, times: new Map() });
+    const typed = typedValuesOf({
+      shape: shape.data,
+      current: currentData,
+      start,
+      incoming: incoming.data,
+      refusedPaths: refusedPaths(),
+    });
+    const filled = withTypedValues(typed, incoming, current.times, { areComplete: true });
+    return { newRecord, incoming, currentData, typed, filled };
+  }
+
+  function replaceDefinition(next: CompiledSurface, newValues: State['meta']): boolean {
+    const before = compiled;
+    compiled = next;
+    shape = next.shape;
+    values = newValues;
+    followedRows.replaceShape(shape);
+    forgetChangedWidgets(before);
+    // The widgets can stand at other places of the document now.
+    errorsOfCore = undefined;
+    const shapes = { before: before.shape.data, after: shape.data };
+    const { newRecord, incoming, currentData, typed, filled } = dataForNewShape(shapes);
+    if (keptText !== undefined) {
+      // The text waits for its data, and an input for it can have become secret in this time.
+      const text = withoutSecretValues(keptText, before.shape, secretValues);
+      keptText = Object.keys(text).length === 0 ? undefined : text;
+    }
+    // A value that the user typed into a secret input stays secret.
+    secretValues = secretValuesOfNewShape(shapes, secretValues);
+    version.recordAtEnd = record;
+    version.next = { shape: shape.data, secretValues };
+    version = version.next;
+    if (keptVersions < MOST_KEPT_VERSIONS) {
+      keptVersions += 1;
+    } else {
+      oldestVersion = oldestVersion.next ?? version;
+    }
+    if (hasTooManyRows && !hasTooLargeDefinition) {
+      // The form never had its first data, so nothing of the user is lost.
+      open(compiled.hasLock ? undefined : setup.data);
+      return true;
+    }
+    // Before the actions, because a subscriber of the store can throw in one of them.
+    record = newRecord;
+    startData = withoutTypedValues(filled.data, typed, incoming.data);
+    times = filled.times;
+    followedRows.write(currentData, filled.data, undefined, before.shape);
+    const isTooLarge = makesTooManyWidgets(shape, filled.data, MOST_WIDGETS);
+    if (isTooLarge) {
+      isPaused = true;
+      dispatch(errorAction(hostError ?? TOO_MANY_ROWS));
+      reportTooManyWidgets();
+    }
+    hasChanged ||= isTooLarge !== hasTooManyRows;
+    hasTooManyRows = isTooLarge;
+    hasTooLargeDefinition = isTooLarge;
+    // The data comes after the definition, because the form keeps the values that come later.
+    dispatchAll([
+      { type: 'SET_META', payload: { meta: metaNow() } },
+      { type: 'REPLACE_DEFINITION', payload: { formDef: compiled.formDef } },
+      { type: 'SET_DATA', payload: { data: filled.data } },
+    ]);
+    if (!isTooLarge) {
+      endPause();
+    }
+    // The form wrote each new `defaultValue`.
+    startData = withoutTypedValues(getState().data, typed, incoming.data);
+    if (endLoadWait === undefined && isLoadFailed(ownHealth())) {
+      // The new definition can be the one with no widget that fails.
+      loadAgain();
+    }
+    return false;
+  }
+
+  const ownHealth = () => (hostError === null ? getState().formHealth : healthBeforeHostError);
 
   function isEditable(uid: string): boolean {
     const { widget } = widgetViewModel(getState(), uid) as {
@@ -577,12 +754,12 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     const newTimes: EnteredTimes = new Map(times);
     let { data: newData } = getState();
     for (const path of paths) {
-      const valueShape = inputShapeAt(shape, path, newData);
-      if (valueShape === undefined) {
+      if (inputShapeAt(shape, path, newData) === undefined) {
         reportNotFound('A value was not written, because no input has the path', path);
         continue;
       }
       removeTimesAt(newTimes, path);
+      const valueShape = inputShapeAt(shape, path, newData);
       const value = enteringValue(newValues[path], valueShape, path, newTimes);
       newData = copyOnWriteSet(newData, path, value);
       written.add(path);
@@ -647,7 +824,8 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     const sameRows = new Map<JsonObject, (path: string) => boolean>();
     const isInSentRow = (path: string, sentData: JsonObject) => {
       const isSameRow =
-        sameRows.get(sentData) ?? sameRowsOf(current, sentData, momentsOfData.get(sentData));
+        sameRows.get(sentData) ??
+        sameRowsOf(current, sentData, momentsOfData.get(sentData)?.moment);
       sameRows.set(sentData, isSameRow);
       return isSameRow(path);
     };
@@ -738,9 +916,13 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
       });
   }
 
+  function versionOf(sentData: JsonObject): FormVersion {
+    return momentsOfData.get(sentData)?.version ?? version;
+  }
+
   function data(): JsonObject {
     const leaving = leavingData(getState(), context.getData(), shape, times);
-    momentsOfData.set(leaving, followedRows.moment());
+    momentsOfData.set(leaving, { moment: followedRows.moment(), version });
     return leaving;
   }
 
@@ -801,7 +983,7 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     const state = getState();
     if (state.instances.errors !== errorsOfCore) {
       errorsOfCore = state.instances.errors;
-      const next = widgetErrorsOf(state, errorContext);
+      const next = widgetErrorsOf(state, errorContext());
       errors = JSON.stringify(errors) === JSON.stringify(next) ? errors : next;
     }
     return errors;
@@ -868,8 +1050,8 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     setPropsOfNewRows();
     const state = getState();
     const issues = new Map([
-      ...issuesOfErrors(widgetErrors(), state.stoppedAtLimit === true, errorContext),
-      ...refusedImages.issues(state, errorContext),
+      ...issuesOfErrors(widgetErrors(), state.stoppedAtLimit === true, errorContext()),
+      ...refusedImages.issues(state, errorContext()),
     ]);
     for (const [issueKey, issue] of issues) {
       if (!activeIssues.has(issueKey)) {
@@ -951,30 +1133,99 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     return hasVisibleChange;
   }
 
+  /**
+   * Lists the versions from a click to now. The click can be one of an earlier visit of the page.
+   */
+  function versionsSince(sentVersion: FormVersion) {
+    const versions = versionsFrom(sentVersion);
+    const isEarlierVisit = !versions.includes(version);
+    return [
+      ...versions.map((each) => ({ ...each, isNewVisit: false })),
+      ...(isEarlierVisit ? versionsFrom(oldestVersion) : []).map((each) => ({
+        ...each,
+        isNewVisit: each === oldestVersion,
+      })),
+    ];
+  }
+
+  /** Gives the part of some sent data that each new definition since the click left in the form. */
+  function inVersionOfNow(sent: JsonObject, sentVersion: FormVersion): JsonObject {
+    const versions = versionsSince(sentVersion);
+    return versions.slice(1).reduce<JsonObject>((data, { shape: after, isNewVisit }, index) => {
+      const { shape: before, secretValues: secrets, recordAtEnd = {} } = versions[index];
+      // A later visit never gets the secret text of an earlier one.
+      const secretShapes = { before, after: isNewVisit ? undefined : after };
+      const withoutSecrets = withoutRemovedSecrets(data, secretShapes, secrets) as JsonObject;
+      const recordOfForm = isNewVisit ? record : recordAtEnd;
+      return withoutLostInputs(withoutSecrets, { before, after }, recordOfForm);
+    }, sent);
+  }
+
   function markSaved(sent: JsonObject): void {
-    const { outsideOfRows, inRows } = partsOfSentData.get(sent) ?? {
+    const { outsideOfRows, inRows, written, sentVersion } = partsOfSentData.get(sent) ?? {
       outsideOfRows: sent,
       inRows: [],
+      written: [],
+      sentVersion: versionOf(sent),
     };
-    markDataSaved(outsideOfRows);
+    // An input that came and went since the click has no place in the first or the last definition.
+    const sentShape = versionsSince(sentVersion)
+      .map((each) => each.shape)
+      .reduce(joinedShapeOf);
+    const dataOfNow = new Map<JsonObject, JsonObject>();
+    /** Gives `undefined` when the input of the value is gone. */
+    const valueOfNow = ({ path, value, from, version: ownVersion }: SentValue) => {
+      const values = dataOfNow.get(from) ?? inVersionOfNow(from, ownVersion);
+      dataOfNow.set(from, values);
+      return values === from ? value : get(values, path);
+    };
+    const saved = written.reduce(
+      (rest, each) => {
+        const value = valueOfNow(each);
+        return value === undefined ? rest : (copyOnWriteSet(rest, each.path, value) as JsonObject);
+      },
+      inVersionOfNow(outsideOfRows, sentVersion),
+    );
+    markDataSaved(saved, sentShape);
     const sentInRows = new Map<string, unknown>();
     const finders = new Map<JsonObject, ReturnType<typeof startPathFinder>>();
-    for (const { path, value, from } of inRows) {
+    for (const each of inRows) {
+      const { path, from } = each;
+      const value = valueOfNow(each);
       const startPathOf = finders.get(from) ?? startPathFinder(from);
       finders.set(from, startPathOf);
       const startPath = startPathOf(path);
-      const valueShape =
-        startPath === undefined ? undefined : valueShapeAt(shape, startPath, startData);
-      if (startPath !== undefined && valueShape !== undefined) {
-        const entered = enteringValue(value as JsonValue, valueShape, startPath, new Map());
-        const saved = withSavedValues(get(startData, startPath), entered, entered, valueShape);
-        startData = copyOnWriteSet(startData, startPath, saved);
-        sentInRows.set(startPath, value);
+      if (value === undefined || startPath === undefined) {
+        // Its input is gone, or nothing says which row it is.
+        continue;
       }
+      const valueShape = valueShapeAt(shape, startPath, startData);
+      const recordWithRow = recordWithRowsOf(startPath);
+      const entered = enteringValue(value as JsonValue, valueShape, startPath, new Map());
+      const newStart = withSavedValues(get(startData, startPath), entered, entered, valueShape);
+      startData = copyOnWriteSet(startData, startPath, newStart);
+      const savedRecord = withSavedValues(get(recordWithRow, startPath), value, value, valueShape);
+      record = copyOnWriteSet(recordWithRow, startPath, savedRecord) as JsonObject;
+      sentInRows.set(startPath, value);
     }
     if (sentInRows.size > 0) {
       markWrittenWaysSaved(sentInRows);
     }
+  }
+
+  /** The record as the server gave it does not have the rows of a `defaultValue`. */
+  function recordWithRowsOf(path: string): JsonObject {
+    return rowPathsOf(shape, path).reduce((newRecord, rowPath) => {
+      const listPath = rowPath.slice(0, rowPath.lastIndexOf('.'));
+      if (Array.isArray(get(newRecord, listPath))) {
+        return newRecord;
+      }
+      const listShape = inputShapeAt(shape, listPath, startData);
+      const rows = leavingValue(get(startData, listPath), listShape, listPath, {
+        times: new Map(),
+      });
+      return copyOnWriteSet(newRecord, listPath, rows) as JsonObject;
+    }, record);
   }
 
   /** Does for the values in rows what the end of `markDataSaved()` does for the other ones. */
@@ -998,9 +1249,16 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     }
   }
 
-  function markDataSaved(saved: JsonObject): void {
-    const entered = enteringData(saved).data;
-    startData = withSavedValues(startData, entered, getState().data, shape.data) as FormData;
+  function markDataSaved(saved: JsonObject, sentShape: ValueShape): void {
+    const { data: dataNow } = getState();
+    startData = withSavedValues(
+      startData,
+      enteringData(saved).data,
+      dataNow,
+      sentShape,
+    ) as FormData;
+    // Only what was sent, so not the default value of a hidden input.
+    record = withSavedValues(record, saved, dataNow, sentShape) as JsonObject;
     const current = data();
     // The form can write a value in another way than the data that enters, such as an hour that does
     // not exist. An input that still has the sent value has no change.
@@ -1017,7 +1275,7 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
    * @returns A function from the path of a value to its path in the start values. `undefined` means
    * that nothing says which row it is there, and then the value counts as not saved.
    */
-  function startPathFinder(from: JsonObject): (path: string) => string | undefined {
+  function startPathFinder(from: FormData): (path: string) => string | undefined {
     const lists = new Map<string, (index: number) => number | undefined>();
     const compareList = (listPath: string, startListPath: string) => {
       const row = inputShapeAt(shape, startListPath, startData)?.row;
@@ -1057,16 +1315,15 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
 
   function sentData(before: JsonObject, paths: SentPaths, written: WrittenValues): JsonObject {
     const current = data();
-    let outsideOfRows = sentValuesOf(before, paths, shape.data);
+    const sentVersion = versionOf(before);
+    const outsideOfRows = sentValuesOf(before, paths, sentVersion.shape);
     let sent = outsideOfRows;
-    const inRows: SentRowValue[] = [];
+    const inRows: SentValue[] = [];
+    const writtenValues: SentValue[] = [];
     const add = (path: string, value: unknown, from: JsonObject) => {
       sent = copyOnWriteSet(sent, path, value) as JsonObject;
-      if (rowPathsOf(shape, path).length > 0) {
-        inRows.push({ path, value, from });
-      } else {
-        outsideOfRows = copyOnWriteSet(outsideOfRows, path, value) as JsonObject;
-      }
+      const list = rowPathsOf(shape, path).length > 0 ? inRows : writtenValues;
+      list.push({ path, value, from, version: versionOf(from) });
     };
     for (const path of paths.values) {
       // `sentValuesOf()` has each row of a list that the request sent with all its rows.
@@ -1081,7 +1338,7 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
         add(path, value, current);
       }
     }
-    partsOfSentData.set(sent, { outsideOfRows, inRows });
+    partsOfSentData.set(sent, { outsideOfRows, inRows, written: writtenValues, sentVersion });
     return sent;
   }
 
@@ -1108,8 +1365,9 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
       ...withoutSecretValues(keptText ?? {}, shape, secretValues),
       ...typedTextNow(),
     }),
+    typedPaths: () => [...Object.keys(keptText ?? {}), ...typedNow().map(({ path }) => path)],
     hasUnsavedChanges,
-    markSaved,
+    markSaved: (sent) => asOneChange(() => markSaved(sent)),
     sentData,
     widgetErrors,
     setData: (newValues) => asOneChange(() => setData(newValues)),
@@ -1139,6 +1397,7 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
       loadedWidgets.add(uid);
       return isFirst;
     },
+    replaceDefinition: (next, newValues) => asOneChange(() => replaceDefinition(next, newValues)),
     setValues(newValues) {
       if (newValues !== values) {
         values = newValues;
