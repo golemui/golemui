@@ -7,6 +7,8 @@ const END_OF_CUT_TEXT = '...';
 const LEFT_OUT = ' [...] ';
 /** The most characters of one word or of one quoted text in a message that is too long. */
 const LONGEST_PART = 100;
+/** The most characters of a text that is too long, in the message about it. */
+const LONGEST_QUOTED_START = 40;
 /** The length of the two escapes of a character that has two halves. */
 const LONGEST_ESCAPE = 12;
 /**
@@ -48,8 +50,27 @@ function escapeOf(character: string): string {
   }).join('');
 }
 
-/** Gives the first parts that have at most `limit` characters together. */
-function partsWithin(parts: readonly string[], limit: number): string[] {
+/**
+ * Says if a reader sees each character of a text. A line break has no visible form, so the
+ * function gives `false` for a text of two lines.
+ *
+ * @param text - The text.
+ * @returns `false` for a text with a line break, or with another character that is not visible.
+ * @example
+ * hasOnlyVisibleCharacters('Orders'); // true
+ */
+export function hasOnlyVisibleCharacters(text: string): boolean {
+  return text.search(NOT_VISIBLE) === -1;
+}
+
+/**
+ * Gives the first parts that have at most `limit` characters together.
+ *
+ * @param parts - The parts of a text.
+ * @param limit - The most characters.
+ * @returns The first parts, and no part after the first one that has no place.
+ */
+export function partsWithin(parts: readonly string[], limit: number): string[] {
   let length = 0;
   return parts.filter((part) => {
     length += part.length;
@@ -97,6 +118,39 @@ export function quotedText(text: string, limit: number): string {
   const json = JSON.stringify(text.slice(0, limit + 1)).replace(OUTSIDE_VISIBLE_ASCII, escapeOf);
   const escapedText = json.slice(1, -1);
   return escapedText.length <= limit ? json : `"${cutText(escapedText, limit)}"`;
+}
+
+/**
+ * Writes a complete text as a JSON text on one line. The letters of every language stay as they
+ * are, and a character with no visible form is an escape.
+ *
+ * @param text - The text.
+ * @returns The text in double quotes. `JSON.parse` of it gives the text again.
+ * @example
+ * jsonOfText('Größe\n'); // '"Größe\\n"'
+ */
+export function jsonOfText(text: string): string {
+  return JSON.stringify(text).replace(NOT_VISIBLE, escapeOf);
+}
+
+/**
+ * Writes a complete text of the host as data, with a limit for its length.
+ *
+ * @param text - The text.
+ * @param limit - The most characters between the quotes, counted after the escapes.
+ * @param words - The words for the text in a message, such as `The description of a request`.
+ * @returns The text in double quotes.
+ * @throws A `RangeError` for a longer text. A cut text can have the opposite meaning.
+ * @example
+ * completeText('Lists the orders.', 300, 'The description'); // '"Lists the orders."'
+ */
+export function completeText(text: string, limit: number, words: string): string {
+  const json = text.length > limit ? '' : jsonOfText(text);
+  if (json === '' || json.length - 2 > limit) {
+    const start = quotedText(text, LONGEST_QUOTED_START);
+    throw new RangeError(`${words} has more than ${limit} characters: ${start}.`);
+  }
+  return json;
 }
 
 /**
@@ -183,7 +237,7 @@ function countedText(text: string, work: DataWork): string {
 function dataOfText(text: string, work: DataWork): string {
   // The JSON text is never shorter than the text. So a very long text is refused before the work.
   checkSpace(text.length, work);
-  return countedText(JSON.stringify(text).replace(NOT_VISIBLE, escapeOf), work);
+  return countedText(jsonOfText(text), work);
 }
 
 function dataOfItem(key: string | number, value: unknown, work: DataWork): string {

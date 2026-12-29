@@ -194,8 +194,14 @@ function describeAllowedValues(allowedValues: ReadonlySet<unknown>): string {
   return `one of ${listed.join(', ')}${more}`;
 }
 
-/** Says if a schema can declare args that its key `properties` does not have. */
-function canDeclareMoreArgs(schema: PlainObject): boolean {
+/**
+ * Says if a schema can declare args that its key `properties` does not have.
+ *
+ * @param schema - The schema of the args.
+ * @returns `true` for a schema with a keyword such as `allOf`. The function does not read
+ * `additionalProperties` and `patternProperties`.
+ */
+export function canDeclareMoreArgs(schema: PlainObject): boolean {
   const otherArgs = valueOfKey(schema, 'unevaluatedProperties');
   return (
     (otherArgs !== undefined && otherArgs !== false) ||

@@ -56,7 +56,7 @@ const TYPES_WITH_NO_KEYS = ['array', 'string', 'number', 'integer', 'boolean', '
 export type TypeWithNoKeys = (typeof TYPES_WITH_NO_KEYS)[number];
 
 /** What the check reads of one schema. */
-type AnswerSchema =
+export type AnswerSchema =
   | { readonly kind: 'object'; readonly object: ObjectSchema }
   | { readonly kind: 'noKeys'; readonly type: TypeWithNoKeys; readonly items: unknown }
   /** The schema can have a rule that the check does not know, so it decides nothing. */
@@ -96,10 +96,23 @@ function onlyDescribes(keyword: string): boolean {
 }
 
 /**
+ * Says if the check knows a keyword of a schema. It decides nothing for a schema with another one.
+ *
+ * @param keyword - The key of the schema.
+ * @returns `false` for a keyword that can declare more keys, such as `allOf`.
+ */
+export function isKnownKeyword(keyword: string): boolean {
+  return KNOWN_KEYWORDS.has(keyword) || keyword.startsWith('x-');
+}
+
+/**
  * Tools write a value that can be `null` as `anyOf` or `oneOf` with the schema of the value and
  * `{ "type": "null" }`. The function gives the schema of the value.
+ *
+ * @param schema - The written schema.
+ * @returns The schema of the value, or the written schema itself for each other form.
  */
-function withoutNullBranch(schema: PlainObject): PlainObject {
+export function withoutNullBranch(schema: PlainObject): PlainObject {
   const [keyword, ...others] = Object.keys(schema).filter((key) => !onlyDescribes(key));
   if ((keyword !== 'anyOf' && keyword !== 'oneOf') || others.length > 0) {
     return schema;
@@ -150,7 +163,7 @@ function readObjectSchema(schema: PlainObject, canBeNoObject: boolean): AnswerSc
 
 function readSchema(written: PlainObject): AnswerSchema {
   const schema = withoutNullBranch(written);
-  if (!Object.keys(schema).every((key) => KNOWN_KEYWORDS.has(key) || key.startsWith('x-'))) {
+  if (!Object.keys(schema).every(isKnownKeyword)) {
     return UNDECIDED;
   }
   const typeName = typeNameOf(schema);
@@ -163,7 +176,14 @@ function readSchema(written: PlainObject): AnswerSchema {
     : { kind: 'noKeys', type, items: valueOfKey(schema, 'items') };
 }
 
-function answerSchemaOf(schema: unknown, schemas: AnswerSchemas): AnswerSchema {
+/**
+ * Reads one level of the schema of an answer.
+ *
+ * @param schema - The schema. Each value that is no plain object decides nothing.
+ * @param schemas - The schemas that the call has read. The function adds to it.
+ * @returns What the check reads of the schema.
+ */
+export function answerSchemaOf(schema: unknown, schemas: AnswerSchemas): AnswerSchema {
   if (!isPlainObject(schema)) {
     return UNDECIDED;
   }
