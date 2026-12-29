@@ -8,6 +8,8 @@ export type AppTexts = {
   tooManyRows: string;
   /** Stands in the place of one widget that has an error. */
   widgetError: string;
+  /** The button that closes a dialog that has an error. */
+  close: string;
   /** The title of the question about unsaved changes. */
   leaveTitle: string;
   /** The text of the question about unsaved changes. */
@@ -30,6 +32,7 @@ const TEXTS: {
     english: 'The data has too many rows for this page.',
   },
   widgetError: { key: 'golemui.app.widgetError', english: 'This part cannot be shown.' },
+  close: { key: 'golemui.app.close', english: 'Close' },
   leaveTitle: { key: 'golemui.app.leaveTitle', english: 'Leave this page?' },
   leaveText: {
     key: 'golemui.app.leaveText',
@@ -57,6 +60,7 @@ export function appTexts(localization: I18nTranslator | undefined): AppTexts {
     pageError: textOf('pageError'),
     tooManyRows: textOf('tooManyRows'),
     widgetError: textOf('widgetError'),
+    close: textOf('close'),
     leaveTitle: textOf('leaveTitle'),
     leaveText: textOf('leaveText'),
     stay: textOf('stay'),

@@ -1,6 +1,6 @@
 import { FormContext, type FormEvent, type I18nTranslator, type State } from '@golemui/core';
 import type { FormStore } from '@golemui/core/internals';
-import type { AppRuntimeView, AppSurfaceView } from '../runtime/app-runtime-view.js';
+import type { AppMessage, AppRuntimeView, AppSurfaceView } from '../runtime/app-runtime-view.js';
 import type { GuiAppRuntime } from './app-view-source.js';
 
 /** What a spec can change in the view. */
@@ -8,6 +8,11 @@ export type HandWrittenViewValues = {
   surfaces: readonly AppSurfaceView[];
   localization: I18nTranslator | undefined;
   leaveQuestion: { readonly page: string } | null;
+  documentTitle: string | undefined;
+  /** `messagesTaken` removes messages from this list and calls each listener. */
+  messages: readonly AppMessage[];
+  /** The addresses that `openAddress` accepts. */
+  addresses: readonly string[];
 };
 
 /** A runtime with a view that a spec fills by hand. It computes nothing. */
@@ -37,11 +42,18 @@ export function handWrittenRuntime(
     surfaces: [],
     localization: undefined,
     leaveQuestion: null,
+    documentTitle: undefined,
+    messages: [],
+    addresses: [],
     ...first,
   };
   const listeners = new Set<() => void>();
   const calls: string[] = [];
   const events: HandWrittenRuntime['events'] = [];
+  const change: HandWrittenRuntime['change'] = (changed) => {
+    values = { ...values, ...changed };
+    [...listeners].forEach((listener) => listener());
+  };
   const view: AppRuntimeView = {
     subscribe(listener) {
       // An object of its own, so that one function can subscribe two times.
@@ -58,9 +70,12 @@ export function handWrittenRuntime(
     get localization() {
       return values.localization;
     },
-    documentTitle: () => undefined,
-    messages: () => [],
-    messagesTaken: () => undefined,
+    documentTitle: () => values.documentTitle,
+    messages: () => values.messages,
+    messagesTaken(ids) {
+      calls.push(`taken ${ids.join(' ')}`);
+      change({ messages: values.messages.filter(({ id }) => !ids.includes(id)) });
+    },
     leaveQuestion: () => values.leaveQuestion,
     answerLeave: (answer) => calls.push(`answer ${answer}`),
     closeDialog: () => calls.push('closeDialog'),
@@ -68,7 +83,10 @@ export function handWrittenRuntime(
       events.push({ surfaceKey, event });
     },
     handleFormSubmit: (surfaceKey) => calls.push(`submit ${surfaceKey}`),
-    openAddress: () => false,
+    openAddress(address) {
+      calls.push(`open ${address}`);
+      return values.addresses.includes(address);
+    },
   };
   return {
     view,
@@ -80,10 +98,7 @@ export function handWrittenRuntime(
     calls,
     events,
     listenerCount: () => listeners.size,
-    change(changed) {
-      values = { ...values, ...changed };
-      [...listeners].forEach((listener) => listener());
-    },
+    change,
   };
 }
 
