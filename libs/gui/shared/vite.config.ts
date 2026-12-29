@@ -29,6 +29,7 @@ export default defineConfig(() => ({
         index: 'src/index.ts',
         internals: 'src/internals.ts',
         catalog: 'src/catalog.ts',
+        'catalog-texts': 'src/catalog-texts.ts',
         runtime: 'src/runtime.ts',
       },
       formats: ['es', 'cjs'],

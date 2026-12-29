@@ -208,6 +208,7 @@
       "@golemui/gui-shared": ["libs/gui/shared/src/index.ts"],
       "@golemui/gui-shared/internals": ["libs/gui/shared/src/internals.ts"],
       "@golemui/gui-shared/catalog": ["libs/gui/shared/src/catalog.ts"],
+      "@golemui/gui-shared/catalog-texts": ["libs/gui/shared/src/catalog-texts.ts"],
       "@golemui/gui-shared/runtime": ["libs/gui/shared/src/runtime.ts"],
       "@golemui/skill-concepts/*": ["skills/golemui/references/concepts/*"]
     }
