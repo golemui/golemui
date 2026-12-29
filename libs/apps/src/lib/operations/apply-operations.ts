@@ -51,8 +51,14 @@ function applyOperation(copy: WorkingCopy, operation: AppOperation): void {
   }
 }
 
-/** Applies the operations in their order. It gives the issue of the first one that cannot apply. */
-function applyInOrder(
+/**
+ * Applies the operations in their order.
+ *
+ * @param copy - The working copy of the batch. It has a part of the changes after an issue.
+ * @param operations - The operations with a right form.
+ * @returns The issue of the first operation that cannot apply, or `undefined`.
+ */
+export function applyInOrder(
   copy: WorkingCopy,
   operations: readonly AppOperation[],
 ): AppOperationIssue | undefined {
@@ -70,8 +76,17 @@ function applyInOrder(
   return undefined;
 }
 
-/** Adds to each issue of the validator the operation, the page and the widget of its place. */
-function issuesOfDocument(copy: WorkingCopy, issues: readonly AppIssue[]): AppOperationIssue[] {
+/**
+ * Adds to each issue of a document the operation, the page and the widget of its place.
+ *
+ * @param copy - The working copy after the last operation.
+ * @param issues - The issues, each with its place in the document.
+ * @returns New issues in the same order.
+ */
+export function issuesOfDocument(
+  copy: WorkingCopy,
+  issues: readonly AppIssue[],
+): AppOperationIssue[] {
   // The path holds the id of the page already, but it does not hold the name of the widget. Many
   // issues of one widget with a very long name would make a very large list.
   let nameLength = 0;

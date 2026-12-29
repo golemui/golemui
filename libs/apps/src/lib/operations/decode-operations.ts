@@ -46,8 +46,8 @@ type SetPropsKeys = KeysOfSurface & {
 };
 
 /** The operations of a batch, or the faults of its form. */
-export type DecodedBatch =
-  | { ok: true; operations: AppOperation[] }
+export type DecodedBatch<Operation = AppOperation> =
+  | { ok: true; operations: Operation[] }
   | { ok: false; issues: AppOperationIssue[] };
 
 const OPERATION_EXPECTED = 'an operation object';
@@ -189,47 +189,72 @@ const operationDecoders: { [Name in OperationName]: Decoder<OperationOf<Name>> }
   ),
 };
 
-const OPERATION_NAMES = Object.keys(operationDecoders) as OperationName[];
-const decodeKnownName = oneOf(OPERATION_NAMES);
+/** Makes the decoder of a list in which each operation has one of the names. */
+function listDecoderOf<Operation>(decoders: {
+  readonly [name: string]: Decoder<Operation>;
+}): Decoder<Operation[]> {
+  const names = Object.keys(decoders);
+  const decodeKnownName = oneOf(names);
 
-const decodeName: Decoder<OperationName> = (input, place, context) => {
-  if (input !== 'moveWidget') {
-    return decodeKnownName(input, place, context);
-  }
-  // The nearest name is `removeWidget`, and an author that follows such a hint loses the widget.
-  const expected = `one of ${OPERATION_NAMES.map(quoteText).join(', ')}`;
-  const hint =
-    ' To move a widget, send an "upsertWidget" with the whole widget and "after", "before" or ' +
-    '"parent".';
-  reportWrongValue(context, 'INVALID_VALUE', place, expected, describeValue(input), hint);
-  return undefined;
-};
-
-/** The name of an operation decides its keys. With no valid name, nothing checks its other keys. */
-const decodeOperation: Decoder<AppOperation> = (input, place, context) => {
-  if (!isPlainObject(input)) {
-    return rejectType(context, place, OPERATION_EXPECTED, input);
-  }
-  const writtenName = valueOfKey(input, 'op');
-  if (writtenName === undefined) {
-    const hint = ` It is one of ${OPERATION_NAMES.map(quoteText).join(', ')}.`;
-    reportMissingKey(context, place.pointer, 'op', OPERATION_WITH_NO_NAME, hint);
+  const decodeName: Decoder<string> = (input, place, context) => {
+    if (input !== 'moveWidget') {
+      return decodeKnownName(input, place, context);
+    }
+    // The nearest name is `removeWidget`, and an author that follows such a hint loses the widget.
+    const expected = `one of ${names.map(quoteText).join(', ')}`;
+    const hint =
+      ' To move a widget, send an "upsertWidget" with the whole widget and "after", "before" or ' +
+      '"parent".';
+    reportWrongValue(context, 'INVALID_VALUE', place, expected, describeValue(input), hint);
     return undefined;
-  }
-  const namePlace = {
-    pointer: childPointer(place.pointer, 'op'),
-    name: `value of "op" on ${OPERATION_WITH_NO_NAME}`,
   };
-  const name = decodeName(writtenName, namePlace, context);
-  // The decoder of an operation reads the name again, and it accepts only its own name.
-  return name === undefined ? undefined : operationDecoders[name](input, place, context);
-};
 
-const decodeOperationList = arrayOf('operation', decodeOperation);
+  /**
+   * The name of an operation decides its keys. With no valid name, nothing checks its other keys.
+   */
+  return arrayOf('operation', (input, place, context) => {
+    if (!isPlainObject(input)) {
+      return rejectType(context, place, OPERATION_EXPECTED, input);
+    }
+    const writtenName = valueOfKey(input, 'op');
+    if (writtenName === undefined) {
+      const hint = ` It is one of ${names.map(quoteText).join(', ')}.`;
+      reportMissingKey(context, place.pointer, 'op', OPERATION_WITH_NO_NAME, hint);
+      return undefined;
+    }
+    const namePlace = {
+      pointer: childPointer(place.pointer, 'op'),
+      name: `value of "op" on ${OPERATION_WITH_NO_NAME}`,
+    };
+    const name = decodeName(writtenName, namePlace, context);
+    // The decoder of an operation reads the name again, and it accepts only its own name.
+    return name === undefined ? undefined : decoders[name](input, place, context);
+  });
+}
 
-function decodeBatch(input: unknown, context: DecodeContext): AppOperation[] | undefined {
+const decodeOperationList = listDecoderOf<AppOperation>(operationDecoders);
+
+/**
+ * Makes the decoder of a batch that can have one more operation.
+ *
+ * @param name - The text of `op`.
+ * @param decode - The decoder of the operation. It checks `op` too.
+ * @returns The second argument of `decodeOperations`.
+ */
+export function listDecoderWith<Operation>(
+  name: string,
+  decode: Decoder<Operation>,
+): Decoder<(AppOperation | Operation)[]> {
+  return listDecoderOf<AppOperation | Operation>({ ...operationDecoders, [name]: decode });
+}
+
+function decodeBatch<Operation>(
+  input: unknown,
+  decodeList: Decoder<Operation[]>,
+  context: DecodeContext,
+): Operation[] | undefined {
   if (Array.isArray(input)) {
-    return decodeOperationList(input, BATCH_PLACE, context);
+    return decodeList(input, BATCH_PLACE, context);
   }
   const hint = isPlainObject(input) ? ONE_OPERATION_HINT : '';
   return rejectType(context, BATCH_PLACE, 'an array of operations', input, hint);
@@ -248,12 +273,21 @@ function issueOfOperation(issue: AppIssue): AppOperationIssue {
  * the batch, so a later change of the input has no effect.
  *
  * @param input - The value to check.
+ * @param decodeList - The result of `listDecoderWith`, for a batch with one more operation.
  * @returns The copy of the operations, or the faults of all operations. The list of the faults has
  * the limits of the decoder of a document.
  */
-export function decodeOperations(input: unknown): DecodedBatch {
+export function decodeOperations(input: unknown): DecodedBatch;
+export function decodeOperations<Operation>(
+  input: unknown,
+  decodeList: Decoder<Operation[]>,
+): DecodedBatch<Operation>;
+export function decodeOperations(
+  input: unknown,
+  decodeList: Decoder<unknown[]> = decodeOperationList,
+): DecodedBatch<unknown> {
   const context = newDecodeContext('a batch');
-  const operations = decodeBatch(input, context);
+  const operations = decodeBatch(input, decodeList, context);
   return operations === undefined
     ? { ok: false, issues: reportedIssues(context).map(issueOfOperation) }
     : { ok: true, operations };

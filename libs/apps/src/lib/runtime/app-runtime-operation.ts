@@ -23,7 +23,9 @@ export type AppRuntimeOperationIssue = Omit<AppOperationIssue, 'code'> & {
 
 /** The result of a batch for a running app. With `ok: false` nothing changed. */
 export type AppRuntimeOperationsResult =
-  | (Extract<AppOperationsResult, { ok: true }> & {
+  | (Omit<Extract<AppOperationsResult, { ok: true }>, 'issues'> & {
+      /** The warnings. */
+      issues: AppRuntimeOperationIssue[];
       /** Each live value that the batch wrote. */
       liveValues: AppLiveValue[];
     })

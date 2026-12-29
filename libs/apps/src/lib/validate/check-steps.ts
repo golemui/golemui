@@ -38,7 +38,9 @@ import { reportTemplateInName } from './placed-step.js';
 import { listedNamesSentence, MOST_LISTED_NAMES, namesForHint } from './validation.js';
 
 const APP_PREFIX = 'app.';
-const APP_PATH_EXPECTED = '"app." and keys joined by single dots, such as "app.filters.city"';
+/** The words for a path to a value of `app` in the message of a wrong path. */
+export const APP_PATH_EXPECTED =
+  '"app." and keys joined by single dots, such as "app.filters.city"';
 /** The keys of each effect whose value can hold a `{{ }}` in each of its texts. */
 const VALUE_KEYS: { readonly [Effect in AppEffectName]: readonly string[] } = {
   navigate: ['params', 'query'],
