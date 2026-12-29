@@ -141,6 +141,13 @@
     "orders": {
       "path": "/orders",
       "uses": ["sources.orders"],
+      "data": {
+        "search": "{{ $route.query.search }}",
+        "filters": {
+          "open": "{{ $app.filters.open }}",
+          "tags": ["{{ $app.filters.tags[0] }}", 2, null]
+        }
+      },
       "body": [
         {
           "kind": "display",
@@ -319,6 +326,7 @@
     },
     "empty": {
       "path": "/empty",
+      "data": "{{ $app.filters }}",
       "body": []
     }
   },

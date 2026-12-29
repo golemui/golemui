@@ -67,6 +67,10 @@
           "description": "The sources that the page reads as `$sources`. When the page opens, it loads each one that has `auto: true`, and the source of `draft`."
         },
         "draft": { "$ref": "#/$defs/draft" },
+        "data": {
+          "$ref": "#/$defs/firstValues",
+          "description": "The first values of the inputs of the page: an object, or a text that is exactly one `{{ }}` and gives an object. A text at each depth can hold `{{ }}` expressions, which read `$route`, `$app` and `$fn`. The page reads them one time, when it opens, and not again for another query of the address. A key with a dot, such as `address.city`, fills no input. A value wins against the `defaultValue` of its input. A page with `draft` cannot have this key, because the source of the draft fills the page."
+        },
         "on": { "$ref": "#/$defs/pageEvents" },
         "states": { "$ref": "#/$defs/states" },
         "body": {
@@ -75,7 +79,13 @@
         }
       },
       "required": ["path", "body"],
+      "if": { "properties": { "draft": true }, "required": ["draft"] },
+      "then": { "properties": { "data": false } },
       "additionalProperties": false
+    },
+    "firstValues": {
+      "description": "The first values of the inputs of a page or dialog.",
+      "anyOf": [{ "$ref": "#/$defs/jsonObject" }, { "$ref": "#/$defs/oneTemplate" }]
     },
     "draft": {
       "type": "object",
@@ -466,8 +476,8 @@
           "description": "The values that the dialog reads as `$dialog`. A text in them can hold `{{ }}` expressions."
         },
         "data": {
-          "description": "The first data of the form of the dialog: an object, or a text that is exactly one `{{ }}` and gives an object.",
-          "anyOf": [{ "$ref": "#/$defs/jsonObject" }, { "$ref": "#/$defs/oneTemplate" }]
+          "$ref": "#/$defs/firstValues",
+          "description": "The first data of the form of the dialog: an object, or a text that is exactly one `{{ }}` and gives an object."
         }
       },
       "required": ["dialog"],

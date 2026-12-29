@@ -261,7 +261,7 @@
       {
         "code": "UNKNOWN_KEY",
         "severity": "error",
-        "message": "Unknown key \"toString\" on page \"home\". Allowed keys: path, title, uses, draft, on, states, body.",
+        "message": "Unknown key \"toString\" on page \"home\". Allowed keys: path, title, uses, draft, data, on, states, body.",
         "path": "/pages/home/toString"
       },
       {

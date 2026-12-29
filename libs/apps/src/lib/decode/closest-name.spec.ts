@@ -41,7 +41,7 @@ describe('editDistance', () => {
 });
 
 describe('closestName', () => {
-  const pageKeys = ['path', 'title', 'uses', 'draft', 'on', 'states', 'body'];
+  const pageKeys = ['path', 'title', 'uses', 'draft', 'data', 'on', 'states', 'body'];
 
   it('gives the name that needs at most two changes', () => {
     expect(closestName('titel', pageKeys)).toBe('title');

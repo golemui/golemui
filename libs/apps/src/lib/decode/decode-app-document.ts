@@ -7,10 +7,11 @@ import type {
   AppSource,
 } from '../format/app-document.js';
 import { appFormatVersion } from '../format/app-document.js';
+import type { AppFirstValues } from '../format/first-values.js';
 import type { AppResult } from '../issues/app-issue.js';
-import { decodeStep } from './decode-steps.js';
+import { decodeFirstValues, decodeStep } from './decode-steps.js';
 import { decodeWidget } from './decode-widget.js';
-import type { OtherNames, Shape } from './decoders.js';
+import type { Decoder, OtherNames, Shape } from './decoders.js';
 import {
   arrayOf,
   decodeBoolean,
@@ -21,11 +22,13 @@ import {
   oneOf,
   optional,
   reference,
+  rejectValue,
   reportedIssues,
   required,
   ROOT_PLACE,
   strictObject,
 } from './decoders.js';
+import { isPlainObject, valueOfKey } from './describe-value.js';
 import { formatVersion } from './format-version.js';
 
 const decodeUses = arrayOf('item', reference('sources'));
@@ -57,16 +60,35 @@ const pageShape: Shape<AppPage> = {
   title: optional(decodeString),
   uses: optional(decodeUses),
   draft: optional(decodeDraft),
+  data: optional(decodeFirstValues),
   on: optional(decodePageEvents),
   states: optional(decodeStates),
   body: required(decodeBody),
 };
 
-const decodePage = strictObject<AppPage>({
-  expected: 'a page object',
-  shape: pageShape,
-  otherNames: otherKeysOfSurface,
+const pageRules = { expected: 'a page object', shape: pageShape, otherNames: otherKeysOfSurface };
+
+const refuseFirstValues: Decoder<AppFirstValues> = (input, place, context) =>
+  rejectValue(
+    context,
+    place,
+    'no "data" on a page with a "draft"',
+    input,
+    ' The source of the draft fills the page. Remove "data" or "draft".',
+  );
+
+const decodePageWithNoDraft = strictObject<AppPage>(pageRules);
+
+const decodePageWithDraft = strictObject<AppPage>({
+  ...pageRules,
+  shape: { ...pageShape, data: optional(refuseFirstValues) },
 });
+
+/** Two keys can give the first values of a page, and only one of them can be there. */
+const decodePage: Decoder<AppPage> = (input, place, context) => {
+  const hasDraft = isPlainObject(input) && valueOfKey(input, 'draft') !== undefined;
+  return (hasDraft ? decodePageWithDraft : decodePageWithNoDraft)(input, place, context);
+};
 
 const dialogShape: Shape<AppDialog> = {
   title: optional(decodeString),

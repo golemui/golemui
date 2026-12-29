@@ -11,7 +11,8 @@ import type {
   AppStates,
 } from './app-document';
 import type { AppWidget } from './app-widget';
-import type { AppHandler } from './handler-steps';
+import type { AppFirstValues } from './first-values';
+import type { AppHandler, OpenDialogStep } from './handler-steps';
 import type { JsonValue } from './json-value';
 
 /** Checks an object literal against the type, with the check for keys that the type does not have. */
@@ -258,6 +259,33 @@ describe('a page', () => {
     accept<AppPageDraft>({ from: 'sources.customer', leave: 'ask' });
   });
 
+  it('takes the first values of its inputs as an object or as one `{{ }}`', () => {
+    accept<AppPage>({
+      path: '/customers/:id',
+      data: { id: '{{ $route.params.id }}', tags: ['new'], address: { city: 'Girona' } },
+      body: [],
+    });
+    accept<AppPage>({ path: '/', data: {}, body: [] });
+    accept<AppPage>({ path: '/', data: '{{ $app.filters }}', body: [] });
+    // @ts-expect-error the first values as a text are exactly one `{{ }}`
+    accept<AppPage>({ path: '/', data: 'all', body: [] });
+    // @ts-expect-error the first values are an object, not a number
+    accept<AppPage>({ path: '/', data: 7, body: [] });
+    // @ts-expect-error the first values are an object, not a list
+    accept<AppPage>({ path: '/', data: [1], body: [] });
+    // @ts-expect-error the first values are an object, not `null`
+    accept<AppPage>({ path: '/', data: null, body: [] });
+  });
+
+  it('accepts `draft` and `data` together, which only the decoder refuses', () => {
+    accept<AppPage>({ path: '/', draft: { from: 'sources.customer' }, data: {}, body: [] });
+  });
+
+  it('has the same type for its first values as a step `openDialog`', () => {
+    expectTypeOf<AppPage['data']>().toEqualTypeOf<AppFirstValues | undefined>();
+    expectTypeOf<OpenDialogStep['data']>().toEqualTypeOf<AppPage['data']>();
+  });
+
   it('holds its states as a map from a name to the text of an expression', () => {
     expectTypeOf<AppStates>().toEqualTypeOf<{ [state: string]: string }>();
     // @ts-expect-error the value of a state is the text of an expression
@@ -281,13 +309,15 @@ describe('a dialog', () => {
     accept<AppDialog>({ title: 'Delete customer' });
   });
 
-  it('has no path, no event and no draft', () => {
+  it('has no path, no event, no draft and no first values', () => {
     // @ts-expect-error a dialog has no route
     accept<AppDialog>({ path: '/delete', body: [] });
     // @ts-expect-error a dialog has no key `on`
     accept<AppDialog>({ on: { submit: 'handlers.remove' }, body: [] });
     // @ts-expect-error a dialog has no key `draft`
     accept<AppDialog>({ draft: { from: 'sources.customer' }, body: [] });
+    // @ts-expect-error the step `openDialog` has the first values of a dialog
+    accept<AppDialog>({ data: { name: 'Ada' }, body: [] });
   });
 
   it('has its widgets in the key `body`', () => {

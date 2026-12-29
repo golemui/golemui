@@ -30,6 +30,7 @@ export type {
   AppWidgetKind,
   WhenRule,
 } from './lib/format/app-widget.js';
+export type { AppFirstValues } from './lib/format/first-values.js';
 export { appEffectNames } from './lib/format/handler-steps.js';
 export type {
   AppEffectName,
