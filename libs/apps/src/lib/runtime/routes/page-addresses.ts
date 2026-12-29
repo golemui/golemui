@@ -64,6 +64,36 @@ function pagePathsOf(pages: AppDocument['pages']): PagePath[] {
     .sort(compareForOneAddress);
 }
 
+/**
+ * Finds the pages that take an address of one page: both paths have the address, and the app opens
+ * the other page for it. See `compareForOneAddress` for the rule.
+ *
+ * @param pages - The pages of the document.
+ * @param pageId - The id of one page of it.
+ * @returns The id and the path of each such page, always in the same order.
+ * @example
+ * const pages = { order: { path: '/orders/:id' }, newOrder: { path: '/orders/new' } };
+ * pathsThatWinAgainst(pages, 'order'); // [{ id: 'newOrder', path: '/orders/new' }]
+ */
+export function pathsThatWinAgainst(
+  pages: AppDocument['pages'],
+  pageId: string,
+): { id: string; path: string }[] {
+  const pagePaths = pagePathsOf(pages);
+  const position = pagePaths.findIndex(({ id }) => id === pageId);
+  const { parts } = pagePaths[position];
+  return pagePaths
+    .slice(0, position)
+    .filter(
+      (other) =>
+        other.parts.length === parts.length &&
+        other.parts.every(
+          (part, index) => isParam(part) || isParam(parts[index]) || part === parts[index],
+        ),
+    )
+    .map(({ id, path }) => ({ id, path }));
+}
+
 /** A browser opens another address for these texts. */
 function isNoParamValue(text: string): boolean {
   return text === '' || text === '.' || text === '..';
@@ -271,4 +301,21 @@ export function isSamePage(first: RouteState, second: RouteState): boolean {
  */
 export function isSameRoute(first: RouteState, second: RouteState): boolean {
   return isSamePage(first, second) && isSameRecord(first.query, second.query);
+}
+
+/**
+ * Says if the open page needs a new form after a change of the document. The form of a draft has a
+ * lock until its source gives the data, so another source, a new draft and a removed one need a
+ * new form.
+ *
+ * @param before - The document that the page shows.
+ * @param after - The new document.
+ * @param pageId - The id of the open page.
+ * @returns `true` also for a page that is gone.
+ */
+export function needsNewForm(before: AppDocument, after: AppDocument, pageId: string): boolean {
+  return (
+    !Object.hasOwn(after.pages, pageId) ||
+    before.pages[pageId].draft?.from !== after.pages[pageId].draft?.from
+  );
 }

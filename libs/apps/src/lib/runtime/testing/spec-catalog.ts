@@ -24,7 +24,19 @@ export const CATALOG: AppCatalog = {
   },
   button: { kind: 'action', events: ['load', 'click'], props: { variant: TEXT } },
   text: { kind: 'display', events: ['click'], props: { value: {}, note: TEXT } },
+  table: {
+    kind: 'display',
+    events: ['click'],
+    props: {
+      rows: { type: ['array', 'null'] },
+      caption: TEXT,
+      columns: { type: 'array' },
+      total: { type: ['array', 'string'] },
+    },
+  },
   stack: { kind: 'layout', events: [], props: {} },
+  card: { kind: 'layout', events: ['click'], props: {} },
+  tabs: { kind: 'layout', events: ['change'], props: { labels: { type: 'array' } } },
 };
 
 /** A validator with the two rules `required` and `minLength`, so no spec needs another package. */
