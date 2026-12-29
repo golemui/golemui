@@ -464,7 +464,7 @@ const runtime = createAppRuntime(appDocument, {
 });
 ```
 
-This version shows the pages of the document with the values of `app` and of the address. The next sections say what each other part does in this version. The method `applyOperations` changes nothing yet, and its promise rejects.
+This version shows the pages of the document with the values of `app` and of the address. The next sections say what each other part does in this version.
 
 A request with `readOnly: true` changes nothing, so a source can load it with no action of the user. For this reason a request with `readOnly: true` cannot also have `userGesture: true` or a request in `invalidates`. The creation throws a `TypeError` that names the request.
 
@@ -491,14 +491,14 @@ const runtime = createAppRuntime(appDocument, {
 
 A source with `auto: true` loads when its page opens and it has no data for its args, when its args change, and when its data is out of date. The source of a `draft` does the same, and the inputs of its page are read-only until it gives an object. Each other source loads only at a step `reload` while its page is open. This version does not read the key `ssr`, so no source loads on a server. The page reads `$sources.<id>.status` (`idle`, `loading`, `ready` or `error`), `.data` and `.error.message`. Other args remove the old data at once. A failed load with the same args keeps it.
 
-| Key of a request     | What it does                                                                                                                                                    |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `run(args, context)` | Gives the answer as JSON, or a promise of it. The app works with a copy. `context.signal` is aborted when nobody needs the answer any more.                     |
-| `args`               | The JSON Schema of the args. The app checks the computed args before it calls `run`.                                                                            |
-| `readOnly`           | `true` says that the request changes nothing.                                                                                                                   |
-| `userGesture`        | `true` allows the request only after a click or a submit of the user.                                                                                           |
-| `callers`            | Who can cause a call with a step. The default is `['user']`, so a step of an agent reaches only a request that the host opened for it with `['user', 'agent']`. |
-| `invalidates`        | The ids of the requests whose data is out of date after a success of this one.                                                                                  |
+| Key of a request     | What it does                                                                                                                                                                           |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run(args, context)` | Gives the answer as JSON, or a promise of it. The app works with a copy. `context.signal` is aborted when nobody needs the answer any more.                                            |
+| `args`               | The JSON Schema of the args. The app checks the computed args before it calls `run`.                                                                                                   |
+| `readOnly`           | `true` says that the request changes nothing.                                                                                                                                          |
+| `userGesture`        | `true` allows the request only after a click or a submit of the user.                                                                                                                  |
+| `callers`            | Who can cause a call with a step. The default is `['user']`, so a load that a change of an agent causes has the caller `agent`. A click on a button of an agent has the caller `user`. |
+| `invalidates`        | The ids of the requests whose data is out of date after a success of this one.                                                                                                         |
 
 The app checks the keywords `type`, `enum`, `properties`, `required`, `items`, `additionalProperties` and `nullable` before it calls `run`. It checks no other keyword, such as `pattern` or `maxLength`, and no rare form of these keywords, such as `items: false` or an `enum` with an object, so `run` checks them. An arg can come from the address of the browser or from an agent.
 
@@ -689,6 +689,96 @@ requests: {
 
 A text that the user typed after the click on the button of the save is still an unsaved change.
 
+### Changes of an agent
+
+`runtime.applyOperations(operations)` changes the running app with a batch of operations, for example the ones of a language model. It takes the operations of [`applyOperations`](#the-operations) and one more, `setApp`. The batch applies completely or not at all. The open page keeps its form and the typed text. The part "The typed text" below lists the changes that can lose text. The result has the new document, the list of the changes and the issues, and `liveValues` names each value of `app` that the batch wrote. It is a copy, so a change of the result does not change the app.
+
+```ts
+const result = await runtime.applyOperations([
+  { op: 'setProps', page: 'pages.orders', uid: 'list', props: { density: 'compact' } },
+  { op: 'setApp', path: 'app.filter', value: 'open' },
+]);
+if (!result.ok) {
+  // An issue about one operation has its number, so a model can correct the batch.
+  console.error(result.issues);
+}
+```
+
+**The question to the host.** Some changes can change what the user sends without knowing it. In this part, a protected request is one that an agent cannot start alone: it has no `agent` in `callers`, or it has `userGesture: true`. An agent can start a request with `callers: ['user', 'agent']` alone, so a page with only such requests gives no question. The runtime applies a batch with such a change only after `approveChange(change)` gives `true`. Each other answer, an error and a host with no function refuse the batch with `CHANGE_NOT_APPROVED`. `change.reasons` is never empty, and it has these kinds:
+
+| `kind`           | The batch changes                                                                                                                                                                                                                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `request`        | What a page or a dialog sends, when or where, and it can reach a protected request. It counts before and after the batch. A part of another page counts too when it decides a value that is sent.                                                                                                             |
+| `sensitiveInput` | The same for a page or a dialog with an input for a secret value, such as a password. A page counts too when a dialog gives it the value of such an input.                                                                                                                                                    |
+| `typedText`      | A page, a dialog or an input with text that the user typed. The batch can lose this text, also the one that `leave: 'keep'` keeps. See "The typed text" below.                                                                                                                                                |
+| `appValue`       | With `setApp`, a value of `app` that decides if a protected request starts or what it sends, also through an earlier step, a source, a dialog, an input or another key. It is also a value that decides what the user sees before the click: a button or an input of such a page, or a text of such a dialog. |
+
+A widget that only shows something, such as a text, and the title of a page need no answer. A text with an event is a button, so each of its props counts. Each widget inside a layout with an event counts too, because the user presses the layout there. The event `change`, such as the one of tabs, does not come from this content. The label of a button or of an input needs one on a page that can reach a protected request. In a dialog that can reach one, each text needs an answer, because the user reads it before the click on "Delete". The order of the buttons of such a page counts, and the order of two inputs with the same `path`, because the first one gives the validator.
+
+A request can send a key of `app` that a step `set` of another page writes. Then each part that decides this value needs an answer, also on a page that sends nothing: the step and the steps before it, the button or the input that starts them, and each text of a dialog that the user reads before the step. The path of the page and the sources that it loads count when a step reads them. A step `reload` of such a source counts too. Example: the page "Settings" has the button "Use Berlin", which writes `app.city`, and the page "Order" sends `app.city`. A new label of this button gives a question about the page "Order".
+
+A host can decide with no person. This one accepts a change when the only protected request that the page or the dialog can reach is the one that saves a note:
+
+```ts
+import type { AppRuntimeOptions } from '@golemui/apps/runtime';
+
+const approveChange: AppRuntimeOptions['approveChange'] = ({ reasons }) =>
+  reasons.every(
+    ({ kind, requests }) =>
+      kind === 'request' && requests !== undefined && requests.every((id) => id === 'notes.save'),
+  );
+```
+
+Do not decide only by the name of the page. A batch can add a button "Delete" to the help page, and then `requests` has the id of the new request.
+
+This one asks a person. `showQuestion` is a dialog of the host, and it gives `true` or `false`:
+
+```ts
+import type { AppRuntimeOptions } from '@golemui/apps/runtime';
+
+const approveChange: AppRuntimeOptions['approveChange'] = async ({ after, reasons, liveValues }) =>
+  showQuestion({
+    title: 'The assistant wants to change this app',
+    places: reasons.map(({ page, dialog }) => page ?? dialog ?? 'app'),
+    requests: reasons.flatMap(({ requests = [] }) => requests),
+    losesText: reasons.some(({ kind }) => kind === 'typedText'),
+    preview: after,
+    liveValues,
+  });
+```
+
+- The app works with the old document while the host decides. After the answer the runtime looks at the app again. When the user typed text in that time which would be lost, the host gets one more question. When a value that the batch writes with `setApp` changed in that time, the batch is refused with `LIVE_VALUE_CHANGED`.
+- One batch is checked, asked and applied before the next one. At most 100 batches wait, and the next one is refused with `TOO_MANY_BATCHES`. `dispose()` ends each of them with `RUNTIME_DISPOSED`.
+- `approveChange` must not wait for a call of `applyOperations`, because the new batch waits for the answer of this function.
+- Before the first `start()`, a batch that needs no answer applies at once. A question waits for `start()`.
+
+**The typed text.** These changes can lose text that the user typed, so each one gives the reason `typedText` when such text is there:
+
+- The batch removes the page, the dialog or the input, or it closes the open dialog because the page behind it goes away.
+- The input gets another `type` or `path`, or a new input has a path inside the typed value.
+- The path of the page gives its params other names or other places.
+- The `draft` of the page is new, changed or removed.
+- The source of the `draft` gets another `request`, `pick` or `args`, or `setApp` writes a value that these `args` read. Then the page shows another record.
+
+**What a batch does to the open app.** When it removes the open page, the app opens the page of the address or the page `start`. When the open page gets another `path`, it stays open, and the browser shows the old address until the next navigation. A removed input keeps the value of the record in the data of the page, as on a page that never had this input. When a save ends after the batch, the saved value comes with the next load of the source. The value of a removed input for a secret value goes away, and no later input shows it. When it changes a part of the open dialog that needs an answer, the dialog closes and its step gets `null`. A run that goes on keeps its old steps. So a later batch also needs an answer when it changes what these old steps send, or what a start that waits for this run sends. Such a reason can name a page that the document does not have any more. A load that a batch causes has the caller `agent` in `context.caller`. It runs also when `callers` has no `agent`: the host approved the batch, or the batch only opened another page that the user can open too. A source has only a request with `readOnly: true`, so a batch alone never writes data.
+
+**The values of `app`.** The option `agentWritable` lists the keys that an agent can change, for example `['filter']`. The default is no key.
+
+- `setApp` writes the live value of a listed key. The document does not change. A key that is not in the list gives `APP_KEY_NOT_WRITABLE`, and a key that the document does not have gives `UNKNOWN_APP_KEY`.
+- `setApp` gives no question for a value that only decides the rows of a list, or if a button is there. The user sees the new rows before the click. Example: the filter of a list with a button "Delete" in each row.
+- An operation can add a new key to `app` in the document. It can change or remove the first value of a key only when the key is in the list. After a changed first value the live value stays, and the warning `LIVE_VALUE_KEPT` says so. A removed key loses its live value.
+- A step `set` in a handler of an agent needs no key in the list. It runs after an event of a widget, such as a click. The host gets a question when a page or a dialog that can reach a protected request reads the key, and no question for a key that no such page or dialog reads.
+
+**A handler of an agent runs as the user.** After an approved batch, a click of the user starts the new steps with the caller `user`. So `approveChange` is the only control of what these steps send. Read the new steps in `after` before you answer.
+
+**What the runtime does not stop:**
+
+- The first document gets no question. A host that gets a document from a model shows it to a person first, or it gives the app only requests that an agent can start alone.
+- A normal text input with the label "Your password". The host sees a new input only on a page that needs an answer.
+- A step `navigate` that opens a page of the app with other `params` or another `query`. A link outside the app can do the same, and the user sees the page before the click that sends something.
+- A batch that moves a button in the moment of a click. On a page that can reach a protected request, the order of the buttons counts, so the host can wait with its answer. A new text above the buttons moves them too, and it gives no question.
+- A text that looks like a message of the host. See [Documents of other authors](#documents-of-other-authors).
+
 ### Secret values
 
 The value of an input is secret when the catalog marks its type with `sensitive: true`, such as `password` and `otp` of `guiCatalog`, or when its `autocomplete` names a password, a one-time code, a card number or a card code. An `autocomplete` that an expression computes counts too.
@@ -714,6 +804,8 @@ const data = redactSensitive(body, runtime.getData('pages.login'), { catalog: gu
 ```
 
 It replaces the value in each row of a repeater. The value of an input whose type is not in the catalog counts as secret too. The function reads the inputs and not the values, so it does not find a card number that the user typed into an input for notes. It reads only the document. So it does not know an `autocomplete` that a step `formProp` changed, and a value with no input in `body` stays as it is. For a page with such a step, use the `data` of an event.
+
+The function knows only the body that it gets. A batch of an agent can change an input for a password into a normal one, and then the function does not replace the typed password. So after such a batch, give a model the data of an event and not the one of `getData()`.
 
 ### Documents of other authors
 
