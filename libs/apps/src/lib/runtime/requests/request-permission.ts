@@ -46,8 +46,8 @@ export function refusalOfLoad(request: CheckedRequest, cause: Cause): string | u
   if (!request.readOnly) {
     return 'A source needs a request with "readOnly: true".';
   }
-  // It follows a request that the agent was allowed to start, or a change of the document that the
-  // host approved. The args come from the source and not from the agent.
+  // It follows a request that the agent was allowed to start, or a batch of the agent. The host
+  // approved the batch, or the batch only opened another page, which the user can open too.
   const isAfterAllowedWork = cause.caller === 'agent' && cause.by === 'source';
   return isAfterAllowedWork ? undefined : refusalOfStep(request, cause);
 }

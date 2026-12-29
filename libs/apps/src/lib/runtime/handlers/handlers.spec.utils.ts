@@ -28,6 +28,7 @@ export function failure(
 export const hostRequests: PartFactories['sources'] = (core) => ({
   recordsFor: (state) => state.sources,
   loadWhatIsNeeded: () => undefined,
+  startedByAgent: () => undefined,
   reload: () => Promise.resolve(),
   refresh: () => undefined,
   async request(requestId, args, { caller, by }) {
@@ -81,6 +82,7 @@ export const smallDialogs: PartFactories['dialogs'] = (core) => {
       });
     },
     close,
+    drop: () => giveResult?.(null),
   };
 };
 

@@ -1,6 +1,6 @@
 import { describeValue, isPlainObject } from '../../decode/describe-value.js';
 import { childPointer } from '../../decode/json-pointer.js';
-import type { AppDialog, AppPage } from '../../format/app-document.js';
+import type { AppDialog, AppDocument, AppPage } from '../../format/app-document.js';
 import type { JsonObject } from '../../format/json-value.js';
 import type { AppRuntimeIssueCode } from '../app-runtime-issue.js';
 import type { CheckedAppOptions } from '../checked-runtime-options.js';
@@ -46,8 +46,10 @@ export type AppForms = {
 type AppForm = {
   readonly form: OpenForm;
   readonly place: IssuePlace;
-  readonly part: AppPage | AppDialog;
-  readonly reads: SurfaceReads;
+  part: AppPage | AppDialog;
+  reads: SurfaceReads;
+  /** The document that the form and its links were computed with. */
+  document: AppDocument;
   readonly isAfterNavigation: boolean;
   values: SurfaceValues;
   title: string | undefined;
@@ -57,6 +59,8 @@ type AppForm = {
   hasTitleFault: boolean;
   /** The data of the source of the draft that the form has. */
   draftData: unknown;
+  /** `true` when the form refused this data, because it makes too many widgets. */
+  isDraftRefused: boolean;
 };
 
 /**
@@ -91,12 +95,11 @@ export function createAppForms(setup: AppFormsSetup): AppForms {
     state: AppState,
     data: JsonObject,
   ): AppForm {
-    const { document } = state;
     const isPage = kind === 'page';
-    const part = isPage ? document.pages[id] : (document.dialogs as Record<string, AppDialog>)[id];
+    const part = partOf(state, kind, id);
     const place: IssuePlace = isPage ? { page: `pages.${id}` } : { dialog: `dialogs.${id}` };
     const compiled = compiledOf(part);
-    const reads = readsOf(part, compiled);
+    const reads = readsOf(part, compiled, state.document);
     const values = valuesOf(state, reads, { key, id }, undefined);
     const form = createSurface({
       key,
@@ -122,6 +125,7 @@ export function createAppForms(setup: AppFormsSetup): AppForms {
       place,
       part,
       reads,
+      document: state.document,
       isAfterNavigation: isPage && page !== undefined,
       values,
       title: undefined,
@@ -129,23 +133,59 @@ export function createAppForms(setup: AppFormsSetup): AppForms {
       titleLanguage: undefined,
       hasTitleFault: false,
       draftData: undefined,
+      isDraftRefused: false,
     };
   }
 
-  function followDraft(entry: AppForm, state: AppState): void {
-    const sourceId = draftSourceOf(entry.part);
-    const data = sourceId === undefined ? undefined : state.sources[sourceId]?.data;
-    if (data === entry.draftData) {
+  /** Shows the page or the dialog of a changed document in the form that is open. */
+  function followDocument(entry: AppForm, state: AppState): void {
+    const { form, document: knownDocument } = entry;
+    const { document } = state;
+    if (document === knownDocument) {
       return;
     }
-    entry.draftData = data;
+    const { key, id, kind } = form;
+    const part = partOf(state, kind, id);
+    const compiled = compiledOf(part);
+    entry.reads = readsOf(part, compiled, document);
+    // A new object also for the same values, so that each link computes its address again.
+    const known = document.pages === knownDocument.pages ? entry.values : undefined;
+    entry.values = valuesOf(state, entry.reads, { key, id }, known);
+    if (part !== entry.part) {
+      const isOpenedAgain = form.replaceDefinition(compiled, entry.values);
+      entry.part = part;
+      entry.title = undefined;
+      entry.titleValues = undefined;
+      entry.hasTitleFault = false;
+      if (isOpenedAgain) {
+        entry.draftData = undefined;
+      }
+    }
+    // At the end, so that the next work does this again after an error.
+    entry.document = document;
+  }
+
+  /**
+   * @param isNewDefinition - `true` when the definition of this form changed. A record with too
+   * many rows can fit now.
+   */
+  function followDraft(entry: AppForm, state: AppState, isNewDefinition: boolean): void {
+    const sourceId = draftSourceOf(entry.part);
+    const data = sourceId === undefined ? undefined : state.sources[sourceId]?.data;
+    if (data === entry.draftData && !(isNewDefinition && entry.isDraftRefused)) {
+      return;
+    }
+    entry.isDraftRefused = false;
     if (data === undefined) {
       // The source loads another record now, and the text of the user belongs to the old one.
       entry.form.clear();
-      return;
     }
     if (isPlainObject(data)) {
-      entry.form.fill(data as JsonObject);
+      entry.isDraftRefused = !entry.form.fill(data as JsonObject);
+    }
+    // After the fill, so that the next work does it again after an error.
+    entry.draftData = data;
+    if (data === undefined || isPlainObject(data)) {
       return;
     }
     report({
@@ -211,7 +251,9 @@ export function createAppForms(setup: AppFormsSetup): AppForms {
             : open('dialog', state.dialog, state, state.dialog.data ?? {});
       }
       for (const entry of all()) {
-        followDraft(entry, state);
+        const isNewDefinition = partOf(state, entry.form.kind, entry.form.id) !== entry.part;
+        followDocument(entry, state);
+        followDraft(entry, state, isNewDefinition);
         const { key, id } = entry.form;
         entry.values = valuesOf(state, entry.reads, { key, id }, entry.values);
         entry.form.setValues(entry.values);
@@ -230,6 +272,14 @@ function codeOfTitleFault(failure: unknown, options: CheckedAppOptions): AppRunt
   return kind !== 'stepFailure' || code === undefined || code === 'STEP_FAILED'
     ? 'WIDGET_ERROR'
     : code;
+}
+
+function partOf(
+  { document: { pages, dialogs = {} } }: AppState,
+  kind: 'page' | 'dialog',
+  id: string,
+): AppPage | AppDialog {
+  return kind === 'page' ? pages[id] : dialogs[id];
 }
 
 function draftSourceOf(part: AppPage | AppDialog): string | undefined {

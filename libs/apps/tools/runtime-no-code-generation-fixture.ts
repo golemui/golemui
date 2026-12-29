@@ -5,6 +5,7 @@
  * an EvalError, as in a runtime that forbids them. The process also has no browser.
  */
 import type { AppCatalogEntry } from '../src/index';
+import { agentDocument, agentRequests } from '../src/lib/runtime/fixtures/agent-app';
 import { dialogsApp } from '../src/lib/runtime/fixtures/dialogs-app';
 import { showForm } from '../src/lib/runtime/testing/show-form';
 import { CATALOG, validator } from '../src/lib/runtime/testing/spec-catalog';
@@ -67,6 +68,31 @@ function shownByApp(): unknown[] {
   const form = showForm(app.view);
   form.type('name', 'Ada');
   return [app.view.documentTitle(), form.widget('hello').props.value, app.getData()];
+}
+
+/** An agent changes a page with a password, and a live value. The host accepts it. */
+async function changedByAgent(): Promise<unknown[]> {
+  const requests = Object.entries(agentRequests).map(([id, request]) => [
+    id,
+    { ...request, run: () => null },
+  ]);
+  const kinds: string[] = [];
+  const app = createAppRuntime(agentDocument, {
+    catalog: CATALOG,
+    validator,
+    requests: Object.fromEntries(requests),
+    agentWritable: ['filter'],
+    approveChange({ reasons }) {
+      kinds.push(...reasons.map(({ kind }) => kind));
+      return true;
+    },
+  });
+  app.start();
+  const result = await app.applyOperations([
+    { op: 'removeWidget', page: 'pages.signIn', uid: 'password' },
+    { op: 'setApp', path: 'app.filter', value: 'closed' },
+  ]);
+  return [result.ok, kinds, app.getAppValues()['filter']];
 }
 
 const IMAGE: AppCatalogEntry = {
@@ -171,6 +197,7 @@ async function main(): Promise<void> {
       ),
       page: await sentByPage(),
       app: shownByApp(),
+      agent: await changedByAgent(),
       handler: await sentByHandler(),
     }),
   );

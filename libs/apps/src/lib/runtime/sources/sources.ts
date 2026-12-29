@@ -17,6 +17,11 @@ export type Sources = {
    */
   loadWhatIsNeeded(): void;
   /**
+   * Says that a change of an agent causes the next load of these sources. It holds until the next
+   * call of `loadWhatIsNeeded`, so a load that the user causes later has the cause of the user.
+   */
+  startedByAgent(sourceIds: Iterable<string>): void;
+  /**
    * The step `reload`. It resolves when the load ends, and it rejects with a `StepFailure`.
    *
    * @param sourceId - The id with no prefix.

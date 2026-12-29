@@ -1,6 +1,8 @@
 import { quoteText } from '../../decode/describe-value.js';
+import { missingPlaceFor } from '../agent/missing-place.js';
+import type { OpenRun } from '../agent/open-runs.js';
 import type { RuntimeCore } from '../runtime-core.js';
-import { type HandlerStart, referenceOf } from './handler-start.js';
+import { type HandlerStart, referenceOf, referenceTextOf } from './handler-start.js';
 import { createHandlerStatuses } from './handler-status.js';
 import type { Handlers } from './handlers.js';
 import { runHandler } from './run-handler.js';
@@ -9,7 +11,7 @@ import { createStartQueue, placeKeyOf } from './second-start.js';
 import { createWorkLimit } from './work-limit.js';
 
 /** A start that waits can run after its page is gone, so its place is known from the event on. */
-type PlacedStart = HandlerStart & { readonly place: RunPlace };
+type PlacedStart = HandlerStart & { readonly place: RunPlace; readonly openRun: OpenRun };
 
 /**
  * Creates the part that runs the handlers of the document.
@@ -24,7 +26,12 @@ export function createHandlers(core: RuntimeCore): Handlers {
 
   function arrive(start: HandlerStart): void {
     limit.noteStart(start.cause);
-    const placed = { ...start, place: createRunPlace(core, start.surface) };
+    const { surface, handlerId } = start;
+    const placed: PlacedStart = {
+      ...start,
+      place: createRunPlace(core, surface),
+      openRun: { surface: referenceTextOf(surface), handlerId, steps: undefined, hasSecret: false },
+    };
     if (queue.add(placed) && !run(placed)) {
       statuses.notStarted(start);
     }
@@ -32,15 +39,30 @@ export function createHandlers(core: RuntimeCore): Handlers {
 
   /** Gives `false` for a start that cannot run. */
   function run(start: PlacedStart): boolean {
-    const { handlerId, place } = start;
-    const handlers = core.getState().document.handlers ?? {};
-    const steps = Object.hasOwn(handlers, handlerId) ? handlers[handlerId] : undefined;
-    if (steps === undefined) {
+    const { handlerId, place, surface } = start;
+    const { handlers = {} } = core.getState().document;
+    const known = Object.hasOwn(handlers, handlerId) ? handlers[handlerId] : undefined;
+    const missingPlace =
+      known === undefined
+        ? undefined
+        : missingPlaceFor(core.getState(), referenceTextOf(surface), handlerId, core.options);
+    const steps = missingPlace === undefined ? known : undefined;
+    if (missingPlace !== undefined) {
+      core.report({
+        code: 'PART_MISSING',
+        severity: 'warning',
+        message:
+          `The handler ${quoteText(handlerId)} did not run, because the document names a part that ` +
+          'it does not have yet.',
+        path: missingPlace,
+        ...referenceOf(surface),
+      });
+    } else if (steps === undefined) {
       core.report({
         code: 'PART_MISSING',
         severity: 'warning',
         message: `The app has no handler ${quoteText(handlerId)}, so the event did nothing.`,
-        ...referenceOf(start.surface),
+        ...referenceOf(surface),
       });
     }
     if (steps === undefined || !limit.countRun(handlerId)) {
@@ -49,6 +71,7 @@ export function createHandlers(core: RuntimeCore): Handlers {
     }
     const placeKey = placeKeyOf(start);
     statuses.started(start, placeKey);
+    start.openRun.steps = steps;
     void runHandler({
       core,
       limit,
@@ -96,5 +119,6 @@ export function createHandlers(core: RuntimeCore): Handlers {
       arrive({ surface, record, handlerId, event, data, cause });
     },
     noteUserAction: limit.notePossibleUser,
+    openRuns: () => queue.all().map(({ openRun }) => openRun),
   };
 }

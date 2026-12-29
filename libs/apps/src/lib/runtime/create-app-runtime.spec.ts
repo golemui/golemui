@@ -293,6 +293,7 @@ describe('createAppRuntime', () => {
               return state.sources;
             },
             loadWhatIsNeeded: () => log.push('load'),
+            startedByAgent: () => undefined,
             reload: () => Promise.resolve(),
             request: () => Promise.resolve(undefined),
             refresh: () => undefined,
@@ -732,6 +733,7 @@ describe('createAppRuntime', () => {
             startFromSubmit: (surface: Surface, id, cause) =>
               starts.push({ surface: surface.id, id, cause }),
             noteUserAction: () => undefined,
+            openRuns: () => [],
           }),
         },
       });
@@ -748,6 +750,7 @@ describe('createAppRuntime', () => {
             startFromEvent: () => undefined,
             startFromSubmit: () => undefined,
             noteUserAction,
+            openRuns: () => [],
           }),
         },
       });
@@ -1033,6 +1036,7 @@ describe('createAppRuntime', () => {
           sources: () => ({
             recordsFor: (state) => state.sources,
             loadWhatIsNeeded: () => undefined,
+            startedByAgent: () => undefined,
             reload: () => Promise.resolve(),
             request: () => Promise.resolve(undefined),
             refresh,
@@ -1061,7 +1065,11 @@ describe('createAppRuntime', () => {
     const calls: unknown[] = [];
     const { runtime, core, events } = runApp(oneApp([button('a', { on: { click: 'clicked' } })]), {
       parts: {
-        dialogs: () => ({ open: () => Promise.resolve(null), close: () => calls.push('close') }),
+        dialogs: () => ({
+          open: () => Promise.resolve(null),
+          close: () => calls.push('close'),
+          drop: () => undefined,
+        }),
         routes: (part) => ({
           ...createRoutes(part),
           answerLeave: (answer) => calls.push(answer),
@@ -1109,10 +1117,14 @@ describe('createAppRuntime', () => {
     });
   });
 
-  it('says that this version changes no document', async () => {
+  it('changes nothing for a batch with no operation', async () => {
     const { runtime } = runApp(oneApp([input('name')]));
+    const { document } = runtime;
 
-    await expect(runtime.applyOperations([])).rejects.toThrow(/does not work in this version/);
+    const result = await runtime.applyOperations([]);
+
+    expect(result).toEqual({ ok: true, value: document, changes: [], issues: [], liveValues: [] });
+    expect(runtime.document).toBe(document);
   });
 
   it('ends `idle()` at `dispose()`, also while work runs', async () => {

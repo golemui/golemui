@@ -37,6 +37,7 @@ describe('the entry @golemui/apps/runtime without runtime code generation', () =
         globalNamesOfBrowser: [],
         page: [{ name: 'Ada', at: '2026-01-01T09:00:00Z', lines: [{}, { price: 2 }] }, 4],
         app: ['Customer', 'Ada', { name: 'Ada' }],
+        agent: [true, ['sensitiveInput'], 'closed'],
         handler: [
           'Names Ada!,Bob!',
           'Ada!,Bob!',

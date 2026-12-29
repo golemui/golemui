@@ -101,6 +101,7 @@ const sources: PartFactories['sources'] = (core) => {
 
   return {
     recordsFor: (state) => state.sources,
+    startedByAgent: () => undefined,
     loadWhatIsNeeded() {
       const { document, page } = core.getState();
       for (const reference of document.pages[page.id].uses ?? []) {
@@ -227,6 +228,7 @@ const handlers: PartFactories['handlers'] = (core) => {
     startFromEvent: start,
     startFromSubmit: (surface, id, cause) => start(surface, id, { data: surface.data() }, cause),
     noteUserAction: () => undefined,
+    openRuns: () => [],
   };
 };
 
@@ -250,6 +252,7 @@ const dialogs: PartFactories['dialogs'] = (core) => {
       core.update((state) => ({ ...state, dialog: null }));
       answer?.(result);
     },
+    drop: () => answer?.(null),
   };
 };
 
@@ -284,6 +287,9 @@ const routes: PartFactories['routes'] = (core) => {
     },
     stop: () => endListener?.(),
     formsChanged: () => undefined,
+    keptTexts: () => [],
+    followDocument: ({ page, route, leaveQuestion }) => ({ page, route, leaveQuestion }),
+    opensOtherPage: () => false,
     openAddress: () => false,
     hrefOf: (address) => address,
     async navigate(pageId, { params = {}, query = {} }) {

@@ -11,6 +11,9 @@ export const MOST_ROUNDS = 1_000;
 /** The most issues that wait for the first `start()`. */
 export const MOST_WAITING_ISSUES = 100;
 
+/** The most batches of an agent that wait for the one that the runtime checks. */
+export const MOST_WAITING_BATCHES = 100;
+
 /** The most messages that wait for the component. */
 export const MOST_WAITING_MESSAGES = 20;
 
