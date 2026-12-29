@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AppDocument } from '../../format/app-document.js';
 import { lateAnswer } from '../testing/run-app.js';
+import { CATALOG } from '../testing/spec-catalog.js';
 import { button, input, repeater, type Json } from '../testing/widgets.js';
 import {
   type AgentApp,
@@ -13,7 +14,7 @@ import {
   take,
 } from './agent.spec.utils.js';
 import { createDocumentReader } from './document-reader.js';
-import { type OpenRun, unknownRunsOf } from './open-runs.js';
+import { type OpenRun, readerWithRuns, unknownRunsOf } from './open-runs.js';
 
 const PAY = (to: string): Json => ({
   effect: 'request',
@@ -569,6 +570,74 @@ describe('a run with a secret value', () => {
     await new Promise((resolve) => setTimeout(resolve));
 
     expect(app.questions.at(-1)?.reasons).toEqual(NEEDS_ANSWER);
+  });
+});
+
+describe('a run in an app of another widget set', () => {
+  /** Gives each widget type a name that the widget set of the other specs does not have. */
+  const withOtherTypes = (value: Json): Json =>
+    JSON.parse(
+      JSON.stringify(value).replaceAll('"textinput"', '"field"').replaceAll('"button"', '"press"'),
+    );
+  const { textinput, button: buttonEntry } = CATALOG;
+  const catalog = { field: textinput, press: buttonEntry };
+
+  async function openRunOf(steps: Json[]) {
+    const app = runAgentApp({
+      document: withOtherTypes(appWith({ send: [LIST], pay: steps }, [PASSWORD, 'pay'])),
+      options: { catalog },
+      answers: { 'orders.list': [new Promise(() => undefined)], 'orders.get': [{}] },
+    });
+    await app.runtime.idle();
+    app.page.type('password', 'secret');
+    app.page.send('pay', 'click');
+    return app;
+  }
+
+  it('needs the answer of the host for a change of what the run sends', async () => {
+    const app = await openRunOf([ASK, PAY('{{ $app.filter }}')]);
+    await app.send(replace('/handlers/pay', [LIST]));
+
+    expect(await reasonsAfter(app, setApp('app.filter', 'other.example'))).toMatchObject([
+      { kind: 'appValue', requests: ['orders.update'] },
+    ]);
+  });
+
+  it('keeps the secret value of the run', async () => {
+    const app = await openRunOf([ASK, SEND_SECRET]);
+    await app.send(take('pages.home', 'password'));
+
+    expect(await reasonsAfter(app, setApp('app.filter', 'other.example'))).toEqual([
+      { kind: 'appValue', page: 'pages.home', changes: [] },
+    ]);
+  });
+
+  it('adds no widget type that the document does not have', () => {
+    const document = withOtherTypes(appWith({ pay: [ASK] }, [PASSWORD, 'pay'])) as AppDocument;
+    const askedTypes = new Set<string>();
+    const askedCatalog = new Proxy(catalog, {
+      get(target, type) {
+        askedTypes.add(String(type));
+        return Reflect.get(target, type) as unknown;
+      },
+    });
+    const run: OpenRun = {
+      surface: 'pages.home',
+      handlerId: 'pay',
+      steps: [],
+      hasSecret: true,
+    };
+    const rules = { requests: new Map(), catalog: askedCatalog };
+    const reader = readerWithRuns(document, rules, [run, { ...run, hasSecret: false }]);
+
+    expect(reader.surfaces.map((name) => reader.protectionOf(name).hasSecretInput)).toEqual([
+      true,
+      false,
+      true,
+      false,
+      false,
+    ]);
+    expect([...askedTypes].filter((type) => type === 'textinput' || type === 'button')).toEqual([]);
   });
 });
 

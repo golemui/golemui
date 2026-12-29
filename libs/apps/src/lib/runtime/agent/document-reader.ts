@@ -54,6 +54,8 @@ export type RunInDocument = {
   readonly handlerId: string;
   /** The handler with the steps of the run. It is `handlerId` for a start that waits. */
   readonly handler: string;
+  /** `true` when the run can have a secret value. Its page counts as one with a secret input. */
+  readonly hasSecret: boolean;
 };
 
 /** Answers questions about one document. It never changes the document. */
@@ -345,6 +347,9 @@ export function createDocumentReader(
 
   /** A step can make the input secret while the page is open. */
   function hasOwnSecretInput(reference: SurfaceReference): boolean {
+    if (runs.some(({ page, hasSecret }) => page === reference && hasSecret)) {
+      return true;
+    }
     const { body = [] } = surface(reference) ?? {};
     const isMadeSecret = handlersOf(reference).some((id) =>
       [...everyStep(handler(id) ?? [])].some(

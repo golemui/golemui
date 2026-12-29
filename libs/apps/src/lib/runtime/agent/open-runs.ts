@@ -77,20 +77,12 @@ export function unknownRunsOf(
   return [...new Map(unknown.map((run) => [JSON.stringify(run), run])).values()];
 }
 
-/** The page has only what starts the steps, and an input for the secret value of the run. */
-function pageOf(id: string, handler: string, hasSecret: boolean): AppPage {
-  const secretInput = {
-    kind: 'input',
-    type: 'textinput',
-    path: 'secret',
-    props: { autocomplete: 'current-password' },
-  } as const;
+/** The page has only what starts the steps. */
+function pageOf(id: string, handler: string): AppPage {
   return {
     path: `/${id}`,
-    body: [
-      { kind: 'action', type: 'button', uid: id, on: { click: `handlers.${handler}` } },
-      ...(hasSecret ? [secretInput] : []),
-    ],
+    // Nobody draws the widget, so its type is a name that no catalog has.
+    body: [{ kind: 'action', type: id, uid: id, on: { click: `handlers.${handler}` } }],
   };
 }
 
@@ -118,8 +110,8 @@ export function readerWithRuns(
       if (steps !== undefined) {
         handlers[id] = [...steps];
       }
-      pages[id] = pageOf(id, handler, hasSecret);
-      return { page: `pages.${id}`, surface, handlerId, handler };
+      pages[id] = pageOf(id, handler);
+      return { page: `pages.${id}`, surface, handlerId, handler, hasSecret };
     },
   );
   return createDocumentReader({ ...document, handlers, pages }, rules, runsInDocument);
