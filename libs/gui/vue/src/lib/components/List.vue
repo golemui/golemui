@@ -4,6 +4,7 @@ import type { InputWidget, WithWidget } from '@golemui/core';
 import { useInputWidget, useItemRenderer } from '@golemui/vue';
 import type { ListProps, OptionValue } from '@golemui/gui-shared/internals';
 import { computed, ref, watch, type Component } from 'vue';
+import { vExactValue } from './shared/exact-value.js';
 import DefaultListItemRenderer from './item-renderers/DefaultListItemRenderer.vue';
 import type { GuiLabel } from '@golemui/gui-components/label';
 import '@golemui/gui-components/label';
@@ -29,6 +30,9 @@ const labelRef = ref<GuiLabel | null>(null);
 const required = computed(() => templateData.value.validator?.required);
 const isDisabled = computed(() => templateData.value.disabled as boolean);
 const isReadOnly = computed(() => templateData.value.readonly as boolean);
+const listValue = computed(() =>
+  templateData.value.value === undefined ? '' : templateData.value.value,
+);
 const showErrors = computed(
   () => templateData.value.touched && templateData.value.errors.length > 0,
 );
@@ -79,7 +83,8 @@ const ItemRenderer = useItemRenderer(
         :id="domId"
         :uid="uid"
         :id-prefix="formName"
-        :value="templateData.value ?? ''"
+        :value="listValue"
+        v-exact-value="listValue"
         :valueField="templateData.valueField"
         :items="templateData.items"
         :itemHeight="templateData.itemHeight"

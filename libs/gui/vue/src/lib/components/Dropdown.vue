@@ -5,6 +5,7 @@ import { useDebounceCallback, useInputWidget, useItemRenderer } from '@golemui/v
 import type { DropdownProps, ListItem, OptionValue } from '@golemui/gui-shared/internals';
 import { searchItems, type ItemFields } from '@golemui/gui-components/internals';
 import { computed, onMounted, onUnmounted, ref, watch, type Component } from 'vue';
+import { vExactValue } from './shared/exact-value.js';
 import { useFloatingPanel } from './shared/use-floating-panel.js';
 import DefaultListItemRenderer from './item-renderers/DefaultListItemRenderer.vue';
 import '@golemui/gui-components/label';
@@ -45,6 +46,9 @@ useFloatingPanel(panelRef, widgetRef, isListVisible);
 const required = computed(() => templateData.value.validator?.required);
 const isDisabled = computed(() => templateData.value.disabled as boolean);
 const isReadOnly = computed(() => templateData.value.readonly as boolean);
+const listValue = computed(() =>
+  templateData.value.value === undefined ? '' : templateData.value.value,
+);
 const asyncFiltering = computed(() => !!(props.widget as InputWidget<unknown>).on?.filter);
 const showErrors = computed(
   () => templateData.value.touched && templateData.value.errors.length > 0,
@@ -58,22 +62,6 @@ const closeList = () => {
 
 const handleValueChange = (newValue: OptionValue | null) => {
   onValueChanged(newValue);
-  if (inputRef.value) {
-    const items = templateData.value.items || [];
-    const match = items.find((item: any) =>
-      templateData.value.valueField
-        ? item[templateData.value.valueField] === newValue
-        : item === newValue,
-    );
-    if (match) {
-      const displayValue = templateData.value.valueField
-        ? (match as any)[templateData.value.valueField]
-        : match;
-      inputRef.value.value = String(displayValue);
-    } else if (!newValue) {
-      inputRef.value.value = '';
-    }
-  }
   isListVisible.value = false;
   isFiltering.value = false;
 };
@@ -85,7 +73,7 @@ const handleVisibleItemsChange = (e: Event) => {
 const handleUpdateItems = (e: Event) => {
   const items = (e as CustomEvent).detail;
   listItems.value = items ? [...items] : [];
-  if (!selectedItem.value && templateData.value.value != null && items) {
+  if (!selectedItem.value && templateData.value.value !== undefined && items) {
     const match = items.find((item: ListItem<never>) => item.value === templateData.value.value);
     if (match) selectedItem.value = match;
   }
@@ -96,6 +84,8 @@ const handleListChange = (e: Event) => {
   handleValueChange(val);
   onFilter('');
   selectedItem.value = listItems.value.find((item) => item.value === val);
+  // A pick of the same item again runs no watcher, and the user can have typed in the field.
+  showSelectedItem();
   isFiltering.value = false;
   isListVisible.value = false;
 };
@@ -128,13 +118,15 @@ onUnmounted(() => {
   document.removeEventListener('click', handleDocumentClick);
 });
 
-watch([selectedItem, () => templateData.value.labelField], () => {
+/** Writes the text of the picked item into the field. */
+const showSelectedItem = () => {
   const item = selectedItem.value;
   const isObject = item?.template !== null && typeof item?.template === 'object';
   const referenceField = isObject ? (templateData.value.labelField ?? 'label') : null;
   const val = referenceField ? (item?.template as any)[referenceField] : item?.template;
   if (inputRef.value) inputRef.value.value = (val ?? '') as string;
-});
+};
+watch([selectedItem, () => templateData.value.labelField], showSelectedItem);
 
 const handleInputKeyDown = (event: KeyboardEvent) => {
   switch (event.key) {
@@ -301,7 +293,8 @@ const ItemRenderer = useItemRenderer(
           :id="`${domId}-list`"
           :uid="uid"
           :id-prefix="formName"
-          :value="templateData.value ?? ''"
+          :value="listValue"
+          v-exact-value="listValue"
           :valueField="templateData.valueField"
           :items="isFiltering && !asyncFiltering ? filteredItems : templateData.items"
           :itemHeight="templateData.itemHeight"
