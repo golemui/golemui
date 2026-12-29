@@ -523,6 +523,44 @@ const wrongReferences: WrongDocument[] = [
     ],
   },
   {
+    name: 'a request of a source that only a click can start',
+    changes: [set('/sources/customer/request', 'requests.customers.export')],
+    options: {
+      requests: {
+        'customers.list': {},
+        'customers.update': {},
+        'customers.export': { userGesture: true },
+      },
+    },
+    issues: [
+      issue(
+        'REQUEST_NOT_READ_ONLY',
+        '/sources/customer/request',
+        'The source "customer" uses the request "customers.export", which has "userGesture: true". A source loads with no action of the user, so it can never start this request. A source can use: "customers.list", "customers.update".',
+      ),
+    ],
+  },
+  {
+    name: 'a read of a key that the answer of a request does not declare',
+    changes: [set('/pages/customer/title', '{{ $sources.customer.data.compny }}')],
+    options: {
+      requests: {
+        'customers.list': {},
+        'customers.update': {},
+        'customers.get': {
+          result: { type: 'object', properties: { id: {}, company: {} } },
+        },
+      },
+    },
+    issues: [
+      issue(
+        'UNKNOWN_ANSWER_KEY',
+        '/pages/customer/title',
+        'Unknown key "compny" of the data of source "customer" in the expression "$sources.customer.data.compny" in "title" of page "customer": the result of request "customers.get" declares no such key. Declared keys: "id", "company". Did you mean "company"?',
+      ),
+    ],
+  },
+  {
     name: 'a request of a source with a template',
     changes: [set('/sources/customer/request', 'requests.{{ $app.category }}')],
     issues: [
@@ -3043,6 +3081,18 @@ describe('validateAppDocument, for expressions that the rules allow', () => {
     expect(issuesOf(changes, { catalog } as Partial<ValidateAppDocumentOptions>)).toEqual([]);
   });
 
+  it('accepts a description of a host event and of a function', () => {
+    const options = {
+      hostEvents: {
+        exportStarted: { events: ['click'], description: 'It writes a file.' },
+        customerSaved: { description: 'A customer has new values.' },
+      },
+      functions: { companyRules: { description: 'The rules of the VAT number.' } },
+    };
+
+    expect(issuesOf([], options)).toEqual([]);
+  });
+
   it('checks no function when the host gave no `functions`, and each one with the list', () => {
     const changes = [set('/pages/customers/title', '{{ $fn.anything(1) }}')];
 
@@ -3223,6 +3273,21 @@ describe('validateAppDocument, for the limits of the rules about an expression',
     ]);
     expect(issues[0].message).toContain('got the string "a"');
     expect(issues[1].message).toContain('got the string "b"');
+  });
+
+  it('gives no hint with an id of a step that has a wrong form', () => {
+    const { issues } = validate(
+      documentWith([
+        set('/handlers/saveCustomer', [
+          { effect: 'openDialog', id: 'my-step', dialog: 'dialogs.confirmDelete' },
+          { effect: 'toast', level: 'info', text: "{{ $results['my-stepp'] }}" },
+        ]),
+      ]),
+    );
+
+    expect(issues.map(({ code }) => code)).toEqual(['INVALID_VALUE', 'UNKNOWN_KEY']);
+    expect(issues[1].message).toContain('Ids of the steps before it: "my-step".');
+    expect(issues[1].message).not.toContain('Did you mean');
   });
 
   it('gives the name with "$" as the hint for a name of a handler that has none', () => {
@@ -3506,6 +3571,8 @@ describe('validateAppDocument, for a document that a rule does not allow', () =>
       'UNKNOWN_SOURCE',
       'UNKNOWN_HANDLER',
       'UNKNOWN_REQUEST',
+      'REQUEST_NOT_READ_ONLY',
+      'UNKNOWN_ANSWER_KEY',
       'UNKNOWN_APP_KEY',
       'UNKNOWN_WIDGET',
       'DUPLICATE_ROUTE',
@@ -4607,7 +4674,7 @@ describe('validateAppDocument, for an option with a fault', () => {
   it('throws with its own name for functions with a fault', () => {
     expect(messageOfThrown({ catalog: CATALOG, functions: { today: { arg: [] } } })).toBe(
       'Invalid option "functions" of validateAppDocument.\n' +
-        '- at "/today/arg": Unknown key "arg" on a function. Allowed keys: args. Did you mean "args"?',
+        '- at "/today/arg": Unknown key "arg" on a function. Allowed keys: args, description. Did you mean "args"?',
     );
   });
 
@@ -4640,25 +4707,25 @@ describe('validateAppDocument, for an option with a fault', () => {
     {
       name: 'requests that are a list',
       requests: [],
-      fault: '- at "": Invalid option "requests": expected an object, got an array of 0 items.',
+      fault: '- at "": "requests" must be a plain object, and it is an array of 0 items.',
     },
     {
       name: 'a request that is no object',
       requests: { 'customers.get': true },
       fault:
-        '- at "/customers.get": Invalid request "customers.get": expected an object, got the boolean true.',
+        '- at "/customers.get": The request "customers.get" must be an object, and it is the boolean true.',
     },
     {
       name: 'a request with an unknown key',
       requests: { 'customers.get': { arg: {} } },
       fault:
-        '- at "/customers.get/arg": Unknown key "arg" on a request. Allowed keys: args. Did you mean "args"?',
+        '- at "/customers.get/arg": The request "customers.get" has the unknown key "arg". Did you mean "args"?',
     },
     {
       name: 'args that are no object',
       requests: { 'customers.get': { args: ['id'] } },
       fault:
-        '- at "/customers.get/args": Invalid value of "args" on a request: expected a JSON Schema object, got an array of 1 item.',
+        '- at "/customers.get/args": "args" of the request "customers.get" must be a JSON Schema object, and it is an array of 1 item.',
     },
   ])('throws for $name', ({ requests, fault }) => {
     expect(messageOfThrown({ catalog: CATALOG, requests })).toBe(

@@ -16,7 +16,6 @@ import { createPropChange } from './images/change-props.js';
 import { createRoutes } from './routes/create-routes.js';
 import { createLinkProps } from './routes/link-props.js';
 import type { AppState, Cause, RuntimeCore, RuntimeParts } from './runtime-core.js';
-import { withIssuesOfSourceRequests } from './sources/check-source-requests.js';
 import { createSources } from './sources/create-sources.js';
 import { createAppForms } from './state/app-forms.js';
 import { failedStepToast, withMessage, withoutMessages } from './state/app-messages.js';
@@ -41,14 +40,13 @@ const PARTS: PartFactories = {
 
 function checkedDocument(
   input: unknown,
-  { validation, requests }: CheckedAppOptions,
+  { validation }: CheckedAppOptions,
 ): { document: AppDocument; warnings: readonly AppRuntimeIssue[] } {
-  const result = documentValidatorOf(validation, 'createAppRuntime')(input);
+  // The host can change an answer after it stored the document. An empty text is a smaller fault
+  // than an app that does not start.
+  const result = documentValidatorOf(validation, 'createAppRuntime', 'warning')(input);
   if (!result.ok) {
-    throw new AppDocumentError(
-      'The app document',
-      withIssuesOfSourceRequests(result.issues, input, requests),
-    );
+    throw new AppDocumentError('The app document', result.issues);
   }
   // Each widget has a name, so that an agent can name it in an operation.
   return { document: nameWidgets(result.value), warnings: result.issues };
@@ -149,6 +147,7 @@ export function createAppWithParts(
 
   const base = createRuntimeBase({
     options: checked,
+    warnings,
     forms: appForms.all,
     snapshot: () => [surfaces(), documentTitle(), state?.messages, leaveQuestion()],
     followChange() {
@@ -250,7 +249,6 @@ export function createAppWithParts(
   const agentChanges = createAgentChanges(core);
 
   base.run(() => {
-    warnings.forEach(base.report);
     const route = parts.routes.first(document);
     state = {
       document,

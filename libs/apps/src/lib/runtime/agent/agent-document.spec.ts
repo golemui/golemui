@@ -7,6 +7,7 @@ import { lateAnswer } from '../testing/run-app.js';
 import { CATALOG } from '../testing/spec-catalog.js';
 import { MOST_WIDGETS } from '../runtime-limits.js';
 import { button, input, type Json, repeater, text } from '../testing/widgets.js';
+import { validateAppDocument } from '../../validate/validate-app-document.js';
 import {
   add,
   type AgentApp,
@@ -847,6 +848,35 @@ describe('a load that a batch causes', () => {
     expect(questions).toEqual([]);
     expect(runtime.document).toEqual(agentDocument);
     expect(runtime.getAppValues()).toMatchObject({ filter: 'open' });
+  });
+
+  it('starts with a read that an answer does not declare, and refuses a batch until it is right', async () => {
+    const document: Json = structuredClone(agentDocument);
+    document.pages.help.uses = ['sources.stock'];
+    document.pages.help.title = '{{ $sources.stock.data.totl }}';
+    const result = { type: 'object', properties: { total: { type: 'number' } } };
+    const stock = { ...agentRequests['stock.list'], result };
+    const requests = { ...agentRequests, 'stock.list': stock };
+    const { send, runtime, issues } = runAgentApp({ document, requests });
+    const wrongRead = { code: 'UNKNOWN_ANSWER_KEY', path: '/pages/help/title' };
+    await runtime.idle();
+
+    expect(issues).toMatchObject([{ ...wrongRead, severity: 'warning' }]);
+    expect(issues[0].message).toContain('Did you mean "total"?');
+
+    const other = replace('/pages/order/title', 'An order');
+    expect(await send(other)).toMatchObject({
+      ok: false,
+      issues: [{ ...wrongRead, severity: 'error' }],
+    });
+    expect(runtime.document).toEqual(document);
+
+    const correction = replace('/pages/help/title', '{{ $sources.stock.data.total }}');
+    expect(await send(other, correction)).toMatchObject({ ok: true, issues: [] });
+    expect(validateAppDocument(document, { catalog: CATALOG, requests })).toMatchObject({
+      ok: false,
+      issues: [{ ...wrongRead, severity: 'error' }],
+    });
   });
 
   it('gives the warnings of the document with the error', async () => {

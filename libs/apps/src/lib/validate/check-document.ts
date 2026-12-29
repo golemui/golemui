@@ -10,6 +10,7 @@ import { describeValue, LONGEST_QUOTED_TEXT, quoteText } from '../decode/describ
 import { childPointer } from '../decode/json-pointer.js';
 import type { AppDialog, AppPage, AppSource } from '../format/app-document.js';
 import type { AppWidget } from '../format/app-widget.js';
+import { checkItemOfPick } from './check-answer-reads.js';
 import { checkArgs } from './check-args.js';
 import type { Constant } from './check-constants.js';
 import { checkConstant } from './check-constants.js';
@@ -22,6 +23,7 @@ import { isKeyOfPick } from './check-reads.js';
 import type { Collection, ReferenceUse } from './check-references.js';
 import { checkReference } from './check-references.js';
 import { checkedPathOf } from './check-routes.js';
+import { checkSourceRequest } from './check-source-request.js';
 import { checkSteps } from './check-steps.js';
 import type { SharedRules } from './check-surface.js';
 import { checkSurface } from './check-surface.js';
@@ -308,6 +310,7 @@ function checkDialogs(sharedRules: SharedRules, rules: DocumentRules, ids: IdCol
 }
 
 function checkPick(
+  { id, requestId }: { id: string; requestId: string | undefined },
   source: AppSource,
   sourcePointer: string,
   owner: string,
@@ -326,7 +329,13 @@ function checkPick(
     return;
   }
   pick.forEach((key, index) => {
-    if (isKeyOfPick(key) || countInFullList(context)) {
+    if (isKeyOfPick(key)) {
+      if (requestId !== undefined) {
+        checkItemOfPick(id, requestId, key, childPointer(pickPointer, index), rules);
+      }
+      return;
+    }
+    if (countInFullList(context)) {
       return;
     }
     const dotIndex = key.indexOf('.');
@@ -394,6 +403,9 @@ function checkSources(rules: DocumentRules): void {
       usage: owner,
     };
     const requestId = checkReference(use, rules.requests, rules.context);
+    if (requestId !== undefined) {
+      checkSourceRequest(id, requestId, use.pointer, rules);
+    }
     const schema = requestId === undefined ? undefined : rules.declaredRequests?.[requestId]?.args;
     const argsPointer = childPointer(pointer, 'args');
     if (schema !== undefined) {
@@ -402,7 +414,7 @@ function checkSources(rules: DocumentRules): void {
     if (source.args !== undefined) {
       checkTemplatesOfValue(source.args, argsPointer, () => `"args" of ${owner}`, expressions);
     }
-    checkPick(source, pointer, owner, rules);
+    checkPick({ id, requestId }, source, pointer, owner, rules);
     checkServerLoad(id, source, pointer, owner, rules);
   }
 }

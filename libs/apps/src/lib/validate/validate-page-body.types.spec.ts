@@ -33,10 +33,16 @@ describe('the options of validatePageBody', () => {
     expectTypeOf<ValidatePageBodyOptions>().toEqualTypeOf<{
       catalog: AppCatalog;
       allowedWidgets?: readonly string[];
-      hostEvents?: { readonly [name: string]: { readonly events?: readonly string[] } };
+      hostEvents?: {
+        readonly [name: string]: {
+          readonly events?: readonly string[];
+          readonly description?: string;
+        };
+      };
       validators?: { readonly [type: string]: { readonly rules?: readonly string[] } };
       functions?: {
         readonly [name: string]: {
+          readonly description?: string;
           readonly args?: readonly {
             readonly name: string;
             readonly schema: object;

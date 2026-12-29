@@ -9,6 +9,8 @@ import { createWorkQueue } from './work-queue.js';
 /** What makes a running app different from a running page body. */
 export type RuntimeBaseSetup = {
   readonly options: CheckedSharedOptions;
+  /** The warnings of the document. The host gets all of them after the first `start()`. */
+  readonly warnings: readonly AppRuntimeIssue[];
   /** The form of the page, and the one of the dialog when a dialog is open. */
   forms(): readonly OpenForm[];
   /** What a component draws. The listeners get a call when one of these values is another one. */
@@ -69,7 +71,9 @@ export function createRuntimeBase(setup: RuntimeBaseSetup): RuntimeBase {
   const { callbacks, localization } = options;
   const aborter = new AbortController();
   const listeners = new Set<{ readonly call: () => void }>();
-  let waitingIssues: AppRuntimeIssue[] = [];
+  let waitingIssues: AppRuntimeIssue[] = [...setup.warnings];
+  // A document with many warnings takes no place from an error.
+  const mostWaitingIssues = MOST_WAITING_ISSUES + setup.warnings.length;
   let hasStarted = false;
   let disconnect: (() => void) | undefined;
   let waitingEvents: (() => void)[] = [];
@@ -116,7 +120,7 @@ export function createRuntimeBase(setup: RuntimeBaseSetup): RuntimeBase {
   });
 
   function report(issue: AppRuntimeIssue): void {
-    if (isDisposed() || (!hasStarted && waitingIssues.length >= MOST_WAITING_ISSUES)) {
+    if (isDisposed() || (!hasStarted && waitingIssues.length >= mostWaitingIssues)) {
       return;
     }
     waitingIssues.push(issue);

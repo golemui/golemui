@@ -22,6 +22,7 @@ import type {
   RequestStep,
   SetStep,
 } from '../format/handler-steps.js';
+import { requestIdOf } from './check-answer-reads.js';
 import { checkArgs } from './check-args.js';
 import { checkRule } from './check-expression.js';
 import { checkFormProp } from './check-form-prop.js';
@@ -66,8 +67,11 @@ type StepList = {
   isInOnError: boolean;
   /** `false` for a handler that only pages run. */
   canReadDialog: boolean;
-  /** The ids of the steps that run before the current step. The walk of the handler changes it. */
-  idsOfStepsBefore: Set<string>;
+  /**
+   * The ids of the steps that run before the current step, each with the id of its request. The
+   * walk of the handler changes it.
+   */
+  requestsOfStepsBefore: Map<string, string | undefined>;
 };
 
 function referenceUseOf(placed: PlacedStep, key: string, reference: string): ReferenceUse {
@@ -315,21 +319,26 @@ function checkStepList(
   list: StepList,
   rules: DocumentRules,
 ): void {
-  const { handlerId, isInOnError, canReadDialog, idsOfStepsBefore } = list;
-  const idsOfList: string[] = [];
+  const { handlerId, isInOnError, canReadDialog, requestsOfStepsBefore } = list;
+  /** What the map had for each id before a step of this list changed it. */
+  const changedIds: { id: string; wasKnown: boolean; requestId: string | undefined }[] = [];
   steps.forEach((step, index) => {
     const pointer = childPointer(stepsPointer, index);
     const owner = `step ${quoteText(step.effect)}`;
     const hasCondition = list.isBelowCondition || step.when !== undefined;
     const expressions = stepScope(
-      { handlerId, hasCondition, isInOnError, canReadDialog, idsOfStepsBefore },
+      { handlerId, hasCondition, isInOnError, canReadDialog, requestsOfStepsBefore },
       rules,
     );
     checkStep({ step, pointer, owner, handlerId, hasCondition, expressions }, rules);
     // A step of the list `onError` stands after its step, so it reads the result of the step.
-    if (step.id !== undefined && !idsOfStepsBefore.has(step.id)) {
-      idsOfStepsBefore.add(step.id);
-      idsOfList.push(step.id);
+    if (step.id !== undefined) {
+      const { id } = step;
+      const wasKnown = requestsOfStepsBefore.has(id);
+      changedIds.push({ id, wasKnown, requestId: requestsOfStepsBefore.get(id) });
+      // A step with a condition can leave the result of an earlier step with its id.
+      const hasOneRequest = step.effect === 'request' && !wasKnown;
+      requestsOfStepsBefore.set(id, hasOneRequest ? requestIdOf(step.request) : undefined);
     }
     if (step.onError !== undefined) {
       const onErrorPointer = childPointer(pointer, 'onError');
@@ -338,7 +347,13 @@ function checkStepList(
     }
   });
   // The handler stops after a list `onError`, so a step after the list never has its results.
-  idsOfList.forEach((id) => idsOfStepsBefore.delete(id));
+  for (const { id, wasKnown, requestId } of changedIds.reverse()) {
+    if (wasKnown) {
+      requestsOfStepsBefore.set(id, requestId);
+    } else {
+      requestsOfStepsBefore.delete(id);
+    }
+  }
 }
 
 /**
@@ -380,7 +395,7 @@ export function checkSteps(
       surfaces.length === 0 ||
       rules.scope.hasWrongEventOfDialog ||
       surfaces.some(({ kind }) => kind === 'dialog'),
-    idsOfStepsBefore: new Set(),
+    requestsOfStepsBefore: new Map(),
   };
   checkStepList(steps, stepsPointer, list, rules);
 }

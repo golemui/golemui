@@ -3,6 +3,7 @@ import { DEFAULT_FORM_LIMITS } from '@golemui/core/expression-internals';
 import type { AppCatalog } from '../catalog/app-catalog.js';
 import { describeValue, isPlainObject, quoteText } from '../decode/describe-value.js';
 import type { JsonObject } from '../format/json-value.js';
+import { faultsOfRequests } from '../validate/check-request-declarations.js';
 import type { ValidateAppDocumentOptions } from '../validate/validate-app-document.js';
 import type { ValidatePageBodyOptions } from '../validate/validate-page-body.js';
 import type { AppRequestContext } from './app-request.js';
@@ -96,7 +97,7 @@ const APP_KEYS = [
   'onTitle',
 ];
 const PAGE_KEYS = [...SHARED_KEYS, 'states', 'data', 'values', 'onSubmit'];
-const REQUEST_KEYS = ['run', 'args', 'callers', 'readOnly', 'userGesture', 'invalidates'];
+const FUNCTION_KEYS = ['run', 'args', 'description'];
 const LIMIT_KEYS = ['steps', 'builtSize', 'valuePlaces'];
 const VALIDATE_ON = ['change', 'blur', 'submit'];
 /** The name under which an expression of a page body reads the values of the host. */
@@ -219,7 +220,7 @@ function checkFunctions({ functions }: Written, faults: Faults): void {
       );
       continue;
     }
-    checkKeys(written, ['run', 'args'], `The function ${quoteText(name)}`, faults);
+    checkKeys(written, FUNCTION_KEYS, `The function ${quoteText(name)}`, faults);
   }
 }
 
@@ -252,97 +253,6 @@ function checkSharedOptions(options: Written, faults: Faults): void {
   }
 }
 
-function checkCallers(id: string, { callers }: Written, { messages }: Faults): void {
-  const isValid =
-    callers === undefined ||
-    (Array.isArray(callers) &&
-      callers.length > 0 &&
-      callers.every((caller) => caller === 'user' || caller === 'agent'));
-  if (!isValid) {
-    messages.push(
-      `"callers" of the request ${quoteText(id)} must be a list with "user", "agent" or both.`,
-    );
-  }
-}
-
-function checkInvalidates(
-  id: string,
-  { invalidates }: Written,
-  requestIds: ReadonlySet<string>,
-  { messages }: Faults,
-): void {
-  if (invalidates === undefined) {
-    return;
-  }
-  if (!Array.isArray(invalidates)) {
-    messages.push(`"invalidates" of the request ${quoteText(id)} must be a list of request ids.`);
-    return;
-  }
-  for (const invalidated of invalidates) {
-    if (typeof invalidated !== 'string' || !requestIds.has(invalidated)) {
-      const name =
-        typeof invalidated === 'string' ? quoteText(invalidated) : describeValue(invalidated);
-      messages.push(
-        `"invalidates" of the request ${quoteText(id)} names ${name}, which is no request.`,
-      );
-    }
-  }
-}
-
-/**
- * `readOnly` says that a source can load the request alone. Each of the two other keys says the
- * contrary, and only the host knows which one is wrong.
- */
-function checkReadOnly(id: string, request: Written, { messages }: Faults): void {
-  if (request['readOnly'] !== true) {
-    return;
-  }
-  if (request['userGesture'] === true) {
-    messages.push(
-      `The request ${quoteText(id)} has "readOnly: true" and "userGesture: true". A source loads a ` +
-        'request that is "readOnly" with no click, and "userGesture" needs a click. Remove one of ' +
-        'the two keys.',
-    );
-  }
-  const { invalidates } = request;
-  if (Array.isArray(invalidates) && invalidates.length > 0) {
-    messages.push(
-      `The request ${quoteText(id)} has "readOnly: true" and "invalidates". "invalidates" says that ` +
-        'the request changes data, and "readOnly" says that it changes none. Remove one of the two ' +
-        'keys.',
-    );
-  }
-}
-
-function checkRequests({ requests }: Written, faults: Faults): void {
-  if (requests === undefined) {
-    return;
-  }
-  if (typeof requests !== 'object' || requests === null || Array.isArray(requests)) {
-    faults.messages.push(`"requests" must be an object, and it is ${describeValue(requests)}.`);
-    return;
-  }
-  const requestIds = new Set(Object.keys(requests));
-  for (const [id, request] of Object.entries(requests)) {
-    if (typeof request !== 'object' || request === null || typeof request.run !== 'function') {
-      faults.messages.push(
-        `The request ${quoteText(id)} must be an object with a function "run", and it is ` +
-          `${describeValue(request)}.`,
-      );
-      continue;
-    }
-    const owner = ` of the request ${quoteText(id)}`;
-    if (isPlainObject(request)) {
-      checkKeys(request, REQUEST_KEYS, `The request ${quoteText(id)}`, faults);
-    }
-    checkCallers(id, request, faults);
-    checkFlag(request, 'readOnly', owner, faults);
-    checkFlag(request, 'userGesture', owner, faults);
-    checkInvalidates(id, request, requestIds, faults);
-    checkReadOnly(id, request, faults);
-  }
-}
-
 function checkAgentWritable({ agentWritable }: Written, { messages }: Faults): void {
   const isValid =
     agentWritable === undefined ||
@@ -352,15 +262,18 @@ function checkAgentWritable({ agentWritable }: Written, { messages }: Faults): v
   }
 }
 
-/** Gives the keys `args` of the functions, because the validators refuse each other key. */
+/** Gives what the validators read of each function. They refuse the key `run`. */
 function declaredFunctionsOf({
   functions = {},
 }: AppRuntimeOptions | PageRuntimeOptions): ValidateAppDocumentOptions['functions'] {
   return Object.fromEntries(
-    Object.entries(functions).map(([name, written]) => [
-      name,
-      typeof written === 'function' || written.args === undefined ? {} : { args: written.args },
-    ]),
+    Object.entries(functions).map(([name, written]) => {
+      if (typeof written === 'function') {
+        return [name, {}];
+      }
+      const { description, args } = written;
+      return [name, { description, args }];
+    }),
   );
 }
 
@@ -399,11 +312,13 @@ function sharedValidationOptionsOf(options: AppRuntimeOptions | PageRuntimeOptio
  * not in it.
  * @example
  * validationOptionsOfApp({ catalog, requests: { 'orders.list': { readOnly: true, run } } });
- * // { catalog, requests: { 'orders.list': {} }, functions: {}, imageOrigins: [], ... }
+ * // { catalog, requests: { 'orders.list': { readOnly: true } }, functions: {}, ... }
  */
 export function validationOptionsOfApp(options: AppRuntimeOptions): ValidateAppDocumentOptions {
   const requests = Object.entries(options.requests ?? {}).map(
-    ([id, { args }]) => [id, args === undefined ? {} : { args }] as const,
+    ([id, { args, result, readOnly, callers }]) =>
+      // The key `readOnly` at each request tells the validator that an app runs with the list.
+      [id, { args, result, readOnly: readOnly === true, callers }] as const,
   );
   return { ...sharedValidationOptionsOf(options), requests: Object.fromEntries(requests) };
 }
@@ -505,7 +420,10 @@ export function checkedAppOptions(options: AppRuntimeOptions): CheckedAppOptions
   const written = writtenOptionsOf(options, faults.functionName);
   checkKeys(written, APP_KEYS, 'The options object', faults);
   checkSharedOptions(written, faults);
-  checkRequests(written, faults);
+  if (options.requests !== undefined) {
+    const faultsOfOption = faultsOfRequests(options.requests, { run: true });
+    faults.messages.push(...faultsOfOption.map(({ message }) => message));
+  }
   checkMethods(written, 'router', ['location', 'push', 'subscribe'], faults);
   checkAgentWritable(written, faults);
   for (const callback of ['approveChange', 'onToast', 'onTitle']) {

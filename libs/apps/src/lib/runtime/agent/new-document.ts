@@ -14,7 +14,6 @@ import type { AppRuntimeOperationIssue } from '../app-runtime-operation.js';
 import type { CheckedAppOptions } from '../checked-runtime-options.js';
 import { missingValidatorMessage, pointerOfFirstValidatorIn } from '../compile/find-validator.js';
 import { isSameJson } from '../handlers/same-json.js';
-import { issuesOfSourceRequests } from '../sources/check-source-requests.js';
 import { type AgentBatch, withCompleteNumbers } from './decode-batch.js';
 
 /** The document after a batch, or why the batch cannot apply. */
@@ -56,7 +55,7 @@ function issuesOfFirstValues(
 
 /**
  * Applies the operations for the document of one batch, and checks what only a running app knows:
- * the requests of the host, its validator and the keys of `app` that an agent can write.
+ * the validator of the host and the keys of `app` that an agent can write.
  *
  * @param before - The document of the running app.
  * @param batch - The checked batch.
@@ -67,7 +66,7 @@ function issuesOfFirstValues(
 export function newDocumentOf(
   before: AppDocument,
   { documentOperations, numbers }: AgentBatch,
-  options: Pick<CheckedAppOptions, 'agentWritable' | 'requests' | 'validator'> & {
+  options: Pick<CheckedAppOptions, 'agentWritable' | 'validator'> & {
     readonly validation: ValidateAppDocumentOptions;
   },
 ): NewDocument {
@@ -89,7 +88,6 @@ export function newDocumentOf(
 
   const document = copy.root.document as AppDocument;
   const placed: PlacedIssue[] = issuesOfFirstValues(before, document, options.agentWritable);
-  placed.push(...(issuesOfSourceRequests(document, options.requests) as PlacedIssue[]));
   const validatorPointer =
     options.validator === undefined ? pointerOfFirstValidatorIn(document) : undefined;
   if (validatorPointer !== undefined) {

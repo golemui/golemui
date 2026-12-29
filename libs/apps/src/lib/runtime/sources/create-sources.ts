@@ -2,14 +2,12 @@ import { quoteText } from '../../decode/describe-value.js';
 import { childPointer } from '../../decode/json-pointer.js';
 import type { AppSource } from '../../format/app-document.js';
 import type { JsonValue } from '../../format/json-value.js';
-import { AppDocumentError } from '../app-document-error.js';
 import { callRequest } from '../requests/call-request.js';
 import { refusalOfLoad } from '../requests/request-permission.js';
 import { stepFailure } from '../requests/step-failure.js';
 import type { AppState, Cause, RuntimeCore, SourceState, StepFailure } from '../runtime-core.js';
 import { idOfReference } from '../state/app-scope.js';
 import { missingPlaceIn } from '../state/missing-parts.js';
-import { issuesOfSourceRequests } from './check-source-requests.js';
 import { openSourcesOf, sourceOf, type SourceUse } from './open-sources.js';
 import { pickKeys } from './pick-keys.js';
 import {
@@ -33,13 +31,11 @@ const LOAD_OF_AGENT: Cause = { caller: 'agent', by: 'source' };
  * wait for it stay in this part.
  *
  * @param core - What the part gets from the runtime.
- * @returns The part. The first call of `recordsFor` throws an `AppDocumentError` when a source has
- * a request that is not `readOnly`.
+ * @returns The part.
  */
 export function createSources(core: RuntimeCore): Sources {
   const entries = new Map<string, SourceEntry>();
   const waitingSteps = new Set<WaitingStep>();
-  let isDocumentChecked = false;
   /** The sources that a change of an agent makes necessary. */
   const agentSources = new Set<string>();
   /** The sources with a missing part that gave their issue. */
@@ -49,13 +45,6 @@ export function createSources(core: RuntimeCore): Sources {
     // The queue does no work any more, so nothing else ends these steps.
     waitingSteps.forEach((endStep) => endStep(appEnded()));
   });
-
-  function checkDocument({ document }: AppState): void {
-    const issues = issuesOfSourceRequests(document, core.options.requests);
-    if (issues.length > 0) {
-      throw new AppDocumentError('The app document', issues);
-    }
-  }
 
   function entryOf(id: string): SourceEntry {
     const entry = entries.get(id) ?? newSourceEntry();
@@ -194,10 +183,6 @@ export function createSources(core: RuntimeCore): Sources {
   }
 
   function recordsOf(state: AppState): AppState['sources'] {
-    if (!isDocumentChecked) {
-      checkDocument(state);
-      isDocumentChecked = true;
-    }
     const uses = openSourcesOf(state);
     const knownIds = Object.keys(state.sources);
     const records: [string, SourceState][] = [];

@@ -50,6 +50,8 @@ describe('the type of an issue', () => {
       | 'UNKNOWN_SOURCE'
       | 'UNKNOWN_HANDLER'
       | 'UNKNOWN_REQUEST'
+      | 'REQUEST_NOT_READ_ONLY'
+      | 'UNKNOWN_ANSWER_KEY'
       | 'UNKNOWN_APP_KEY'
       | 'UNKNOWN_WIDGET'
       | 'DUPLICATE_ROUTE'

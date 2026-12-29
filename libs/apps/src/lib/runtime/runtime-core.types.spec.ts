@@ -327,7 +327,12 @@ describe('the interfaces of the parts', () => {
     const { page, runtime, calls } = runApp(sourcesApp(), {
       parts,
       answers: { 'orders.list': [[{ id: 1 }], [{ id: 2 }]], 'stock.list': [[1, 2]] },
-      requests: { 'orders.get': {}, 'orders.add': {} },
+      requests: {
+        'orders.list': { readOnly: true },
+        'stock.list': { readOnly: true },
+        'orders.get': { readOnly: true },
+        'orders.add': {},
+      },
     });
     expect(page.widget('status').props.value).toBe('loading');
 

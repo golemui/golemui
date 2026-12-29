@@ -1,8 +1,11 @@
 import { describe, expectTypeOf, it } from 'vitest';
+import type { applyOperations } from '../../operations';
+import type { AppRequest } from '../../runtime';
 import type { ValidateAppDocumentOptions, ValidatePageBodyOptions } from '../../validator';
 import { validateAppDocument } from '../../validator';
 import type { AppCatalog } from '../catalog/app-catalog';
 import type { AppDocument } from '../format/app-document';
+import type { AppRequestDeclaration } from '../format/request-declaration';
 import type { AppResult } from '../issues/app-issue';
 
 /** Gives the value back. The call checks the value against the type parameter. */
@@ -17,11 +20,17 @@ describe('the options of validateAppDocument', () => {
     expectTypeOf<ValidateAppDocumentOptions>().toEqualTypeOf<{
       catalog: AppCatalog;
       allowedWidgets?: readonly string[];
-      hostEvents?: { readonly [name: string]: { readonly events?: readonly string[] } };
+      hostEvents?: {
+        readonly [name: string]: {
+          readonly events?: readonly string[];
+          readonly description?: string;
+        };
+      };
       validators?: { readonly [type: string]: { readonly rules?: readonly string[] } };
-      requests?: { readonly [id: string]: { readonly args?: object } };
+      requests?: { readonly [id: string]: AppRequestDeclaration };
       functions?: {
         readonly [name: string]: {
+          readonly description?: string;
           readonly args?: readonly {
             readonly name: string;
             readonly schema: object;
@@ -106,6 +115,23 @@ describe('the options of validateAppDocument', () => {
       // @ts-expect-error `rules` is a list of names
       validators: { custom: { rules: 'vat' } },
     });
+  });
+});
+
+describe('the requests of a running app', () => {
+  it('are an option of the validator and of `applyOperations` too', () => {
+    const requests: { [id: string]: AppRequest } = {
+      'customers.get': {
+        description: 'One customer.',
+        readOnly: true,
+        args: { type: 'object' },
+        result: { type: 'object' },
+        run: ({ id }, { signal }) => fetch(`/customers/${id}`, { signal }),
+      },
+    };
+
+    accept<ValidateAppDocumentOptions>({ catalog, requests });
+    accept<Parameters<typeof applyOperations>[2]>({ catalog, requests });
   });
 });
 

@@ -10,6 +10,8 @@ export const LONGEST_PLACE = 200;
 export const LONGEST_TEXT = 10_000;
 /** The most places of one entry whose issues have the same message. */
 const MOST_PLACES = 5;
+/** The same for a wrong key of an answer. There, each place needs a correction of its own. */
+const MOST_PLACES_OF_ANSWER_KEY = 20;
 
 /** The most characters of a name that a place has complete. */
 const LONGEST_NAME = 60;
@@ -36,6 +38,10 @@ const PATH_OF_OWNER = /^\/((?:pages|dialogs|handlers|sources)\/[^/]*)/;
 
 /** The message of an issue about a thing that the document or the host does not have. */
 const UNKNOWN_THING = /^Unknown (?:source|handler|page|dialog|request|key) ("(?:[^"\\]|\\.)*")/;
+const ANSWER_KEY_CODE = 'UNKNOWN_ANSWER_KEY';
+/** The message of an issue about a key that the answer of the request of a source does not have. */
+const UNKNOWN_KEY_OF_SOURCE =
+  /^Unknown key "(?:[^"\\]|\\.)*"(?: below "(?:[^"\\]|\\.)*")? of the data of source "(?:[^"\\]|\\.)*"/;
 const CODES_OF_UNKNOWN_THING: readonly string[] = [
   'UNKNOWN_SOURCE',
   'UNKNOWN_HANDLER',
@@ -63,7 +69,8 @@ const START = {
     'apply either. Send the complete list again in a corrected form: keep each operation that ' +
     'has no error, correct each operation that an error names, and add an operation where an ' +
     'error says that something is missing. Operation 0 is the first operation of your list. An ' +
-    'error with no operation number is about your complete list or about the document after it.',
+    'error with no operation number is about your complete list or about the document after it. ' +
+    'For a fault of the document, add an operation that corrects it.',
   // It says nothing about the document, because a list can change only the live values of an app.
   applied: 'Your complete list was applied. Do not send this list again.',
   warningsOfBatch:
@@ -158,17 +165,23 @@ function ownerOf(issue: DescribableIssue): string {
 }
 
 /**
- * Gives the name of the thing that the document does not have. The name comes from the message.
+ * Gives the name of the thing that the document or an answer does not have. The name comes from the
+ * message.
  *
- * @returns The quoted name. `undefined` for another issue, and for a name that the message cut: two
- * long names can start in the same way.
+ * @returns The quoted name, or the words with the key and its source. `undefined` for another
+ * issue, and for a name that the message cut: two long names can start in the same way.
  */
 function unknownThingOf({ code, message }: DescribableIssue): string | undefined {
   // The name stands at the start. A limit, because the expression fills the call stack for a name
   // with many millions of characters.
   const start = (textOf(message) ?? '').slice(0, LONGEST_MESSAGE);
-  const name = CODES_OF_UNKNOWN_THING.includes(code) ? UNKNOWN_THING.exec(start)?.[1] : undefined;
-  return name?.endsWith('..."') ? undefined : name;
+  let name: string | undefined;
+  if (code === ANSWER_KEY_CODE) {
+    name = UNKNOWN_KEY_OF_SOURCE.exec(start)?.[0];
+  } else if (CODES_OF_UNKNOWN_THING.includes(code)) {
+    name = UNKNOWN_THING.exec(start)?.[1];
+  }
+  return name?.includes('..."') ? undefined : name;
 }
 
 /** Gives a text that is equal for two issues of one cause. */
@@ -295,7 +308,7 @@ function placeOf(issue: DescribableIssue, hasSharedName: boolean): string {
 }
 
 /** Says where the other issues of an entry are. */
-function otherPlacesOf({ places: allPlaces, isOneThing }: Entry): string {
+function otherPlacesOf({ issue, places: allPlaces, isOneThing }: Entry): string {
   const [firstPlace] = allPlaces;
   const moreCount = allPlaces.length - 1;
   if (moreCount === 0) {
@@ -308,7 +321,8 @@ function otherPlacesOf({ places: allPlaces, isOneThing }: Entry): string {
   if (otherPlaces.length === 0) {
     return `${start} came ${moreCount} more ${moreCount === 1 ? 'time' : 'times'}.`;
   }
-  const listed = otherPlaces.slice(0, MOST_PLACES - 1);
+  const mostPlaces = issue.code === ANSWER_KEY_CODE ? MOST_PLACES_OF_ANSWER_KEY : MOST_PLACES;
+  const listed = otherPlaces.slice(0, mostPlaces - 1);
   const leftOutCount = otherPlaces.length - listed.length;
   const leftOut = leftOutCount === 0 ? '' : ` and ${leftOutCount} more`;
   const places = listed.map((place) => `(${place})`).join(', ');
