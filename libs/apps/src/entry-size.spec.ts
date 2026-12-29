@@ -12,12 +12,15 @@ const LIBRARY_DIRECTORY = join(__dirname, '..');
 // give the reason in its pull request.
 const ENTRY_LIMITS: Record<string, number> = {
   '.': 8 * 1024,
-  './validator': 52 * 1024,
-  './operations': 61 * 1024,
+  // The validator has about 53,100 bytes, and the operations with the validator have about 63,600.
+  // The checks of the requests and of their answers are 2,900 of them. A limit leaves about 5
+  // percent.
+  './validator': 55 * 1024,
+  './operations': 65 * 1024,
   './agent': 5 * 1024,
   // The complete runtime has the validator, the form engine and the changes of a running document.
-  // It has 149,110 bytes, and the limit leaves 5 percent above the size with all of its parts.
-  './runtime': 153 * 1024,
+  // It has about 152,000 bytes, and the limit leaves 5 percent above the size with all of its parts.
+  './runtime': 156 * 1024,
   './internals': 21 * 1024,
 };
 

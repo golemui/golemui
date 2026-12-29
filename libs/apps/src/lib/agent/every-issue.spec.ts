@@ -49,7 +49,7 @@ describe('the text of a real issue is one line with its message', () => {
   });
 
   it('for each code of a running app', () => {
-    expect(ofRuntime).toHaveLength(23);
+    expect(ofRuntime).toHaveLength(22);
     // At least one of them is a warning, so the check of the first word reads both forms.
     expect(new Set(ofRuntime.map(({ issue }) => issue.severity)).size).toBe(2);
     ofRuntime.forEach(expectOneLine);
@@ -59,10 +59,10 @@ describe('the text of a real issue is one line with its message', () => {
     const all = [...issuesOfDocuments(), ...issuesOfOperations(), ...ofRuntime];
     const lines = describeIssues(all.map(({ issue }) => issue)).split('\n');
 
-    expect(all).toHaveLength(60);
+    expect(all).toHaveLength(61);
     expect(lines).toHaveLength(21);
     // The issue `TOO_MANY_ISSUES` is the other one, because its message is in the last line.
-    expect(lines.at(-1)).toContain('This text leaves out 39 more lines.');
+    expect(lines.at(-1)).toContain('This text leaves out 40 more lines.');
     expect(lines.at(-1)).toContain('A list ends at 100 issues');
   });
 });

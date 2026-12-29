@@ -1,5 +1,6 @@
 import type { AppCatalog } from '../catalog/app-catalog.js';
 import type { AppDocument } from '../format/app-document.js';
+import type { AnswerSchemas } from './answer-keys.js';
 import type { ArgsRules } from './check-args.js';
 import type { ImageRules } from './check-image-urls.js';
 import type { WidgetNames } from './check-names.js';
@@ -23,6 +24,14 @@ export type ListedSources = {
  */
 type SurfacesWithNoSource = Map<string, Map<string, readonly Surface[]>>;
 
+/** The `pick` of a source, for the rules of a read. */
+export type PickOfSource = {
+  /** The items that have the form of a key. */
+  readonly keys: ReadonlySet<string>;
+  /** `true` when an item has another form or the list is empty. The right list is not known. */
+  readonly hasFault: boolean;
+};
+
 /** What the rules of a document read and write in one call. */
 export type DocumentRules = ArgsRules & {
   /** The document. The decoder accepted it. */
@@ -36,6 +45,13 @@ export type DocumentRules = ArgsRules & {
   requests: Collection;
   /** `undefined` when the host gave no list of its requests. */
   declaredRequests: DeclaredRequests | undefined;
+  /** What the call has read of the schemas of the answers. */
+  answerSchemas: AnswerSchemas;
+  /**
+   * The severity of a read of a key that an answer does not declare. It is a warning at the start
+   * of an app, because the host can change an answer after it stored the document.
+   */
+  wrongAnswerReadIs: 'error' | 'warning';
   /** `undefined` when the host gave no list of its events. */
   hostEvents: HostEvents | undefined;
   /** `undefined` when the host gave no list of its functions. */
@@ -61,11 +77,10 @@ export type DocumentRules = ArgsRules & {
   /** The sources that each page and dialog loads, for an expression that reads a source. */
   sourcesOfSurface: Map<Surface, ListedSources>;
   /**
-   * The keys of `pick` of each source that an expression has read. A document can hold many
-   * reads of one source with a long list, so the call reads each list one time. `undefined` for a
-   * list with a fault: it has its own issue, and the right list is not known.
+   * The `pick` of each source that an expression has read. A document can hold many reads of one
+   * source with a long list, so the call reads each list one time.
    */
-  keptKeysOfSources: Map<string, ReadonlySet<string> | undefined>;
+  picksOfSources: Map<string, PickOfSource>;
   /** The answers of the rule about a step that reads a source, which the call keeps. */
   surfacesWithNoSource: {
     withCondition: SurfacesWithNoSource;

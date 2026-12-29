@@ -168,7 +168,7 @@ export function createPageRuntime(body: unknown, options: PageRuntimeOptions): P
 
   const forms = () => openForms;
   const surfaces = createSurfaceViews(forms, () => ({ title: undefined, focusHeading: false }));
-  const base = createRuntimeBase({ options: checked, forms, snapshot: surfaces });
+  const base = createRuntimeBase({ options: checked, warnings, forms, snapshot: surfaces });
 
   function submit(form: OpenForm): void {
     if (isSubmitting || !form.validate() || checked.onSubmit === undefined || !base.canCallHost()) {
@@ -231,7 +231,6 @@ export function createPageRuntime(body: unknown, options: PageRuntimeOptions): P
   }
 
   base.run(() => {
-    warnings.forEach(base.report);
     openForms = [
       createSurface({
         key: checked.name,

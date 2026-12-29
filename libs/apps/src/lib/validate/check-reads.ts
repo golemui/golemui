@@ -1,9 +1,11 @@
 import { didYouMean } from '../decode/decoders.js';
 import { LONGEST_QUOTED_TEXT, quoteText } from '../decode/describe-value.js';
+import { isIndex } from './answer-keys.js';
+import { checkDataOfSource, checkResultOfStep } from './check-answer-reads.js';
 import { isId } from './check-ids.js';
 import { hasForbiddenPart } from './check-paths.js';
 import type { Collection } from './check-references.js';
-import type { DocumentRules } from './document-rules.js';
+import type { DocumentRules, PickOfSource } from './document-rules.js';
 import type { ExpressionScope, StepOfExpression } from './expression-scope.js';
 import type { ExpressionRead } from './expression-tree.js';
 import type { ExpressionUse } from './expression-use.js';
@@ -166,59 +168,56 @@ export function isKeyOfPick(item: string): boolean {
   return item !== '' && !item.includes('.') && !item.includes('{{') && !hasForbiddenPart(item);
 }
 
-/**
- * Gives the keys that the `pick` of a source keeps, or `undefined` for a source with no `pick` or
- * with a `pick` that has a fault.
- */
-function keptKeysOf(sourceId: string, rules: DocumentRules): ReadonlySet<string> | undefined {
-  const pick = rules.document.sources?.[sourceId]?.pick;
-  if (pick === undefined) {
+/** Gives the `pick` of a source, or `undefined` for a source with none. */
+function pickOf(sourceId: string, rules: DocumentRules): PickOfSource | undefined {
+  const items = rules.document.sources?.[sourceId]?.pick;
+  if (items === undefined) {
     return undefined;
   }
-  // A document can hold many reads of one source with a long `pick`, so the call reads each
-  // list one time.
-  const { keptKeysOfSources } = rules;
-  if (!keptKeysOfSources.has(sourceId)) {
-    const isRight = pick.length > 0 && pick.every(isKeyOfPick);
-    keptKeysOfSources.set(sourceId, isRight ? new Set(pick) : undefined);
+  const { picksOfSources } = rules;
+  let pick = picksOfSources.get(sourceId);
+  if (pick === undefined) {
+    const keys = items.filter(isKeyOfPick);
+    pick = { keys: new Set(keys), hasFault: keys.length < items.length || keys.length === 0 };
+    picksOfSources.set(sourceId, pick);
   }
-  return keptKeysOfSources.get(sourceId);
+  return pick;
 }
 
-/** Says if a key is the index of an item, such as the keys of `data[0]` and of `data['0']`. */
-function isIndex(key: string | number | undefined): boolean {
-  return typeof key === 'number' || (key !== undefined && /^\d+$/.test(key));
-}
-
-/** Checks a read of `$sources.<id>.data.<key>` against the `pick` of the source. */
+/**
+ * Checks a read of `$sources.<id>.data.<key>` against the `pick` of the source.
+ *
+ * @returns `false` after an issue.
+ */
 function checkKeptKey(
   sourceId: string,
   read: ExpressionRead,
+  pick: PickOfSource | undefined,
   use: ExpressionUse,
-  rules: DocumentRules,
-): void {
+): boolean {
   const { keys } = read;
-  if (keys[1] !== 'data') {
-    return;
+  if (keys[1] !== 'data' || pick === undefined || pick.hasFault) {
+    return true;
   }
-  const keptKeys = keptKeysOf(sourceId, rules);
-  if (keptKeys === undefined) {
-    return;
-  }
+  const keptKeys = pick.keys;
   // For a list, `pick` names the keys of each item, so the rule skips an index. A `pick` can also
   // name a key such as "0" of an object.
   let keyIndex = 2;
-  while (isIndex(keys[keyIndex]) && !keptKeys.has(String(keys[keyIndex]))) {
+  while (
+    keyIndex < keys.length &&
+    isIndex(keys[keyIndex]) &&
+    !keptKeys.has(String(keys[keyIndex]))
+  ) {
     keyIndex += 1;
   }
   if (keyIndex >= keys.length) {
-    return;
+    return true;
   }
   const key = String(keys[keyIndex]);
   const isCalled = keyIndex === keys.length - 1 && read.callArgs !== undefined;
   // The data can be a list: `data.length` and `data.filter(...)` read no key of an item.
   if (keptKeys.has(key) || key === 'length' || isCalled) {
-    return;
+    return true;
   }
   reportOnce(use, 'UNKNOWN_KEY', ['$sources', sourceId, key], () => {
     const listedKeys = firstNamesOf(keptKeys, MOST_LISTED_NAMES);
@@ -228,6 +227,7 @@ function checkKeptKey(
     const hint = didYouMean(key, namesForHint(keptKeys));
     return `${start} in ${use.subjectOf()}: ${cause}.${kept}${hint}`;
   });
+  return false;
 }
 
 function checkSource(
@@ -241,20 +241,35 @@ function checkSource(
     return;
   }
   checkSourceIsListed(sourceId, use, scope, rules);
-  checkKeptKey(sourceId, read, use, rules);
+  const pick = pickOf(sourceId, rules);
+  if (checkKeptKey(sourceId, read, pick, use)) {
+    checkDataOfSource(sourceId, read, pick?.keys, use, rules);
+  }
 }
 
-function checkResult(read: ExpressionRead, use: ExpressionUse, step: StepOfExpression): void {
+function checkResult(
+  read: ExpressionRead,
+  use: ExpressionUse,
+  { requestsOfStepsBefore }: StepOfExpression,
+  rules: DocumentRules,
+): void {
   const id = firstKeyOf(read);
-  if (id === undefined || step.idsOfStepsBefore.has(id)) {
+  if (id === undefined) {
+    return;
+  }
+  if (requestsOfStepsBefore.has(id)) {
+    const requestId = requestsOfStepsBefore.get(id);
+    if (requestId !== undefined) {
+      checkResultOfStep(id, requestId, read, use, rules);
+    }
     return;
   }
   reportOnce(use, 'UNKNOWN_KEY', ['$results', id], () => {
-    const ids = step.idsOfStepsBefore;
-    const listedIds = firstNamesOf(ids, MOST_LISTED_NAMES);
+    const idCount = requestsOfStepsBefore.size;
+    const listedIds = firstNamesOf(requestsOfStepsBefore.keys(), MOST_LISTED_NAMES);
     const noId = ' No step before it has an id.';
-    const declared = listedNamesSentence('Ids of the steps before it', listedIds, ids.size, noId);
-    const hint = didYouMean(id, namesForHint(ids).filter(isId));
+    const declared = listedNamesSentence('Ids of the steps before it', listedIds, idCount, noId);
+    const hint = didYouMean(id, namesForHint(requestsOfStepsBefore.keys()).filter(isId));
     const start = `Unknown key ${quoteText(id)} of $results in ${use.subjectOf()}:`;
     return `${start} no step before this step has that id.${declared}${hint}`;
   });
@@ -329,10 +344,11 @@ function checkEventKey(read: ExpressionRead, use: ExpressionUse): void {
  * - `$sources.<id>`: the document has the source. A page or dialog lists it in `uses`, or a page
  *   names it in `draft.from`. For a step, each page and dialog that runs the handler lists it,
  *   and for a step with a condition one of them is enough. A key after `data` is a key that the
- *   `pick` of the source keeps.
+ *   `pick` of the source keeps, and that the `result` of its request declares.
  * - `$handlers.<id>`: the document has the handler.
  * - `$results.<id>`: a step that runs before the step has the id. A step of a list `onError` that
- *   has ended does not count.
+ *   has ended does not count. For a step `request`, a key after the id is a key that the `result`
+ *   of the request declares.
  * - `$route.params.<name>` in a page: the path of the page has the param.
  * - `$event.<key>`: an event has the key, and so do its values `row` and `widget`.
  *
@@ -365,7 +381,7 @@ export function checkReadOfDocument(
     }
     case '$results':
       if (scope.step !== undefined) {
-        checkResult(read, use, scope.step);
+        checkResult(read, use, scope.step, rules);
       }
       break;
     case '$route':

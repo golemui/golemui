@@ -1226,7 +1226,9 @@ describe('createAppRuntime', () => {
     }
 
     const places = issues.map(({ code, path }) => `${code} ${path}`);
-    expect(places).toContain('REQUEST_NOT_READ_ONLY /sources/orders/request');
+    expect(places.filter((place) => place.includes('/sources/orders'))).toEqual([
+      'REQUEST_NOT_READ_ONLY /sources/orders/request',
+    ]);
     expect(places.filter((place) => place.includes('/body/0'))).toHaveLength(1);
     expect(places.filter((place) => place.includes('/sources/other'))).toHaveLength(1);
   });

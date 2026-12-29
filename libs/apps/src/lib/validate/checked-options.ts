@@ -19,9 +19,11 @@ import {
 import type { PlainObject } from '../decode/describe-value.js';
 import { describeValue, isPlainObject } from '../decode/describe-value.js';
 import { childPointer } from '../decode/json-pointer.js';
+import type { AppRequestDeclaration } from '../format/request-declaration.js';
 import type { AppIssue } from '../issues/app-issue.js';
 import type { ImageRules } from './check-image-urls.js';
 import { imageShapesOf } from './check-image-urls.js';
+import { faultsOfRequests } from './check-request-declarations.js';
 import type { CompiledPatterns } from './check-shape.js';
 import { decodeCatalog, decodeEventName } from './decode-catalog.js';
 import { FORM_ROOTS } from './expression-scope.js';
@@ -42,8 +44,23 @@ export type CheckedCatalog = {
   imageShapes: ImageRules['imageShapes'];
 };
 
-/** The requests of the host. Each one can have a JSON Schema for its args. */
-export type DeclaredRequests = { readonly [id: string]: { readonly args?: PlainObject } };
+/** What the rules of a document read of a request of the host. */
+export type DeclaredRequest = {
+  /** The JSON Schema of the args. */
+  readonly args: PlainObject | undefined;
+  /** The JSON Schema of the answer. */
+  readonly result: PlainObject | undefined;
+  /**
+   * The key of the declaration that forbids the request for a source. `undefined` for a request
+   * that a source can use.
+   */
+  readonly refusesSource: 'readOnly' | 'userGesture' | 'invalidates' | undefined;
+  /** Who can cause a call. `undefined` for a host that says nothing about it. */
+  readonly callers: AppRequestDeclaration['callers'];
+};
+
+/** The requests of the host. */
+export type DeclaredRequests = { readonly [id: string]: DeclaredRequest };
 
 /** One arg of a function of the host. */
 export type DeclaredArg = {
@@ -90,7 +107,6 @@ const OPTIONS_OWNER = 'the options';
 const ALLOWED_WIDGETS_PLACE: Place = { pointer: '', name: 'option "allowedWidgets"' };
 const HOST_EVENTS_PLACE: Place = { pointer: '', name: 'option "hostEvents"' };
 const VALIDATORS_PLACE: Place = { pointer: '', name: 'option "validators"' };
-const REQUESTS_PLACE: Place = { pointer: '', name: 'option "requests"' };
 const FUNCTIONS_PLACE: Place = { pointer: '', name: 'option "functions"' };
 const SCOPE_ROOTS_PLACE: Place = { pointer: '', name: 'option "scopeRoots"' };
 const IMAGE_ORIGINS_PLACE: Place = { pointer: '', name: 'option "imageOrigins"' };
@@ -118,10 +134,13 @@ const decodeAllowedWidgets = arrayOf('allowed widget type', decodeString);
 
 const decodeHostEvents = mapOf(
   'host event',
-  strictObject<{ events?: string[] }>({
+  strictObject<{ events?: string[]; description?: string }>({
     expected: 'an object',
     owner: 'a host event',
-    shape: { events: optional(arrayOf('widget event', decodeEventName)) },
+    shape: {
+      events: optional(arrayOf('widget event', decodeEventName)),
+      description: optional(decodeString),
+    },
   }),
 );
 
@@ -139,15 +158,6 @@ const decodeArgsSchema: Decoder<PlainObject> = (input, place, context) => {
   return isPlainObject(input) ? input : rejectType(context, place, 'a JSON Schema object', input);
 };
 
-const decodeRequests = mapOf(
-  'request',
-  strictObject<{ args?: PlainObject }>({
-    expected: 'an object',
-    owner: 'a request',
-    shape: { args: optional(decodeArgsSchema) },
-  }),
-);
-
 const decodeDeclaredArg = strictObject<DeclaredArg>({
   expected: 'an object',
   owner: 'an arg',
@@ -160,10 +170,13 @@ const decodeDeclaredArg = strictObject<DeclaredArg>({
 
 const decodeFunctions = mapOf(
   'function',
-  strictObject<{ args?: DeclaredArg[] }>({
+  strictObject<{ args?: DeclaredArg[]; description?: string }>({
     expected: 'an object',
     owner: 'a function',
-    shape: { args: optional(arrayOf('arg', decodeDeclaredArg)) },
+    shape: {
+      args: optional(arrayOf('arg', decodeDeclaredArg)),
+      description: optional(decodeString),
+    },
   }),
 );
 
@@ -171,16 +184,15 @@ const decodeScopeRoots = arrayOf('scope root', decodeString);
 
 const decodeImageOrigins = arrayOf('image origin', decodeString);
 
-function faultOf(subject: string, functionName: string, issues: readonly AppIssue[]): TypeError {
+/** The place and the text of one fault. */
+type Fault = Pick<AppIssue, 'path' | 'message'>;
+
+function faultOf(subject: string, functionName: string, issues: readonly Fault[]): TypeError {
   const faults = issues.map((issue) => `- at "${issue.path}": ${issue.message}`);
   return new TypeError(`Invalid ${subject} of ${functionName}.\n${faults.join('\n')}`);
 }
 
-function faultOfOption(
-  option: string,
-  functionName: string,
-  issues: readonly AppIssue[],
-): TypeError {
+function faultOfOption(option: string, functionName: string, issues: readonly Fault[]): TypeError {
   return faultOf(`option "${option}"`, functionName, issues);
 }
 
@@ -552,18 +564,58 @@ export function checkedScopeRoots(
   return names;
 }
 
+/** Gives the key that forbids a request for a source, or `undefined`. */
+function keyAgainstSource(
+  { readOnly, userGesture, invalidates = [] }: AppRequestDeclaration,
+  isListOfRunningApp: boolean,
+): DeclaredRequest['refusesSource'] {
+  if (isListOfRunningApp) {
+    return readOnly === true ? undefined : 'readOnly';
+  }
+  if (userGesture === true) {
+    return 'userGesture';
+  }
+  return invalidates.length > 0 ? 'invalidates' : undefined;
+}
+
 /**
- * Checks the option `requests`: an object with one object for each request of the host. The
- * key `args` of a request is a JSON Schema object, which the function does not copy.
+ * Checks the option `requests`: an object with one {@link AppRequestDeclaration} for each request
+ * of the host. The function never calls `run`, and it does not copy a JSON Schema.
+ *
+ * A list where one request has the key `readOnly` or `run` is the list of a running app. There, a
+ * source can use only a request with `readOnly: true`. A list with neither key can come from a host
+ * that knows only the args of its requests. There, only `userGesture: true` and a request in
+ * `invalidates` forbid a request for a source.
  *
  * @param requests - The option.
  * @param functionName - The name of the function, for the message.
- * @returns A copy of the requests, or `undefined` when the host gave none.
+ * @returns What the rules read of each request, or `undefined` when the host gave none.
  * @throws A `TypeError` that lists the faults of the option.
  */
 export function checkedRequests(
   requests: unknown,
   functionName: string,
 ): DeclaredRequests | undefined {
-  return checkedMap(requests, REQUESTS_PLACE, decodeRequests, 'requests', functionName);
+  if (requests === undefined) {
+    return undefined;
+  }
+  const faults = faultsOfRequests(requests, { run: false });
+  if (faults.length > 0) {
+    throw faultOfOption('requests', functionName, faults);
+  }
+  const entries = Object.entries(requests as { [id: string]: AppRequestDeclaration });
+  const isListOfRunningApp = entries.some(
+    ([, { readOnly, run }]) => readOnly !== undefined || run !== undefined,
+  );
+  return Object.fromEntries(
+    entries.map(([id, declaration]): [string, DeclaredRequest] => [
+      id,
+      {
+        args: declaration.args as PlainObject | undefined,
+        result: declaration.result as PlainObject | undefined,
+        refusesSource: keyAgainstSource(declaration, isListOfRunningApp),
+        callers: declaration.callers,
+      },
+    ]),
+  );
 }

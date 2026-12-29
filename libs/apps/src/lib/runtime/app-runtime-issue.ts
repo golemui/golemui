@@ -23,7 +23,6 @@ import type { AppIssue, AppIssueCode } from '../issues/app-issue.js';
  *
  * - `REQUEST_NOT_ALLOWED`: a step cannot start the request, because of `callers`, of `userGesture`,
  *   or because no action of the user started the step.
- * - `REQUEST_NOT_READ_ONLY`: a source uses a request that has no `readOnly: true`.
  * - `REQUEST_FAILED`: the code of the host threw or rejected, and the app did not handle it. For
  *   one page body it is the function `onSubmit`.
  * - `INVALID_REQUEST_ARGS`: the args are no JSON, or they failed the check of the key `args` of
@@ -76,7 +75,6 @@ export type AppRuntimeIssueCode =
   | 'LIVE_VALUE_CHANGED'
   | 'LIVE_VALUE_KEPT'
   | 'REQUEST_NOT_ALLOWED'
-  | 'REQUEST_NOT_READ_ONLY'
   | 'REQUEST_FAILED'
   | 'INVALID_REQUEST_ARGS'
   | 'INVALID_REQUEST_RESULT'

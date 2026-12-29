@@ -14,7 +14,6 @@ import {
   runAgentApp,
   setApp,
 } from '../runtime/agent/agent.spec.utils.js';
-import { AppDocumentError } from '../runtime/app-document-error.js';
 import type { AppRuntimeIssue, AppRuntimeIssueCode } from '../runtime/app-runtime-issue.js';
 import type { AppRuntimeOperationsResult } from '../runtime/app-runtime-operation.js';
 import { appOf, stepsApp, toast } from '../runtime/handlers/handlers.spec.utils.js';
@@ -23,7 +22,7 @@ import { createMemoryRouter } from '../runtime/routes/routers.js';
 import { openCustomers } from '../runtime/routes/routes.spec.utils.js';
 import { MOST_WAITING_BATCHES } from '../runtime/runtime-limits.js';
 import { openPage } from '../runtime/testing/open-page.js';
-import { runApp, type RunAppSetup, type TestApp } from '../runtime/testing/run-app.js';
+import { runApp, type TestApp } from '../runtime/testing/run-app.js';
 import { button, input, text } from '../runtime/testing/widgets.js';
 import {
   validateAppDocument,
@@ -183,6 +182,24 @@ const DOCUMENT_CASES: { readonly [Code in AppIssueCode]: () => Issues } = {
     issuesAfter(({ sources }) => {
       sources.customers.request = 'requests.customers.search';
     }),
+  REQUEST_NOT_READ_ONLY: () =>
+    issuesAfter(() => undefined, {
+      ...OPTIONS,
+      requests: { ...OPTIONS.requests, 'customers.list': { userGesture: true } },
+    }),
+  UNKNOWN_ANSWER_KEY: () =>
+    issuesAfter(
+      ({ pages }) => {
+        pages.customers.title = '{{ $sources.customers.data.totl }}';
+      },
+      {
+        ...OPTIONS,
+        requests: {
+          ...OPTIONS.requests,
+          'customers.list': { result: { type: 'object', properties: { rows: {}, total: {} } } },
+        },
+      },
+    ),
   UNKNOWN_APP_KEY: () =>
     issuesAfter(({ handlers }) => {
       handlers.save.push({ effect: 'set', path: 'app.sort', value: 'name' });
@@ -259,19 +276,6 @@ async function issuesOfAgent(
   }
 }
 
-/** Gives the issues of an app that does not start. */
-function issuesOfRefusedApp(document: Json, setup: RunAppSetup): Issues {
-  try {
-    runApp(document, setup).runtime.dispose();
-  } catch (error) {
-    if (error instanceof AppDocumentError) {
-      return error.issues;
-    }
-    throw error;
-  }
-  return [];
-}
-
 /** An app whose page loads the source `orders`. */
 const appWithSource = (args: Json = {}): Json =>
   appOf(
@@ -346,8 +350,6 @@ const RUNTIME_CASES: { readonly [Code in AppRuntimeIssueCode]: () => Promise<Iss
       ),
       ({ page }) => page.send('name', 'blur'),
     ),
-  REQUEST_NOT_READ_ONLY: async () =>
-    issuesOfRefusedApp(appWithSource(), { requests: { 'orders.list': {} } }),
   REQUEST_FAILED: () =>
     issuesOfApp(
       runApp(appWithSource(), {

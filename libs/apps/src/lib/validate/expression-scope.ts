@@ -27,9 +27,11 @@ export type StepOfExpression = {
   canReadDialog: boolean;
   /**
    * The ids of the steps that run before the step: the steps that stand before it, without the
-   * steps of a list `onError` that has ended. The set is for the time of the check of the step.
+   * steps of a list `onError` that has ended. Each id has the id of the request of its step. It is
+   * `undefined` for a step with another effect, and for an id that two of these steps have. The map
+   * is for the time of the check of the step.
    */
-  idsOfStepsBefore: ReadonlySet<string>;
+  requestsOfStepsBefore: ReadonlyMap<string, string | undefined>;
 };
 
 /** What the expressions of one place read, and what the rules of their reads need. */

@@ -1,4 +1,5 @@
 import type { JsonObject } from '../format/json-value.js';
+import type { AppRequestDeclaration } from '../format/request-declaration.js';
 
 /** What a request of the host knows about its call. */
 export type AppRequestContext = {
@@ -11,7 +12,8 @@ export type AppRequestContext = {
 };
 
 /**
- * A request of the host: the code that a document names as `requests.<id>`.
+ * A request of the host: the code that a document names as `requests.<id>`, and what the host says
+ * about it.
  *
  * @example
  * const requests: { [id: string]: AppRequest } = {
@@ -26,44 +28,13 @@ export type AppRequestContext = {
  *   },
  * };
  */
-export type AppRequest = {
+export type AppRequest = Omit<AppRequestDeclaration, 'run'> & {
   /**
    * Does the work and gives the answer, or a promise of it. The answer is JSON or `undefined`, and
    * the app gets a copy. A rejection with `message`, `fields` or `code` gives these three values to
    * the app and nothing else. The app has no time limit for it, see `AbortSignal.timeout`.
    */
   run(args: JsonObject, context: AppRequestContext): unknown;
-  /**
-   * The JSON Schema of the args. The app checks `type`, `enum`, `properties`, `required`, `items`,
-   * `additionalProperties` and `nullable` before it calls `run`. It checks no other keyword, such
-   * as `pattern` or `maxLength`, so `run` checks them. An arg can come from the address of the
-   * browser or from an agent. An input with no value gives `null`, so its schema needs
-   * `nullable: true`.
-   */
-  args?: object;
-  /**
-   * Who can cause a call of the request. The default is `['user']`, so a step of an agent reaches
-   * only a request that the host opened for it. The app loads the sources of a page for the user.
-   * After an allowed request of an agent, a source loads again with the caller `agent`, also when
-   * its request has no `agent` here.
-   */
-  callers?: readonly ('user' | 'agent')[];
-  /**
-   * `true` says that the request changes nothing. Only such a request can load a source, because a
-   * source loads with no action of the user. Do not write it at a request that changes data.
-   */
-  readOnly?: boolean;
-  /**
-   * `true` allows the request only after a click or a submit. It cannot stand beside
-   * `readOnly: true`, because a source loads with no click.
-   */
-  userGesture?: boolean;
-  /**
-   * The ids of the requests whose data this one makes out of date. After a success, the sources of
-   * these requests load again when they have `auto: true` or give a `draft` its values. Another
-   * source needs a step `reload`. The key cannot stand beside `readOnly: true`.
-   */
-  invalidates?: readonly string[];
 };
 
 /**
@@ -87,6 +58,8 @@ export type AppFunction =
   | ((...args: any[]) => unknown)
   | {
       run(...args: any[]): unknown;
+      /** What the function gives, for the author of a document. */
+      description?: string;
       /** The args in the order of a call, each with its JSON Schema. */
       args?: readonly { name: string; schema: object; optional?: boolean }[];
     };

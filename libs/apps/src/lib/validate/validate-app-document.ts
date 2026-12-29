@@ -3,6 +3,7 @@ import { decodeDocument } from '../decode/decode-app-document.js';
 import type { DecodeContext } from '../decode/decoders.js';
 import { newDecodeContext, reportedIssues, ROOT_PLACE } from '../decode/decoders.js';
 import type { AppDocument } from '../format/app-document.js';
+import type { AppRequestDeclaration } from '../format/request-declaration.js';
 import type { AppResult } from '../issues/app-issue.js';
 import { checkDocument } from './check-document.js';
 import {
@@ -64,7 +65,13 @@ export type ValidateAppDocumentOptions = {
    * // Only a step sends `orderSaved`. A widget sends `exportStarted` on `click`.
    * const hostEvents = { orderSaved: { events: [] }, exportStarted: { events: ['click'] } };
    */
-  hostEvents?: { readonly [name: string]: { readonly events?: readonly string[] } };
+  hostEvents?: {
+    readonly [name: string]: {
+      readonly events?: readonly string[];
+      /** What the event does, for the author of a document. */
+      readonly description?: string;
+    };
+  };
   /**
    * The validator types of the host. The `type` of a validator of an input is one of them. A
    * type with a list `rules` takes only those keys beside `type`, so the list has every key that
@@ -79,25 +86,28 @@ export type ValidateAppDocumentOptions = {
   validators?: { readonly [type: string]: { readonly rules?: readonly string[] } };
   /**
    * The requests of the host. The key is the id of a request, as in `requests.<id>`. With no
-   * `requests`, the function compares no id and no args with a request. A reference to a request
-   * still holds no `{{ }}`, and the function still checks the expressions of the args.
+   * `requests`, the function compares no id, no args and no read with a request. A reference to a
+   * request still holds no `{{ }}`, and the function still checks the expressions of the args.
    *
-   * The key `args` of a request is the JSON Schema of its args. It can be the input schema of a
-   * tool or of an operation that the host already has. The function checks the rules of `type`,
-   * `enum`, `properties`, `required`, `items` and `additionalProperties`, and of `nullable` from
-   * OpenAPI 3.0. It checks no rule of another keyword. An arg is a key of `properties` or a name
-   * in `required`, unless `additionalProperties` is `true` or a schema, or another keyword can
-   * declare more args, such as `allOf`. With no `args`, a request can get every arg.
+   * The requests of a running app fit here too. The function never calls `run`. It reads the args
+   * of a request, its answer (`result`), and if a source can use it.
+   *
+   * A source loads with no action of the user, so its request must change nothing. When one request
+   * of the list has the key `readOnly` or `run`, each source needs a request with `readOnly: true`.
+   * In a list with neither key, only a request with `userGesture: true` or with an id in
+   * `invalidates` is an issue in a source.
    *
    * @example
    * const requests = {
-   *   'customers.list': {},
+   *   'customers.list': { readOnly: true },
    *   'customers.get': {
+   *     readOnly: true,
    *     args: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+   *     result: { type: 'object', properties: { id: {}, name: {} } },
    *   },
    * };
    */
-  requests?: { readonly [id: string]: { readonly args?: object } };
+  requests?: { readonly [id: string]: AppRequestDeclaration };
   /**
    * The functions of the host, which an expression calls as `$fn.<name>(...)`. With the list,
    * each name after `$fn.` is one of them. With no `functions`, the function checks no name of a
@@ -126,6 +136,8 @@ export type ValidateAppDocumentOptions = {
    */
   functions?: {
     readonly [name: string]: {
+      /** What the function gives, for the author of a document. */
+      readonly description?: string;
       readonly args?: readonly {
         readonly name: string;
         readonly schema: object;
@@ -185,7 +197,8 @@ export type ValidateAppDocumentOptions = {
  *   name has the form of an id. No part has a character with no visible form. No two pages have
  *   paths that match the same addresses. The path of the `start` page has no param.
  * - The `params` of a step `navigate` are the params of the path of its page.
- * - The args of a source and of a step `request` fit the schema of the request.
+ * - The args of a source and of a step `request` fit the schema of the request. The request of a
+ *   source changes nothing.
  * - A list `pick` of a source has one key or more, each with no dot and no `{{ }}`. No key is
  *   `__proto__`, `constructor` or `prototype`. A source with `ssr: true` is one that a page loads
  *   when it opens.
@@ -221,6 +234,9 @@ export type ValidateAppDocumentOptions = {
  *   `onError` counts only for the steps of that list and of the lists inside it. In a page,
  *   `$route.params.<name>` names a param of its path. `$event.<key>` is `data`, `detail`, `row`
  *   or `widget`.
+ * - A read of the data of a source, a read of the result of a step `request` and an item of `pick`
+ *   name keys that the `result` of the request declares, at each depth. A place that the function
+ *   cannot decide gives no issue, such as a key below a `$ref` or after a computed key.
  * - A step that reads `$sources.<id>` follows the rule of the `uid` of a step `formProp`: each
  *   page and dialog that runs the handler lists the source, and for a step with `when` one of
  *   them is enough.
@@ -262,6 +278,7 @@ export function validateAppDocument(
  *
  * @param options - The options of the call.
  * @param functionName - The name of the function that the host called, for the message of a fault.
+ * @param wrongAnswerReadIs - The severity of `UNKNOWN_ANSWER_KEY`.
  * @returns The check of one document. It has the result of {@link validateAppDocument}. The
  * function `checkMore` can report more issues about the document, which stand in the same list.
  * @throws A `TypeError` when an option has a fault.
@@ -269,17 +286,19 @@ export function validateAppDocument(
 export function documentValidatorOf(
   options: ValidateAppDocumentOptions,
   functionName: string,
+  wrongAnswerReadIs: DocumentRules['wrongAnswerReadIs'] = 'error',
 ): (document: unknown, checkMore?: CheckOfDocument) => AppResult<AppDocument> {
   const checkedOptions = checkedOptionsOf(options, ['requests'], functionName);
   const declaredRequests = checkedRequests(options.requests, functionName);
   return (document, checkMore = () => undefined) =>
-    checkWithOptions(document, checkedOptions, declaredRequests, checkMore);
+    checkWithOptions(document, checkedOptions, declaredRequests, wrongAnswerReadIs, checkMore);
 }
 
 function checkWithOptions(
   document: unknown,
   checkedOptions: CheckedOptions,
   declaredRequests: DeclaredRequests | undefined,
+  wrongAnswerReadIs: DocumentRules['wrongAnswerReadIs'],
   checkMore: CheckOfDocument,
 ): AppResult<AppDocument> {
   const decodeContext = newDecodeContext();
@@ -304,6 +323,8 @@ function checkWithOptions(
     sources: documentCollection(SOURCE_WORDS, decodedDocument.sources),
     requests: requestCollection(declaredRequests),
     declaredRequests,
+    answerSchemas: new Map(),
+    wrongAnswerReadIs,
     hostEvents: checkedOptions.hostEvents,
     functions: checkedOptions.functions,
     catalog: checkedOptions.checkedCatalog.catalog,
@@ -316,7 +337,7 @@ function checkWithOptions(
     draftSources: new Set(),
     hasWrongSourceOfPage: false,
     sourcesOfSurface: new Map(),
-    keptKeysOfSources: new Map(),
+    picksOfSources: new Map(),
     surfacesWithNoSource: { withCondition: new Map(), withNoCondition: new Map() },
   };
   checkDocument(sharedRulesOf(checkedOptions, context, scope), rules);

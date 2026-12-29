@@ -24,7 +24,8 @@ const REFUSED =
   'apply either. Send the complete list again in a corrected form: keep each operation that has ' +
   'no error, correct each operation that an error names, and add an operation where an error says ' +
   'that something is missing. Operation 0 is the first operation of your list. An error with no ' +
-  'operation number is about your complete list or about the document after it.';
+  'operation number is about your complete list or about the document after it. For a fault of the ' +
+  'document, add an operation that corrects it.';
 const APPLIED = 'Your complete list was applied. Do not send this list again.';
 const WARNINGS_OF_BATCH =
   'The lines below are warnings and no errors. When a warning shows a mistake, send a new list ' +
@@ -597,6 +598,45 @@ describe('issues with one cause', () => {
     );
   });
 
+  it('are one line for each key and source, for a key that an answer does not declare', () => {
+    const document = newDocument();
+    const longKey = 'a'.repeat(50);
+    document.pages.customers.title =
+      '{{ $sources.customers.data.rows[0].nme + $sources.customers.data.totl }}';
+    document.pages.customers.body[0].props.text = '{{ $sources.customers.data.totl }}';
+    document.pages.customers.body[1].label = `{{ $sources.customers.data.${longKey} }}`;
+    document.pages.customers.body[1].props = {
+      hint: `{{ $sources.customers.data.${longKey} }}`,
+    };
+    document.pages.customer.title = '{{ $sources.customer.data.totl }}';
+    document.handlers.save[1].text = '{{ $results.saved.totl }}';
+    document.handlers.save.push({ ...document.handlers.save[1] });
+    const row = { type: 'object', properties: { name: {} } };
+    const result = {
+      type: 'object',
+      properties: { rows: { type: 'array', items: row }, total: {} },
+    };
+    const requests = {
+      'customers.list': { result },
+      'customers.get': { result },
+      'customers.update': { result },
+    };
+    const { issues } = applyOperations(document, [], { ...OPTIONS, requests });
+    const lines = linesOf(issues).map((line) => line.replace(/: Unknown.*?(?= The same|$)/, ''));
+
+    expect(new Set(issues.map(({ code }) => code))).toEqual(new Set(['UNKNOWN_ANSWER_KEY']));
+    expect(lines).toEqual([
+      '- page "pages.customers", at "/pages/customers/title"',
+      '- page "pages.customers", at "/pages/customers/title" The same cause holds for: ' +
+        '(page "pages.customers", uid "title", key "props.text").',
+      // The message has only the start of the long key.
+      '- page "pages.customers", uid "search", key "label"',
+      '- page "pages.customers", uid "search", key "props.hint"',
+      '- page "pages.customer", at "/pages/customer/title"',
+      '- at "/handlers/save/1/text" The same message holds for: (at "/handlers/save/2/text").',
+    ]);
+  });
+
   it('name each operation with the same wrong name, because each one needs a correction', () => {
     const buttons = ['a', 'b', 'c', 'd', 'e'].map((uid) => ({
       op: 'upsertWidget',
@@ -726,6 +766,22 @@ describe('issues with one cause', () => {
       '- at "/app/a0": Wrong value. The same message holds for: (at "/app/a1"), (at "/app/a2"), ' +
         '(at "/app/a3"), (at "/app/a4") and 2 more.',
     );
+  });
+
+  it('list 20 places at most for a key of an answer, because each one needs a correction', () => {
+    const issues = Array.from({ length: 22 }, (_item, index) =>
+      issue({
+        code: 'UNKNOWN_ANSWER_KEY',
+        path: `/pages/a/title${index}`,
+        message: `Unknown key "nme" of the data of source "a" in "title${index}": no such key.`,
+      }),
+    );
+    const [line] = linesOf(issues);
+
+    expect(linesOf(issues)).toHaveLength(1);
+    expect(line.match(/at "\/pages\/a\/title\d+"/g)).toHaveLength(20);
+    expect(line).toMatch(/\(at "\/pages\/a\/title19"\) and 2 more\.$/);
+    expect(linesOf(issues.slice(0, 20))[0]).toMatch(/\(at "\/pages\/a\/title19"\)\.$/);
   });
 
   it('have the number when the same message has the same place', () => {

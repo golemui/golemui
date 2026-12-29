@@ -3537,7 +3537,7 @@ describe('validatePageBody, for a page body that the rules allow', () => {
       'a function with an unknown key',
       { today: { arg: [] } },
       [
-        '- at "/today/arg": Unknown key "arg" on a function. Allowed keys: args. Did you mean "args"?',
+        '- at "/today/arg": Unknown key "arg" on a function. Allowed keys: args, description. Did you mean "args"?',
       ],
     ],
     [
@@ -3598,6 +3598,13 @@ describe('validatePageBody, for a page body that the rules allow', () => {
       },
       [
         '- at "/format/args/1": Invalid arg at index 1: expected an optional arg, because an arg before it is optional, got an arg that is not optional. A call cannot leave out an arg that stands before another arg.',
+      ],
+    ],
+    [
+      'a description that is no text',
+      { today: { description: ['The day'] } },
+      [
+        '- at "/today/description": Invalid value of "description" on a function: expected a string, got an array of 1 item.',
       ],
     ],
   ])('throws for `functions` with %s', (_name, functions, faults) => {
@@ -4990,7 +4997,12 @@ describe('validatePageBody, for an option with a fault', () => {
     [
       'a host event with an unknown key',
       { saveStarted: { event: ['click'] } },
-      '- at "/saveStarted/event": Unknown key "event" on a host event. Allowed keys: events. Did you mean "events"?',
+      '- at "/saveStarted/event": Unknown key "event" on a host event. Allowed keys: events, description. Did you mean "events"?',
+    ],
+    [
+      'a description that is no text',
+      { saveStarted: { description: 3 } },
+      '- at "/saveStarted/description": Invalid value of "description" on a host event: expected a string, got the number 3.',
     ],
     [
       'a list of events that is no list',

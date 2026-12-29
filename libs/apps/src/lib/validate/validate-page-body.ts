@@ -48,7 +48,13 @@ export type ValidatePageBodyOptions = {
    * // `saveStarted` can stand on `click` or `change`. Only `countriesNeeded` can stand on `load`.
    * const hostEvents = { saveStarted: {}, countriesNeeded: { events: ['load'] } };
    */
-  hostEvents?: { readonly [name: string]: { readonly events?: readonly string[] } };
+  hostEvents?: {
+    readonly [name: string]: {
+      readonly events?: readonly string[];
+      /** What the event does, for the author of a document. */
+      readonly description?: string;
+    };
+  };
   /**
    * The validator types of the host. The `type` of a validator of an input is one of them. A
    * type with a list `rules` takes only those keys beside `type`, so the list has every key that
@@ -90,6 +96,8 @@ export type ValidatePageBodyOptions = {
    */
   functions?: {
     readonly [name: string]: {
+      /** What the function gives, for the author of a document. */
+      readonly description?: string;
       readonly args?: readonly {
         readonly name: string;
         readonly schema: object;

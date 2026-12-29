@@ -33,6 +33,8 @@ export const documentIssueCodes = [
   'UNKNOWN_SOURCE',
   'UNKNOWN_HANDLER',
   'UNKNOWN_REQUEST',
+  'REQUEST_NOT_READ_ONLY',
+  'UNKNOWN_ANSWER_KEY',
   'UNKNOWN_APP_KEY',
   'UNKNOWN_WIDGET',
   'DUPLICATE_ROUTE',
@@ -101,6 +103,11 @@ export const appIssueCodes = [
  *   entry that the document does not have. Also an expression that reads such a source or handler,
  *   or a source that its page or dialog names neither in `uses` nor in `draft.from`.
  * - `UNKNOWN_REQUEST`: a reference names a request that the host does not have.
+ * - `REQUEST_NOT_READ_ONLY`: a source uses a request that it can never load, because the request
+ *   has no `readOnly: true`, or because it has `userGesture: true` or `invalidates`.
+ * - `UNKNOWN_ANSWER_KEY`: an expression reads a key that the `result` of a request does not
+ *   declare, or an item of the `pick` of a source names such a key. It is an error. At the start of
+ *   an app it is a warning.
  * - `UNKNOWN_APP_KEY`: a step with the effect `set` writes to a key that `app` does not have, or
  *   below one. Also an expression that reads such a key.
  * - `UNKNOWN_WIDGET`: a step with the effect `formProp` names a widget that a page or dialog

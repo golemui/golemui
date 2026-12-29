@@ -13,6 +13,7 @@ import type { Json } from './testing/widgets.js';
 
 const run = () => undefined;
 const ARGS = { type: 'object', properties: { id: { type: 'string' } } };
+const RESULT = { type: 'object', properties: { name: { type: 'string' } } };
 const FUNCTION_ARGS = [{ name: 'value', schema: { type: 'number' } }];
 
 /** Each option of `createAppRuntime`. */
@@ -21,7 +22,7 @@ const APP_OPTIONS: Required<AppRuntimeOptions> = {
   name: 'crm',
   functions: {
     today: () => '2026-01-01',
-    format: { run: (value) => `${value}`, args: FUNCTION_ARGS },
+    format: { run: (value) => `${value}`, description: 'A price.', args: FUNCTION_ARGS },
   },
   hostEvents: { opened: { events: ['click'] } },
   validator: () => null as Json,
@@ -37,7 +38,14 @@ const APP_OPTIONS: Required<AppRuntimeOptions> = {
   onIssue: run,
   onWidgetErrors: run,
   requests: {
-    'customers.get': { run, args: ARGS, readOnly: true, callers: ['user', 'agent'] },
+    'customers.get': {
+      run,
+      description: 'One customer.',
+      args: ARGS,
+      result: RESULT,
+      readOnly: true,
+      callers: ['user', 'agent'],
+    },
     'customers.update': { run, userGesture: true, invalidates: ['customers.get'] },
   },
   router: { location: () => '/', push: run, subscribe: () => run },
@@ -81,8 +89,21 @@ describe('the options for the validators', () => {
       allowedWidgets: APP_OPTIONS.allowedWidgets,
       hostEvents: APP_OPTIONS.hostEvents,
       validators: APP_OPTIONS.validators,
-      requests: { 'customers.get': { args: ARGS }, 'customers.update': {} },
-      functions: { today: {}, format: { args: FUNCTION_ARGS } },
+      requests: {
+        'customers.get': {
+          args: ARGS,
+          result: RESULT,
+          readOnly: true,
+          callers: ['user', 'agent'],
+        },
+        'customers.update': {
+          args: undefined,
+          result: undefined,
+          readOnly: false,
+          callers: undefined,
+        },
+      },
+      functions: { today: {}, format: { description: 'A price.', args: FUNCTION_ARGS } },
       imageOrigins: ['https://images.example.com'],
     };
 
@@ -228,7 +249,7 @@ describe('the check of the options', () => {
     [
       'a list as `requests`',
       { requests: [] },
-      '"requests" must be an object, and it is an array of 0 items.',
+      '"requests" must be a plain object, and it is an array of 0 items.',
     ],
     [
       'a function as a request',
@@ -243,17 +264,19 @@ describe('the check of the options', () => {
     [
       'an unknown key of a request',
       { requests: { a: { run, readonly: true } } },
-      'The request "a" has the unknown key "readonly".',
+      'The request "a" has the unknown key "readonly". Did you mean "readOnly"?',
     ],
     [
       'an unknown caller',
       { requests: { a: { run, callers: ['user', 'bot'] } } },
-      '"callers" of the request "a" must be a list with "user", "agent" or both.',
+      '"callers" of the request "a" must be a list with "user", "agent" or both, and it is an ' +
+        'array of 2 items.',
     ],
     [
       'no caller',
       { requests: { a: { run, callers: [] } } },
-      '"callers" of the request "a" must be a list with "user", "agent" or both.',
+      '"callers" of the request "a" must be a list with "user", "agent" or both, and it is an ' +
+        'array of 0 items.',
     ],
     [
       'a text as `readOnly`',
@@ -268,7 +291,7 @@ describe('the check of the options', () => {
     [
       'a text as `invalidates`',
       { requests: { a: { run, invalidates: 'a' } } },
-      '"invalidates" of the request "a" must be a list of request ids.',
+      '"invalidates" of the request "a" must be a list of request ids, and it is the string "a".',
     ],
     [
       'an id in `invalidates` that is no request',
