@@ -2324,3 +2324,48 @@ component writes "The page has changed." into an element with `role="status"`, w
 - Example: the agent sends three batches in one second -> the text is there one time, one second after
   the third one. After seven more seconds the element is empty again.
 - Status: follows.
+
+## Values and events of the inputs
+
+### 75. A picked option gives the form its exact value
+
+The user picks an option, and the form gets the value that the option has in the definition. This is
+also true when two options have the same text as value, and when the value is `null`.
+
+- The `null` of an option goes into the form data as it is. The form does not change it to `undefined`
+  or to an empty text. An input with no saved value that nobody touched has `undefined`.
+- This rule says what the data holds. The validator of the input says if the form accepts it.
+- When the data holds `null`, the input shows the option with the value `null` as picked. An emptied
+  `dropdown` gives `null` too, so its list marks the same option.
+- The number `1` and the text `'1'` are two values. When only the option `1` exists, a form value `'1'`
+  still shows it as picked, because a URL or an HTML attribute gives a text.
+- When the value of an option is an object, the form gets the object of the picked option. An object
+  from saved data is another object, so it shows no option as picked.
+- `null` and an object work as the value of an option in a JSON form definition. The TypeScript types,
+  and `defaultValue` in the JSON Schema, allow only texts and numbers.
+
+- Scenario: a task can have an owner or nobody. The list of owners starts with "Nobody", and its value
+  is `null`. The user picks "Nobody", and then picks "Ann".
+- Example: a `select`, `radiogroup`, `checkboxGroup`, `list` or `dropdown` with the options
+  `[{ "label": "Nobody", "value": null }, { "label": "Ann", "value": "ann" }]` -> "Nobody" gives `null`
+  (`[null]` in the checkbox group), and "Ann" gives `'ann'`. After a reload with `null` in the data,
+  "Nobody" is picked.
+- Status: follows.
+
+### 76. The blur event of a range input comes once, when the focus leaves the complete input
+
+A range input has several parts, such as the day, the month and the year of two dates. The event
+`blur` comes when the focus leaves all of them. It does not come when the focus goes from one part
+to the next.
+
+- The inputs are `rangeDateInput`, `rangeDateTimeInput`, `rangeTimeInput`, `multiRangeDateInput`,
+  `multiRangeDateTimeInput` and `multiRangeTimeInput`.
+- The event has no `detail`.
+- With `validateOn: 'blur'`, the error of an empty required input shows when the user leaves the input,
+  and not before.
+
+- Scenario: a booking form saves a draft on the `blur` event of its dates. The user types the six
+  parts, and the focus goes from part to part. The form saves one time, when the user leaves the input.
+- Example: `{ "kind": "input", "type": "rangeDateInput", "path": "stay", "on": { "blur": "stayLeft" } }`
+  -> one form event `stayLeft` for each time that the focus leaves the input.
+- Status: follows. A repeater has its own rule (19).
