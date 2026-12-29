@@ -235,7 +235,6 @@ Override individual widget properties when a named state is active by appending 
         "required": true,
         "pattern": "^ES",
         "messages": {
-          "invalid": "Enter the tax number",
           "required": "Enter the tax number",
           "pattern": "The tax number starts with ES"
         }
@@ -245,7 +244,6 @@ Override individual widget properties when a named state is active by appending 
         "required": true,
         "pattern": "[0-9]{8}$",
         "messages": {
-          "invalid": "Enter the tax number",
           "required": "Enter the tax number",
           "pattern": "The tax number ends with 8 digits"
         }

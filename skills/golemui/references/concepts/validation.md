@@ -1,12 +1,12 @@
 # GolemUI — Validation
 
-Input widgets validate through their declarative `validator` object. Three behaviors are non-obvious and cause real bugs when missed: (1) validation NEVER runs at mount — a pristine form has zero recorded errors, so `$formIsInvalid` starts `false` in every `validateOn` mode; (2) on boolean fields `required: true` does NOT force a checkbox to be checked — `false` is a valid boolean; a mandatory checkbox needs `const: true` AND `required: true` together; (3) when a required field is `undefined` or `null` the failure comes from the base type check, not the `required` rule, so the user sees the `invalid` message (a raw "Invalid input: expected string, received undefined" unless you customize it). Always set custom `messages`.
+Input widgets validate through their declarative `validator` object. Three behaviors are non-obvious and cause real bugs when missed: (1) validation NEVER runs at mount — a pristine form has zero recorded errors, so `$formIsInvalid` starts `false` in every `validateOn` mode; (2) on boolean fields `required: true` does NOT force a checkbox to be checked — `false` is a valid boolean; a mandatory checkbox needs `const: true` AND `required: true` together; (3) `undefined`, `null` and `""` all mean "no value": an optional field with no value is valid, and a required one shows `messages.required`. Always set custom `messages`.
 
 ## Patterns
 
 ### Custom error messages per rule (`messages`)
 
-Every validator accepts a `messages` object mapping rule names to custom error text. The allowed keys depend on the validator type — string: `invalid`, `required`, `minLength`, `maxLength`, `exactLength`, `pattern`, `format`, `enum`, `const`; number/integer: `invalid`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `enum`, `const`; boolean: `invalid`, `const`; array: `invalid`, `required`, `minItems`, `maxItems`, `uniqueItems`; file (the `fileUpload` envelope): `invalid`, `required`, `pendingUploads`; files (the `multiFileUpload` array): `invalid`, `required`, `minItems`, `maxItems`, `pendingUploads`; range: `invalid`, `required`, `order`, `min`, `max`. The special key `invalid` customizes the base type check (wrong type, or `undefined`/`null` on a required `string`, `number`, `integer`, `boolean`, or `array` field). `string` and `array` also have a `required` message key for present-but-empty states (`""` / `[]`), so pair `invalid` and `required` with the same text; `number`, `integer`, and `boolean` have no `required` message key (`invalid` is the only missing-value message); `file`, `files`, and `range` report `messages.required` directly for `undefined`/`null`. Values are plain strings or i18n descriptors `{ key, params?, default? }`. Without `messages`, failures surface library-default text (e.g. "Invalid input: expected string, received undefined") that is not written for end users — production forms should set custom messages for every rule they use, and ALWAYS set `invalid` whenever `required: true` is set (see the next patterns for why).
+Every validator accepts a `messages` object mapping rule names to custom error text. The allowed keys depend on the validator type — string: `invalid`, `required`, `minLength`, `maxLength`, `exactLength`, `pattern`, `format`, `enum`, `const`; number/integer: `invalid`, `required`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `enum`, `const`; boolean: `invalid`, `required`, `const`; array: `invalid`, `required`, `minItems`, `maxItems`, `uniqueItems`; file (the `fileUpload` envelope): `invalid`, `required`, `pendingUploads`; files (the `multiFileUpload` array): `invalid`, `required`, `minItems`, `maxItems`, `pendingUploads`; range: `invalid`, `required`. The key `required` is the text of a required field with no value, and it is the same for every type. The special key `invalid` customizes the base type check (a value of the wrong type). It is also the text of a required field with no value when there is no `messages.required`. Values are plain strings or i18n descriptors `{ key, params?, default? }`. Without `messages`, failures surface library-default text (e.g. "Too small: expected string to have >=3 characters") that is not written for end users — production forms should set custom messages for every rule they use.
 
 ```json
 {
@@ -22,7 +22,6 @@ Every validator accepts a `messages` object mapping rule names to custom error t
         "required": true,
         "format": "email",
         "messages": {
-          "invalid": "Email is required",
           "required": "Email is required",
           "format": "Enter a valid email address"
         }
@@ -34,7 +33,7 @@ Every validator accepts a `messages` object mapping rule names to custom error t
 
 ### Mandatory checkbox — `const: true` AND `required: true`, never `required` alone
 
-On a boolean validator `required: true` is a silent trap: it only rejects a MISSING value (`undefined`/`null`); an unchecked checkbox holding `false` is a perfectly valid boolean and PASSES. To force the box to be checked you need `const: true` — but `const: true` alone is also not enough: a validator without `required: true` is optional, so a pristine checkbox whose value is still `undefined` skips validation entirely and passes too. The full recipe is BOTH rules together, plus messages for BOTH failure modes: a pristine/never-touched checkbox fails the base type check (`invalid` message) while a checked-then-unchecked checkbox fails the `const` rule (`const` message) — set both keys to the same user-facing text.
+On a boolean validator `required: true` is a silent trap: it only rejects a MISSING value (`undefined`/`null`); an unchecked checkbox holding `false` is a perfectly valid boolean and PASSES. To force the box to be checked you need `const: true` — but `const: true` alone is also not enough: a validator without `required: true` is optional, so a pristine checkbox whose value is still `undefined` (or a loaded `null`) skips validation entirely and passes too. The full recipe is BOTH rules together, plus messages for BOTH failure modes: a pristine/never-touched checkbox has no value (`required` message) while a checked-then-unchecked checkbox fails the `const` rule (`const` message) — set both keys to the same user-facing text.
 
 ```json
 {
@@ -50,7 +49,7 @@ On a boolean validator `required: true` is a silent trap: it only rejects a MISS
         "required": true,
         "const": true,
         "messages": {
-          "invalid": "You must accept the terms",
+          "required": "You must accept the terms",
           "const": "You must accept the terms"
         }
       }
@@ -59,9 +58,9 @@ On a boolean validator `required: true` is a silent trap: it only rejects a MISS
 }
 ```
 
-### The `invalid` message — what empty required fields actually show
+### A field with no value - `undefined`, `null` and `""`
 
-When a required field holds `undefined` or `null` (pristine, or the widget cleared it), the failure is raised by the BASE TYPE check ("expected string, received undefined"), NOT by the `required` rule — the `required` rule only fires on present-but-empty values such as `""` for strings or `[]` for arrays. Consequence: `messages.required` alone does not cover the most common empty state, and the user sees the raw library default instead. Whenever you set `required: true` on a string or array validator, set BOTH `messages.required` AND `messages.invalid`, normally to the same text — from the user's perspective both mean "this field is required". On number/integer/boolean validators there is no `required` message key at all — `messages.invalid` is the ONLY way to word the missing-value error, so setting it is not optional there. Note `null` is never valid: even on a non-required field, `null` fails the type check and shows the `invalid` message (only `undefined` is treated as "not filled in yet").
+A pristine field holds `undefined`, a cleared text holds `""`, and a cleared date or a saved record holds `null`. All three mean "no value", and the rule is the same for every validator type except `custom`. An optional field with no value is valid, and no other rule of its validator runs, so a cleared optional date does not block the submit. A required field with no value shows ONE message, the first that exists: `messages.required`, `messages.invalid`, "This field is required". A message that is an empty text does not count. The data does not change: the submit still sends the `null` or the `""`. Three values are NOT empty: `false` on a boolean, `0` on a number, and a text of only spaces. An empty list `[]` is valid when the field is optional. When the field is required it shows `messages.required` or "This field is required", never `messages.invalid`. The rule `minItems` checks an empty list also when the field is optional. A picked option whose value is `null` is "no value" too: a required field refuses it. A `custom` validator gets `null` and `""` and decides itself.
 
 ```json
 {
@@ -77,7 +76,7 @@ When a required field holds `undefined` or `null` (pristine, or the widget clear
         "required": true,
         "minimum": 18,
         "messages": {
-          "invalid": "Age is required",
+          "required": "Age is required",
           "minimum": "You must be at least 18"
         }
       }
@@ -104,7 +103,6 @@ Validation runs only in response to user interaction, filtered by the form-level
         "required": true,
         "format": "email",
         "messages": {
-          "invalid": "Email is required",
           "required": "Email is required"
         }
       }
@@ -129,12 +127,12 @@ Validation runs only in response to user interaction, filtered by the form-level
 - The runtime always re-validates everything on submit click and blocks the submit event while invalid — the pristine gap is a UX issue, not a data-integrity issue.
 - `validateOn` values: `"eager"` (default; first change or blur anywhere validates the whole form), `"change"`, `"blur"`, `"submit"`, or an array of `"change"`/`"blur"`/`"submit"`.
 - Boolean `required: true` does NOT force a checkbox to be checked — `false` is a valid boolean. Only `const: true` rejects `false`.
-- `const: true` alone does NOT cover the pristine case — without `required: true` the validator is optional and `undefined` passes. A mandatory checkbox needs BOTH.
-- A required field holding `undefined`/`null` fails the base TYPE check, not the `required` rule — the user sees the `invalid` message. The `required` rule only fires on present-but-empty values (`""`, `[]`).
-- `string`, `array`, `file`, `files`, and `range` validators accept a `required` message key (`file`/`files`/`range` report it directly for `undefined`/`null`, while `string`/`array` report `invalid` for `undefined`/`null` and `required` for `""`/`[]`). `number`, `integer`, and `boolean` validators do NOT have a `required` message key — `messages.invalid` is the only way to word their missing-value error.
-- ALWAYS pair `messages.required` with `messages.invalid` (same text) on string/array validators. For a mandatory checkbox, pair `messages.const` with `messages.invalid`.
-- `null` is never a valid value, even for non-required fields — it fails the type check and shows the `invalid` message. Only `undefined` means "not filled in yet".
+- `const: true` alone does NOT cover the pristine case — without `required: true` the validator is optional, and `undefined` and `null` pass. A mandatory checkbox needs BOTH.
+- `undefined`, `null` and `""` mean "no value". An optional field with no value is valid, and no other rule of its validator runs. This is the same for every validator type except `custom`.
+- A required field with no value shows the first text that exists: `messages.required`, `messages.invalid`, "This field is required". Every validator type except `custom` accepts the `required` message key.
+- With `required: true`, set `messages.required`. `messages.invalid` with the same text is not necessary. For a mandatory checkbox, pair `messages.const` with `messages.required`.
+- An optional field that holds `null` does not block the submit, and the submit sends the `null`.
 - Message values are strings or i18n descriptors `{ key, params?, default? }` — the same `Localizable` shape as labels.
-- Production forms should define custom `messages` for every rule they use — the library defaults (e.g. "Invalid input: expected string, received undefined") are developer-facing, not user-facing.
+- Production forms should define custom `messages` for every rule they use — the library defaults (e.g. "Too small: expected string to have >=3 characters") are developer-facing, not user-facing.
 - A rule can follow the form data: write its value as exactly one `{{}}` slot, e.g. `"minimum": "{{$form.lowest}}"` or `"required": "{{$form.isCompany}}"`. The whole `validator` can be one slot too. See the `string-interpolation` concept.
 - A checkbox that must be checked only under a condition needs the condition in BOTH rules: `"required": "{{$form.isCompany}}"` and `"const": "{{$form.isCompany ? true : null}}"`. A `null` result leaves the `const` out. With a fixed `const: true`, a box that holds `false` fails also when the condition is false.
