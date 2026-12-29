@@ -27,7 +27,7 @@
     [required]="templateData.validator?.required"
     [disabled]="templateData.disabled"
     [readonly]="templateData.readonly"
-    [value]="templateData.value ?? ''"
+    [value]="templateData.value === undefined ? '' : templateData.value"
     [valueField]="templateData.valueField"
     [items]="templateData.items"
     [itemHeight]="templateData.itemHeight"
