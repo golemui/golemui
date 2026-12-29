@@ -1,5 +1,5 @@
 import { defineForm, identityTranslator } from '@golemui/core';
-import { type MountComponentFn } from '../utils';
+import { type FormHandle, type MountComponentFn } from '../utils';
 
 export const runDateTimeCalendarComponentTests = (mountFn: MountComponentFn) => {
   describe('DateTimeCalendar Component', () => {
@@ -30,6 +30,7 @@ export const runDateTimeCalendarComponentTests = (mountFn: MountComponentFn) => 
       lang?: string;
       props?: Record<string, any>;
       formSubmit?: (event: any) => void;
+      onFormReady?: (handle: FormHandle) => void;
       readonly?: boolean;
       disabled?: boolean;
     }) => {
@@ -57,6 +58,7 @@ export const runDateTimeCalendarComponentTests = (mountFn: MountComponentFn) => 
           ],
         }),
         formSubmit: options?.formSubmit,
+        onFormReady: options?.onFormReady,
       });
     };
 
@@ -93,20 +95,26 @@ export const runDateTimeCalendarComponentTests = (mountFn: MountComponentFn) => 
     });
 
     describe('day and time selection flow', () => {
-      it('should keep the value null after a day-only selection', () => {
+      it('should keep the value null after a day-only selection, and not submit it', () => {
         const formSubmitHandler = cy.stub().as('formSubmitHandler');
+        let form: FormHandle | undefined;
         mountCalendar({
           data: { myAppointment: null },
           props: officeProps,
           formSubmit: formSubmitHandler,
+          onFormReady: (handle) => {
+            form = handle;
+          },
         });
 
         firstAvailableDay().click();
         cy.get(sel.hour).should('not.be.disabled');
 
-        submitAndGetData('@formSubmitHandler').then((data) => {
-          expect(data).to.deep.equal({ myAppointment: null });
-        });
+        cy.get('[data-cy="submitBtn_button"]').click();
+        cy.get('[data-cy="testSubject_validator-error"]').should('contain.text', 'Incomplete');
+        cy.get('@formSubmitHandler')
+          .should('not.have.been.called')
+          .then(() => expect(form?.getData()).to.deep.equal({ myAppointment: null }));
       });
 
       it('should keep a time picked before any day and commit once a day is selected', () => {

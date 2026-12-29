@@ -270,6 +270,42 @@ describe('gui-date-time-picker', () => {
   });
 
   describe('form', () => {
+    it('keeps the day in the field when the time in the popup is emptied, and reports it', () => {
+      const events: string[] = [];
+      cy.mount(
+        html`<form
+          novalidate
+          @submit=${(event: Event) => {
+            event.preventDefault();
+            events.push(event.type);
+          }}
+          @gui-input-error=${(event: Event) => events.push(event.type)}
+        >
+          <gui-date-time-picker
+            label="Start"
+            locale-id="en-US"
+            hour-format="24"
+            allow-custom-time
+            value="2026-03-15T14:30:00"
+          ></gui-date-time-picker>
+        </form>`,
+      );
+
+      toggle().click();
+      calendarHour().type('{selectAll}{backspace}');
+      cy.get('gui-date-time-calendar gui-time [data-type="minute"]').focus();
+
+      part('day').should('have.value', '15');
+      part('hour').should('have.value', '');
+      element().should(([el]) => expect(el.value).to.equal(undefined));
+
+      cy.get('form')
+        .then(([form]) => (form as HTMLFormElement).requestSubmit())
+        .then(() => {
+          expect(events).to.deep.equal(['gui-input-error', 'submit']);
+        });
+    });
+
     it('drops a day picked in the calendar on reset', () => {
       cy.clock(new Date(2026, 2, 10).getTime(), ['Date']);
       cy.mount(

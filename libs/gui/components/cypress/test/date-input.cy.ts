@@ -302,4 +302,129 @@ describe('gui-date', () => {
       });
     });
   });
+
+  describe('submit of a form around the element', () => {
+    const mountInForm = () => {
+      const events: string[] = [];
+      const record = (event: Event) => events.push(event.type);
+      cy.mount(
+        html`<form
+          novalidate
+          @submit=${(event: Event) => {
+            event.preventDefault();
+            record(event);
+          }}
+          @gui-blur=${record}
+          @gui-change=${record}
+          @gui-input-error=${record}
+        >
+          <gui-date label="Start" locale-id="en-US" value="2026-03-15"></gui-date>
+          <button data-cy="send">Send</button>
+        </form>`,
+      );
+      return events;
+    };
+
+    it('reports an emptied part before the submit when the user presses Enter', () => {
+      const events = mountInForm();
+
+      part('day').type('{selectAll}{backspace}');
+      part('year')
+        .focus()
+        .then(() => {
+          events.length = 0;
+        });
+      part('year')
+        .type('{enter}')
+        .then(() => {
+          // The focus is still inside, so there is no blur.
+          expect(events).to.deep.equal(['gui-change', 'gui-input-error', 'submit']);
+          events.length = 0;
+        });
+      part('year')
+        .type('{enter}')
+        .then(() => {
+          // The value is empty already, so a second submit reports no change.
+          expect(events).to.deep.equal(['gui-input-error', 'submit']);
+        });
+    });
+
+    it('reports an emptied part before the submit inside a shadow root', () => {
+      const events: string[] = [];
+      cy.mount(html`<div data-cy="host"></div>`);
+      cy.get('[data-cy="host"]').then(($host) => {
+        const root = $host[0].attachShadow({ mode: 'open' });
+        root.innerHTML = `<form novalidate>
+          <gui-date label="Start" locale-id="en-US" value="2026-03-15"></gui-date>
+          <button>Send</button>
+        </form>`;
+        root.addEventListener('gui-input-error', (event) => events.push(event.type));
+        root.addEventListener('submit', (event) => {
+          event.preventDefault();
+          events.push(event.type);
+        });
+      });
+
+      cy.get('[data-cy="host"]').shadow().find('[data-type="day"]').as('day');
+      cy.get('@day').type('{selectAll}{backspace}');
+      cy.get('@day')
+        .type('{enter}')
+        .then(() => {
+          expect(events).to.deep.equal(['gui-input-error', 'submit']);
+        });
+    });
+
+    it('reports an emptied part before a submit that comes at once after the leave', () => {
+      const events = mountInForm();
+
+      part('day').type('{selectAll}{backspace}');
+      cy.get('[data-cy="send"]').then(([button]) => {
+        button.focus();
+        button.click();
+        expect(events.slice(-2)).to.deep.equal(['gui-input-error', 'submit']);
+        expect(events).not.to.include('gui-blur');
+      });
+      cy.wait(50).then(() => {
+        expect(events.filter((type) => type === 'gui-blur')).to.have.length(1);
+      });
+    });
+
+    it('takes the text of the part that keeps the focus', () => {
+      const events = mountInForm();
+      const submit = () =>
+        cy.get('form').then(([form]) => (form as HTMLFormElement).requestSubmit());
+      const valueIs = (value: string | undefined) =>
+        cy.get('gui-date').should(([element]) => expect(element.value).to.equal(value));
+
+      // One digit does not fill the part, so the element has not taken it yet.
+      part('day').type('{selectAll}7');
+      submit();
+      valueIs('2026-03-07');
+      part('day').should('have.value', '07');
+
+      part('day').type('{selectAll}{backspace}');
+      submit();
+      valueIs(undefined).then(() => {
+        expect(events).to.deep.equal([
+          'gui-change',
+          'submit',
+          'gui-change',
+          'gui-change',
+          'gui-input-error',
+          'submit',
+        ]);
+      });
+      part('month').should('have.value', '03');
+    });
+
+    it('reports no error when the date is complete', () => {
+      const events = mountInForm();
+
+      part('year')
+        .type('{enter}')
+        .then(() => {
+          expect(events).to.deep.equal(['submit']);
+        });
+    });
+  });
 });

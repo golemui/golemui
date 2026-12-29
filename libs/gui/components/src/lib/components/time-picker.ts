@@ -131,6 +131,11 @@ export class GuiTimePicker extends GuiFormControl {
       dispatchBlur(this);
       this.reportIncompleteOnLeave();
     },
+    settleBeforeSubmit: () => {
+      if (!this.deferFocusLeave) {
+        this.reportIncompleteOnLeave();
+      }
+    },
   });
 
   private _popup = new GUIPopupController(this, {

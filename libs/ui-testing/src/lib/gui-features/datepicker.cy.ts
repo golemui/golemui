@@ -199,8 +199,7 @@ export const runDatePickerComponentTests = (baseMountFn: MountComponentFn) => {
 
     describe('incomplete input on focus leave', () => {
       it('should flip a partial typed date to null with an incomplete error when focus leaves', () => {
-        // Non-required field: the null report still marks it invalid, so the
-        // lingering partial is caught without a required validator
+        // The widget reports a lingering partial itself, so no validator is necessary
         mountWithProps({});
 
         cy.get('gui-date input[data-type="month"]').click();

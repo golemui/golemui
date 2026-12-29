@@ -138,6 +138,7 @@ export class GuiDatePicker extends GuiFormControl {
 
   private _focusLeave = new GUIFocusLeaveController(this, {
     onLeave: () => this.onFocusLeave(),
+    settleBeforeSubmit: () => this.settleField(),
   });
 
   private _popup = new GUIPopupController(this, {
@@ -377,6 +378,10 @@ export class GuiDatePicker extends GuiFormControl {
    */
   private onFocusLeave(): void {
     dispatchBlur(this);
+    this.settleField();
+  }
+
+  private settleField(): void {
     this.querySelector<GuiDate>('gui-date')?.settleOnFocusLeave();
   }
 }

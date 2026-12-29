@@ -448,12 +448,13 @@ export class GUIPartsController implements ReactiveController {
     const descriptor = this.options.getDescriptor(type);
     if (descriptor?.kind === 'dayPeriod') return;
 
-    const input = event.target as HTMLInputElement;
-    const val = input.value.replace(/[^0-9]/g, '');
-
-    this.setPart(group, type, val);
-    this.options.commitGroup(group);
+    this.takeText(event.target as HTMLInputElement, group, type);
   };
+
+  private takeText(input: HTMLInputElement, group: string, type: DateTimePartType): void {
+    this.setPart(group, type, input.value.replace(/[^0-9]/g, ''));
+    this.options.commitGroup(group);
+  }
 
   /**
    * Routes an empty/invalid part blur to `onEmptyPartBlur`. The zero-pad that
@@ -462,10 +463,13 @@ export class GUIPartsController implements ReactiveController {
    * which render order the host framework produces.
    */
   handleBlur = (event: FocusEvent, group: string, type: DateTimePartType): void => {
+    this.reportEmptyPart(event.target as HTMLInputElement, group, type);
+  };
+
+  private reportEmptyPart(input: HTMLInputElement, group: string, type: DateTimePartType): void {
     const descriptor = this.options.getDescriptor(type);
 
     if (descriptor?.kind !== 'dayPeriod') {
-      const input = event.target as HTMLInputElement;
       const val = parseInt(input.value, 10);
 
       // 0 is a valid value for zero-based parts (minute, 24h hour) but marks
@@ -474,7 +478,31 @@ export class GUIPartsController implements ReactiveController {
         this.options.onEmptyPartBlur(group, type);
       }
     }
-  };
+  }
+
+  /**
+   * Does for the part with the focus what a leave of the part does: it takes the typed text, and it
+   * reports an emptied part. A submit can come while the focus stays in the part.
+   */
+  settleFocusedPart(): void {
+    const { activeElement } = this.host.getRootNode() as Document | ShadowRoot;
+    const group = this.options.groups.find((name) =>
+      this.getGroupInputs(name).includes(activeElement as HTMLElement),
+    );
+    if (
+      group === undefined ||
+      !(activeElement instanceof HTMLInputElement) ||
+      this.options.isReadonly()
+    ) {
+      return;
+    }
+
+    const type = activeElement.dataset['type'] as DateTimePartType;
+    if (this.padValue(type, activeElement.value) !== this.getPart(group, type)) {
+      this.takeText(activeElement, group, type);
+    }
+    this.reportEmptyPart(activeElement, group, type);
+  }
 
   /**
    * Swaps the day-period state and commits.

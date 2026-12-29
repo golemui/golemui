@@ -330,8 +330,7 @@ export const runDateInputComponentTests = (baseMountFn: MountComponentFn) => {
         cy.get(sel.month).type('06');
         cy.get('[data-cy="submitBtn_button"]').focus();
 
-        // The null report marks the field invalid, so validators catch a
-        // lingering partial even on non-required fields
+        // The widget reports a lingering partial itself, also on non-required fields
         cy.get(`[data-cy="${uid}_validator-error"]`).should('contain.text', 'Incomplete date');
         cy.get('@changeSpy').then((spy: any) => {
           expect(spy.getCall(0).args[0].detail.value).to.equal(null);

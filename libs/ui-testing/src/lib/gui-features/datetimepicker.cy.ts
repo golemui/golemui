@@ -1,5 +1,5 @@
 import { defineForm, identityTranslator } from '@golemui/core';
-import { type MountComponentFn, testDomId, withTestFormName } from '../utils';
+import { type FormHandle, type MountComponentFn, testDomId, withTestFormName } from '../utils';
 
 // Behavior tests for the gui-date-time-picker web component: a gui-date-time
 // input opening a gui-date-time-calendar popover. The popover closes only on
@@ -40,6 +40,7 @@ export const runDateTimePickerComponentTests = (baseMountFn: MountComponentFn) =
       props?: Record<string, any>;
       validator?: Record<string, any>;
       formSubmit?: (event: any) => void;
+      onFormReady?: (handle: FormHandle) => void;
       readonly?: boolean;
       disabled?: boolean;
     }) => {
@@ -68,6 +69,7 @@ export const runDateTimePickerComponentTests = (baseMountFn: MountComponentFn) =
           ],
         }),
         formSubmit: options?.formSubmit,
+        onFormReady: options?.onFormReady,
       });
     };
 
@@ -150,12 +152,16 @@ export const runDateTimePickerComponentTests = (baseMountFn: MountComponentFn) =
       });
     });
 
-    it('should fill the date segments and keep the value null after a day-only pick', () => {
+    it('should fill the date segments and keep the value null after a day-only pick, and not submit it', () => {
       const formSubmitHandler = cy.stub().as('formSubmitHandler');
+      let form: FormHandle | undefined;
       mountPicker({
         data: { myAppointment: null },
         props: officeProps,
         formSubmit: formSubmitHandler,
+        onFormReady: (handle) => {
+          form = handle;
+        },
       });
 
       cy.get(sel.day).click();
@@ -170,9 +176,12 @@ export const runDateTimePickerComponentTests = (baseMountFn: MountComponentFn) =
           cy.get(sel.month).should('have.value', isoDate.slice(5, 7));
           cy.get(sel.hour).should('have.value', '');
 
-          submitAndGetData('@formSubmitHandler').then((data) => {
-            expect(data).to.deep.equal({ myAppointment: null });
-          });
+          // The open panel covers the button.
+          cy.get('[data-cy="submitBtn_button"]').click({ force: true });
+          cy.get('[data-cy="testSubject_validator-error"]').should('contain.text', 'Incomplete');
+          cy.get('@formSubmitHandler')
+            .should('not.have.been.called')
+            .then(() => expect(form?.getData()).to.deep.equal({ myAppointment: null }));
         });
     });
 
