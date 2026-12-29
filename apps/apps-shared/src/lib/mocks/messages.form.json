@@ -178,9 +178,10 @@
       "label": "I accept the terms and conditions",
       "validator": {
         "type": "boolean",
+        "required": true,
         "const": true,
         "messages": {
-          "invalid": "You must check",
+          "required": "You must check",
           "const": "You must accept the terms and conditions to continue"
         }
       }

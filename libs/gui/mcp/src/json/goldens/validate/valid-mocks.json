@@ -6,7 +6,7 @@
       {
         "path": "/form/0/children/1/children/5/validator",
         "message": "Boolean validator has `required: true` but no `const` — this does NOT force the checkbox to be checked: `false` is a valid boolean and passes; `required` only rejects a missing value (`undefined`/`null`).",
-        "suggestion": "If this checkbox must be checked (e.g. terms acceptance), add `const: true` and set `messages.invalid` and `messages.const` to the same user-facing text. If a false value is genuinely acceptable, ignore this warning.",
+        "suggestion": "If this checkbox must be checked (e.g. terms acceptance), add `const: true` and set `messages.required` and `messages.const` to the same user-facing text. If a false value is genuinely acceptable, ignore this warning.",
         "keyword": "booleanValidator"
       }
     ],
@@ -34,7 +34,7 @@
       {
         "path": "/form/4/validator",
         "message": "Boolean validator has `required: true` but no `const` — this does NOT force the checkbox to be checked: `false` is a valid boolean and passes; `required` only rejects a missing value (`undefined`/`null`).",
-        "suggestion": "If this checkbox must be checked (e.g. terms acceptance), add `const: true` and set `messages.invalid` and `messages.const` to the same user-facing text. If a false value is genuinely acceptable, ignore this warning.",
+        "suggestion": "If this checkbox must be checked (e.g. terms acceptance), add `const: true` and set `messages.required` and `messages.const` to the same user-facing text. If a false value is genuinely acceptable, ignore this warning.",
         "keyword": "booleanValidator"
       }
     ],
@@ -105,14 +105,7 @@
   "messages.form.json": {
     "valid": true,
     "errors": [],
-    "warnings": [
-      {
-        "path": "/form/15/validator",
-        "message": "Boolean validator has `const` but no `required: true` — the pristine value passes: a never-touched checkbox holds `undefined`, and non-required validators skip validation entirely for `undefined`.",
-        "suggestion": "Add `required: true` so the untouched state fails too, and set `messages.invalid` and `messages.const` to the same user-facing text.",
-        "keyword": "booleanValidator"
-      }
-    ],
+    "warnings": [],
     "expressionWarnings": [],
     "interpolationWarnings": []
   },
@@ -193,8 +186,8 @@
     "warnings": [
       {
         "path": "/form/0/children/0/children/9/validator",
-        "message": "Boolean validator has `const` but no `required: true` — the pristine value passes: a never-touched checkbox holds `undefined`, and non-required validators skip validation entirely for `undefined`.",
-        "suggestion": "Add `required: true` so the untouched state fails too, and set `messages.invalid` and `messages.const` to the same user-facing text.",
+        "message": "Boolean validator has `const` but no `required: true` — the pristine value passes: a never-touched checkbox holds `undefined`, and non-required validators skip validation entirely for `undefined` and `null`.",
+        "suggestion": "Add `required: true` so the untouched state fails too, and set `messages.required` and `messages.const` to the same user-facing text.",
         "keyword": "booleanValidator"
       }
     ],

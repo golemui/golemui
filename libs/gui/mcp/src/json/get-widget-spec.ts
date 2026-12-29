@@ -130,7 +130,6 @@ const EXAMPLES: Record<string, Record<string, unknown>> = {
       exactLength: 6,
       messages: {
         required: 'Enter the code',
-        invalid: 'Enter the code',
         exactLength: 'Enter all 6 digits',
       },
     },
@@ -155,7 +154,7 @@ const EXAMPLES: Record<string, Record<string, unknown>> = {
     path: 'volume',
     label: 'Volume',
     props: { maximum: 100, step: 10, marks: true },
-    validator: { type: 'number', required: true, messages: { invalid: 'Pick a volume' } },
+    validator: { type: 'number', required: true, messages: { required: 'Pick a volume' } },
   },
   rangeSlider: {
     kind: 'input',
@@ -179,7 +178,7 @@ const EXAMPLES: Record<string, Record<string, unknown>> = {
       required: true,
       const: true,
       messages: {
-        invalid: 'You must accept the terms',
+        required: 'You must accept the terms',
         const: 'You must accept the terms',
       },
     },
@@ -308,7 +307,6 @@ const EXAMPLES: Record<string, Record<string, unknown>> = {
       required: true,
       maxItems: 2,
       messages: {
-        invalid: 'Pick a topping',
         required: 'Pick a topping',
         maxItems: 'Pick at most two',
       },
@@ -323,7 +321,7 @@ const EXAMPLES: Record<string, Record<string, unknown>> = {
       type: 'integer',
       required: true,
       maximum: 5,
-      messages: { invalid: 'Rate the service' },
+      messages: { required: 'Rate the service' },
     },
   },
   dateInput: {
@@ -649,7 +647,7 @@ const NOTES: Record<string, string[]> = {
   textinput: [
     '`path` is the dot-path into form data this field writes to.',
     '`validator.format` supports: `email`, `hostname`, `ipv4`, `ipv6`, `url`, `uuid`, `date`, `time`, `date-time`, `duration`.',
-    'Add custom `validator.messages` (per-rule map) on production forms — the library defaults are developer-facing. When `required: true`, ALWAYS also set `messages.invalid` with the same text as `messages.required`: an `undefined`/`null` value (pristine or cleared) fails the base type check and shows the `invalid` message, not the `required` one. Call `get_concept({ concept: "validation" })` for the full explanation.',
+    'Add custom `validator.messages` (per-rule map) on production forms — the library defaults are developer-facing. When `required: true`, set `messages.required`: it is the text of a field with no value (`undefined`, `null` or `""`, so pristine or cleared). Without it the field shows `messages.invalid`, and without both "This field is required". Call `get_concept({ concept: "validation" })` for the full explanation.',
     'Root props `label`, `disabled`, `readonly`, `validator`, and `size` accept state suffixes — e.g. `"label.<stateName>": "New label"` overrides the label only when that named state is active. The validators of two active states both check the value, but the validator of a child state (`a:b`) replaces the one of its parent state (`a`). Props inside `props` (e.g. `hint`, `placeholder`) also accept suffixes as `"hint.<stateName>"`. Call `get_concept({ concept: "states" })` for the full pattern.',
     '`props.icon` accepts a Google Material Icons ligature name (e.g. `"search"`, `"email"`, `"lock"`) to display a decorative icon inside the input field. ' +
       'Supports state suffix: `"icon.<stateName>": "check"` to swap the icon when a state is active. ' +
@@ -688,21 +686,21 @@ const NOTES: Record<string, string[]> = {
   ],
   checkboxGroup: [
     "Checkboxes to pick ANY number of options from `props.options` (the same shapes as `radiogroup`: values, `{ label, value }`, or objects with `labelField` / `valueField`). The value is an ARRAY of the checked values, kept in the options' order whatever order they are checked in. For one option use `radiogroup`; for a long list use `multiList` or `multiDropdown`; for a single yes/no use `checkbox`.",
-    'Validate with an array validator: `{ type: "array", required, minItems, maxItems }`. `required` means at least one checked. Message keys: `invalid`, `required`, `minItems`, `maxItems`; word the empty group with both `required` and `invalid` (an untouched group is undefined). `props.direction: "row"` lays it out in a row.',
+    'Validate with an array validator: `{ type: "array", required, minItems, maxItems }`. `required` means at least one checked. Message keys: `invalid`, `required`, `minItems`, `maxItems`; `required` is the text of an empty group and of an untouched one. `props.direction: "row"` lays it out in a row.',
   ],
   rating: [
     'A score in stars: an integer from 1 to the validator\'s `maximum`, which is also the number of stars (5 without one). There is no `max` prop: put `maximum` on an integer validator, `{ type: "integer", maximum: 10 }`. For a longer or finer scale, use `slider`.',
-    'It has NO value until a star is picked; the user can clear it (a click on the picked star, or Delete / Backspace), also when the validator is `required`: a cleared required rating shows its error, as an emptied text field does. Word the missing value with `messages.invalid`: an unset value fails the integer type check. A `defaultValue` must be a whole number from 1.',
+    'It has NO value until a star is picked; the user can clear it (a click on the picked star, or Delete / Backspace), also when the validator is `required`: a cleared required rating shows its error, as an emptied text field does. Word the missing value with `messages.required`. A `defaultValue` must be a whole number from 1.',
   ],
   otp: [
     'A one-time code (a verification code sent by SMS, email or an authenticator app): one box per digit. The value is a STRING of digits, so leading zeros survive (`"012345"`). For any other short text, use `textinput`.',
     'Digits only: anything else is dropped as it is typed or pasted, so `123-456` pastes as `"123456"`. The number of digits is the validator\'s `exactLength` (6 without one). `props.groups` splits the boxes visually, e.g. `[3, 3]`; the sizes must add up to that length, and the value never contains a separator.',
-    'Validate with a string validator: `{ type: "string", required: true, exactLength: 6 }`, and word the empty code with both `messages.required` and `messages.invalid` (an untouched code is undefined, which fails the string check first). `exactLength` sets the code\'s length AND makes a code with only some of its digits invalid: word that with `messages.exactLength` (localizable). There is no `length` prop, and no need for `minLength`, `maxLength` or `pattern`: the widget keeps digits only, at most `exactLength` of them.',
+    'Validate with a string validator: `{ type: "string", required: true, exactLength: 6 }`, and word the empty code with `messages.required`. `exactLength` sets the code\'s length AND makes a code with only some of its digits invalid: word that with `messages.exactLength` (localizable). There is no `length` prop, and no need for `minLength`, `maxLength` or `pattern`: the widget keeps digits only, at most `exactLength` of them.',
     'Its input has `autocomplete="one-time-code"`, so phones offer the code from an SMS, and password managers fill it.',
   ],
   slider: [
     'A number picked by dragging a thumb along a track, between `props.minimum` (default 0) and `props.maximum` (default 100) in `props.step` (default 1). For an exact number the user types, use `number`.',
-    'It has NO value until the user moves the thumb (the thumb rests at the minimum and the value shows "–"), so `required` works. Set `defaultValue` to start somewhere else. Validate with a number validator: `{ type: "number", required: true }`; set `messages.invalid` too, which is what an unset value shows.',
+    'It has NO value until the user moves the thumb (the thumb rests at the minimum and the value shows "–"), so `required` works. Set `defaultValue` to start somewhere else. Validate with a number validator: `{ type: "number", required: true }`; `messages.required` is the text of an unset value.',
     "`props.marks`: `true` draws a tick at every step (up to 101), or a list of values and `{ value, label }` objects draws ticks there, with the labels under the track (`label` is localizable). `props.format` takes `Intl.NumberFormat` options (`style`: `decimal` | `currency` | `percent` | `unit`, `currency`, `unit`, fraction digits) for the value and the marks, in the form's locale.",
     '`props.valuePlacement`: `"label"` (default) shows the value at the end of the label, `"bubble"` over the thumb while it is hovered, focused or dragged, `"both"`, or `"hidden"`. Screen readers read the formatted value in every case.',
   ],
@@ -815,8 +813,8 @@ const NOTES: Record<string, string[]> = {
     'For a button that opens a list of actions (e.g. a "⋮" row menu with Edit and Delete), use `menuButton` instead.',
   ],
   checkbox: [
-    'MANDATORY CHECKBOX (e.g. terms acceptance): `required: true` alone is a silent trap — it only rejects a MISSING value; an unchecked box holding `false` is a valid boolean and passes. `const: true` is what rejects `false` — but alone it lets the pristine `undefined` pass (non-required validators are optional). Use BOTH: `validator: { type: "boolean", required: true, const: true }`.',
-    'Set BOTH `messages.invalid` and `messages.const` to the same user-facing text: a never-touched box fails the type check (`invalid` message), a checked-then-unchecked box fails the `const` rule. Call `get_concept({ concept: "validation" })` for the full explanation.',
+    'MANDATORY CHECKBOX (e.g. terms acceptance): `required: true` alone is a silent trap — it only rejects a MISSING value; an unchecked box holding `false` is a valid boolean and passes. `const: true` is what rejects `false` — but alone it lets the pristine `undefined` and a loaded `null` pass (non-required validators are optional). Use BOTH: `validator: { type: "boolean", required: true, const: true }`.',
+    'Set BOTH `messages.required` and `messages.const` to the same user-facing text: a never-touched box has no value (`required` message), a checked-then-unchecked box fails the `const` rule. Call `get_concept({ concept: "validation" })` for the full explanation.',
   ],
   badge: [
     "A short label for a status or a count, inline with the content around it. `props.text` is required and localizable; `props.level` (`default`, `info`, `success`, `warning`, `error`, as an alert's) sets its color. The intent prop is `level`, never `variant`.",
