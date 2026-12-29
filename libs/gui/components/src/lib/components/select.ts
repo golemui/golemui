@@ -1,12 +1,11 @@
 import { html, nothing } from 'lit';
-import { repeat } from 'lit/directives/repeat.js';
 import { property } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
 import { GUIAriaController } from '../controllers/aria.controller.js';
 import { addErrors, addIcon, addLabel, type ControlTemplateData } from '../utils/templates.js';
-import { inferOptionValue, isOptionValueOf, updateOptions } from './one-of.js';
+import { createOptionMatcher, updateOptions } from './one-of.js';
 import type { Option, OptionInput, OptionValue } from '../types.js';
 import { GuiFormControl, type GuiValidity } from '../gui-form-control.js';
 import {
@@ -124,9 +123,10 @@ export class GuiSelect extends GuiFormControl {
     });
     templateData.options = this.normalizedOptions;
 
-    this.hasMatchingValue = this.normalizedOptions.length
-      ? this.normalizedOptions.some(({ value }) => isOptionValueOf(value, this.value))
-      : false;
+    const isValueOf = createOptionMatcher(this.normalizedOptions);
+    this.hasMatchingValue = this.normalizedOptions.some(({ value }) =>
+      isValueOf(value, this.value),
+    );
 
     const options = this.optionsLoading
       ? html`<span>Loading...</span>`
@@ -134,13 +134,11 @@ export class GuiSelect extends GuiFormControl {
           <option value="" disabled .selected=${live(!this.hasMatchingValue)}>
             ${message('selectAnOption', this.placeholder)}
           </option>
-          ${repeat(
-            this.normalizedOptions,
-            (opt: any) => opt?.value,
-            (opt: any) =>
+          ${this.normalizedOptions.map(
+            (opt) =>
               html`<option
-                value=${opt.value}
-                .selected=${live(this.hasMatchingValue && isOptionValueOf(opt.value, this.value))}
+                value=${String(opt.value)}
+                .selected=${live(isValueOf(opt.value, this.value))}
               >
                 ${opt.label}
               </option>`,
@@ -226,8 +224,10 @@ export class GuiSelect extends GuiFormControl {
     event.stopPropagation();
 
     if (!this.readOnly) {
-      const target = event.target as HTMLInputElement;
-      this.value = inferOptionValue(target.value, this.normalizedOptions);
+      const select = event.target as HTMLSelectElement;
+      // By position, because two options can have the same text as value. The placeholder is first.
+      // The options are drawn without `repeat`, which can change their order when a value repeats.
+      this.value = this.normalizedOptions[select.selectedIndex - 1]?.value;
       // A picked option is valid, and its gui-input already replaces the error for the host.
       this.reportedInvalidOption = false;
       dispatchValue(this, this.value);

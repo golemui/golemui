@@ -5,7 +5,7 @@ import { live } from 'lit/directives/live.js';
 import { safeDefine } from '@golemui/lit-utils';
 import { GUIAriaController } from '../controllers/aria.controller.js';
 import { addErrors, addLabel, type ControlTemplateData, showsErrors } from '../utils/templates.js';
-import { inferOptionValue, isOptionValueOf, updateOptions } from './one-of.js';
+import { createOptionMatcher, updateOptions } from './one-of.js';
 import type { Option, OptionInput, OptionValue } from '../types.js';
 import { GuiFormControl } from '../gui-form-control.js';
 import { dispatchBlur, dispatchValue, valueEvents } from '../utils/events.js';
@@ -111,9 +111,8 @@ export class GuiRadiogroup extends GuiFormControl {
     });
     templateData.options = this.normalizedOptions;
     const selection = this.value;
-    this.hasMatchingValue = this.normalizedOptions.length
-      ? this.normalizedOptions.some(({ value }) => isOptionValueOf(value, selection))
-      : false;
+    const isValueOf = createOptionMatcher(this.normalizedOptions);
+    this.hasMatchingValue = this.normalizedOptions.some(({ value }) => isValueOf(value, selection));
 
     const options = this.optionsLoading
       ? html`<span>Loading...</span>`
@@ -122,7 +121,7 @@ export class GuiRadiogroup extends GuiFormControl {
             this.normalizedOptions,
             (opt: any) => opt?.value,
             (opt: any, index) => {
-              const isChecked = this.hasMatchingValue && isOptionValueOf(opt.value, selection);
+              const isChecked = isValueOf(opt.value, selection);
               const isFirstUnchecked = !this.hasMatchingValue && index === 0;
               const focusable = isChecked || isFirstUnchecked;
               // The radios share a name to form one group, and point at a form that does not
@@ -135,12 +134,12 @@ export class GuiRadiogroup extends GuiFormControl {
                   data-cy=${`${this.uid}_radiogroup_${index}`}
                   name=${this.domId}
                   form=${`${this.domId}_none`}
-                  value=${opt.value}
+                  value=${String(opt.value)}
                   .checked=${live(isChecked)}
                   ?disabled=${templateData.disabled}
                   @click=${this.onClick}
                   @keydown=${this.onKeydown}
-                  @change=${this.valueChanged}
+                  @change=${(event: Event) => this.valueChanged(event, index)}
                 />
                 ${opt.label}
               </label>`;
@@ -177,13 +176,17 @@ export class GuiRadiogroup extends GuiFormControl {
     return `gui-widget${this.direction === 'row' ? ' gui-widget--horizontal' : ''}`;
   }
 
-  /** @internal */
-  valueChanged(event: Event) {
+  /**
+   * The user picked the option at `index`. The text of the radio does not say which option it is,
+   * because two options can have the same text as value.
+   *
+   * @internal
+   */
+  valueChanged(event: Event, index: number) {
     event.stopPropagation();
 
     if (!this.readOnly) {
-      const target = event.target as HTMLInputElement;
-      this.value = inferOptionValue(target.value, this.normalizedOptions);
+      this.value = this.normalizedOptions[index]?.value;
       dispatchValue(this, this.value);
     }
   }

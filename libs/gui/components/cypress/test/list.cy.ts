@@ -285,6 +285,36 @@ describe('gui-list', () => {
       activeItem(1);
     });
 
+    it('selects only the text "1" of a number 1 and a text "1"', () => {
+      const selectedItems = (list: GuiList) =>
+        list.visibleItems.filter((item) => item.selected).map((item) => item.value);
+      cy.mount(html`<gui-list label="Code" .value=${'1'} .items=${[1, '1']}></gui-list>`);
+
+      element().should(([list]) => expect(selectedItems(list)).to.deep.equal(['1']));
+    });
+
+    for (const value of [null, 0, false]) {
+      it(`starts from the selected item with the value ${value} when it takes focus`, () => {
+        const items = [
+          { label: 'Ann', value: 'ann' },
+          { label: 'Other', value },
+        ];
+        cy.mount(
+          html`<gui-list
+            uid="colors"
+            label="Owner"
+            value-field="value"
+            .value=${value}
+            .items=${items}
+          ></gui-list>`,
+        );
+
+        element().focus();
+
+        activeItem(1);
+      });
+    }
+
     it('scrolls to the selected item when the keyboard focuses it', () => {
       const items = Array.from({ length: 20 }, (_, i) => `item-${i}`);
       cy.mount(

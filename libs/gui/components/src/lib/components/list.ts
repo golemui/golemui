@@ -4,7 +4,7 @@ import { cspStyleMap } from '@golemui/lit-utils';
 import { safeDefine } from '@golemui/lit-utils';
 import { gridKeyStep, listPageSize, nextEnabledIndex, pageStepIndex } from '../utils/grid-nav.js';
 import { updateListItems } from './list-items.js';
-import { isOptionValueOf } from './one-of.js';
+import { createOptionMatcher } from './one-of.js';
 import type { GuiVisibleItem, ListItem, ListItemInput, OptionValue } from '../types.js';
 import { GuiFormControl } from '../gui-form-control.js';
 import { dispatch, dispatchBlur, dispatchValue, fires, valueEvents } from '../utils/events.js';
@@ -70,6 +70,8 @@ export class GuiList extends GuiFormControl {
   @state() private _scrollTop = 0;
   @state() private _viewportHeight = 0;
   @state() private _focusedIndex = -1;
+
+  private isValueOf = createOptionMatcher([]);
 
   @query('.gui-list__scroll-viewport') private viewportElement!: HTMLElement;
 
@@ -215,11 +217,11 @@ export class GuiList extends GuiFormControl {
   }
 
   protected hasSelection(): boolean {
-    return !!this.value;
+    return this.findSelectedIndex() >= 0;
   }
 
   protected isSelected(value: OptionValue): boolean {
-    return isOptionValueOf(value, this.value);
+    return this.isValueOf(value, this.value);
   }
 
   /** Index of the (first) selected item, or -1 when nothing is selected */
@@ -374,6 +376,7 @@ export class GuiList extends GuiFormControl {
 
   private updateItems() {
     this._items = updateListItems(this.items, { valueField: this.valueField });
+    this.isValueOf = createOptionMatcher(this._items);
 
     dispatch(this, 'gui-update-items', this._items);
   }

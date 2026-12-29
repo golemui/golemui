@@ -180,6 +180,79 @@ describe('gui-checkbox-group', () => {
       valuesOf([2]);
     });
 
+    it('holds null for the option with the value null, and unchecks it again', () => {
+      cy.mount(
+        html`<gui-checkbox-group
+          label="Owners"
+          .options=${[
+            { label: 'Nobody', value: null },
+            { label: 'Ann', value: 'ann' },
+          ]}
+        ></gui-checkbox-group>`,
+      );
+
+      box(1).check();
+      valuesOf(['ann']);
+      box(0).check();
+      valuesOf([null, 'ann']);
+      box(0).uncheck();
+      valuesOf(['ann']);
+    });
+
+    it('checks and unchecks the number 1 and the text "1" on their own', () => {
+      cy.mount(
+        html`<gui-checkbox-group
+          label="Codes"
+          .options=${[
+            { label: 'Text', value: '1' },
+            { label: 'Number', value: 1 },
+          ]}
+        ></gui-checkbox-group>`,
+      );
+
+      box(0).check();
+      valuesOf(['1']);
+      box(1).should('not.be.checked').check();
+      valuesOf(['1', 1]);
+      box(0).uncheck();
+      valuesOf([1]);
+    });
+
+    it('checks and unchecks two options with the same value together', () => {
+      cy.mount(
+        html`<gui-checkbox-group
+          label="Sizes"
+          .options=${[
+            { label: 'Small', value: 's' },
+            { label: 'Little', value: 's' },
+          ]}
+        ></gui-checkbox-group>`,
+      );
+
+      box(0).check();
+      box(1).should('be.checked');
+      box(0).uncheck();
+      box(1).should('not.be.checked');
+      valuesOf([]);
+    });
+
+    it('gives the value of the option on the screen after the host changed its own array', () => {
+      const options = [
+        { label: 'Ann', value: 'ann' },
+        { label: 'Bob', value: 'bob' },
+      ];
+      cy.mount(html`<gui-checkbox-group label="Owners" .options=${options}></gui-checkbox-group>`);
+
+      box(0)
+        .should('exist')
+        .then(() => {
+          // The same array, so the element does not draw again.
+          options.unshift({ label: 'Eve', value: 'eve' });
+        });
+      box(0).check();
+      valuesOf(['ann']);
+    });
+
     it('fires gui-blur when focus leaves the group, not when it moves inside it', () => {
       const onBlur = cy.spy().as('blur');
       cy.mount(html`<div @gui-blur=${onBlur}>${pizza()}<button>After</button></div>`);
