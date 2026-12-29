@@ -95,6 +95,8 @@ export * from './lib/gui-features/datetimepicker.cy';
 export * from './lib/gui-features/timepicker.cy';
 export * from './lib/gui-features/validators.cy';
 export * from './lib/gui-features/cleared-input-error.cy';
+export { runOptionValuesTests } from './lib/gui-features/option-values.cy';
+export { runRangeInputBlurTests } from './lib/gui-features/range-input-blur.cy';
 
 // Utils
 export * from './lib/mocks/upload-service.mock';

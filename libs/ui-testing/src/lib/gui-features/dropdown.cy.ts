@@ -1,5 +1,12 @@
 import { defineForm, type FormEvent } from '@golemui/core';
-import { eventsNamed, type MountComponentFn, testDomId, withTestFormName } from '../utils';
+import {
+  afterTwoFrames,
+  eventsNamed,
+  type FormHandle,
+  type MountComponentFn,
+  testDomId,
+  withTestFormName,
+} from '../utils';
 
 export const runDropdownComponentTests = (baseMountFn: MountComponentFn) => {
   const mountFn = withTestFormName(baseMountFn);
@@ -179,6 +186,35 @@ export const runDropdownComponentTests = (baseMountFn: MountComponentFn) => {
       });
 
       cy.get('[data-cy="testSubject_textinput"]').should('have.value', 'France');
+    });
+
+    it('should show the label of an item that loads after the value', () => {
+      let handle!: FormHandle;
+      mountFn({
+        formDef: defineForm({
+          form: [
+            {
+              uid: 'testSubject',
+              kind: 'input',
+              type: 'dropdown',
+              path: 'country',
+              props: { items: '{{ $meta.countries }}', inputDebounce: 0 },
+            } as never,
+          ],
+        }),
+        meta: { countries: [] },
+        onFormReady: (formHandle) => {
+          handle = formHandle;
+        },
+      });
+      const field = () => cy.get('[data-cy="testSubject_textinput"]');
+      field().should('have.value', '');
+
+      cy.then(() => handle.setData({ country: 'fr' }));
+      cy.then(afterTwoFrames);
+      cy.then(() => handle.setMeta({ countries: [{ label: 'France', value: 'fr' }] }));
+
+      field().should('have.value', 'France');
     });
 
     it('should submit the form when the user presses Enter in the field', () => {
