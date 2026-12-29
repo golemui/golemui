@@ -2,6 +2,7 @@ import {
   Component,
   inject,
   Injector,
+  type OnInit,
   PLATFORM_ID,
   runInInjectionContext,
   signal,
@@ -335,6 +336,36 @@ describe('InputWidgetAdapter', () => {
     translator.setLang('es');
 
     expect(adapter.templateData().lang).toBe('es');
+  });
+
+  it('keeps an error that the widget reports directly after its start', async () => {
+    @Component({ standalone: true, template: '', providers: [InputWidgetAdapter] })
+    class InputWithEarlyErrorComponent implements WithWidget, OnInit {
+      widget!: InputWidget<string>;
+      adapter = inject<InputWidgetAdapter<string, Record<string, never>>>(InputWidgetAdapter);
+
+      ngOnInit() {
+        this.adapter.init(this.widget);
+        this.adapter.injectValidationIssues(['The date is not complete']);
+        started.push(this.adapter);
+      }
+    }
+    const started: InputWidgetAdapter<string, Record<string, never>>[] = [];
+
+    const widgetLoaders = {
+      ...stubWidgetLoaders,
+      early: async () => InputWithEarlyErrorComponent,
+    };
+    await preloadFormWidgets({ widgetLoaders });
+
+    mountForm({
+      formDef: rootLayout([{ ...firstNameInput, type: 'early' }]),
+      widgetLoaders,
+      data: {},
+    });
+
+    expect(started).toHaveLength(1);
+    expect(started[0].templateData().errors).toEqual(['The date is not complete']);
   });
 });
 

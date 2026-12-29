@@ -3,6 +3,7 @@ import { forEachInstance } from '../instances/widget-instance.js';
 import { type $Errors, type DotPath, type ValidationStatus } from '../shared.js';
 import { type State } from '../store/model.js';
 import { cloneObject, isPlainObject, unset } from './object.js';
+import { isReportedByWidget } from './reported-by-widget.js';
 
 /**
  * The validation variables reactive expressions can read.
@@ -57,15 +58,6 @@ export function calculateValidationVariables(
     });
   }
   return { $formIsInvalid, $errors };
-}
-
-/**
- * @param state - The form state.
- * @param path - The path of an input.
- * @returns True when the injected issue of the path is one that a widget reported itself.
- */
-export function isReportedByWidget(state: State, path: DotPath): boolean {
-  return Object.prototype.hasOwnProperty.call(state.widgetReportedIssuePaths, path);
 }
 
 function hasMessages(statuses: Record<DotPath, ValidationStatus>): boolean {

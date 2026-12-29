@@ -5,7 +5,7 @@ import {
   type WidgetExtraProps,
   widgetViewModel$,
 } from '@golemui/core';
-import { toDomId } from '@golemui/core/internals';
+import { endErrorOfLostText, toDomId } from '@golemui/core/internals';
 import { onMounted, onScopeDispose, ref, type Ref } from 'vue';
 import { endWithServerRender } from '../end-with-server-render.js';
 import { useVueFormContext } from '../provideFormContext.js';
@@ -97,7 +97,12 @@ export function useInputWidget<
     });
   endWithServerRender(formContext, viewModelSub);
 
-  onMounted(() => formContext.emitEvent('load', latestWidget()));
+  // The widget and its children can report an error of their own before `onMounted`.
+  const issuesAtStart = formContext.store.getState().injectedValidations[widget.path];
+  onMounted(() => {
+    endErrorOfLostText(formContext.store, latestWidget().path, issuesAtStart);
+    formContext.emitEvent('load', latestWidget());
+  });
 
   // Vue keeps DOM listeners bound until the node is removed, so a blur during unmount can fire
   // after this scope was disposed. A late SET_WIDGET_DATA would re-create a removed row's data

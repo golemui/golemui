@@ -5,7 +5,7 @@ import {
   type Validator,
   type WidgetExtraProps,
 } from '@golemui/core';
-import { resolveItemRenderer } from '@golemui/core/internals';
+import { endErrorOfLostText, resolveItemRenderer } from '@golemui/core/internals';
 import { createContext } from '@lit/context';
 import { type LitItemRenderer } from '../components/item-renderers/item-renderer.js';
 import { BaseWidgetAdapter } from './base-widget.adapter.js';
@@ -31,6 +31,15 @@ export class InputWidgetAdapter<
   init(widget: InputWidget<T>) {
     this.setWidget(widget);
 
+    // A server render must not run consumer event handlers. The guard checks the document
+    // global, not lit's isServer: the jsdom specs load the node build, where isServer is true.
+    const isNewWidget = typeof document !== 'undefined' && this.shouldEmitLoad();
+    if (isNewWidget) {
+      // Before the first data, because the widget can report an error of its own for them.
+      const { store } = this.context;
+      endErrorOfLostText(store, widget.path, store.getState().injectedValidations[widget.path]);
+    }
+
     this.templateDataUpdater((viewModel) => ({
       value: viewModel.value,
       errors: viewModel.errors,
@@ -39,9 +48,7 @@ export class InputWidgetAdapter<
       ...(viewModel.widget !== undefined ? { rows: viewModel.rows } : {}),
     }));
 
-    // A server render must not run consumer event handlers. The guard checks the document
-    // global, not lit's isServer: the jsdom specs load the node build, where isServer is true.
-    if (typeof document !== 'undefined' && this.shouldEmitLoad()) {
+    if (isNewWidget) {
       this.context.emitEvent('load', this.widget);
     }
   }

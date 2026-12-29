@@ -28,12 +28,12 @@ import {
   calculateValidationVariables,
   hasSameMessages,
   inputPath,
-  isReportedByWidget,
   isSameErrors,
   visibleInputPaths,
 } from '../utils/form.js';
 import { isDevMode } from '../utils/dev-mode.js';
 import { readMetaScopeRoots } from '../utils/meta-scope-roots.js';
+import { isReportedByWidget } from '../utils/reported-by-widget.js';
 import { isInputWidget } from '../form-widget.js';
 import {
   type Action,
