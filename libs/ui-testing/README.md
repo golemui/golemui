@@ -27,6 +27,19 @@ runPageBodyTests(appTestHost);
 
 `AppTestHost` describes the mount of a running app.
 
+| Suite of `app-features`   | What it tests                                                             |
+| ------------------------- | ------------------------------------------------------------------------- |
+| `runPageBodyTests`        | One page body: its form, its widgets, and the life of the component       |
+| `runPageErrorTests`       | The error of a page and of a widget                                       |
+| `runSeveralRuntimesTests` | Two components in one web page, and another runtime in the same component |
+| `runSourcesTests`         | The data of the sources, a save, and the errors of a save                 |
+| `runRoutesTests`          | The navigation, the links, the title and the focus after a navigation     |
+| `runDialogsTests`         | The dialogs of an app and the question about unsaved changes              |
+| `runMessagesTests`        | The messages for the user                                                 |
+| `runAgentChangesTests`    | The changes of an agent: the focus, the widgets and the announcement      |
+
+`customers-app.ts` has the app document of the last five suites and its server.
+
 Each title in `src/lib/app-features/` starts with the id of its check, such as `[equal-maps]`. A new check
 needs an entry in `check-ids.ts`, and `check-ids.spec.ts` compares this list with the titles.
 

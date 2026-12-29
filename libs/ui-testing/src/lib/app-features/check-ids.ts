@@ -1,62 +1,69 @@
 /** A suite of this folder, by the name of its file with no `.cy.ts`. */
-export type SuiteName = 'page-body' | 'page-errors' | 'several-runtimes';
+export type SuiteName =
+  | 'agent-changes'
+  | 'dialogs'
+  | 'messages'
+  | 'page-body'
+  | 'page-errors'
+  | 'routes'
+  | 'several-runtimes'
+  | 'sources';
 
 /**
  * One check of the component that shows a running app. The title of its test starts with the id in
- * square brackets, for example `[equal-maps] keeps the focus`.
- *
- * - `run`: each suite of `suites` has one test for it.
- * - `waits`: no suite has a test for it yet.
+ * square brackets, for example `[equal-maps] keeps the focus`. Each suite of `suites` has a test
+ * for it.
  */
-export type SharedCheck =
-  | { readonly id: string; readonly state: 'run'; readonly suites: readonly SuiteName[] }
-  | { readonly id: string; readonly state: 'waits' };
+export type SharedCheck = { readonly id: string; readonly suites: readonly SuiteName[] };
 
-const runs = (id: string, ...suites: SuiteName[]): SharedCheck => ({ id, state: 'run', suites });
-const waits = (id: string): SharedCheck => ({ id, state: 'waits' });
+const runs = (id: string, ...suites: SuiteName[]): SharedCheck => ({ id, suites });
 
 /**
- * All checks that the component of each framework must pass. The list also has the checks with no
- * test, so that nobody forgets them: `check-ids.spec.ts` compares it with the titles of the suites.
+ * All checks that the component of each framework must pass. `check-ids.spec.ts` compares the list
+ * with the titles of the suites.
  *
- * The suites show one page body. The checks that wait need a complete app: its dialogs, its data
- * sources, its handlers, its routes, or the changes that an agent makes in it.
+ * A check has a test in two suites when a page body and a complete app need a test of their own.
  */
 export const SHARED_CHECKS: readonly SharedCheck[] = [
-  runs('live-store', 'page-body'),
-  waits('rows-are-array'),
-  waits('loading-and-rows-together'),
-  waits('typing-keeps-table'),
-  waits('source-status-agrees'),
-  waits('save-errors'),
-  waits('navigation'),
-  waits('row-click-keyboard'),
-  waits('event-source'),
+  runs('live-store', 'page-body', 'dialogs'),
+  runs('rows-are-array', 'sources'),
+  runs('loading-and-rows-together', 'sources'),
+  runs('typing-keeps-table', 'sources'),
+  runs('source-status-agrees', 'sources'),
+  runs('save-errors', 'sources'),
+  runs('navigation', 'routes'),
+  runs('row-click-keyboard', 'routes'),
+  runs('event-source', 'sources'),
   runs('hidden-input', 'page-body'),
-  waits('dialog-open'),
-  waits('dialog-escape'),
-  waits('dialog-confirm'),
-  waits('leave-dialog'),
-  waits('dialog-result'),
-  waits('operation-keeps-focus'),
-  runs('new-component', 'page-body'),
-  runs('widget-error', 'page-errors'),
+  runs('dialog-open', 'dialogs'),
+  runs('dialog-escape', 'dialogs'),
+  runs('dialog-confirm', 'dialogs'),
+  runs('leave-dialog', 'dialogs'),
+  runs('dialog-result', 'dialogs'),
+  runs('operation-keeps-focus', 'agent-changes'),
+  runs('new-component', 'page-body', 'sources'),
+  runs('widget-error', 'page-errors', 'dialogs'),
   runs('load-fails', 'page-errors'),
   runs('load-recovers', 'page-errors'),
-  waits('row-click'),
+  runs('row-click', 'routes'),
   runs('card-links-image', 'page-body'),
-  waits('link-click'),
-  waits('operation-changes-widgets'),
-  runs('sibling-forms', 'several-runtimes'),
+  runs('link-click', 'routes'),
+  runs('operation-changes-widgets', 'agent-changes'),
+  runs('sibling-forms', 'several-runtimes', 'dialogs'),
   runs('submit-validates', 'page-body'),
-  waits('navigation-focus'),
-  waits('focus-stays'),
-  waits('dialog-close'),
-  waits('dialog-opener-gone'),
-  waits('dialog-replaced'),
-  waits('dialog-redrawn'),
-  waits('page-without-heading'),
-  waits('document-title'),
+  runs('navigation-focus', 'routes'),
+  runs('focus-stays', 'routes'),
+  runs('heading-late', 'routes'),
+  runs('heading-redrawn', 'routes'),
+  runs('dialog-first-focus', 'dialogs'),
+  runs('dialog-hidden-app', 'dialogs'),
+  runs('dialog-error-close', 'dialogs'),
+  runs('dialog-close', 'dialogs'),
+  runs('dialog-opener-gone', 'dialogs'),
+  runs('dialog-replaced', 'dialogs'),
+  runs('dialog-redrawn', 'dialogs'),
+  runs('page-without-heading', 'routes'),
+  runs('document-title', 'routes'),
   runs('two-runtimes', 'several-runtimes'),
   runs('runtime-replaced', 'several-runtimes'),
   runs('move-in-document', 'page-body'),
@@ -69,4 +76,10 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
   runs('slow-widget', 'page-body'),
   // The texts of a page and the texts of an error stand in different suites.
   runs('html-as-text', 'page-body', 'page-errors'),
+  runs('focus-after-error', 'page-errors'),
+  runs('rejected-text', 'page-body'),
+  runs('messages', 'messages'),
+  runs('link-base-path', 'routes'),
+  runs('two-apps-focus', 'routes'),
+  runs('change-announcement', 'agent-changes'),
 ];

@@ -157,6 +157,47 @@ export const runPageBodyTests = (host: AppTestHost): void => {
       cy.then(() => expect(calls).to.deep.equal(['start page', 'stop page', 'start page']));
     });
 
+    it('[rejected-text] ends the error of half a date in a new component, and keeps the error of a date that the page has', () => {
+      const onSubmit = cy.stub().as('onSubmit');
+      const dateOf = (path: string, props: Record<string, unknown> = {}): WidgetJson => ({
+        uid: path,
+        kind: 'input',
+        type: 'dateInput',
+        path,
+        label: path,
+        props,
+      });
+      const runtime = page.runtime(
+        [nameInput, dateOf('start'), dateOf('end', { maxDate: '2020-12-31' }), saveButton],
+        { data: { name: 'Ada' }, onSubmit },
+      );
+      const dateParts = (uid: string) => cy.get(`#${PAGE_NAME}-${uid} input`);
+
+      page.mount({ runtime }).then((app) => {
+        dateParts('start').first().type('5');
+        field('name').focus();
+        errorsOf('start').should('exist');
+        cy.then(() => app.unmount());
+      });
+      page.mount({ runtime }).then((app) => {
+        dateParts('start').first().should('have.value', '');
+        errorsOf('start').should('not.exist');
+        save().click();
+        cy.get('@onSubmit').should('have.been.calledOnce');
+
+        dateParts('end').eq(0).type('01');
+        dateParts('end').eq(1).type('01');
+        dateParts('end').eq(2).type('2021');
+        errorsOf('end').should('exist');
+        cy.then(() => app.unmount());
+      });
+      page.mount({ runtime });
+      dateParts('end').eq(2).should('have.value', '2021');
+      errorsOf('end').should('exist');
+      save().click();
+      cy.then(afterTwoFrames).then(() => expect(onSubmit).to.have.been.calledOnce);
+    });
+
     it('[card-links-image] shows a card with its children, the address of each link and the picture', () => {
       const runtime = page.runtime(
         [
