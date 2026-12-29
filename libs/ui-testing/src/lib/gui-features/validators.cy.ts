@@ -44,9 +44,7 @@ export const runValidatorsComponentTests = (mountFn: MountComponentFn) => {
         cy.get('[data-cy="requiredString_textinput"]').should('exist');
         cy.get('[data-cy="testButton_button"]').click();
         cy.get('[data-cy="requiredString_validator-errors"]').should('exist');
-        cy.get('[data-cy="requiredString_validator-error"]').contains(
-          'Invalid input: expected string, received undefined',
-        );
+        cy.get('[data-cy="requiredString_validator-error"]').contains('This field is required');
       });
 
       it('should display an error validating required strings', () => {
@@ -306,9 +304,7 @@ export const runValidatorsComponentTests = (mountFn: MountComponentFn) => {
         cy.get('[data-cy="requiredNumber_number"]').should('exist');
         cy.get('[data-cy="testButton_button"]').click();
         cy.get('[data-cy="requiredNumber_validator-errors"]').should('exist');
-        cy.get('[data-cy="requiredNumber_validator-error"]').contains(
-          'Invalid input: expected number, received undefined',
-        );
+        cy.get('[data-cy="requiredNumber_validator-error"]').contains('This field is required');
       });
 
       it('should display an error validating required numbers', () => {
@@ -334,9 +330,7 @@ export const runValidatorsComponentTests = (mountFn: MountComponentFn) => {
         });
         cy.get('[data-cy="requiredNumber_number"]').type('1{backspace}');
         cy.get('[data-cy="requiredNumber_validator-errors"]').should('exist');
-        cy.get('[data-cy="requiredNumber_validator-error"]').contains(
-          'Invalid input: expected number, received undefined',
-        );
+        cy.get('[data-cy="requiredNumber_validator-error"]').contains('This field is required');
 
         cy.get('[data-cy="requiredNumber_number"]').type('1');
         cy.get('[data-cy="requiredNumber_validator-errors"]').should('not.exist');
@@ -573,9 +567,7 @@ export const runValidatorsComponentTests = (mountFn: MountComponentFn) => {
         cy.get('.gui-repeater__add-btn').should('exist');
         cy.get('[data-cy="testButton_button"]').click();
         cy.get('[data-cy="requiredArray_validator-errors"]').should('exist');
-        cy.get('[data-cy="requiredArray_validator-error"]').contains(
-          'Invalid input: expected array, received undefined',
-        );
+        cy.get('[data-cy="requiredArray_validator-error"]').contains('This field is required');
 
         cy.get('.gui-repeater__add-btn').click();
         cy.get('[data-cy="requiredArray_validator-errors"]').should('not.exist');
@@ -937,6 +929,275 @@ export const runValidatorsComponentTests = (mountFn: MountComponentFn) => {
         cy.get('[data-cy="pattern_validator-error"]').contains(
           'Invalid string: must match pattern /CD/',
         );
+      });
+    });
+
+    context('Inputs with no value', () => {
+      const saveButton = {
+        uid: 'save',
+        kind: 'action',
+        type: 'button',
+        label: 'Save',
+        actionType: 'submit',
+      } as const;
+
+      it('should submit null for an optional date that the user empties', () => {
+        const formSubmit = cy.stub().as('formSubmit');
+        mountFn({
+          data: { company: 'Acme' },
+          formDef: defineForm({
+            form: [
+              {
+                uid: 'contractEnd',
+                kind: 'input',
+                type: 'dateInput',
+                path: 'contractEnd',
+                validator: { type: 'string', format: 'date' },
+              },
+              saveButton,
+            ],
+          }),
+          formSubmit,
+        });
+        const part = (type: string) => cy.get(`gui-date input[data-type="${type}"]`);
+
+        part('month').type('03');
+        part('day').type('31');
+        part('year').type('2026');
+        cy.get('[data-cy="save_button"]').click();
+        cy.get('@formSubmit')
+          .its('lastCall.args.0.data')
+          .should('deep.equal', { company: 'Acme', contractEnd: '2026-03-31' });
+
+        part('month').type('{selectAll}{backspace}');
+        part('day').type('{selectAll}{backspace}');
+        part('year').type('{selectAll}{backspace}');
+        cy.get('[data-cy="save_button"]').click();
+        cy.get('@formSubmit').should('have.been.calledTwice');
+        cy.get('@formSubmit')
+          .its('lastCall.args.0.data')
+          .should('deep.equal', { company: 'Acme', contractEnd: null });
+        cy.get('[data-cy="contractEnd_validator-errors"]').should('not.exist');
+      });
+
+      it('should submit a saved record whose optional values are null', () => {
+        const record = {
+          company: null,
+          employees: null,
+          newsletter: null,
+          contractEnd: null,
+          labels: null,
+        };
+        const formSubmit = cy.stub().as('formSubmit');
+        mountFn({
+          data: record,
+          formDef: defineForm({
+            form: [
+              {
+                uid: 'company',
+                kind: 'input',
+                type: 'textinput',
+                path: 'company',
+                validator: { type: 'string', minLength: 3 },
+              },
+              {
+                uid: 'employees',
+                kind: 'input',
+                type: 'number',
+                path: 'employees',
+                validator: { type: 'integer', minimum: 1 },
+              },
+              {
+                uid: 'newsletter',
+                kind: 'input',
+                type: 'checkbox',
+                path: 'newsletter',
+                validator: { type: 'boolean' },
+              },
+              {
+                uid: 'contractEnd',
+                kind: 'input',
+                type: 'dateInput',
+                path: 'contractEnd',
+                validator: { type: 'string', format: 'date' },
+              },
+              {
+                uid: 'labels',
+                kind: 'input',
+                type: 'tags',
+                path: 'labels',
+                validator: { type: 'array', minItems: 1 },
+              },
+              saveButton,
+            ],
+          }),
+          formSubmit,
+        });
+
+        cy.get('gui-date input').should('have.length', 3);
+        cy.get('[data-cy="save_button"]').click();
+        cy.get('@formSubmit').should('have.been.calledOnce');
+        cy.get('@formSubmit').its('lastCall.args.0.data').should('deep.equal', record);
+        cy.get('[data-cy$="_validator-errors"]').should('not.exist');
+      });
+
+      // The other parts are still on the screen, so a submit of null would lose the saved value.
+      const time = '10:30:00';
+      const dateAndTime = `2026-03-31T${time}`;
+      const inputsWithParts = [
+        { type: 'dateInput', field: 'gui-date', value: '2026-03-31', emptied: 'day' },
+        { type: 'datePicker', field: 'gui-date', value: '2026-03-31', emptied: 'day' },
+        { type: 'timeInput', field: 'gui-time', value: time, emptied: 'hour' },
+        { type: 'timePicker', field: 'gui-time', value: time, emptied: 'hour' },
+        { type: 'dateTimeInput', field: 'gui-date-time', value: dateAndTime, emptied: 'day' },
+        { type: 'dateTimePicker', field: 'gui-date-time', value: dateAndTime, emptied: 'day' },
+        { type: 'dateTimeCalendar', field: 'gui-time', value: dateAndTime, emptied: 'hour' },
+      ] as const;
+      const propsOf = (type: string) =>
+        type.startsWith('time') || type === 'dateTimeCalendar' ? { allowCustomTime: true } : {};
+
+      for (const { type, field, value, emptied } of inputsWithParts) {
+        it(`should not submit an optional ${type} with one emptied part`, () => {
+          // High enough for the open panel of a picker below the input.
+          cy.viewport(1000, 1000);
+          const formSubmit = cy.stub().as('formSubmit');
+          mountFn({
+            data: { due: value },
+            formDef: defineForm({
+              form: [
+                saveButton,
+                {
+                  uid: 'due',
+                  kind: 'input',
+                  type,
+                  path: 'due',
+                  validator: { type: 'string' },
+                  props: propsOf(type),
+                } as never,
+              ],
+            }),
+            formSubmit,
+          });
+          const part = (name: string) => cy.get(`${field} input[data-type="${name}"]`).first();
+          const otherPart = emptied === 'day' ? 'year' : 'minute';
+          const incompleteError = () =>
+            cy.get('[data-cy="due_validator-error"]').should('contain.text', 'Incomplete');
+
+          part(emptied).type('{selectAll}{backspace}');
+          part(otherPart).focus();
+          part(otherPart).type('{enter}');
+          incompleteError();
+          cy.get('@formSubmit').should('not.have.been.called');
+
+          const submits = {
+            'a click': () => cy.get('[data-cy="save_button"]').click(),
+            'Enter in the emptied part': () => part(emptied).type('{enter}'),
+            // A tap on a phone can leave the focus in the part.
+            'a submit that does not move the focus': () =>
+              cy.get('[data-cy="save_button"]').then(([button]) => button.click()),
+          };
+          for (const [name, submit] of Object.entries(submits)) {
+            cy.log(name);
+            part(emptied).type('11');
+            cy.get('[data-cy="due_validator-errors"]').should('not.exist');
+            part(emptied).type('{selectAll}{backspace}');
+            submit();
+            incompleteError();
+            cy.get('@formSubmit').should('not.have.been.called');
+          }
+
+          part(emptied).type('11');
+          cy.get('[data-cy="save_button"]').click();
+          cy.get('@formSubmit').should('have.been.calledOnce');
+          cy.get('@formSubmit').its('lastCall.args.0.data.due').should('contain', '11');
+
+          // One digit does not fill the part, so the input has not taken it when the submit comes.
+          part(emptied).type('{selectAll}7');
+          submits['a submit that does not move the focus']();
+          cy.get('@formSubmit').should('have.been.calledTwice');
+          cy.get('@formSubmit').its('lastCall.args.0.data.due').should('contain', '07');
+        });
+
+        it(`should not submit an optional ${type} with one emptied part at a change`, () => {
+          // The open panel of a picker must not cover the button.
+          cy.viewport(1000, 1200);
+          const formSubmit = cy.stub().as('formSubmit');
+          mountFn({
+            data: { due: value },
+            formDef: defineForm({
+              form: [
+                saveButton,
+                {
+                  uid: 'due',
+                  kind: 'input',
+                  type,
+                  path: 'due',
+                  validator: { type: 'string' },
+                  props: propsOf(type),
+                  on: { change: 'dueChanged' },
+                } as never,
+              ],
+            }),
+            formSubmit,
+            formEvent: () => {
+              document.querySelector('form')?.requestSubmit();
+            },
+          });
+          const part = (name: string) => cy.get(`${field} input[data-type="${name}"]`).first();
+
+          part(emptied).type('{selectAll}{backspace}');
+          part(emptied === 'day' ? 'year' : 'minute').focus();
+          cy.get('[data-cy="due_validator-error"]').should('contain.text', 'Incomplete');
+          cy.get('[data-cy="save_button"]').click();
+          cy.get('[data-cy="due_validator-error"]').should('contain.text', 'Incomplete');
+          cy.get('@formSubmit').should('not.have.been.called');
+
+          part(emptied).type('11');
+          cy.get('@formSubmit').its('lastCall.args.0.data.due').should('contain', '11');
+        });
+      }
+
+      it('should show messages.required for a required input that the user never touched', () => {
+        mountFn({
+          data: { employees: null },
+          formDef: defineForm({
+            form: [
+              {
+                uid: 'company',
+                kind: 'input',
+                type: 'textinput',
+                path: 'company',
+                validator: {
+                  type: 'string',
+                  required: true,
+                  minLength: 3,
+                  messages: { required: 'Enter the company name' },
+                },
+              },
+              {
+                uid: 'employees',
+                kind: 'input',
+                type: 'number',
+                path: 'employees',
+                validator: {
+                  type: 'integer',
+                  required: true,
+                  messages: { required: 'Enter the number of employees' },
+                },
+              },
+              saveButton,
+            ],
+          }),
+        });
+
+        cy.get('[data-cy="company_textinput"]').should('exist');
+        cy.get('[data-cy="save_button"]').click();
+        cy.get('[data-cy="company_validator-error"]')
+          .should('have.length', 1)
+          .and('contain.text', 'Enter the company name');
+        cy.get('[data-cy="employees_validator-error"]')
+          .should('have.length', 1)
+          .and('contain.text', 'Enter the number of employees');
       });
     });
 
@@ -1359,7 +1620,7 @@ export const runValidatorsComponentTests = (mountFn: MountComponentFn) => {
       context('Boolean validators', () => {
         it('should show custom invalid message when value is not a boolean', () => {
           mountFn({
-            data: { acceptTerms: null },
+            data: { acceptTerms: 'yes' },
             formDef: defineForm({
               form: [
                 {

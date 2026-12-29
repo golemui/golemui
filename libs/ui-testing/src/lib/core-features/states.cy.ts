@@ -122,9 +122,7 @@ export const runStatesComponentTests = (baseMountFn: MountComponentFn) => {
         cy.get('[data-cy="number1_number2_number"]').focus();
         cy.get('[data-cy="number1_number2_number"]').blur();
         cy.get('[data-cy="number1_number2_validator-errors"]').should('exist');
-        cy.get('[data-cy="number1_number2_validator-error"]').contains(
-          'Invalid input: expected number, received undefined',
-        );
+        cy.get('[data-cy="number1_number2_validator-error"]').contains('This field is required');
 
         // input passes required validation
         cy.get('[data-cy="number1_number2_number"]').type('1');
@@ -222,7 +220,7 @@ export const runStatesComponentTests = (baseMountFn: MountComponentFn) => {
         cy.get('[data-cy="textinput1_textinput2_textinput"]').blur();
         cy.get('[data-cy="textinput1_textinput2_validator-errors"]').should('exist');
         cy.get('[data-cy="textinput1_textinput2_validator-error"]').contains(
-          'Invalid input: expected string, received undefined',
+          'This field is required',
         );
 
         // input passes required validation

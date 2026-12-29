@@ -430,10 +430,7 @@ export const runStringInterpolationTests = (baseMountFn: MountComponentFn) => {
           }),
         });
 
-        cy.get('.gui-alert [role="alert"]').should(
-          'not.contain',
-          'Invalid input: expected string, received undefined',
-        );
+        cy.get('.gui-alert [role="alert"]').should('not.contain', 'This field is required');
       });
 
       it('should interpolate $errors.fieldName as the error message after validation fails', () => {
@@ -465,9 +462,7 @@ export const runStringInterpolationTests = (baseMountFn: MountComponentFn) => {
         });
 
         cy.get('[data-cy="submitBtn_button"]').click();
-        cy.get('.gui-alert [role="alert"]').contains(
-          'Error: Invalid input: expected string, received undefined',
-        );
+        cy.get('.gui-alert [role="alert"]').contains('Error: This field is required');
       });
     });
 

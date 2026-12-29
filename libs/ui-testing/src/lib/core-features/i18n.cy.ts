@@ -230,9 +230,7 @@ export const runI18nTests = (baseMountFn: MountComponentFn) => {
 
       // After submit with empty required field: errors populate
       cy.get('[data-cy="submitBtn_button"]').click();
-      cy.get('.gui-alert [role="alert"]').contains(
-        'Errors: Invalid input: expected string, received undefined, Invalid: true',
-      );
+      cy.get('.gui-alert [role="alert"]').contains('Errors: This field is required, Invalid: true');
     });
 
     it('should keep the form health ok and show the other widgets when an i18n param expression is invalid', () => {
