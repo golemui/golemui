@@ -472,6 +472,8 @@ export const PART_EDITING_KEYS = [
   'ArrowRight',
   'Delete',
   'Enter',
+  // The browser closes a native dialog with it.
+  'Escape',
 ] as const;
 
 /**
