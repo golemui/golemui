@@ -38,8 +38,8 @@ export function createRefusedImages(imageOrigins: readonly string[] = []): Refus
       code: 'ORIGIN_NOT_ALLOWED',
       severity: 'error',
       message:
-        `The widget "${name}"${wordsForPlace(context.place)} does not load an image, because the ` +
-        `computed address in "props.${propName}" is not allowed.` +
+        `The widget ${JSON.stringify(name)}${wordsForPlace(context.place)} does not load an ` +
+        `image, because the computed address in "props.${propName}" is not allowed.` +
         `${allowedOriginsSentence(new Set(imageOrigins))} This message leaves the address out, ` +
         'because it can have a value that the user typed.',
       ...pointerOfWidget(name, context),

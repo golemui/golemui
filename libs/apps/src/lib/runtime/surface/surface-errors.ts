@@ -92,12 +92,13 @@ function widgetErrorEntry(
 ): AppWidgetError {
   const row = getFormEventRow(state, uid);
   const name = nameWithoutRows(uid, row?.indexes ?? []);
-  const words = field === undefined ? '' : ` in "${field}"`;
+  const words = field === undefined ? '' : ` in ${JSON.stringify(field)}`;
   return {
     code: CODES[code] ?? 'WIDGET_ERROR',
     severity: 'error',
     message:
-      `The widget "${name}"${wordsForPlace(context.place)} has an error${words}: ` +
+      // The complete name, because two issues with one message count as one fault.
+      `The widget ${JSON.stringify(name)}${wordsForPlace(context.place)} has an error${words}: ` +
       `${FAULTS[code] ?? 'the value cannot be computed'}. ` +
       `${CAUSE_IS_IN_CONSOLE.includes(code) ? 'The form component writes the cause to the console.' : WHERE_CAUSE_IS}`,
     ...pointerOfWidget(name, context),

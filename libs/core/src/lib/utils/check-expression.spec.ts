@@ -251,8 +251,7 @@ describe('checkExpression', () => {
           {
             code: 'EXPRESSION_REJECTED',
             expression: '!!$errors.address?.street',
-            message:
-              "$errors has one key for each input, its whole path, so this read finds no message. Write $errors['address.street'].",
+            message: `$errors has one key for each input, its whole path, so this read finds no message. Write "$errors['address.street']".`,
             failsIn: 'strict-policy',
           },
         ]);
@@ -300,7 +299,7 @@ describe('checkExpression', () => {
 
         expect(issues).toHaveLength(1);
         expect(issues[0]).toMatchObject({ code: 'EXPRESSION_REJECTED', failsIn: 'strict-policy' });
-        expect(issues[0].message).toContain(`Write ${suggestion}.`);
+        expect(issues[0].message).toContain(`Write "${suggestion}".`);
       });
 
       it('suggests the path of a row condition and the path of a {{ }} text for a path with items', () => {
@@ -308,7 +307,7 @@ describe('checkExpression', () => {
 
         expect(issues).toHaveLength(1);
         expect(issues[0].message).toContain(
-          "Write $errors['users.items.name'], or $errors['users.' + $index + '.name'] in a {{ }} text.",
+          `Write "$errors['users.items.name']", or "$errors['users.' + $index + '.name']" in a {{ }} text.`,
         );
       });
 
@@ -317,14 +316,18 @@ describe('checkExpression', () => {
         const issues = checkExpression('$errors.teams.items.devs.items.name');
 
         expect(issues).toHaveLength(1);
-        expect(issues[0].message).toContain("Write $errors['teams.items.devs.items.name'].");
+        expect(issues[0].message).toContain(`Write "$errors['teams.items.devs.items.name']".`);
       });
 
       it.each([
         [`$errors.a["it's"].b`, String.raw`$errors['a.it\'s.b']`],
         [String.raw`$errors.a['c:\\d'].b`, String.raw`$errors['a.c:\\d.b']`],
-      ])('suggests for %s an expression that parses', (expression, suggestion) => {
-        expect(checkExpression(expression)[0].message).toContain(`Write ${suggestion}.`);
+        [`$errors['say "yes"'].b`, `$errors['say "yes".b']`],
+        ["$errors['two\nlines'].b", "$errors['two\nlines.b']"],
+      ])('suggests for %s an expression that parses, as a JSON text', (expression, suggestion) => {
+        const [{ message }] = checkExpression(expression);
+
+        expect(message).toContain(` Write ${JSON.stringify(suggestion)}.`);
         expect(checkExpression(suggestion)).toEqual([]);
       });
 

@@ -126,10 +126,11 @@ function issuesOfChangedValues(
       return [];
     }
     const { operation } = batch.liveWrites.find((write) => write.path === path) ?? {};
+    const name = JSON.stringify(path);
     return {
       code: 'LIVE_VALUE_CHANGED',
       severity: 'error',
-      message: `The live value at "${path}" changed while the host decided about the batch.`,
+      message: `The live value at ${name} changed while the host decided about the batch.`,
       path: operation === undefined ? '' : childPointer(childPointer('', operation), 'path'),
       pathIn: 'operations',
       ...(operation === undefined ? {} : { operation }),

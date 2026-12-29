@@ -96,7 +96,10 @@ export function newDocumentOf(
     placed.push({
       code: 'VALIDATOR_MISSING',
       severity: 'error',
-      message: missingValidatorMessage('The new document', validatorPointer),
+      // The agent reads this message too, and it cannot change the code of the host.
+      message:
+        `${missingValidatorMessage('The new document', validatorPointer)} A batch cannot give ` +
+        'this option, so leave the rule out of the batch.',
       path: validatorPointer,
     });
   }

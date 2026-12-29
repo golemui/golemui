@@ -98,6 +98,19 @@ describe('the entry @golemui/apps/runtime', () => {
   });
 });
 
+describe('the entry @golemui/apps/agent', () => {
+  it('exports exactly these values', async () => {
+    const agentApi = await import('./agent');
+
+    expect(Object.keys(agentApi).sort()).toMatchInlineSnapshot(`
+      [
+        "describeData",
+        "describeIssues",
+      ]
+    `);
+  });
+});
+
 describe('the entry @golemui/apps/internals', () => {
   it('exports exactly these values', async () => {
     const internals = await import('./internals');
