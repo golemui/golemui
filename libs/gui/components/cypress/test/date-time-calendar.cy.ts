@@ -319,6 +319,38 @@ describe('gui-date-time-calendar', () => {
   });
 
   describe('form', () => {
+    it('reports a day with no time before a submit, also when it never had the focus', () => {
+      const events: string[] = [];
+      mountEmpty(
+        html`<form
+          novalidate
+          @submit=${(event: Event) => {
+            event.preventDefault();
+            events.push(event.type);
+          }}
+          @gui-input-error=${(event: Event) => events.push(event.type)}
+        >
+          <gui-date-time-calendar
+            label="At"
+            locale-id="en-US"
+            value="2026-03-15T10:00:00"
+          ></gui-date-time-calendar>
+        </form>`,
+      );
+
+      // Safari gives no focus to a button that the user clicks.
+      day('2026-03-18').then(([button]) => button.click());
+      day('2026-03-18').should('have.attr', 'aria-selected', 'true');
+      cy.get('form')
+        .then(([form]) => {
+          expect(form.contains(document.activeElement)).to.equal(false);
+          (form as HTMLFormElement).requestSubmit();
+        })
+        .then(() => {
+          expect(events).to.deep.equal(['gui-input-error', 'submit']);
+        });
+    });
+
     it('blocks submission while the custom time is partly typed', () => {
       cy.mount(
         html`<form>

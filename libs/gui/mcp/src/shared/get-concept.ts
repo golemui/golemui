@@ -51,7 +51,7 @@ export const GET_CONCEPT_TOOL = {
     '(1) conditionally show or hide widgets (`include`/`exclude`) — both the named-state form (`in`/`from`) and the inline `when` expression form are covered under the `states` concept; ' +
     '(2) change a widget\'s props based on form state (state-suffixed props like `"label.stateName": "…"`); ' +
     '(3) understand what `$form`, `$meta`, `$errors`, `$formIsInvalid`, and `$fn` are and how to reference form data in reactive expressions — use the `reactive-scope` concept; ' +
-    '(4) write validators with custom error messages, make a checkbox mandatory, or gate a submit button on validity — use the `validation` concept (it covers three non-obvious traps: no validation at mount, boolean `required` vs `const`, and the `invalid` message); ' +
+    '(4) write validators with custom error messages, make a checkbox mandatory, or gate a submit button on validity — use the `validation` concept (it covers three non-obvious traps: no validation at mount, boolean `required` vs `const`, and what a field with no value shows); ' +
     '(5) add icons to widgets — use the `icons` concept; ' +
     '(6) use a custom widget, or name its `type` — use the `custom-widgets` concept. ' +
     'Currently supported concepts: `states`, `string-interpolation`, `reactive-scope`, `validation`, `icons`, `host-services`, `custom-widgets`.',

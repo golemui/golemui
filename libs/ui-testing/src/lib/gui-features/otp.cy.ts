@@ -108,8 +108,7 @@ export const runOtpComponentTests = (mountFn: MountComponentFn) => {
           validator: {
             type: 'string',
             required: true,
-            // An untouched code is undefined, which the string type check reports as invalid.
-            messages: { required: 'Enter the code', invalid: 'Enter the code' },
+            messages: { required: 'Enter the code' },
           },
         });
 

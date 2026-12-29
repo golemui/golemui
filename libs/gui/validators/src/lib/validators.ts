@@ -24,12 +24,10 @@ import {
   minLength,
   number,
   optional,
-  pipe,
   refine,
   regex,
   string,
   superRefine,
-  transform,
   url,
   uuid,
   type ZodMiniOptional,
@@ -42,11 +40,19 @@ import {
 //
 // --------------------------------
 
+/**
+ * The keys that each validator has. `undefined`, `null` and an empty text are no value. An optional
+ * input with no value is valid, and no other rule checks it.
+ */
 interface BaseValidator {
   const?: unknown; // exactly this value or fails.
   enum?: unknown[]; // exactly one of these values or fails.
-  required?: boolean; // when required=true, undefined or empty fails.
-  messages?: Record<string, Localizable>; // per-rule custom error messages.
+  required?: boolean; // when required=true, an input with no value fails, and so does an empty list.
+  /**
+   * The texts of the app, by the name of the rule. A required input with no value shows `required`,
+   * or `invalid` when there is no `required`.
+   */
+  messages?: Record<string, Localizable>;
 }
 
 const stringFormat = {
@@ -109,8 +115,7 @@ export interface FileValidator extends BaseValidator {
 
 /**
  * Validates the envelope array stored by the `multiFileUpload` widget
- * (`FileItem[]`). `required` means non-empty, like `array`. An absent value
- * (`undefined` or `null`) counts as empty.
+ * (`FileItem[]`). `required` means non-empty, like `array`.
  */
 export interface FilesValidator extends BaseValidator {
   type: 'files';
@@ -120,9 +125,8 @@ export interface FilesValidator extends BaseValidator {
 }
 
 /**
- * Validates a range stored as `{ start, end }`, like the `rangeSlider` widget's. `required` fails
- * while there is none (`undefined` or `null`); any other value must have both ends set, with
- * `start` no later than `end`, or it is `invalid`.
+ * Validates a range stored as `{ start, end }`, like the `rangeSlider` widget's. A value must have
+ * both ends set, with `start` no later than `end`, or it is `invalid`.
  */
 export interface RangeValidator extends BaseValidator {
   type: 'range';
@@ -149,6 +153,9 @@ export type Validator =
   | RangeValidator
   | CustomValidator;
 
+/** A validator whose rules this package knows. The host knows the rules of the others. */
+type BuiltInValidator = Exclude<Validator, CustomValidator>;
+
 // --------------------------------
 //
 // Schema
@@ -158,46 +165,96 @@ export type Validator =
 export const initValidators =
   (customValidators?: CustomValidatorSchemas): ValidatorFn<Validator> =>
   (validator: Validator, localization?: I18nTranslator): StandardSchemaV1 => {
-    switch (validator.type) {
-      case 'string':
-        return fromStringValidator(validator, localization);
-
-      case 'integer':
-      case 'number':
-        return fromNumberValidator(validator, localization);
-
-      case 'boolean':
-        return fromBooleanValidator(validator, localization);
-
-      case 'array':
-        return fromArrayValidator(validator, localization);
-
-      case 'file':
-        return fromFileValidator(validator, localization);
-
-      case 'files':
-        return fromFilesValidator(validator, localization);
-
-      case 'range':
-        return fromRangeValidator(validator, localization);
-
-      case 'custom': {
-        if (!customValidators) {
-          throw new Error(
-            'Validator type "custom" requires a customValidators object, but it was not supplied.',
-          );
-        }
-        return fromCustomValidator(validator, customValidators);
-      }
-
-      default: {
-        const unknownValidator: never = validator;
+    if (validator.type === 'custom') {
+      if (!customValidators) {
         throw new Error(
-          `Unknown validator config: ${JSON.stringify(unknownValidator)}. The "type" property must be one of: "string", "number", "integer", "boolean", "array", "file", "files", "range", "custom".`,
+          'Validator type "custom" requires a customValidators object, but it was not supplied.',
         );
       }
+      return fromCustomValidator(validator, customValidators);
     }
+    return withRuleForNoValue(validator, schemaOfValue(validator, localization), localization);
   };
+
+/**
+ * Makes the schema of a type. It gets no `undefined`, `null` or empty text, because
+ * {@link withRuleForNoValue} answers for them.
+ */
+function schemaOfValue(
+  validator: BuiltInValidator,
+  localization: I18nTranslator | undefined,
+): StandardSchemaV1 {
+  switch (validator.type) {
+    case 'string':
+      return fromStringValidator(validator, localization);
+
+    case 'integer':
+    case 'number':
+      return fromNumberValidator(validator, localization);
+
+    case 'boolean':
+      return fromBooleanValidator(validator, localization);
+
+    case 'array':
+      return fromArrayValidator(validator, localization);
+
+    case 'file':
+      return fromFileValidator(validator, localization);
+
+    case 'files':
+      return fromFilesValidator(validator, localization);
+
+    case 'range':
+      return fromRangeValidator(validator, localization);
+
+    default: {
+      const unknownValidator: never = validator;
+      throw new Error(
+        `Unknown validator config: ${JSON.stringify(unknownValidator)}. The "type" property must be one of: "string", "number", "integer", "boolean", "array", "file", "files", "range", "custom".`,
+      );
+    }
+  }
+}
+
+/**
+ * Adds the rule for an input with no value, which is the same for each type: an optional input is
+ * valid, and a required one shows one message.
+ */
+function withRuleForNoValue(
+  v: BuiltInValidator,
+  schema: StandardSchemaV1,
+  localization: I18nTranslator | undefined,
+): StandardSchemaV1 {
+  const standard = schema['~standard'];
+  const requiredMsg = isRequired(v)
+    ? (resolveMessage(v.messages?.['required'], localization) ??
+      resolveMessage(v.messages?.['invalid'], localization) ??
+      DEFAULT_REQUIRED_MESSAGE)
+    : undefined;
+  return {
+    '~standard': {
+      ...standard,
+      validate(value) {
+        if (!isNoValue(value)) {
+          return standard.validate(value);
+        }
+        return requiredMsg === undefined ? { value } : { issues: [{ message: requiredMsg }] };
+      },
+    },
+  };
+}
+
+function isNoValue(value: unknown): boolean {
+  return value === undefined || value === null || value === '';
+}
+
+/**
+ * A `required` that is one `{{ }}` can give a value that is not a boolean. The widgets show the
+ * required mark for such a value too.
+ */
+function isRequired(v: BuiltInValidator): boolean {
+  return Boolean(v.required);
+}
 
 /**
  * A rule with the value `null` is no rule, as a rule that the validator does not have. A
@@ -207,6 +264,10 @@ function hasValue<Value>(value: Value | null | undefined): value is Value {
   return value !== undefined && value !== null;
 }
 
+/**
+ * Gives the text of a message. An empty text is no text: a translation that nobody wrote yet must
+ * not show an empty line.
+ */
 function resolveMessage(
   message: Localizable | null | undefined,
   localization: I18nTranslator | undefined,
@@ -215,107 +276,91 @@ function resolveMessage(
     return undefined;
   }
   if (typeof message === 'string') {
-    return message;
+    return message || undefined;
   }
-  return localization?.translate(message.key, message.params, message.default) ?? message.default;
+  return (
+    localization?.translate(message.key, message.params, message.default) ||
+    message.default ||
+    undefined
+  );
 }
 
 function fromStringValidator(v: StringValidator, localization?: I18nTranslator) {
-  const schema = withOptional(v, (v) => {
-    const invalidMsg = resolveMessage(v.messages?.['invalid'], localization);
-    let schema = invalidMsg ? string(invalidMsg) : string();
+  const invalidMsg = resolveMessage(v.messages?.['invalid'], localization);
+  let schema = invalidMsg ? string(invalidMsg) : string();
 
-    if (v.required === true) {
-      const msg =
-        resolveMessage(v.messages?.['required'], localization) ?? 'This field is required';
-      schema = schema.check(refine((val) => val.length > 0, { error: msg }));
-    }
-
-    if (typeof v.minLength === 'number') {
-      const msg = resolveMessage(v.messages?.['minLength'], localization);
-      const threshold = v.minLength;
-      schema = schema.check(
-        msg
-          ? refine((val) => (val as string).length >= threshold, { error: msg })
-          : minLength(threshold),
-      );
-    }
-
-    if (typeof v.maxLength === 'number') {
-      const msg = resolveMessage(v.messages?.['maxLength'], localization);
-      const threshold = v.maxLength;
-      schema = schema.check(
-        msg
-          ? refine((val) => (val as string).length <= threshold, { error: msg })
-          : maxLength(threshold),
-      );
-    }
-
-    if (typeof v.exactLength === 'number') {
-      const msg = resolveMessage(v.messages?.['exactLength'], localization);
-      const expected = v.exactLength;
-      schema = schema.check(
-        msg
-          ? refine((val) => (val as string).length === expected, { error: msg })
-          : length(expected),
-      );
-    }
-
-    if (typeof v.pattern === 'string') {
-      const msg = resolveMessage(v.messages?.['pattern'], localization);
-      const re = new RegExp(v.pattern);
-      schema = schema.check(
-        msg ? refine((val) => re.test(val as string), { error: msg }) : regex(re),
-      );
-    }
-
-    if (v.enum) {
-      const enum_ = v.enum;
-      const msg = resolveMessage(v.messages?.['enum'], localization);
-      schema = schema.check(refine((val) => enum_.includes(val), msg ? { error: msg } : undefined));
-    }
-
-    if (hasValue(v.const)) {
-      const msg = resolveMessage(v.messages?.['const'], localization);
-      schema = schema.check(refine((val) => val === v.const, msg ? { error: msg } : undefined));
-    }
-
-    if (hasValue(v.format)) {
-      if (stringFormatKeys.includes(v.format)) {
-        const msg = resolveMessage(v.messages?.['format'], localization);
-        schema = schema.check(
-          msg
-            ? superRefine((val, ctx) => {
-                // TODO: fix this `as unknown as StandardSchemaV1.Result<unknown>` typing
-                const result = standardValidate(
-                  stringFormat[v.format!].schema,
-                  val,
-                ) as unknown as StandardSchemaV1.Result<unknown>;
-                if (!isStandardValidateSuccess(result)) {
-                  ctx.addIssue({ code: 'custom', path: [], message: msg });
-                }
-              })
-            : stringFormat[v.format].schema,
-        );
-      } else {
-        throw new Error(
-          `Unknown string validation format: ${JSON.stringify(v.format)}. The "format" property must be one of: ${stringFormatKeys.map((key) => `"${key}"`).join(', ')}.`,
-        );
-      }
-    }
-
-    return schema;
-  });
-
-  if (v.required === true) {
-    return schema;
+  if (typeof v.minLength === 'number') {
+    const msg = resolveMessage(v.messages?.['minLength'], localization);
+    const threshold = v.minLength;
+    schema = schema.check(
+      msg
+        ? refine((val) => (val as string).length >= threshold, { error: msg })
+        : minLength(threshold),
+    );
   }
-  // A field that the user typed into and cleared holds '', and it is empty like `undefined`.
-  return pipe(transform(emptyStringToUndefined), schema);
-}
 
-function emptyStringToUndefined(value: unknown): unknown {
-  return value === '' ? undefined : value;
+  if (typeof v.maxLength === 'number') {
+    const msg = resolveMessage(v.messages?.['maxLength'], localization);
+    const threshold = v.maxLength;
+    schema = schema.check(
+      msg
+        ? refine((val) => (val as string).length <= threshold, { error: msg })
+        : maxLength(threshold),
+    );
+  }
+
+  if (typeof v.exactLength === 'number') {
+    const msg = resolveMessage(v.messages?.['exactLength'], localization);
+    const expected = v.exactLength;
+    schema = schema.check(
+      msg ? refine((val) => (val as string).length === expected, { error: msg }) : length(expected),
+    );
+  }
+
+  if (typeof v.pattern === 'string') {
+    const msg = resolveMessage(v.messages?.['pattern'], localization);
+    const re = new RegExp(v.pattern);
+    schema = schema.check(
+      msg ? refine((val) => re.test(val as string), { error: msg }) : regex(re),
+    );
+  }
+
+  if (v.enum) {
+    const enum_ = v.enum;
+    const msg = resolveMessage(v.messages?.['enum'], localization);
+    schema = schema.check(refine((val) => enum_.includes(val), msg ? { error: msg } : undefined));
+  }
+
+  if (hasValue(v.const)) {
+    const msg = resolveMessage(v.messages?.['const'], localization);
+    schema = schema.check(refine((val) => val === v.const, msg ? { error: msg } : undefined));
+  }
+
+  if (hasValue(v.format)) {
+    if (stringFormatKeys.includes(v.format)) {
+      const msg = resolveMessage(v.messages?.['format'], localization);
+      schema = schema.check(
+        msg
+          ? superRefine((val, ctx) => {
+              // TODO: fix this `as unknown as StandardSchemaV1.Result<unknown>` typing
+              const result = standardValidate(
+                stringFormat[v.format!].schema,
+                val,
+              ) as unknown as StandardSchemaV1.Result<unknown>;
+              if (!isStandardValidateSuccess(result)) {
+                ctx.addIssue({ code: 'custom', path: [], message: msg });
+              }
+            })
+          : stringFormat[v.format].schema,
+      );
+    } else {
+      throw new Error(
+        `Unknown string validation format: ${JSON.stringify(v.format)}. The "format" property must be one of: ${stringFormatKeys.map((key) => `"${key}"`).join(', ')}.`,
+      );
+    }
+  }
+
+  return schema;
 }
 
 /**
@@ -331,114 +376,105 @@ const isSafeMultipleOf = (n: number, step: number): boolean => {
 };
 
 function fromNumberValidator(v: NumberValidator, localization?: I18nTranslator) {
-  return withOptional(v, (v) => {
-    const invalidMsg = resolveMessage(v.messages?.['invalid'], localization);
-    let schema = invalidMsg ? number(invalidMsg) : number();
+  const invalidMsg = resolveMessage(v.messages?.['invalid'], localization);
+  let schema = invalidMsg ? number(invalidMsg) : number();
 
-    if (v.type === 'integer') {
-      schema = schema.check(int());
-    }
+  if (v.type === 'integer') {
+    schema = schema.check(int());
+  }
 
-    if (hasValue(v.minimum)) {
-      const msg = resolveMessage(v.messages?.['minimum'], localization);
-      const t = v.minimum;
-      schema = schema.check(msg ? refine((n) => n >= t, { error: msg }) : minimum(t));
-    }
+  if (hasValue(v.minimum)) {
+    const msg = resolveMessage(v.messages?.['minimum'], localization);
+    const t = v.minimum;
+    schema = schema.check(msg ? refine((n) => n >= t, { error: msg }) : minimum(t));
+  }
 
-    if (hasValue(v.maximum)) {
-      const msg = resolveMessage(v.messages?.['maximum'], localization);
-      const t = v.maximum;
-      schema = schema.check(msg ? refine((n) => n <= t, { error: msg }) : maximum(t));
-    }
+  if (hasValue(v.maximum)) {
+    const msg = resolveMessage(v.messages?.['maximum'], localization);
+    const t = v.maximum;
+    schema = schema.check(msg ? refine((n) => n <= t, { error: msg }) : maximum(t));
+  }
 
-    if (hasValue(v.exclusiveMinimum)) {
-      const msg = resolveMessage(v.messages?.['exclusiveMinimum'], localization);
-      const t = v.exclusiveMinimum;
-      schema = schema.check(refine((n) => n > t, msg ? { error: msg } : undefined));
-    }
+  if (hasValue(v.exclusiveMinimum)) {
+    const msg = resolveMessage(v.messages?.['exclusiveMinimum'], localization);
+    const t = v.exclusiveMinimum;
+    schema = schema.check(refine((n) => n > t, msg ? { error: msg } : undefined));
+  }
 
-    if (hasValue(v.exclusiveMaximum)) {
-      const msg = resolveMessage(v.messages?.['exclusiveMaximum'], localization);
-      const t = v.exclusiveMaximum;
-      schema = schema.check(refine((n) => n < t, msg ? { error: msg } : undefined));
-    }
+  if (hasValue(v.exclusiveMaximum)) {
+    const msg = resolveMessage(v.messages?.['exclusiveMaximum'], localization);
+    const t = v.exclusiveMaximum;
+    schema = schema.check(refine((n) => n < t, msg ? { error: msg } : undefined));
+  }
 
-    if (hasValue(v.multipleOf)) {
-      const msg = resolveMessage(v.messages?.['multipleOf'], localization);
-      const t = v.multipleOf;
-      schema = schema.check(
-        refine((n) => isSafeMultipleOf(n, t), msg ? { error: msg } : undefined),
-      );
-    }
+  if (hasValue(v.multipleOf)) {
+    const msg = resolveMessage(v.messages?.['multipleOf'], localization);
+    const t = v.multipleOf;
+    schema = schema.check(refine((n) => isSafeMultipleOf(n, t), msg ? { error: msg } : undefined));
+  }
 
-    if (v.enum) {
-      const enum_ = v.enum;
-      const msg = resolveMessage(v.messages?.['enum'], localization);
-      schema = schema.check(refine((val) => enum_.includes(val), msg ? { error: msg } : undefined));
-    }
+  if (v.enum) {
+    const enum_ = v.enum;
+    const msg = resolveMessage(v.messages?.['enum'], localization);
+    schema = schema.check(refine((val) => enum_.includes(val), msg ? { error: msg } : undefined));
+  }
 
-    if (hasValue(v.const)) {
-      const msg = resolveMessage(v.messages?.['const'], localization);
-      schema = schema.check(refine((val) => val === v.const, msg ? { error: msg } : undefined));
-    }
+  if (hasValue(v.const)) {
+    const msg = resolveMessage(v.messages?.['const'], localization);
+    schema = schema.check(refine((val) => val === v.const, msg ? { error: msg } : undefined));
+  }
 
-    return schema;
-  });
+  return schema;
 }
 
 function fromBooleanValidator(v: BooleanValidator, localization?: I18nTranslator) {
-  return withOptional(v, (v) => {
-    const invalidMsg = resolveMessage(v.messages?.['invalid'], localization);
-    let schema = invalidMsg ? boolean(invalidMsg) : boolean();
+  const invalidMsg = resolveMessage(v.messages?.['invalid'], localization);
+  let schema = invalidMsg ? boolean(invalidMsg) : boolean();
 
-    if (hasValue(v.const)) {
-      const msg = resolveMessage(v.messages?.['const'], localization);
-      schema = schema.check(refine((val) => val === v.const, msg ? { error: msg } : undefined));
-    }
+  if (hasValue(v.const)) {
+    const msg = resolveMessage(v.messages?.['const'], localization);
+    schema = schema.check(refine((val) => val === v.const, msg ? { error: msg } : undefined));
+  }
 
-    return schema;
-  });
+  return schema;
 }
 
 function fromArrayValidator(v: ArrayValidator, localization?: I18nTranslator) {
-  return withOptional(v, (v) => {
-    const invalidMsg = resolveMessage(v.messages?.['invalid'], localization);
-    let schema = invalidMsg ? array(any(), invalidMsg) : array(any());
+  const invalidMsg = resolveMessage(v.messages?.['invalid'], localization);
+  let schema = invalidMsg ? array(any(), invalidMsg) : array(any());
 
-    if (v.required === true) {
-      const msg =
-        resolveMessage(v.messages?.['required'], localization) ?? 'This field is required';
-      schema = schema.check(refine((val) => (val as unknown[]).length > 0, { error: msg }));
-    }
+  if (isRequired(v)) {
+    const msg = resolveMessage(v.messages?.['required'], localization) ?? DEFAULT_REQUIRED_MESSAGE;
+    schema = schema.check(refine((val) => (val as unknown[]).length > 0, { error: msg }));
+  }
 
-    if (typeof v.minItems === 'number') {
-      const msg = resolveMessage(v.messages?.['minItems'], localization);
-      const threshold = v.minItems;
-      schema = schema.check(
-        msg
-          ? refine((val) => (val as unknown[]).length >= threshold, { error: msg })
-          : minLength(threshold),
-      );
-    }
+  if (typeof v.minItems === 'number') {
+    const msg = resolveMessage(v.messages?.['minItems'], localization);
+    const threshold = v.minItems;
+    schema = schema.check(
+      msg
+        ? refine((val) => (val as unknown[]).length >= threshold, { error: msg })
+        : minLength(threshold),
+    );
+  }
 
-    if (typeof v.maxItems === 'number') {
-      const msg = resolveMessage(v.messages?.['maxItems'], localization);
-      const threshold = v.maxItems;
-      schema = schema.check(
-        msg
-          ? refine((val) => (val as unknown[]).length <= threshold, { error: msg })
-          : maxLength(threshold),
-      );
-    }
+  if (typeof v.maxItems === 'number') {
+    const msg = resolveMessage(v.messages?.['maxItems'], localization);
+    const threshold = v.maxItems;
+    schema = schema.check(
+      msg
+        ? refine((val) => (val as unknown[]).length <= threshold, { error: msg })
+        : maxLength(threshold),
+    );
+  }
 
-    if (v.uniqueItems === true) {
-      const msg =
-        resolveMessage(v.messages?.['uniqueItems'], localization) ?? DEFAULT_UNIQUE_ITEMS_MESSAGE;
-      schema = schema.check(refine((val) => hasUniqueItems(val as unknown[]), { error: msg }));
-    }
+  if (v.uniqueItems === true) {
+    const msg =
+      resolveMessage(v.messages?.['uniqueItems'], localization) ?? DEFAULT_UNIQUE_ITEMS_MESSAGE;
+    schema = schema.check(refine((val) => hasUniqueItems(val as unknown[]), { error: msg }));
+  }
 
-    return schema;
-  });
+  return schema;
 }
 
 const DEFAULT_UNIQUE_ITEMS_MESSAGE = 'Items must be unique';
@@ -515,25 +551,15 @@ function isFileItem(val: unknown): val is { status: (typeof fileStatuses)[number
   );
 }
 
-// Deliberately not wrapped in `withOptional`: the widget writes `null` when the
-// file is removed and zod's `optional()` only admits `undefined`.
 function fromFileValidator(v: FileValidator, localization?: I18nTranslator) {
   const invalidMsg =
     resolveMessage(v.messages?.['invalid'], localization) ?? DEFAULT_INVALID_FILE_MESSAGE;
-  const requiredMsg =
-    resolveMessage(v.messages?.['required'], localization) ?? DEFAULT_REQUIRED_MESSAGE;
   const pendingMsg =
     resolveMessage(v.messages?.['pendingUploads'], localization) ?? DEFAULT_PENDING_UPLOADS_MESSAGE;
   const blockPending = v.blockPendingUploads !== false;
 
   return any().check(
     superRefine((val, ctx) => {
-      if (val === null || val === undefined) {
-        if (v.required === true) {
-          ctx.addIssue({ code: 'custom', message: requiredMsg });
-        }
-        return;
-      }
       if (!isFileItem(val)) {
         ctx.addIssue({ code: 'custom', message: invalidMsg });
         return;
@@ -545,51 +571,16 @@ function fromFileValidator(v: FileValidator, localization?: I18nTranslator) {
   );
 }
 
-// Not wrapped in `withOptional`: the absent value is checked here, before the array
-// type check, so a required empty field reports the required message and not "Invalid file".
 function fromFilesValidator(v: FilesValidator, localization?: I18nTranslator) {
-  const requiredMsg =
-    resolveMessage(v.messages?.['required'], localization) ?? DEFAULT_REQUIRED_MESSAGE;
-  const arraySchema = fromFilesArrayValidator(v, localization, requiredMsg);
-
-  return any().check(
-    superRefine((val, ctx) => {
-      if (val === null || val === undefined) {
-        if (v.required === true) {
-          ctx.addIssue({ code: 'custom', message: requiredMsg });
-        }
-        return;
-      }
-      // Typed as the standard interface so the result type is the generic result and not the array.
-      const result = standardValidate<StandardSchemaV1>(
-        arraySchema,
-        val,
-      ) as StandardSchemaV1.Result<unknown>;
-      if (isStandardValidateSuccess(result)) {
-        return;
-      }
-      for (const issue of result.issues) {
-        ctx.addIssue({ code: 'custom', message: issue.message });
-      }
-    }),
-  );
-}
-
-// The checks for a present value. The caller resolves `requiredMsg`, so the absent
-// value and the empty array report the same message.
-function fromFilesArrayValidator(
-  v: FilesValidator,
-  localization: I18nTranslator | undefined,
-  requiredMsg: string,
-) {
   const invalidMsg =
     resolveMessage(v.messages?.['invalid'], localization) ?? DEFAULT_INVALID_FILE_MESSAGE;
   let schema = array(any(), invalidMsg).check(
     refine((val) => (val as unknown[]).every(isFileItem), { error: invalidMsg }),
   );
 
-  if (v.required === true) {
-    schema = schema.check(refine((val) => (val as unknown[]).length > 0, { error: requiredMsg }));
+  if (isRequired(v)) {
+    const msg = resolveMessage(v.messages?.['required'], localization) ?? DEFAULT_REQUIRED_MESSAGE;
+    schema = schema.check(refine((val) => (val as unknown[]).length > 0, { error: msg }));
   }
 
   if (typeof v.minItems === 'number') {
@@ -689,7 +680,6 @@ function fromCustomValidator(
   };
 }
 
-// We need this to isolate the optional schema type from the from*Validator functions
 const DEFAULT_INVALID_RANGE_MESSAGE = 'Invalid range';
 
 /** Whether a value is a range with both ends set, the start no later than the end. */
@@ -701,21 +691,13 @@ function isRange(val: unknown): boolean {
 }
 
 function fromRangeValidator(v: RangeValidator, localization?: I18nTranslator) {
-  return withOptional(v, (v) => {
-    const invalidMsg =
-      resolveMessage(v.messages?.['invalid'], localization) ?? DEFAULT_INVALID_RANGE_MESSAGE;
-    let schema = any();
-
-    if (v.required === true) {
-      const msg =
-        resolveMessage(v.messages?.['required'], localization) ?? DEFAULT_REQUIRED_MESSAGE;
-      schema = schema.check(refine((val) => val != null, { error: msg }));
-    }
-
-    return schema.check(refine((val) => val == null || isRange(val), { error: invalidMsg }));
-  });
+  const invalidMsg =
+    resolveMessage(v.messages?.['invalid'], localization) ?? DEFAULT_INVALID_RANGE_MESSAGE;
+  return any().check(refine(isRange, { error: invalidMsg }));
 }
 
+// Only for the `custom` type: the rules of the host get every value but the `undefined` of an
+// optional input.
 function withOptional<T extends ZodMiniType, V extends Validator>(
   validator: V,
   builder: (v: V) => T,

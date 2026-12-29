@@ -266,6 +266,13 @@ export class GuiDateTimeCalendar extends GuiFormControl {
       if (this.deferFocusLeave) return;
       this.reportIncompleteOnLeave();
     },
+    settleBeforeSubmit: () => {
+      if (!this.deferFocusLeave) {
+        // An emptied part of the time clears the value, so it comes before the check of the value.
+        this.querySelector<GuiTime>('gui-time')?.settleFocusedPart();
+        this.reportIncompleteOnLeave();
+      }
+    },
   });
 
   /** The disabled time ranges in effect on the selected day. */
@@ -514,7 +521,7 @@ export class GuiDateTimeCalendar extends GuiFormControl {
   /**
    * With no committed value, ANY selection state left behind — a day without
    * a time, a time without a day, or a half-typed time — is incomplete: the
-   * value flips to null (so validators report it) and the incomplete message
+   * value flips to null and the incomplete message
    * surfaces. A widget emptied again instead clears a message surfaced
    * earlier; a committed value reports nothing new.
    *
@@ -534,7 +541,10 @@ export class GuiDateTimeCalendar extends GuiFormControl {
       return;
     }
 
-    this.emitValue(null);
+    // An entry that shows its error has no value already, so a next submit changes nothing.
+    if (!this._surfacedError) {
+      this.emitValue(null);
+    }
     this.emitInputError(requiredName('incompleteDateTime', this.incompleteMessage));
   }
 

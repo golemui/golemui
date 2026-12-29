@@ -147,6 +147,15 @@ describe('the scaffolded tree in Ajv', () => {
     expect(validate?.(form)).toBe(false);
   });
 
+  it.each(['string', 'number', 'boolean', 'array'])(
+    'accepts messages.required in a validator of the type %s',
+    (type) => {
+      const form = readExampleForm();
+      firstChildOf(form)['validator'] = { type, required: true, messages: { required: 'Fill in' } };
+      expect(validate?.(form)).toBe(true);
+    },
+  );
+
   it('rejects an unknown key inside props', () => {
     const form = readExampleForm();
     firstChildOf(form)['props'] = { notAProp: true };

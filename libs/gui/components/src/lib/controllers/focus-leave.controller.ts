@@ -6,6 +6,12 @@ export interface GUIFocusLeaveControllerOptions {
   /** Called when focus has effectively left the watched subtree. */
   onLeave(): void;
   resolveSyncOnRelatedTarget?: boolean;
+  /**
+   * Reports an entry that is not complete. Called before each submit of a form around the host. A
+   * submit can come before the leave: with Enter, with a tap on the submit button, which comes
+   * before the next animation frame, or from an app that submits at each change.
+   */
+  settleBeforeSubmit?(): void;
 }
 
 // TODO: Improve this? maybe with a data-focusable attribute?
@@ -27,6 +33,8 @@ export class GUIFocusLeaveController implements ReactiveController {
   private _rafId: number | undefined;
   /** Whether the pointer interaction currently settling started inside the host. */
   private _pointerInside = false;
+  /** The document or the shadow root of the host. A submit event does not leave a shadow root. */
+  private _submitRoot: Document | ShadowRoot | undefined;
 
   constructor(host: GUIFocusLeaveHost, options: GUIFocusLeaveControllerOptions) {
     host.addController(this);
@@ -42,7 +50,18 @@ export class GUIFocusLeaveController implements ReactiveController {
     }
     this.host.addEventListener('mousedown', this.onHostMouseDown);
     document.addEventListener('mousedown', this.onDocumentMouseDown, true);
+    if (this.options.settleBeforeSubmit) {
+      this._submitRoot = this.host.getRootNode() as Document | ShadowRoot;
+      this._submitRoot.addEventListener('submit', this.onSubmit, true);
+    }
   }
+
+  /** Listens in the capture phase, so the form gets the report before it validates its data. */
+  private onSubmit = (event: Event) => {
+    if ((event.target as Element).contains(this.host)) {
+      this.options.settleBeforeSubmit?.();
+    }
+  };
 
   /**
    * Keeps focus inside the widget when a click lands on chrome that cannot
@@ -113,6 +132,8 @@ export class GUIFocusLeaveController implements ReactiveController {
   hostDisconnected() {
     this.host.removeEventListener('mousedown', this.onHostMouseDown);
     document.removeEventListener('mousedown', this.onDocumentMouseDown, true);
+    this._submitRoot?.removeEventListener('submit', this.onSubmit, true);
+    this._submitRoot = undefined;
     this.cancelPendingLeave();
   }
 }

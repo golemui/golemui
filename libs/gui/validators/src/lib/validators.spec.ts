@@ -477,7 +477,7 @@ describe('Golem validators', () => {
       it('still rejects other values that are not strings', () => {
         const schema = validate({ type: 'string', minLength: 3 } satisfies StringValidator);
         expect(isValid(schema, 0)).toBe(false);
-        expect(isValid(schema, null)).toBe(false);
+        expect(isValid(schema, false)).toBe(false);
       });
     });
 
@@ -904,13 +904,12 @@ describe('Golem validators', () => {
     });
 
     describe('NumberValidator', () => {
-      it('uses a plain string message for type mismatch (null)', () => {
+      it('uses a plain string message for type mismatch', () => {
         const schema = validate({
           type: 'number',
           minimum: 18,
           messages: { invalid: 'Please enter a valid number' },
         } satisfies NumberValidator);
-        expect(getErrors(schema, null)).toEqual(['Please enter a valid number']);
         expect(getErrors(schema, 'abc')).toEqual(['Please enter a valid number']);
       });
 
@@ -926,7 +925,7 @@ describe('Golem validators', () => {
           } satisfies NumberValidator,
           translator,
         );
-        expect(getErrors(schema, null)).toEqual(['Age must be a number']);
+        expect(getErrors(schema, 'abc')).toEqual(['Age must be a number']);
       });
     });
 
@@ -1066,10 +1065,10 @@ describe('Golem validators', () => {
       );
     });
 
-    it('still gives a message that is the empty text', () => {
+    it('reads a message that is the empty text as no message', () => {
       const schema = withNull({ type: 'string', required: true, messages: { required: '' } });
 
-      expect(getErrors(schema, '')).toEqual(['']);
+      expect(getErrors(schema, '')).toEqual(['This field is required']);
     });
 
     it('gives null to a custom rule of the host, which decides what it means', () => {

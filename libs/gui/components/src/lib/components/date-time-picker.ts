@@ -193,6 +193,7 @@ export class GuiDateTimePicker extends GuiFormControl {
 
   private _focusLeave = new GUIFocusLeaveController(this, {
     onLeave: () => this.onFocusLeave(),
+    settleBeforeSubmit: () => this.settleField(),
   });
 
   private _popup = new GUIPopupController(this, {
@@ -415,6 +416,9 @@ export class GuiDateTimePicker extends GuiFormControl {
   private onCalendarInput(event: CustomEvent) {
     event.stopPropagation();
     if (!this._popup.open) return;
+    if (!event.detail.value) {
+      this.querySelector<GuiDateTime>('gui-date-time')?.clearTime();
+    }
     this.commitValue(event.detail.value);
   }
 
@@ -481,6 +485,10 @@ export class GuiDateTimePicker extends GuiFormControl {
    */
   private onFocusLeave(): void {
     dispatchBlur(this);
+    this.settleField();
+  }
+
+  private settleField(): void {
     this.querySelector<GuiDateTime>('gui-date-time')?.settleOnFocusLeave();
   }
 

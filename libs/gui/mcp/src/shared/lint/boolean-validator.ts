@@ -9,11 +9,10 @@ export type BooleanValidatorFinding = {
 /**
  * Semantic lint for boolean validators — the mandatory-checkbox trap.
  *
- * The runtime facts (see `@golemui/gui-validators`): a boolean validator has no
- * `required` refine, so `required: true` only rejects a MISSING value
- * (`undefined`/`null`) — an unchecked box holding `false` passes. And a validator
- * without `required: true` is wrapped in `optional()`, so `const: true` alone lets
- * the pristine `undefined` pass. Forcing a checkbox to be checked therefore needs
+ * The runtime facts (see `@golemui/gui-validators`): `required: true` only rejects a
+ * MISSING value (`undefined`/`null`) - an unchecked box holding `false` passes. And
+ * without `required: true` no rule checks a missing value, so `const: true` alone lets
+ * the pristine `undefined` and a loaded `null` pass. Forcing a checkbox to be checked therefore needs
  * BOTH rules — either half alone validates something the author almost never means.
  *
  * {@link lintBooleanValidators} walks a JSON form definition and applies these rules to
@@ -42,7 +41,7 @@ export function checkBooleanValidatorRules(
         'value (`undefined`/`null`).',
       suggestion:
         'If this checkbox must be checked (e.g. terms acceptance), add `const: true` and set ' +
-        '`messages.invalid` and `messages.const` to the same user-facing text. If a false value is ' +
+        '`messages.required` and `messages.const` to the same user-facing text. If a false value is ' +
         'genuinely acceptable, ignore this warning.',
     });
   }
@@ -53,9 +52,9 @@ export function checkBooleanValidatorRules(
       message:
         'Boolean validator has `const` but no `required: true` — the pristine value passes: a ' +
         'never-touched checkbox holds `undefined`, and non-required validators skip validation ' +
-        'entirely for `undefined`.',
+        'entirely for `undefined` and `null`.',
       suggestion:
-        'Add `required: true` so the untouched state fails too, and set `messages.invalid` and ' +
+        'Add `required: true` so the untouched state fails too, and set `messages.required` and ' +
         '`messages.const` to the same user-facing text.',
     });
   }

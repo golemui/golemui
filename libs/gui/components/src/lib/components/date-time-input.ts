@@ -169,8 +169,9 @@ export class GuiDateTime extends GuiFormControl {
 
       this._internalNullReport = true;
       this.value = undefined;
-      dispatchValue(this, null);
+      // Before the event, because an app that submits at each change gets a new error in it.
       this._parts.resetSurfacedInputError();
+      dispatchValue(this, null);
     },
     onInputErrorSurfaced: (message) => dispatchInputError(this, message),
     onSurfacedErrorCleared: (value) => dispatchValue(this, value),
@@ -180,6 +181,11 @@ export class GuiDateTime extends GuiFormControl {
 
   private _focusLeave = new GUIFocusLeaveController(this, {
     onLeave: () => this.onFocusLeave(),
+    settleBeforeSubmit: () => {
+      if (!this.deferFocusLeave) {
+        this.settleOnFocusLeave();
+      }
+    },
   });
 
   /**
@@ -434,6 +440,21 @@ export class GuiDateTime extends GuiFormControl {
   }
 
   /**
+   * Drops the value and the time parts, and leaves the date parts. A host picker calls it when the
+   * time in its calendar is emptied: the day is still selected there, so the entry is incomplete and
+   * not empty.
+   *
+   * @internal
+   */
+  clearTime(): void {
+    if (this.value) {
+      this._internalNullReport = true;
+      this.value = undefined;
+    }
+    this.fillTime(null);
+  }
+
+  /**
    * The group's fill state, for host pickers' own focus-leave checks.
    *
    * @internal
@@ -497,6 +518,8 @@ export class GuiDateTime extends GuiFormControl {
 
   /** @internal */
   settleOnFocusLeave(): void {
+    this._parts.settleFocusedPart();
+
     const completeness = this.groupCompleteness();
     if (completeness === 'complete') return;
 
@@ -505,11 +528,15 @@ export class GuiDateTime extends GuiFormControl {
       return;
     }
 
+    // Each submit asks again. An entry that shows its error has no value already.
+    const isReported = !this.value && this._parts.hasSurfacedInputError;
     if (this.value) {
       this._internalNullReport = true;
       this.value = undefined;
     }
-    dispatchValue(this, null);
+    if (!isReported) {
+      dispatchValue(this, null);
+    }
     this._parts.surfaceInputError(requiredName('incompleteDateTime', this.incompleteMessage));
   }
 }

@@ -132,8 +132,9 @@ export class GuiTime extends GuiFormControl {
 
       this._internalNullReport = true;
       this.value = undefined;
-      dispatchValue(this, null);
+      // Before the event, because an app that submits at each change gets a new error in it.
       this._parts.resetSurfacedInputError();
+      dispatchValue(this, null);
     },
     onInputErrorSurfaced: (message) => dispatchInputError(this, message),
     onSurfacedErrorCleared: (value) => dispatchValue(this, value),
@@ -143,6 +144,11 @@ export class GuiTime extends GuiFormControl {
 
   private _focusLeave = new GUIFocusLeaveController(this, {
     onLeave: () => this.onFocusLeave(),
+    settleBeforeSubmit: () => {
+      if (!this.deferFocusLeave) {
+        this.settleOnFocusLeave();
+      }
+    },
   });
 
   /**
@@ -390,8 +396,19 @@ export class GuiTime extends GuiFormControl {
     this.settleOnFocusLeave();
   }
 
+  /**
+   * Called before a submit by the date-time calendar, which reports an incomplete entry itself.
+   *
+   * @internal
+   */
+  settleFocusedPart(): void {
+    this._parts.settleFocusedPart();
+  }
+
   /** @internal */
   settleOnFocusLeave(): void {
+    this._parts.settleFocusedPart();
+
     const completeness = this.groupCompleteness();
     if (completeness === 'complete') return;
 
@@ -400,11 +417,15 @@ export class GuiTime extends GuiFormControl {
       return;
     }
 
+    // Each submit asks again. An entry that shows its error has no value already.
+    const isReported = !this.value && this._parts.hasSurfacedInputError;
     if (this.value) {
       this._internalNullReport = true;
       this.value = undefined;
     }
-    dispatchValue(this, null);
+    if (!isReported) {
+      dispatchValue(this, null);
+    }
     this._parts.surfaceInputError(requiredName('incompleteTime', this.incompleteMessage));
   }
 }

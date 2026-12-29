@@ -543,10 +543,39 @@ limit by blocking input.
 - Status: follows. The textarea, the repeater, the tags input and the `uniqueItems` rule work
   this way.
 
-### 15. A cleared optional field is valid
+### 15. An input with no value
 
-An optional field the user typed into and then cleared is empty, like a field the user never
-touched.
+`undefined`, `null` and an empty text mean that an input has no value. The rule is the same for
+each validator type of GolemUI:
+
+- An optional input with no value is valid. No other rule of its validator runs.
+- A required input with no value shows one message, and no other rule of its validator runs. The
+  message is the first text that exists: `messages.required`, `messages.invalid`, "This field is
+  required". An empty text does not count, such as a translation that nobody wrote yet.
+
+The validation does not change the data. The form keeps the `null` or the empty text, and the submit
+sends it.
+
+`null` is a value in the data of the form, but it is no value for the validation. This includes the
+`null` of a picked option whose `value` is `null`. An optional input accepts it, and a required input
+shows the message above. The rules `const` and `enum` do not change this, also when they contain
+`null` or an empty text.
+
+These values are not empty, so the other rules check them:
+
+- `false` and `0`. A required checkbox accepts `false`.
+- A text of only spaces.
+- `NaN`, which is no valid number.
+- The empty list. It is valid for an optional input. A required input refuses it with
+  `messages.required` or "This field is required". The rule `minItems` checks it in both cases.
+
+An input of one date or time, such as `dateInput`, is not empty when the user empties only one part,
+such as the day. The form holds `null`, and the input shows its own error, such as "Incomplete date".
+A required input shows its message for no value too. The submit is not sent, also when the user
+presses Enter inside the input, and also when an app submits the form at each change.
+
+A `custom` validator is a rule of the host, so it gets `null`, the empty text and the empty list, and
+it decides what they mean. For an optional input it does not get `undefined`.
 
 - Scenario: an optional nickname field has a minimum length. The user types a letter, changes
   their mind and deletes it.
@@ -564,8 +593,25 @@ touched.
 
   -> the user types `a`, deletes it and leaves the field -> no error.
 
-- Status: follows. A string validator without `required` treats `''` like `undefined`, so none
-  of its rules runs on a cleared field.
+- Scenario: a saved contract has no end date, so the server sends `null`. The user opens the
+  contract, changes nothing and saves it.
+- Example:
+
+  ```json
+  {
+    "kind": "input",
+    "type": "dateInput",
+    "path": "contractEnd",
+    "label": "Contract end",
+    "validator": { "type": "string", "format": "date" }
+  }
+  ```
+
+  -> no error, and the submit sends `{ "contractEnd": null }`. With `"required": true`, the submit
+  is not sent and the input shows "This field is required".
+
+- Status: follows. The validators of GolemUI look for an input with no value before the rules of
+  its type run.
 
 ## Visibility
 

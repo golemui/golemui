@@ -273,42 +273,31 @@ unit(
     expect(text).toContain('"required": true');
     expect(text).toContain('"const": true');
 
-    // 2. Custom messages: `invalid` vs `required` per validator type
+    // 2. Custom messages: the text of a field with no value, the same for each validator type
     const buildValidator = initValidators({});
-    const nonCustomTypes = readValidatorTypesFromSchema().filter((t) => t !== 'custom');
-    const failsWithInvalid: string[] = [];
-    const reportsRequiredDirectly: string[] = [];
-    for (const type of nonCustomTypes) {
-      const schema = buildValidator({
-        type,
-        required: true,
-        messages: { invalid: 'INVALID_MSG', required: 'REQUIRED_MSG' },
-      } as Validator);
-      const undefRes = standardValidate<StandardSchemaV1>(
-        schema,
-        undefined,
+    const messagesOf = (validator: Record<string, unknown>, value: unknown) => {
+      const result = standardValidate<StandardSchemaV1>(
+        buildValidator(validator as unknown as Validator),
+        value,
       ) as StandardSchemaV1.Result<unknown>;
-      const nullRes = standardValidate<StandardSchemaV1>(
-        schema,
-        null,
-      ) as StandardSchemaV1.Result<unknown>;
-      expect(isStandardValidateSuccess(undefRes)).toBe(false);
-      expect(isStandardValidateSuccess(nullRes)).toBe(false);
-      const undefMsg = !isStandardValidateSuccess(undefRes) ? undefRes.issues[0]?.message : undefined;
-      const nullMsg = !isStandardValidateSuccess(nullRes) ? nullRes.issues[0]?.message : undefined;
-      expect(undefMsg).toBe(nullMsg);
-      const hasReqKey = validatorSchemaHasRequiredMessage(type);
-      if (undefMsg === 'REQUIRED_MSG') {
-        expect(hasReqKey).toBe(true);
-        reportsRequiredDirectly.push(type);
-      } else {
-        expect(undefMsg).toBe('INVALID_MSG');
-        failsWithInvalid.push(type);
+      return isStandardValidateSuccess(result) ? [] : result.issues.map(({ message }) => message);
+    };
+    const invalid = 'INVALID_MSG';
+    const required = 'REQUIRED_MSG';
+    for (const type of readValidatorTypesFromSchema().filter((name) => name !== 'custom')) {
+      expect(validatorSchemaHasRequiredMessage(type), type).toBe(true);
+      for (const value of [undefined, null, '']) {
+        const messagesOfRequired = (messages?: Record<string, string>) =>
+          messagesOf({ type, required: true, messages }, value);
+        expect(messagesOfRequired({ invalid, required })).toEqual([required]);
+        expect(messagesOfRequired({ required })).toEqual([required]);
+        expect(messagesOfRequired({ invalid })).toEqual([invalid]);
+        expect(messagesOfRequired()).toEqual(['This field is required']);
+        expect(messagesOf({ type, messages: { invalid, required } }, value)).toEqual([]);
       }
     }
-    for (const t of [...failsWithInvalid, ...reportsRequiredDirectly]) {
-      expect(codes).toContain(t);
-    }
+    expect(codes).toContain('messages.invalid');
+    expect(text).toContain('"This field is required"');
 
     // 3. Pristine-form gap across all validateOn scalars
     const { scalars } = readValidateOnLiterals('libs/core/src/lib/shared.ts');
