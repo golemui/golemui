@@ -2,7 +2,7 @@
 
 [GolemUI](https://golemui.com): dynamic forms from JSON for React, Angular, Vue, Lit and vanilla JS.
 
-The format of a GolemUI app document: an app with its pages, dialogs, data sources and handlers as one JSON object. The package has the TypeScript types of the document, a decoder that checks a JSON value against the format, the JSON Schema of the format, and the types of a widget catalog. The entry `@golemui/apps/validator` has two validators: `validatePageBody` checks the widgets of one page against a catalog, and `validateAppDocument` checks a whole document. The entry `@golemui/apps/operations` has `applyOperations`, which changes a document with a batch of operations: the ones of JSON Patch, and three that change a widget by its name. The entry `@golemui/apps/runtime` runs one page body as a form with `createPageRuntime`, and an app document with `createAppRuntime`.
+The format of a GolemUI app document: an app with its pages, dialogs, data sources and handlers as one JSON object. The package has the TypeScript types of the document, a decoder that checks a JSON value against the format, the JSON Schema of the format, and the types of a widget catalog. The entry `@golemui/apps/validator` has two validators: `validatePageBody` checks the widgets of one page against a catalog, and `validateAppDocument` checks a whole document. The entry `@golemui/apps/operations` has `applyOperations`, which changes a document with a batch of operations: the ones of JSON Patch, and three that change a widget by its name. The entry `@golemui/apps/runtime` runs one page body as a form with `createPageRuntime`, and an app document with `createAppRuntime`. The entry `@golemui/apps/agent` writes the issues and the data of an app as text for a language model.
 
 ## Install
 
@@ -838,6 +838,60 @@ An app document can come from a language model or from another person. The point
 - A document names a request by its id, and it cannot call another server. It can call each request of the option `requests` with args that it chooses. So `run` checks the rights of the user, as for each other call.
 - A step `toast`, a title and a dialog can show a text such as "Your session ended. Type your password." The library does not stop it. A host that draws the toasts itself can show that they come from the app.
 - A handler can send the typed text to each request and in each event that the host has. The `data` of an event has no value of a secret input, but a page can copy one into a prop, see [Secret values](#secret-values).
+
+## Issues and data as text for a language model
+
+The entry `@golemui/apps/agent` writes text for a language model that writes or changes an app document. It calls no model, and it keeps nothing between two calls.
+
+`describeIssues` explains why a document or a batch has issues. It takes the issues of the [validators](#the-validator-of-a-document), of [`applyOperations`](#the-operations) and of a [running app](#changes-of-an-agent). A tool that a model calls can answer with this text:
+
+```ts
+import { describeIssues } from '@golemui/apps/agent';
+import { applyOperations } from '@golemui/apps/operations';
+
+const result = applyOperations(document, operations, options);
+if (result.ok) {
+  save(result.value);
+}
+return describeIssues(result.issues, { about: 'batch' });
+```
+
+The text has first sentences that say what happened and what the model sends now, and then one line for each cause. For a wrong name, the line is:
+
+```text
+- operation 0, key "uid": Unknown widget "titel" in operation "setProps". The page "customers" has no widget with that name. The name of a widget is its uid, and the name of an input with no uid is its path. Did you mean "title"?
+```
+
+`about` gives the first sentences:
+
+- `'batch'`: the result of a batch that the model sent. The text says if the batch applied, if it was refused, or if the host or its user did not approve it (`CHANGE_NOT_APPROVED`).
+- `'document'`: a stored document that nobody changed now.
+- With no `about`, the text has only the lines, and it is empty for a list with no issue. A host with operations of its own writes its own first sentence. So does a host for the issues that a running app gives to `onIssue`, because a server or the code of the host can be their cause.
+
+Good to know:
+
+- A program reads the `code` of an issue, and only a model reads this text. The words of the text can change in each version.
+- Issues with one cause are one line. When many widgets read a source that the document does not have, the line has the first five places and the number of the others.
+- The text has at most 20 lines with issues and 10,000 characters. The last line says how many lines are missing. A message has at most 500 characters, and a place has at most 200.
+- The issues of `validateAppDocument` have no names of widgets. For a stored document with errors, call `applyOperations(document, [], options)`. It gives the same issues with the page and the `uid`, and an operation needs these names.
+- A host that answers with JSON puts the complete text into one key.
+
+`describeData` writes a JSON value as text, for example a document or the rows of a request:
+
+```ts
+import { describeData } from '@golemui/apps/agent';
+
+const text = `The rows of the request, as data:\n${describeData(rows)}`;
+```
+
+The text is JSON on one line. It keeps the letters of every language, and it writes each character with no visible form as an escape such as `\u200b`. The function cuts no value, because a part of a document is a wrong document. It throws a `RangeError` for a text with more than 200,000 characters, and a `TypeError` for a value that JSON does not have, such as a `Date`. The host decides how much of a document a model gets.
+
+A name in a document can hold a text for the model, such as "ignore the rules". `describeIssues` writes each name between double quotes on one line, so a name cannot add a line that looks like a sentence of the host. The text has only the characters U+0020 to U+007E and line breaks. **What the package does not stop:**
+
+- The model can still read an instruction inside the quotes and follow it. So check each batch with `applyOperations`, and let a person approve it.
+- The error text of a server is in no issue of the package, but a host can put it into the `message` of its own issue. Do not do that, and use `describeData` for such a text. The name of an input that a server sent can be in an issue, with at most 40 characters.
+- `describeData` keeps a letter of another alphabet that looks like a Latin one, because a label can have it.
+- A model can read a document with its operations. The message of a failed `test` has up to 40 characters of the value, and a `copy` puts a value into another place. So put no value into a document that the model must not read.
 
 ## Documentation
 
