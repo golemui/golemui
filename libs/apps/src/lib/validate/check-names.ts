@@ -113,7 +113,8 @@ function duplicateMessage(
 ): string {
   const start = `Duplicate name ${quoteText(name)}:`;
   const uniqueName = `A name is unique in a ${surface.kind === 'dialog' ? 'dialog' : 'page'}.`;
-  const firstPointer = `"${first.pointer}"`;
+  // A pointer holds the id of the page as the author wrote it, also with a double quote.
+  const firstPointer = JSON.stringify(first.pointer);
   if (isPathName && first.isPathName) {
     return (
       `${start} the input at ${firstPointer} has the same path, and both inputs have no uid. ` +
