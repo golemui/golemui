@@ -204,7 +204,7 @@ For vanilla JS, import `@golemui/gui-lit` to register the `<gui-form>` custom el
 | `@golemui/schemas`                                  | The shared core JSON Schema (common defs) and the schema tree generator                                 |
 | `@golemui/gui-schemas`                              | JSON Schemas for gui form definitions, generated from the widget manifest                               |
 | `@golemui/gui-mcp`                                  | MCP server for coding assistants                                                                        |
-| `@golemui/apps`                                     | The format of an app with its validators, operations, runtime and issue texts, and the catalog types    |
+| `@golemui/apps`                                     | The format of an app, its validators, operations and runtime, text for models, and the catalog types    |
 
 Import only from a package's public entry points. The `@golemui/*/internals` paths are internal and unstable.
 
