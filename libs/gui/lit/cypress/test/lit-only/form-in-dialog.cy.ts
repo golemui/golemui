@@ -113,5 +113,14 @@ describe('a GolemUI form in a gui-dialog', () => {
       pressEscape();
       cy.get('#profile').should('not.match', ':modal');
     });
+
+    it('closes the dialog on Escape while the user is in a part of a date', () => {
+      mount();
+
+      // A click opens the panel, and the first Escape closes only the panel.
+      cy.get('gui-date-picker input').first().focus();
+      pressEscape();
+      cy.get('#profile').should('not.match', ':modal');
+    });
   }
 });

@@ -48,6 +48,7 @@ describe('@golemui/core entry points', () => {
       'createUidCollisionChecker',
       'createWidgetErrorLogger',
       'createWidgetErrorSource',
+      'endErrorOfLostText',
       'errorOfWidgetError',
       'filterTap',
       'forEachInstance',

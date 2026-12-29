@@ -1,3 +1,4 @@
+import { isDevMode } from '@golemui/core/internals';
 import type { AppWidgetSet } from '@golemui/lit';
 import type { GuiButton } from '@golemui/gui-components/button';
 import { html } from 'lit';
@@ -5,9 +6,15 @@ import { ref } from 'lit/directives/ref.js';
 
 type AppParts = Pick<AppWidgetSet, 'dialog' | 'leaveDialog' | 'showMessage'>;
 
-/** Loads the elements at the first dialog, so a page with no dialog does not load their code. */
-const loadDialogElements = () => {
-  void import('./app-dialog-elements.js');
+/**
+ * Loads the elements at the first dialog, so a page with no dialog does not load their code. With
+ * no code the user never sees the dialog. The runtime would wait for its end.
+ */
+const loadDialogElements = (close: () => void) => {
+  import('./app-dialog-elements.js').catch((error: unknown) => {
+    console.error(error);
+    close();
+  });
 };
 
 /**
@@ -25,24 +32,38 @@ const onClosed = (close: () => void) => (event: CustomEvent<{ open: boolean }>) 
 
 /**
  * Sets the focus to a `gui-button` after its first render. The dialog can open before it, and the
- * browser then finds no button for the first focus.
+ * browser then finds no button for the first focus and gives it to the dialog.
  */
 const focusFirst = async (button?: Element) => {
-  if (button) {
-    await customElements.whenDefined('gui-button');
-    await (button as GuiButton).updateComplete;
+  if (!button) {
+    return;
+  }
+  await customElements.whenDefined('gui-button');
+  await (button as GuiButton).updateComplete;
+  // During the wait, the dialog can close, or the user can choose the other button.
+  const dialog = button.closest('dialog');
+  // Not `:focus`: in Firefox, the dialog can be the active element before `:focus` matches it. In
+  // an older browser a dialog cannot have the focus, so no element of it has the focus.
+  const { activeElement } = button.getRootNode() as Document | ShadowRoot;
+  if (dialog?.open && (dialog === activeElement || !dialog.contains(activeElement))) {
     button.querySelector('button')?.focus();
   }
 };
 
 /** The parts of a running app that draw with the elements of GolemUI. */
 export const appParts: AppParts = {
-  showMessage(root, message) {
+  showMessage(root, message, take) {
     // Loaded at the first message, because its code comes with the code of many widgets.
-    void import('./app-message.js').then(({ showAppMessage }) => showAppMessage(root, message));
+    import('./app-message.js')
+      .then(({ showAppMessage }) => showAppMessage(root, message, take))
+      .catch((error: unknown) => {
+        // The text can have what the user typed, and a tool of the host can send the console away.
+        const text = isDevMode() ? `: "${message.text}"` : '.';
+        console.error(`A message of the app cannot be shown${text}`, error);
+      });
   },
   dialog({ titleId, title, content, onClose }) {
-    loadDialogElements();
+    loadDialogElements(onClose);
     return html`<gui-dialog open @gui-toggle=${onClosed(onClose)}>
       <dialog class="gui-app-dialog" aria-labelledby=${titleId}>
         <h2 id=${titleId}>${title}</h2>
@@ -51,7 +72,7 @@ export const appParts: AppParts = {
     </gui-dialog>`;
   },
   leaveDialog({ titleId, texts, onAnswer }) {
-    loadDialogElements();
+    loadDialogElements(() => onAnswer('stay'));
     const textId = `${titleId}-text`;
     return html`<gui-dialog open alert @gui-toggle=${onClosed(() => onAnswer('stay'))}>
       <dialog class="gui-app-dialog" aria-labelledby=${titleId} aria-describedby=${textId}>

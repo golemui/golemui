@@ -4,9 +4,11 @@ import {
   type Validator,
   type WidgetExtraProps,
 } from '@golemui/core';
+import { endErrorOfLostText } from '@golemui/core/internals';
 import { useCallback, useEffect, useRef } from 'react';
 import { useReactFormContext } from '../ReactFormContext.js';
 import { buildTemplateData, type WithFlattenedProps } from './internal/template-data.js';
+import { useBrowserLayoutEffect } from './internal/use-browser-layout-effect.js';
 import { useLatestWidget } from './internal/use-latest-widget.js';
 import { useWidgetIds } from './internal/use-widget-ids.js';
 import { useViewModelAccumulator, useWidgetViewModel } from './internal/use-widget-view-model.js';
@@ -100,6 +102,28 @@ export function useInputWidget<T, ExtraProps extends WidgetExtraProps<'input'>, 
         }),
       ),
   );
+
+  // A child or a ref of the widget can report an error of its own before the effect runs, and that
+  // error must stay. So the first render keeps the issues of before.
+  const lastStart = useRef<
+    | { store: unknown; uid: string; issues: string[] | null | undefined; isDone: boolean }
+    | undefined
+  >(undefined);
+  if (lastStart.current?.store !== formContext.store || lastStart.current.uid !== widget.uid) {
+    lastStart.current = {
+      store: formContext.store,
+      uid: widget.uid,
+      issues: formContext.store.getState().injectedValidations[widget.path],
+      isDone: false,
+    };
+  }
+  useBrowserLayoutEffect(() => {
+    const start = lastStart.current;
+    if (start && !start.isDone) {
+      start.isDone = true;
+      endErrorOfLostText(formContext.store, widget.path, start.issues);
+    }
+  }, [formContext, widget]);
 
   // The effect runs again for a new `widget` or `formContext` object, which is not a new
   // widget. So emit `load` once per uid and store, not once per widget object identity.

@@ -27,6 +27,8 @@ import {
   StrictMode,
   Suspense,
   useEffect,
+  useCallback,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -401,6 +403,98 @@ describe('useInputWidget', () => {
 
     expect(lastHookOutput<InputHookOutput>('firstName').templateData.lang).toBe('es');
   });
+
+  it('keeps an error that the widget reports before React runs the passive effects', async () => {
+    let errors: string[] = [];
+    const InputWithEarlyError = ({ widget }: WithWidget) => {
+      const input = useInputWidget<string, Record<string, any>>(
+        widget as InputWidget<string, string>,
+      );
+      const { injectValidationIssues } = input;
+      useLayoutEffect(
+        () => injectValidationIssues(['The date is not complete']),
+        [injectValidationIssues],
+      );
+      errors = input.templateData.errors;
+      return null;
+    };
+
+    await mountForm({
+      formDef: rootLayout([firstNameInput]),
+      widgetLoaders: { ...stubWidgetLoaders, textinput: async () => InputWithEarlyError },
+      data: {},
+    });
+
+    expect(errors).toEqual(['The date is not complete']);
+  });
+
+  it('ends the error of a lost text before the browser paints the empty input', async () => {
+    let state: () => State = () => ({}) as State;
+    const keepState: Middleware<State, Action> = (api) => {
+      state = api.getState;
+      return (next) => (action) => next(action);
+    };
+    const report = vi.fn();
+    const errorsAfterPaint: unknown[] = [];
+    const Input = ({ widget }: WithWidget) => {
+      // React runs this effect after the paint, and before each such effect of the hook.
+      useEffect(() => {
+        errorsAfterPaint.push(state().injectedValidations['firstName']);
+      }, []);
+      const { injectValidationIssues } = useInputWidget(widget as InputWidget<string, string>);
+      report.mockImplementation(() => injectValidationIssues(['The date is not complete']));
+      return null;
+    };
+    const { setData } = await mountForm({
+      formDef: rootLayout([{ ...firstNameInput, exclude: { when: '$form.hide === true' } }]),
+      widgetLoaders: { ...stubWidgetLoaders, textinput: async () => Input },
+      data: {},
+      middlewares: [keepState],
+    });
+    await act(async () => report());
+    expect(state().injectedValidations['firstName']).toEqual(['The date is not complete']);
+
+    await setData({ hide: true });
+    await setData({ hide: false });
+
+    expect(errorsAfterPaint).toHaveLength(2);
+    expect(errorsAfterPaint[1]).toBeNull();
+  });
+
+  it.each(['a child of the widget', 'the ref of an element'])(
+    'keeps an error that %s reports before the effects of the widget',
+    async (reporter) => {
+      let errors: string[] = [];
+      const Child = ({ report }: { report: () => void }) => {
+        useLayoutEffect(report, [report]);
+        return null;
+      };
+      const InputWithEarlyError = ({ widget }: WithWidget) => {
+        const { injectValidationIssues, templateData } = useInputWidget<
+          string,
+          Record<string, any>
+        >(widget as InputWidget<string, string>);
+        const report = useCallback(
+          () => injectValidationIssues(['The date is not complete']),
+          [injectValidationIssues],
+        );
+        errors = templateData.errors;
+        return reporter === 'the ref of an element' ? (
+          <p ref={report} />
+        ) : (
+          <Child report={report} />
+        );
+      };
+
+      await mountForm({
+        formDef: rootLayout([firstNameInput]),
+        widgetLoaders: { ...stubWidgetLoaders, textinput: async () => InputWithEarlyError },
+        data: {},
+      });
+
+      expect(errors).toEqual(['The date is not complete']);
+    },
+  );
 });
 
 describe('useInputWidget for a repeater', () => {

@@ -1,5 +1,5 @@
 import { type DotPath } from '../../shared.js';
-import { isReportedByWidget } from '../../utils/form.js';
+import { isReportedByWidget } from '../../utils/reported-by-widget.js';
 import { type INJECT_VALIDATION_ISSUES } from '../actions.js';
 import { type State } from '../model.js';
 

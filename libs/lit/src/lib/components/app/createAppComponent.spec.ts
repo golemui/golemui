@@ -346,14 +346,16 @@ describe('the runtime', () => {
     expect(nameInput()?.value).toBe('Ada');
   });
 
-  it('is empty when the runtime has no page any more', async () => {
+  it('shows no page when the runtime has none any more', async () => {
     const runtime = recordedRuntime();
     await show(runtime);
 
     runtime.changePage(null);
     await afterLitRenderSchedule();
 
-    expect(app().children).toHaveLength(0);
+    expect(surface()).toBeNull();
+    expect(form()).toBeNull();
+    expect(textOf(app())).toBe('');
   });
 });
 

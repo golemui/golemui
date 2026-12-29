@@ -7,7 +7,9 @@ import {
   connectAppRoot,
   createAppFormConfig,
   createAppViewSource,
+  dialogTitleId,
   type GuiAppRuntime,
+  leaveTitleId,
   loadSurfaceWidgets,
   type PageErrorContent,
   pageErrorContent,
@@ -15,7 +17,7 @@ import {
   widgetErrorContent,
 } from '@golemui/apps/internals';
 import type { AppHealth, AppRuntimeView, AppSurfaceView } from '@golemui/apps/runtime';
-import type { FormEvent, WithWidget } from '@golemui/core';
+import { type FormEvent, getDirectionFromLanguage, type WithWidget } from '@golemui/core';
 import type { WidgetSetDefinition, WidgetSetFormBundle } from '@golemui/core/internals';
 import { html, LitElement, nothing, type PropertyValues } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
@@ -46,19 +48,28 @@ export type AppErrorView = (health: AppHealth) => unknown;
 /** Draws what the user sees in the place of one widget that has an error. */
 export type WidgetErrorView = WidgetErrorFallback;
 
-/** What the component needs of a widget set: its widgets, and the parts that draw with them. */
+/**
+ * What the component needs of a widget set: its widgets, and the parts that draw with them.
+ *
+ * Each of the two dialogs has a native `<dialog>` with the `titleId` in `aria-labelledby`. The
+ * component finds it by this id, and closes it when the runtime closes the dialog.
+ */
 export type AppWidgetSet = WidgetSetDefinition<Type<WithWidget>, any> &
   AppRootParts & {
     /**
      * Draws an open modal dialog with a title.
      *
      * @param options - `titleId` is the DOM id for the element of the title. `onClose` runs when
-     * the user closed the dialog, for example with Escape.
+     * the user closed the dialog, for example with Escape. It can also run after the component
+     * closed the dialog, and then it does nothing.
      */
     dialog(options: { titleId: string; title: string; content: unknown; onClose(): void }): unknown;
     /**
      * Draws the question about unsaved changes as an open alert dialog, with the first focus on the
      * button that keeps the page.
+     *
+     * @param options - `titleId` is the DOM id for the element of the title. `onAnswer` runs when
+     * the user answers. Escape is the answer `stay`. As `onClose`, it can also run later.
      */
     leaveDialog(options: {
       titleId: string;
@@ -78,9 +89,10 @@ export interface AppElement<Dependencies extends object = object> extends LitEle
    * leaves the document or gets another runtime. With `undefined` the element is empty. Give one
    * runtime to one element at a time.
    *
-   * With the runtime of an app, the element shows only the page: no dialog, no question about
-   * unsaved changes and no message. It does not write the title of the document, so the host does
-   * it with `onTitle`.
+   * With the runtime of an app, the element also shows the open dialog, the question about unsaved
+   * changes and the messages for the user. It writes the title of the page into the title of the
+   * document. A host that shows the messages or the title itself gives `onToast` or `onTitle` to
+   * the runtime.
    */
   runtime: GuiAppRuntime | undefined;
   /**
@@ -107,15 +119,16 @@ export type AppElementClass<Dependencies extends object = object> =
 // user would see two of them.
 const formOnly: FormHealthBoundary = ({ form }) => form;
 
-/** The load of the widgets of a page, and the end of the wait for it while one runs. */
+/** The load of the widgets of a page or dialog, and the end of the wait for it while one runs. */
 type RunningLoad = { readonly load: WidgetLoad; endWait?: () => void };
 
 /**
  * Makes the class of an element that shows a running app or a running page body with the widgets of
  * one widget set. The package of the widget set registers it with its own tag.
  *
- * The host creates the runtime, and the element only shows it: it draws the page, starts the
- * runtime and stops it. The element has no shadow root, and it sends no event of its own.
+ * The host creates the runtime, and the element only shows it: it draws the page and the dialogs,
+ * starts the runtime and stops it. The element has no shadow root, and it sends no event of its
+ * own.
  *
  * @typeParam Dependencies - The services that the widgets of the widget set read.
  * @param widgetSet - The widgets of the widget set, and the parts that draw with them.
@@ -162,6 +175,12 @@ export function createAppComponent<Dependencies extends object = object>(
     // The runtime that the element started, or tried to start, and the end of it.
     private startedRuntime: GuiAppRuntime | undefined;
     private endRuntime: (() => void) | undefined;
+    /** How often the element came into the document. */
+    private connectionCount = 0;
+    /** What the last draw found: an open dialog or question, and an app that nobody sees. */
+    private hasDialog = false;
+    private isAppHidden = false;
+    private visibility: ResizeObserver | undefined;
 
     static override get observedAttributes() {
       return [...super.observedAttributes, 'class'];
@@ -181,6 +200,7 @@ export function createAppComponent<Dependencies extends object = object>(
 
     override connectedCallback() {
       super.connectedCallback();
+      this.connectionCount += 1;
       this.addRootClass();
       if (this.hasUpdated) {
         // The element comes back. The runtime can have another page now, and `updated` starts it.
@@ -191,6 +211,7 @@ export function createAppComponent<Dependencies extends object = object>(
     override disconnectedCallback() {
       super.disconnectedCallback();
       this.stopRuntime();
+      this.endVisibility();
       for (const running of this.loads.values()) {
         running.endWait?.();
         running.endWait = undefined;
@@ -229,7 +250,30 @@ export function createAppComponent<Dependencies extends object = object>(
       if (this.isConnected) {
         this.waitForLoads();
         this.startRuntime();
+        this.followVisibility();
       }
+    }
+
+    /**
+     * A modal dialog makes the rest of the web page inert, also when nobody sees the dialog. So a
+     * dialog of an app in a hidden part of the web page waits until the app is visible.
+     */
+    private followVisibility() {
+      if (!this.hasDialog) {
+        this.endVisibility();
+      } else if (!this.visibility && typeof ResizeObserver !== 'undefined') {
+        this.visibility = new ResizeObserver(() => {
+          if (isHidden(this) !== this.isAppHidden) {
+            this.requestUpdate();
+          }
+        });
+        this.visibility.observe(boxOf(this) ?? this);
+      }
+    }
+
+    private endVisibility() {
+      this.visibility?.disconnect();
+      this.visibility = undefined;
     }
 
     private addRootClass() {
@@ -276,26 +320,24 @@ export function createAppComponent<Dependencies extends object = object>(
       endRuntime?.();
     }
 
-    private page(): AppViewSurface | undefined {
-      return this.state?.surfaces.find(({ view }) => view.kind === 'page');
-    }
-
     /**
-     * Keeps one load for the page, and ends the load of a page that is gone. New loaders of the
-     * host start no new load: with a loader that is new at each render, the page would never
-     * appear.
+     * Keeps one load for the page and one for the dialog, and ends the load of each one that is
+     * gone. New loaders of the host start no new load: with a loader that is new at each render,
+     * the page would never appear.
      */
     private findLoads() {
-      const page = this.page();
+      const surfaces = this.state?.surfaces ?? [];
       for (const [key, running] of this.loads) {
-        if (key !== page?.key) {
+        if (!surfaces.some((surface) => surface.key === key)) {
           running.endWait?.();
           this.loads.delete(key);
         }
       }
-      if (page && !this.loads.has(page.key)) {
-        const { widgetLoaders } = this.form.initConfig;
-        this.loads.set(page.key, { load: loadSurfaceWidgets(page.view, widgetLoaders) });
+      const { widgetLoaders } = this.form.initConfig;
+      for (const { key, view } of surfaces) {
+        if (!this.loads.has(key)) {
+          this.loads.set(key, { load: loadSurfaceWidgets(view, widgetLoaders) });
+        }
       }
     }
 
@@ -308,11 +350,83 @@ export function createAppComponent<Dependencies extends object = object>(
     }
 
     override render() {
-      const page = this.page();
-      if (!page || !this.state || !this.runtime) {
+      const { state, runtime } = this;
+      if (!state || !runtime) {
         return nothing;
       }
-      return keyed(page.key, this.renderSurface(page, this.state.texts, this.runtime.view));
+      const { view } = runtime;
+      const direction = directionOf(view);
+      const page = state.surfaces.find((surface) => surface.view.kind === 'page');
+      const pagePart = page && keyed(page.key, this.renderSurface(page, state.texts, view));
+      const messagesPart = keyed(
+        runtime,
+        html`<div class="gui-app-messages" dir=${direction}></div>`,
+      );
+      // One template around all parts. Without it, a new key of the page also removes the elements
+      // after the page that Lit does not know, such as the one for the announcement.
+      return html`${pagePart}${this.renderDialogs(state, view, direction)}${messagesPart}`;
+    }
+
+    private renderDialogs(
+      { surfaces, leaveQuestion, texts }: AppViewState,
+      runtime: AppRuntimeView,
+      direction: ReturnType<typeof directionOf>,
+    ) {
+      const page = surfaces.find(({ view }) => view.kind === 'page');
+      const dialog = surfaces.find(({ view }) => view.kind === 'dialog');
+      const dialogPart = dialog && this.renderDialog(dialog, texts, runtime);
+      const questionPart =
+        page && leaveQuestion && this.renderQuestion(page, leaveQuestion, texts, runtime);
+      this.hasDialog = Boolean(dialogPart || questionPart);
+      this.isAppHidden = this.hasDialog && this.isConnected && isHidden(this);
+      if (!this.hasDialog || this.isAppHidden) {
+        return nothing;
+      }
+      // A native dialog that leaves the document is not modal any more. So the dialogs are drawn
+      // again after the element comes back.
+      return keyed(
+        this.connectionCount,
+        html`<div class="gui-app-dialogs" dir=${direction}>${dialogPart}${questionPart}</div>`,
+      );
+    }
+
+    private renderDialog({ key, view }: AppViewSurface, texts: AppTexts, runtime: AppRuntimeView) {
+      return keyed(
+        key,
+        widgetSet.dialog({
+          titleId: dialogTitleId(view),
+          // A dialog needs a name for a screen reader.
+          title: view.title?.trim() ? view.title : view.id,
+          content: this.renderSurface({ key, view }, texts, runtime),
+          onClose: () => {
+            // The runtime can have closed this dialog, and another one can be open already.
+            if (runtime.surfaces().some(({ store }) => store === view.store)) {
+              runtime.closeDialog();
+            }
+          },
+        }),
+      );
+    }
+
+    private renderQuestion(
+      page: AppViewSurface,
+      question: NonNullable<AppViewState['leaveQuestion']>,
+      texts: AppTexts,
+      runtime: AppRuntimeView,
+    ) {
+      return keyed(
+        question,
+        widgetSet.leaveDialog({
+          titleId: leaveTitleId(page.view),
+          texts,
+          onAnswer: (answer) => {
+            // A question that the runtime ended has no answer any more.
+            if (runtime.leaveQuestion() === question) {
+              runtime.answerLeave(answer);
+            }
+          },
+        }),
+      );
     }
 
     private renderSurface({ key, view }: AppViewSurface, texts: AppTexts, runtime: AppRuntimeView) {
@@ -328,7 +442,16 @@ export function createAppComponent<Dependencies extends object = object>(
             ${this.renderForm(view, runtime)}
           </div>`
         : nothing;
-      return html`${errorView}${surface}`;
+      return html`${errorView}${error && this.renderCloseButton(view, texts, runtime)}${surface}`;
+    }
+
+    // The widgets of a dialog with an error cannot close it, and a phone has no key Escape.
+    private renderCloseButton(view: AppSurfaceView, texts: AppTexts, runtime: AppRuntimeView) {
+      return view.kind === 'dialog'
+        ? html`<button type="button" class="gui-app-close" @click=${() => runtime.closeDialog()}>
+            ${texts.close}
+          </button>`
+        : nothing;
     }
 
     // A view of the host that throws would end the update, and then the element never starts the
@@ -368,6 +491,23 @@ export function createAppComponent<Dependencies extends object = object>(
   // version of Lit warns about each such update.
   WidgetSetApp.disableWarning?.('change-in-update');
   return WidgetSetApp;
+}
+
+/** Gives the element, or its next parent when the element itself has no box. */
+function boxOf(element: Element): Element | null {
+  let box: Element | null = element;
+  while (box && getComputedStyle(box).display === 'contents') {
+    box = box.parentElement;
+  }
+  return box;
+}
+
+/** An older browser does not know `checkVisibility`, and there the app counts as visible. */
+const isHidden = (element: Element): boolean => boxOf(element)?.checkVisibility?.() === false;
+
+/** The dialogs and the messages stand outside the form, so they need their own text direction. */
+function directionOf({ localization }: AppRuntimeView) {
+  return localization === undefined ? nothing : getDirectionFromLanguage(localization.lang);
 }
 
 /**

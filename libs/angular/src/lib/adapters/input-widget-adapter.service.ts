@@ -6,7 +6,7 @@ import {
   type Validator,
   type WidgetExtraProps,
 } from '@golemui/core';
-import { resolveItemRenderer } from '@golemui/core/internals';
+import { endErrorOfLostText, resolveItemRenderer } from '@golemui/core/internals';
 import { type AngularItemRenderer } from '../components/item-renderers/item-renderer';
 import { BaseWidgetAdapter } from './base-widget.adapter';
 
@@ -29,6 +29,12 @@ export class InputWidgetAdapter<
 
   init(widget: InputWidget<T>) {
     this.setWidget(widget);
+
+    if (this.isBrowser) {
+      // Before the first data, because the widget can report an error of its own for them.
+      const { store } = this.context;
+      endErrorOfLostText(store, widget.path, store.getState().injectedValidations[widget.path]);
+    }
 
     this.templateDataUpdater(this.templateData, (viewModel) => ({
       value: viewModel.value as T,

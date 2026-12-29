@@ -3,7 +3,16 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SHARED_CHECKS, type SuiteName } from './check-ids';
 
-const SUITES: readonly SuiteName[] = ['page-body', 'page-errors', 'several-runtimes'];
+const SUITES: readonly SuiteName[] = [
+  'agent-changes',
+  'dialogs',
+  'messages',
+  'page-body',
+  'page-errors',
+  'routes',
+  'several-runtimes',
+  'sources',
+];
 
 const textOf = (suite: SuiteName) => readFileSync(join(__dirname, `${suite}.cy.ts`), 'utf8');
 
@@ -23,9 +32,8 @@ describe('The ids of the shared checks', () => {
   it('has each id one time in the list', () => {
     const ids = SHARED_CHECKS.map(({ id }) => id);
 
-    expect(ids).toHaveLength(45);
+    expect(ids).toHaveLength(56);
     expect([...new Set(ids)]).toEqual(ids);
-    expect(SHARED_CHECKS.filter(({ state }) => state === 'waits')).toHaveLength(25);
   });
 
   it.each(SUITES)('starts each title of the suite %s with an id', (suite) => {
@@ -41,9 +49,9 @@ describe('The ids of the shared checks', () => {
     expect(textOf(suite).match(/\bx(?:describe|context|it|specify)\b/g)).toBeNull();
   });
 
-  it('has one title for each check that runs, in each suite that the list names', () => {
-    const placesOfList = SHARED_CHECKS.flatMap((check) =>
-      check.state === 'run' ? check.suites.map((suite) => `${suite}: ${check.id}`) : [],
+  it('has one title for each check, in each suite that the list names', () => {
+    const placesOfList = SHARED_CHECKS.flatMap(({ id, suites }) =>
+      suites.map((suite) => `${suite}: ${id}`),
     ).sort();
 
     expect(placesOfTitles()).toEqual(placesOfList);

@@ -2,7 +2,11 @@ import { type AppCatalog } from '@golemui/apps';
 import type { GuiAppRuntime } from '@golemui/apps/internals';
 import {
   type AppHealth,
+  type AppMessage,
+  type AppRuntime,
+  type AppRuntimeOptions,
   type AppSurfaceView,
+  createAppRuntime,
   createPageRuntime,
   type PageRuntime,
   type PageRuntimeOptions,
@@ -15,13 +19,30 @@ import { createAppComponent } from './createAppComponent.js';
 /** The code of each widget of the test pages. It loads with no wait after `preloadFormWidgets`. */
 export const appWidgetLoaders = { ...stubWidgetLoaders, grid: reservedOnlyWidgetLoaders.grid };
 
+/** The messages that the element of the specs showed, the oldest first. Clear it between specs. */
+export const shownMessages: AppMessage[] = [];
+
 /** The element of the specs, with the stub widgets of this package. */
 export class TestAppElement extends createAppComponent({
   widgetLoaders: appWidgetLoaders,
   validators: () => noopValidators,
-  dialog: () => html`<p>dialog</p>`,
-  leaveDialog: () => html`<p>question</p>`,
-  showMessage: () => undefined,
+  dialog: ({ titleId, title, content, onClose }) =>
+    html`<dialog open aria-labelledby=${titleId}>
+      <h2 id=${titleId}>${title}</h2>
+      ${content}
+      <button class="close" @click=${onClose}></button>
+    </dialog>`,
+  leaveDialog: ({ titleId, texts, onAnswer }) =>
+    html`<dialog open class="question" aria-labelledby=${titleId}>
+      <h2 id=${titleId}>${texts.leaveTitle}</h2>
+      <button class="stay" @click=${() => onAnswer('stay')}>${texts.stay}</button>
+      <button class="leave" @click=${() => onAnswer('leave')}>${texts.leave}</button>
+    </dialog>`,
+  showMessage: (_root, message, take) => {
+    if (take()) {
+      shownMessages.push(message);
+    }
+  },
 }) {}
 safeDefine('test-app', TestAppElement);
 
@@ -114,6 +135,64 @@ export function recordedRuntime(
     },
   };
 }
+
+const input = (path: string) => ({ kind: 'input', type: 'textinput', uid: path, path });
+const buttonOf = (handler: string) => ({
+  kind: 'action',
+  type: 'button',
+  uid: handler,
+  label: handler,
+  on: { click: `handlers.${handler}` },
+});
+const openDialog = (dialog: string) => ({ effect: 'openDialog', dialog: `dialogs.${dialog}` });
+
+/** An app with two pages and three dialogs. The page `customer` asks about unsaved changes. */
+export const appDocument = {
+  formatVersion: 1,
+  start: 'pages.customer',
+  sources: { customer: { request: 'requests.customer', auto: true } },
+  handlers: {
+    rename: [{ ...openDialog('rename'), context: { name: '{{ $event.data.name }}' } }],
+    about: [openDialog('about')],
+    late: [openDialog('late')],
+    finish: [{ effect: 'closeDialog' }],
+    orders: [{ effect: 'navigate', page: 'pages.orders' }],
+    greet: [{ effect: 'toast', level: 'success', text: 'Hello' }],
+  },
+  pages: {
+    customer: {
+      path: '/customer',
+      title: 'Customer',
+      uses: ['sources.customer'],
+      draft: { from: 'sources.customer' },
+      body: [input('name'), ...['rename', 'about', 'late', 'orders', 'greet'].map(buttonOf)],
+    },
+    orders: { path: '/orders', title: 'Orders', body: [input('search')] },
+  },
+  dialogs: {
+    rename: {
+      title: 'Rename {{ $dialog.name }}',
+      body: [input('newName'), ...['about', 'finish'].map(buttonOf)],
+    },
+    about: { body: [{ kind: 'display', type: 'text', uid: 'version', props: { text: 'V1' } }] },
+    late: { title: 'Late', body: [{ kind: 'display', type: 'acme-late', uid: 'late' }] },
+  },
+};
+
+/**
+ * Creates the runtime of {@link appDocument} with the widgets of the specs.
+ *
+ * @param options - The options that are different from the default.
+ * @returns The runtime.
+ */
+export const appRuntime = (options: Partial<AppRuntimeOptions> = {}): AppRuntime =>
+  createAppRuntime(appDocument, {
+    catalog,
+    name: 'crm',
+    validator: noopValidators,
+    requests: { customer: { readOnly: true, run: async () => ({ name: 'Ada' }) } },
+    ...options,
+  });
 
 /**
  * Makes a health with an error, as `setError` and the runtime do it.

@@ -14,6 +14,11 @@ export {
   ownWidgetErrorViewText,
 } from './lib/app-features/app-test-host';
 export type { AppMountOptions, AppTestHost, MountedApp } from './lib/app-features/app-test-host';
+export { runAgentChangesTests } from './lib/app-features/agent-changes.cy';
+export { runDialogsTests } from './lib/app-features/dialogs.cy';
+export { runMessagesTests } from './lib/app-features/messages.cy';
 export { runPageBodyTests } from './lib/app-features/page-body.cy';
 export { runPageErrorTests } from './lib/app-features/page-errors.cy';
+export { runRoutesTests } from './lib/app-features/routes.cy';
 export { runSeveralRuntimesTests } from './lib/app-features/several-runtimes.cy';
+export { runSourcesTests } from './lib/app-features/sources.cy';

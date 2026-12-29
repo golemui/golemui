@@ -24,6 +24,7 @@ import {
   defineComponent,
   h,
   nextTick,
+  type PropType,
   ref,
   shallowReactive,
   shallowRef,
@@ -338,6 +339,38 @@ describe('useInputWidget', () => {
 
     expect(output.templateData.value.lang).toBe('es');
   });
+
+  it.each(['its setup', 'a child that is mounted'])(
+    'keeps an error that the widget reports in %s',
+    async (time) => {
+      let errors: () => string[] = () => [];
+      const InputWithEarlyError = defineComponent({
+        props: { widget: { type: Object as PropType<FormWidget<string>>, required: true } },
+        setup({ widget }) {
+          const { injectValidationIssues, templateData } = useInputWidget(
+            widget as InputWidget<string, string>,
+          );
+          const report = () => injectValidationIssues(['The date is not complete']);
+          errors = () => templateData.value.errors;
+          if (time === 'its setup') {
+            report();
+            return () => null;
+          }
+          const Child = defineComponent({ mounted: report, render: () => null });
+          return () => h(Child);
+        },
+      });
+
+      await mountForm({
+        formDef: rootLayout([firstNameInput]),
+        widgetLoaders: { ...stubWidgetLoaders, textinput: async () => InputWithEarlyError },
+        data: {},
+      });
+
+      // The code of the widget is not loaded before.
+      await vi.waitFor(() => expect(errors()).toEqual(['The date is not complete']));
+    },
+  );
 });
 
 describe('useInputWidget for a repeater', () => {

@@ -316,6 +316,26 @@ describe('InputWidgetAdapter', () => {
 
     expect(adapter.templateData.lang).toBe('es');
   });
+
+  it('keeps an error that the widget reports for its first data', () => {
+    const context = new LitFormContext<WithWidget>();
+    context.initialize({}, [], noopValidators, 'eager', {}, undefined, {});
+    context.store.dispatch({
+      type: 'INITIALIZE',
+      payload: { formDef: { form: [firstNameInput] }, formName: 'test' },
+    });
+    const adapter = new InputWidgetAdapter<string, Record<string, any>>();
+    adapter.context = context;
+    const reported = adapter.templateDataChanged$.subscribe(() => {
+      reported.unsubscribe();
+      adapter.injectValidationIssues(['The date is not complete']);
+    });
+
+    adapter.init(firstNameInput as InputWidget<string>);
+
+    expect(adapter.templateData.errors).toEqual(['The date is not complete']);
+    adapter.destroy();
+  });
 });
 
 describe('InputWidgetAdapter for a repeater', () => {

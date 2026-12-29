@@ -14,6 +14,7 @@ import {
   createPageTools,
   elementsNow,
   errorsOf,
+  expectFocus,
   field,
   htmlText,
   INJECTED_CLASS,
@@ -386,6 +387,39 @@ export const runPageErrorTests = (host: AppTestHost): void => {
           cy.get('.gui-app-surface').should('have.prop', 'inert', false).then(expectSameInput);
           field('name').type('!').should('have.value', 'Ada!');
         });
+      });
+    });
+
+    [
+      { what: 'an error of the host', ...hostError({ message: 'Offline' }) },
+      {
+        what: 'an error of the library that hides the page',
+        startError: (runtime: PageRuntime) => setLibraryError(runtime, TECHNICAL_TEXT),
+        endError: endLibraryError,
+      },
+    ].forEach(({ what, startError, endError }) => {
+      it(`[focus-after-error] gives the focus and the caret back to the input after ${what}, and leaves a focus that the user moved`, () => {
+        const runtime = page.runtime([nameInput]);
+        const outside = document.createElement('button');
+        outside.textContent = 'Outside';
+        page.addElement().append(outside);
+        page.mount({ runtime });
+
+        field('name').type('Ada{leftArrow}');
+        cy.then(() => startError(runtime));
+        cy.get('.gui-app-error').should('be.visible');
+        expectFocus('body');
+        cy.then(() => endError(runtime));
+        cy.get('.gui-app-error').should('not.exist');
+        expectFocus('[data-cy="name_textinput"]');
+        field('name').should('have.prop', 'selectionStart', 2);
+
+        cy.then(() => startError(runtime));
+        cy.contains('button', 'Outside').focus();
+        cy.then(() => endError(runtime));
+        cy.get('.gui-app-error').should('not.exist');
+        cy.then(afterTwoFrames);
+        expectFocus('button', 'Outside');
       });
     });
 
