@@ -10,7 +10,10 @@ const BASE = 'https://golemui.invalid/';
 export function safeHref(value: string | undefined): string | undefined {
   if (!value) return undefined;
   try {
-    return SAFE_PROTOCOLS.has(new URL(value, BASE).protocol) ? value : undefined;
+    // An expression can give an object whose text is another one at each read. So the text is read
+    // one time, and the checked text is the one that the link gets.
+    const href = String(value);
+    return SAFE_PROTOCOLS.has(new URL(href, BASE).protocol) ? href : undefined;
   } catch {
     return undefined;
   }
