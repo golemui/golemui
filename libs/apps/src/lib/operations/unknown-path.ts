@@ -100,7 +100,9 @@ function nearKeyOf(
  */
 function takesKey(ownerParts: readonly string[], key: string): boolean {
   const fixedKeys = fixedKeysAt(ownerParts);
-  const isMap = ownerParts[0] === 'app' || ownerParts.length === 1;
+  const [kind, , surfaceKey] = ownerParts;
+  const isFirstValues = kind === 'pages' && surfaceKey === 'data';
+  const isMap = kind === 'app' || ownerParts.length === 1 || isFirstValues;
   return fixedKeys === undefined ? isMap : fixedKeys.names.includes(key);
 }
 

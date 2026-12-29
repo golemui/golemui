@@ -51,6 +51,65 @@ describe('applyOperations', () => {
     });
   });
 
+  it('changes the first values of a page as a whole and key by key', () => {
+    const add = apply(newDocument(), [
+      { op: 'add', path: '/pages/customer/data', value: { name: '{{ $app.filter }}' } },
+      { op: 'add', path: '/pages/customers/data/size', value: 'small' },
+      { op: 'replace', path: '/pages/customers/data/search', value: '{{ $route.query.search }}' },
+    ]);
+
+    expect(add.issues).toEqual([]);
+    expect(add.value.pages.customer.data).toEqual({ name: '{{ $app.filter }}' });
+    expect(add.value.pages.customers.data).toEqual({
+      search: '{{ $route.query.search }}',
+      size: 'small',
+    });
+    expect(add.changes).toEqual([
+      { path: '/pages/customers/data', change: 'changed' },
+      { path: '/pages/customer/data', change: 'added' },
+    ]);
+
+    const remove = apply(add.value, [
+      { op: 'remove', path: '/pages/customer/data/name' },
+      { op: 'remove', path: '/pages/customers/data' },
+    ]);
+
+    expect(remove.value.pages.customer.data).toEqual({});
+    expect(remove.value.pages.customers).not.toHaveProperty('data');
+    expect(remove.changes).toEqual([
+      { path: '/pages/customers/data', change: 'removed' },
+      { path: '/pages/customer/data', change: 'changed' },
+    ]);
+  });
+
+  it('refuses first values for a page with a draft, and names the operation', () => {
+    const document = newDocument();
+    document.pages.customer.draft = { from: 'sources.customer' };
+
+    const result = apply(document, [
+      { op: 'test', path: '/pages/customer/title', value: 'Customer' },
+      { op: 'add', path: '/pages/customer/data', value: { name: 'Ada' } },
+    ]);
+
+    expect(result.ok).toBe(false);
+    expect(result.issues).toMatchObject([
+      { code: 'INVALID_VALUE', path: '/pages/customer/data', operation: 1 },
+    ]);
+  });
+
+  it('names no operation when a batch gives a draft to a page with first values', () => {
+    const document = newDocument();
+    document.pages.customer.data = { name: 'Ada' };
+    delete document.pages.customer.draft;
+
+    const { issues } = apply(document, [
+      { op: 'add', path: '/pages/customer/draft', value: { from: 'sources.customer' } },
+    ]);
+
+    expect(issues).toMatchObject([{ code: 'INVALID_VALUE', path: '/pages/customer/data' }]);
+    expect(issues[0]).not.toHaveProperty('operation');
+  });
+
   it('gives no other key in the result', () => {
     expect(Object.keys(apply(newDocument(), []))).toEqual(['ok', 'value', 'changes', 'issues']);
     expect(Object.keys(apply(newDocument(), {}))).toEqual(['ok', 'issues']);
