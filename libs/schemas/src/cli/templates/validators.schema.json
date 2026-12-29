@@ -105,7 +105,7 @@
               "properties": {
                 "invalid": {
                   "$ref": "#/$defs/localizable",
-                  "description": "Shown when the value fails general type validation"
+                  "description": "Shown when the value fails general type validation. A required field with no value shows it too when there is no `required` message"
                 },
                 "required": {
                   "$ref": "#/$defs/localizable",
@@ -246,7 +246,11 @@
               "properties": {
                 "invalid": {
                   "$ref": "#/$defs/localizable",
-                  "description": "Shown when the value fails general type validation"
+                  "description": "Shown when the value fails general type validation. A required field with no value shows it too when there is no `required` message"
+                },
+                "required": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when a required field has no value"
                 },
                 "minimum": {
                   "$ref": "#/$defs/localizable",
@@ -304,7 +308,7 @@
               "$ref": "./core/common.schema.json#/$defs/oneTemplate"
             }
           ],
-          "description": "Makes the field mandatory - validation fails if the value is absent or false (e.g. an unchecked required checkbox)"
+          "description": "Makes the field mandatory - validation fails if the value is absent. The value `false` is valid: add `const: true` for a checkbox that must be checked"
         },
         "const": {
           "description": "The value must equal exactly this boolean (e.g. `true` to require acceptance)"
@@ -316,7 +320,11 @@
               "properties": {
                 "invalid": {
                   "$ref": "#/$defs/localizable",
-                  "description": "Shown when the value fails general type validation"
+                  "description": "Shown when the value fails general type validation. A required field with no value shows it too when there is no `required` message"
+                },
+                "required": {
+                  "$ref": "#/$defs/localizable",
+                  "description": "Shown when a required field has no value"
                 },
                 "const": {
                   "$ref": "#/$defs/localizable",
@@ -392,7 +400,7 @@
               "properties": {
                 "invalid": {
                   "$ref": "#/$defs/localizable",
-                  "description": "Shown when the value fails general type validation"
+                  "description": "Shown when the value fails general type validation. A required field with no value shows it too when there is no `required` message"
                 },
                 "required": {
                   "$ref": "#/$defs/localizable",
@@ -455,7 +463,7 @@
               "properties": {
                 "invalid": {
                   "$ref": "#/$defs/localizable",
-                  "description": "Shown when the value is not a file envelope"
+                  "description": "Shown when the value is not a file envelope. A required field with no value shows it too when there is no `required` message"
                 },
                 "required": {
                   "$ref": "#/$defs/localizable",
@@ -536,7 +544,7 @@
               "properties": {
                 "invalid": {
                   "$ref": "#/$defs/localizable",
-                  "description": "Shown when the value is not an array of file envelopes"
+                  "description": "Shown when the value is not an array of file envelopes. A required field with no value shows it too when there is no `required` message"
                 },
                 "required": {
                   "$ref": "#/$defs/localizable",
@@ -592,7 +600,7 @@
               "properties": {
                 "invalid": {
                   "$ref": "#/$defs/localizable",
-                  "description": "Shown when the value is not a range with both ends set, in order"
+                  "description": "Shown when the value is not a range with both ends set, in order. A required field with no value shows it too when there is no `required` message"
                 },
                 "required": {
                   "$ref": "#/$defs/localizable",
