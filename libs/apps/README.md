@@ -149,7 +149,7 @@ The function does not know the result of an expression. It checks the text befor
 The function does not check these addresses:
 
 - An image inside a Markdown text, and the `href` of a link.
-- An address in the data of the form, such as in the `defaultValue` of a repeater or of an input around the image, in a step `formData` and in the `data` of a step `openDialog`.
+- An address in the data of the form, such as in the `defaultValue` of a repeater or of an input around the image, in a step `formData` and in the `data` of a page and of a step `openDialog`.
 - An address that a step `formProp` sets for a widget after the first 100 pages and dialogs that run the handler.
 
 A running page also checks each image address that an expression computes for a prop. It still checks no image inside a Markdown text and no link, see [Page bodies of other authors](#page-bodies-of-other-authors). The list finds mistakes in a page, and it does not replace the protection of the browser. A host that shows pages from a source that it does not trust also sets the directive `img-src` of its Content Security Policy to `'self'`, `data:` and the same origins.
@@ -186,6 +186,7 @@ The function first checks the form of the document, as `decodeAppDocument` does.
 - A reference such as `pages.customer` names an entry of the document (`UNKNOWN_PAGE`, `UNKNOWN_DIALOG`, `UNKNOWN_SOURCE`, `UNKNOWN_HANDLER`) or a request of the host (`UNKNOWN_REQUEST`). It holds no `{{ }}`.
 - A value of `on` of a widget that starts with `handlers.` names a handler of the document. Every other value is the name of a host event. So only a step `emit` can send a host event whose name starts with `handlers.`. A handler cannot handle the widget event `load` (`HANDLER_NOT_ALLOWED`).
 - The `path` of a page starts with `/`, and its parts are joined by one `/`. A part is a text of letters and digits of every language, `-`, `_`, `.` and `~`, or a param such as `:id`. The name of a param has the form of an id. No part has a character with no visible form, such as U+200B. Two pages cannot have paths that match the same addresses, such as `/customers/:id` and `/customers/:key` (`DUPLICATE_ROUTE`). The path of the `start` page has no param.
+- The `data` of a page has the first values of its inputs: an object, or a text that is exactly one `{{ }}` and gives an object. A page with a `draft` has no `data`, because the source of the draft fills the page (`INVALID_VALUE`). Both are rules of the form, so `decodeAppDocument` checks them too. The first values of a dialog stand in the `data` of the step `openDialog`. The function does not compare the keys of `data` with the inputs, for a page and for a dialog.
 - The `params` of a step `navigate` are the params of the path of its page.
 - The args of a source and of a step `request` fit the schema of the request: the name of each arg, each arg that the request needs, and the type of each value that the document writes out. A text that is exactly one `{{ }}` passes for every type.
 - A list `pick` of a source has one key or more. No key has a dot or a `{{ }}`, and no key is `__proto__`, `constructor` or `prototype`. A source with `ssr: true` is one that a page loads when it opens.
@@ -201,10 +202,11 @@ The function checks the expressions of the whole document with the rules of a pa
 | The body and the states of a dialog | The names of the body of a page, and `$dialog`                                                                                                              |
 | The `title` of a page               | `$sources`, `$route`, `$app`, `$handlers`, `$fn`                                                                                                            |
 | The `title` of a dialog             | The names of the title of a page, and `$dialog`                                                                                                             |
+| The `data` of a page                | `$route`, `$app`, `$fn`                                                                                                                                     |
 | The `args` of a source              | `$route`, `$app`, `$fn`                                                                                                                                     |
 | A step of a handler                 | `$sources`, `$route`, `$app`, `$handlers`, `$event`, `$results`, `$fn`, `$log`, `$error` in a list `onError`, and `$dialog` in a handler that a dialog runs |
 
-A `title`, the `args` of a source, and these keys of a step hold texts with `{{ }}`, at each depth: `params` and `query` of `navigate`, `args` of `request`, `value` of `set`, `formData` and `formProp`, `issues` of `formErrors`, `text` of `toast`, `context` and `data` of `openDialog`, `result` of `closeDialog`, and `context` of `emit`. The `when` of a step is one whole expression that can give `true` or `false`. A handler reads the data of the form as `$event.data`.
+A `title`, the `data` of a page, the `args` of a source, and these keys of a step hold texts with `{{ }}`, at each depth: `params` and `query` of `navigate`, `args` of `request`, `value` of `set`, `formData` and `formProp`, `issues` of `formErrors`, `text` of `toast`, `context` and `data` of `openDialog`, `result` of `closeDialog`, and `context` of `emit`. The `when` of a step is one whole expression that can give `true` or `false`. A handler reads the data of the form as `$event.data`.
 
 The function reports a read that is always `undefined`. Only a key that the expression writes out counts, as in `$app.total` and `$app['total']`:
 
@@ -409,7 +411,7 @@ A page body can come from a language model or from another person. The runtime c
 - An image can send a value of the form to another server with no click: `https://a.example.com/{{ $form.card }}.png`. `imageOrigins` stops it. A server of the list still gets the complete address, and with `'any'` each server gets it.
 - An image inside a Markdown text can do the same, and the runtime does not check it. Your Markdown parser removes the images of other servers, or you send the header `Content-Security-Policy` with `img-src 'self' data:` and the origins of the list. The header also stops an image whose address is the value of an input.
 - A link can have a value of the form in its `href`, and the server of the link gets it after a click. Nothing stops it.
-- The data of a submit can have values that the user did not see. An input in a tab that the user did not open sends its `defaultValue`, and a row of a `defaultValue` sends each of its keys, also a key with no input.
+- The data of a submit can have values that the user did not see. An input in a tab that the user did not open sends its `defaultValue`, and a row of a `defaultValue` sends each of its keys, also a key with no input. An app also sends each key of the `data` of a page or of a step `openDialog`, also a key with no input.
 - The author writes each text, so a page body can ask for a password in an input for text, with the label "Your password". The runtime does not know that this value is secret. Show the user that the page body does not come from your app.
 - A widget that shows Markdown or HTML puts the result of your code into the page as HTML. The text can come from the author, from a row of a table or from the user. So your code must remove scripts and attributes such as `onerror`, see the type `MarkdownParser` of `@golemui/gui-shared`.
 - Set lower `limits` on a server that renders page bodies of many authors.
@@ -467,6 +469,28 @@ const runtime = createAppRuntime(appDocument, {
 This version shows the pages of the document with the values of `app` and of the address. The next sections say what each other part does in this version.
 
 A request with `readOnly: true` changes nothing, so a source can load it with no action of the user. For this reason a request with `readOnly: true` cannot also have `userGesture: true` or a request in `invalidates`. The creation throws a `TypeError` that names the request.
+
+### The first values of a page
+
+A page with the key `data` opens with first values in its inputs. In this page, the input shows the category that the app remembers:
+
+```json
+{
+  "path": "/products",
+  "data": { "category": "{{ $app.category }}" },
+  "body": [{ "kind": "input", "type": "textinput", "path": "category" }]
+}
+```
+
+- **When.** The page computes `data` one time at each visit, when it opens. For the first page this is the creation of the runtime, before `start()`. A later value of `$app` and another language do not change these values in the open page. The next visit and a visit with another param compute them again. Another query keeps the page and its values, so the address of a record needs a param in the `path`, such as `/orders/:id`. The page does not wait for a source, so a page that starts with the data of a source has a `draft` in place of `data`.
+- **The form.** The object has the form of the data: the input `address.city` gets `"address": { "city": "Rome" }`. A key with a dot, such as `"address.city"`, fills no input. The data of the page keeps each key with no input, and a submit sends it. So write one key for each input: with `"data": "{{ $route.query }}"`, a link can add keys that the user does not see.
+- **The order.** A value of `data` wins against the `defaultValue` of its input. A key with the value `undefined` leaves the `defaultValue`, and `null` gives an empty input. For a group of inputs, such as `address`, `null` leaves each `defaultValue`. One `{{ }}` for the complete `data` that gives `undefined` or `null` leaves each `defaultValue`.
+- **A fault.** The page opens without `data`, so each input has its `defaultValue`, and `onIssue` gets one issue with the path of the key. The code says the reason:
+  - `WIDGET_ERROR`: an expression throws.
+  - `INVALID_TYPE`: `data` gives a text, a number, a boolean or a list, or it holds a value that is no JSON, such as a list with an `undefined` item, or it has more than 100 levels.
+  - `INVALID_VALUE`: `data` would write `'[redacted]'` into a [secret input](#secret-values).
+  - `VALUE_TOO_LARGE` or `COMPUTATION_TOO_LARGE`: the value or the work is above a number of the option `limits`.
+- **Too many rows.** When `data` makes more than 10,000 widgets, the page shows an error view and sends nothing, as in [the limits of a page](#the-limits-of-a-page). The next visit computes `data` again.
 
 ### Sources
 
@@ -784,7 +808,7 @@ const approveChange: AppRuntimeOptions['approveChange'] = async ({ after, reason
 The value of an input is secret when the catalog marks its type with `sensitive: true`, such as `password` and `otp` of `guiCatalog`, or when its `autocomplete` names a password, a one-time code, a card number or a card code. An `autocomplete` that an expression computes counts too.
 
 - Only the `args` of a step `request`, `onSubmit` and `getData()` get the real value.
-- In an event for the host and in each other step, `$event.data` has `'[redacted]'` in its place. So a step `set` that reads `$event.data` cannot copy a password into `app`. A step `formData` or `openDialog` that would write `'[redacted]'` into a secret input fails and writes nothing. An event of a secret input has no `detail`. An empty input keeps its `null` or `''`.
+- In an event for the host and in each other step, `$event.data` has `'[redacted]'` in its place. So a step `set` that reads `$event.data` cannot copy a password into `app`. A step `formData` or `openDialog` that would write `'[redacted]'` into a secret input fails and writes nothing, and a page whose `data` would write it opens without its `data`. An event of a secret input has no `detail`. An empty input keeps its `null` or `''`.
 - A page can still read it, so a text with `{{ $form.password }}` shows it. A widget that gets it in a prop, such as a table with `$form.password` in a row, can send it in the `detail` of its own event, and a step can copy it from there. A rule for two passwords stands in the page: `{{ $form.password === $form.repeated ? '' : 'Not the same' }}`. A `when` of a step reads `'[redacted]'` for both, so it says that two different passwords are the same. It can only ask if a secret input is empty. For a rule about the length of a code, use a validation rule or a state of the page, because both read the real value.
 - The result of a dialog has `'[redacted]'` too. So the step `request` that sends the password stands in a handler of the dialog.
 - The answer of a request is not changed. A server that sends the password back makes it a normal value, so it must not do that.
