@@ -4,7 +4,10 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { newDocument } from '../operations/operations.spec.utils';
 import { describeData } from './data-text';
+import { describeAppFormat, describePageFormat } from './describe-format';
+import { FORMAT_OPTIONS } from './describe-format.spec.utils';
 import { describeIssues } from './describe-issues';
+import { describeWidgets } from './describe-widgets';
 import { issuesOfWrongBatch } from './no-code-generation.spec.utils';
 
 const LIBRARY_DIRECTORY = join(__dirname, '../../..');
@@ -38,6 +41,12 @@ describe('the entry @golemui/apps/agent without runtime code generation', () => 
         globalNamesOfBrowser: [],
         issues: describeIssues(issuesOfWrongBatch(), { about: 'batch' }),
         data: describeData(newDocument()),
+        appFormat: describeAppFormat({
+          ...FORMAT_OPTIONS,
+          requests: { a: { args: {}, result: {} } },
+        }),
+        pageFormat: describePageFormat(FORMAT_OPTIONS),
+        widgets: describeWidgets(['month'], FORMAT_OPTIONS),
       });
     },
     CHILD_PROCESS_TIMEOUT,

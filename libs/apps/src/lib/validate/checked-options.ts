@@ -564,6 +564,21 @@ export function checkedScopeRoots(
   return names;
 }
 
+/**
+ * Says if a list of requests is the one of a running app. Then each request with no
+ * `readOnly: true` changes data. Another list can come from a host that knows only the args.
+ *
+ * @param requests - The checked option `requests`.
+ * @returns `true` when one request of the list has the key `readOnly` or `run`.
+ */
+export function saysWhatChangesData(requests: {
+  readonly [id: string]: AppRequestDeclaration;
+}): boolean {
+  return Object.values(requests).some(
+    ({ readOnly, run }) => readOnly !== undefined || run !== undefined,
+  );
+}
+
 /** Gives the key that forbids a request for a source, or `undefined`. */
 function keyAgainstSource(
   { readOnly, userGesture, invalidates = [] }: AppRequestDeclaration,
@@ -603,12 +618,10 @@ export function checkedRequests(
   if (faults.length > 0) {
     throw faultOfOption('requests', functionName, faults);
   }
-  const entries = Object.entries(requests as { [id: string]: AppRequestDeclaration });
-  const isListOfRunningApp = entries.some(
-    ([, { readOnly, run }]) => readOnly !== undefined || run !== undefined,
-  );
+  const declarations = requests as { [id: string]: AppRequestDeclaration };
+  const isListOfRunningApp = saysWhatChangesData(declarations);
   return Object.fromEntries(
-    entries.map(([id, declaration]): [string, DeclaredRequest] => [
+    Object.entries(declarations).map(([id, declaration]): [string, DeclaredRequest] => [
       id,
       {
         args: declaration.args as PlainObject | undefined,

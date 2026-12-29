@@ -104,8 +104,11 @@ describe('the entry @golemui/apps/agent', () => {
 
     expect(Object.keys(agentApi).sort()).toMatchInlineSnapshot(`
       [
+        "describeAppFormat",
         "describeData",
         "describeIssues",
+        "describePageFormat",
+        "describeWidgets",
       ]
     `);
   });

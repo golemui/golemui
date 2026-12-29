@@ -2,7 +2,7 @@
 
 [GolemUI](https://golemui.com): dynamic forms from JSON for React, Angular, Vue, Lit and vanilla JS.
 
-The format of a GolemUI app document: an app with its pages, dialogs, data sources and handlers as one JSON object. The package has the TypeScript types of the document, a decoder that checks a JSON value against the format, the JSON Schema of the format, and the types of a widget catalog. The entry `@golemui/apps/validator` has two validators: `validatePageBody` checks the widgets of one page against a catalog, and `validateAppDocument` checks a whole document. The entry `@golemui/apps/operations` has `applyOperations`, which changes a document with a batch of operations: the ones of JSON Patch, and three that change a widget by its name. The entry `@golemui/apps/runtime` runs one page body as a form with `createPageRuntime`, and an app document with `createAppRuntime`. The entry `@golemui/apps/agent` writes the issues and the data of an app as text for a language model.
+The format of a GolemUI app document: an app with its pages, dialogs, data sources and handlers as one JSON object. The package has the TypeScript types of the document, a decoder that checks a JSON value against the format, the JSON Schema of the format, and the types of a widget catalog. The entry `@golemui/apps/validator` has two validators: `validatePageBody` checks the widgets of one page against a catalog, and `validateAppDocument` checks a whole document. The entry `@golemui/apps/operations` has `applyOperations`, which changes a document with a batch of operations: the ones of JSON Patch, and three that change a widget by its name. The entry `@golemui/apps/runtime` runs one page body as a form with `createPageRuntime`, and an app document with `createAppRuntime`. The entry `@golemui/apps/agent` writes the format, the issues and the data of an app as text for a language model.
 
 ## Install
 
@@ -233,7 +233,7 @@ The option `requests` lists the requests of the host. A key is the id of a reque
 
 | Key of a request     | What it says                                                                                                                                                                                                       |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `description`        | What the request does, in one sentence for the author of a document. No function reads the text.                                                                                                                   |
+| `description`        | What the request does, in one sentence for the author of a document. `describeAppFormat` gives it to a language model. No function checks a document with it.                                                      |
 | `args`               | The JSON Schema of the args. The validator checks the written args of a source and of a step. A running app checks the computed args before it calls `run`.                                                        |
 | `result`             | The JSON Schema of the answer. The validator checks the reads of the answer, see [the next section](#the-answer-of-a-request).                                                                                     |
 | `readOnly`           | `true` says that the request changes nothing.                                                                                                                                                                      |
@@ -911,9 +911,90 @@ An app document can come from a language model or from another person. The point
 - A step `toast`, a title and a dialog can show a text such as "Your session ended. Type your password." The library does not stop it. A host that draws the toasts itself can show that they come from the app.
 - A handler can send the typed text to each request and in each event that the host has. The `data` of an event has no value of a secret input, but a page can copy one into a prop, see [Secret values](#secret-values).
 
+## The format as text for a language model
+
+A language model does not know the format of an app document. The entry `@golemui/apps/agent` has three functions that explain it. They call no model. As the validators do, they keep a checked copy of a catalog, so give them a new object for a changed catalog.
+
+`describeAppFormat` explains how to build and change a complete app:
+
+```ts
+import { describeAppFormat } from '@golemui/apps/agent';
+
+const requests = {
+  'customers.list': {
+    description: 'All customers, or the ones with a status.',
+    readOnly: true,
+    args: { type: 'object', properties: { status: { enum: ['open', 'closed'] } } },
+    result: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { id: { type: 'string' }, name: { type: 'string' } },
+      },
+    },
+  },
+};
+
+const format = describeAppFormat({ catalog, allowedWidgets, requests });
+const systemPrompt = `${format}\n\nSend each list of operations with the function "change_app".`;
+```
+
+The text has the rules of a document, the operations of [`applyOperations`](#the-operations), one line for each widget type, and what the host declares. The line of the request above is:
+
+```text
+- "requests.customers.list": "All customers, or the ones with a status." Args {status?: "open"|"closed"}. Answer {id?: string, name?: string}[]. Read only.
+```
+
+`describePageFormat` explains one page body, the object that [`validatePageBody`](#the-validator-of-a-page) checks. Its text has no operations, no requests and no other thing of an app. `describeWidgets` gives the complete lines of single widget types:
+
+```ts
+import { describePageFormat, describeWidgets } from '@golemui/apps/agent';
+
+const pageFormat = describePageFormat({ catalog, hostEvents: { save: {} } });
+const lines = describeWidgets(['table', 'chart'], { catalog, allowedWidgets });
+```
+
+The options:
+
+- `catalog`, `allowedWidgets`, `requests`, `functions`, `hostEvents`, `validators`, `imageOrigins` and `scopeRoots` have the same meaning as for the validators. Give the same objects to both, so that the model learns the rules that the validator checks. `requests` is only for `describeAppFormat`, and `scopeRoots` is only for `describePageFormat`. With no `requests`, the text has no list of requests. With `requests: {}`, it says that the host has none. The other declarations work in the same way.
+- A request has its keys from [the declaration of a request](#the-declaration-of-a-request). The model learns the keys of an answer only from `result`, see [the answer of a request](#the-answer-of-a-request).
+- `agentWritable` is the option of `createAppRuntime`. With one key or more, the text explains the operation `setApp`.
+- `texts` says what a catalog does not have: what a widget is for, what its events send, the rules of the validators, and an example. Its type is `AppFormatTexts`. The text has an example only when the document can use each widget type in it.
+- `props: 'all'` leaves no prop out. A line can still name another type for a part of its props. The default `'short'` only counts the props that `texts` marks as less important, such as `+6`. `describeWidgets` always writes every prop.
+
+Good to know:
+
+- **The words can change in each version, also in a patch version.** Do not compare the text with a stored one.
+- The same options give the same text. The part about the host is the last one, so two hosts with one widget set have the same text up to there. A provider of a model can keep such a text in a cache. The order counts inside `catalog`, `texts` and each declaration of the host, such as `requests`. The order of the options and of `allowedWidgets` does not count.
+- The text does not say how the model sends its list of operations. The host adds a sentence about it.
+- Some rules have the mark `NO CHECK`. No function finds a document that breaks such a rule, so test a page with real data too.
+- With 66 widget types, their texts and an example, the text has about 50,000 characters. A shorter `allowedWidgets` makes it shorter.
+- The line of a request shows at most 4 levels of objects and 40 keys of each object, and it has at most 1,500 characters. A longer line shows fewer levels. A name and an allowed value are always complete, and the line counts the ones that have no place, such as `+3 values`. The line of a function has the same limits with 1 level. A `description` with more than 300 characters is a `RangeError`, and so is a name with more than 200. Both count the characters of the JSON text, where a double quote has two.
+
+### A host that takes operations from a model
+
+These points are for the code between the model and `applyOperations`:
+
+- Give the format to the model before its first list, for example in the system prompt. As the result of a tool it is long, and some programs warn about such a result or cut it.
+- Declare the argument of the tool as a list of objects. Accept also a text that parses to such a list.
+- Apply one list for each call. When one reply has two calls, apply them in their order.
+- Do not call the list a JSON Patch. In JSON Patch, an `add` replaces a key that exists, and `applyOperations` refuses it.
+- When the reply of the model was cut, apply nothing. Say to the model: `Your list was cut. Send smaller lists. Each one must leave a valid document.`
+- Answer each list with [`describeIssues`](#issues-and-data-as-text-for-a-language-model) and `about: 'batch'`, also when there is no issue. Then the model knows that the list applied.
+- Give the document to the model before it changes one, and again when another person can change it. `describeData` writes it as text.
+
+**What the package does not stop:**
+
+- **A description can hold an instruction.** The text has a `description` between double quotes on one line with at most 300 characters. The model can still read an instruction in it and follow it. This is important when a customer writes the descriptions or the ids of the requests. So check each batch with `applyOperations`, and let a person approve it.
+- **`texts` and the catalog count as code of the host.** Their words are a part of the rules that the model reads. Take them only from a package that you trust as code.
+- **A model that sends operations can learn the complete document**, for example with `test` or `copy`. So put no value into a document that the model must not read.
+- **A widget can lose its `include`.** An `upsertWidget` with no `include` shows a widget that was hidden, and the document is valid. `include` is no access right, because the browser of each user gets the complete document. The server checks the rights.
+- **A secret can get a normal input.** The text names the inputs for secrets, but a model can still use a `textinput` for a password. So show no typed value to a model.
+- The error text of a server can hold an instruction too. Give it to a model only with `describeData`.
+
 ## Issues and data as text for a language model
 
-The entry `@golemui/apps/agent` writes text for a language model that writes or changes an app document. It calls no model, and it keeps nothing between two calls.
+The entry `@golemui/apps/agent` also writes the issues and the data of an app for a language model that writes or changes it.
 
 `describeIssues` explains why a document or a batch has issues. It takes the issues of the [validators](#the-validator-of-a-document), of [`applyOperations`](#the-operations) and of a [running app](#changes-of-an-agent). A tool that a model calls can answer with this text:
 
