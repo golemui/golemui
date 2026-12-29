@@ -1,4 +1,11 @@
-import { describeValue, hasKey, isPlainObject, quoteText, valueOfKey } from './describe-value';
+import {
+  describeValue,
+  hasKey,
+  isPlainObject,
+  kindOfValue,
+  quoteText,
+  valueOfKey,
+} from './describe-value';
 
 class Customer {
   name = 'Ada';
@@ -85,6 +92,12 @@ describe('describeValue', () => {
     expect(describeValue(new Customer())).toBe('an object of the class "Customer"');
   });
 
+  it('gives no name of a `constructor` that is no class, because it can be a typed text', () => {
+    const value: object = Object.create({ constructor: { name: 'typed text' } });
+
+    expect(describeValue(value)).toBe('an object that is not plain');
+  });
+
   it('names an object whose class has no name', () => {
     const withoutClassName = Object.create(Object.create({ a: 1 }));
     const ofClassWithNoName = new (class {})();
@@ -157,5 +170,20 @@ describe('hasKey and valueOfKey', () => {
     expect(Object.keys(object)).toEqual([]);
     expect(hasKey(object, 'a')).toBe(false);
     expect(valueOfKey(object, 'a')).toBeUndefined();
+  });
+});
+
+describe('kindOfValue', () => {
+  it.each([
+    ['ask', 'a string'],
+    [5, 'a number'],
+    [true, 'a boolean'],
+    [undefined, 'nothing'],
+    [null, 'null'],
+    [{ a: 1 }, 'an object'],
+    [['a', 'b'], 'an array of 2 items'],
+    [new Date(0), 'an object of the class "Date"'],
+  ])('names the kind of %j with no text or number of it', (value, words) => {
+    expect(kindOfValue(value)).toBe(words);
   });
 });

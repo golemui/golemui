@@ -76,7 +76,9 @@ function describeObject(value: object): string {
   if (isPlainObject(value)) {
     return 'an object';
   }
-  const className: unknown = value.constructor?.name;
+  // An expression can make an object whose `constructor` is no class, with a typed text as its name.
+  const { constructor } = value;
+  const className: unknown = typeof constructor === 'function' ? constructor.name : undefined;
   if (typeof className === 'string' && className !== '' && className !== 'Object') {
     return `an object of the class ${quoteText(className)}`;
   }
@@ -106,4 +108,17 @@ export function describeValue(value: unknown): string {
     return describeObject(value);
   }
   return `a ${typeof value}`;
+}
+
+/**
+ * Names only the kind of a value, for a message that cannot show a value of the user or of a
+ * server.
+ *
+ * @param value Any value.
+ * @returns For example `a string`, `an array of 2 items` or `null`.
+ */
+export function kindOfValue(value: unknown): string {
+  return typeof value === 'object' || value === undefined
+    ? describeValue(value)
+    : `a ${typeof value}`;
 }

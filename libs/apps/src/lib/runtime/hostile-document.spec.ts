@@ -63,6 +63,7 @@ describe('a hostile app document', () => {
       ['a row', (code) => oneApp([repeater('rows', [text('x', `{{ ${code} }}`)])])],
       ['a state', (code) => oneApp([], { page: { states: { on: code } } })],
       ['a title', (code) => oneApp([], { page: { title: `{{ ${code} }}` } })],
+      ['the `data` of a page', (code) => oneApp([], { page: { data: { a: `{{ ${code} }}` } } })],
       [
         'the title of a dialog',
         (code) => oneApp([], { dialogs: { ask: { title: `{{ ${code} }}`, body: [] } } }),

@@ -135,12 +135,12 @@ function hasRedactedIn(value: unknown, places: SecretPlaces | undefined): boolea
 }
 
 /**
- * Says if a step would write the text `[redacted]` into a secret input. A later request would send
- * this text as the password.
+ * Says if a step or the `data` of a page would write the text `[redacted]` into a secret input. A
+ * later request would send this text as the password.
  *
  * @param places - The places of the secret values of the page or dialog.
- * @param value - The value that the step writes.
- * @param path - Where the step writes it. No path for the complete data.
+ * @param value - The value to write.
+ * @param path - The place of the value. No path for the complete data.
  * @returns `false` for the same text in an input that is not secret, where the user sees it.
  */
 export function writesRedactedText(

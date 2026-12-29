@@ -1,12 +1,11 @@
-import { describeValue, isPlainObject } from '../../decode/describe-value.js';
+import { isPlainObject, kindOfValue } from '../../decode/describe-value.js';
 import { childPointer } from '../../decode/json-pointer.js';
 import type { AppDialog, AppDocument, AppPage } from '../../format/app-document.js';
 import type { JsonObject } from '../../format/json-value.js';
-import type { AppRuntimeIssueCode } from '../app-runtime-issue.js';
 import type { CheckedAppOptions } from '../checked-runtime-options.js';
 import { type CompiledSurface, compileSurface } from '../compile/compile-surface.js';
-import type { AppState, OpenSurface, RuntimeCore, StepFailure } from '../runtime-core.js';
-import { WHERE_CAUSE_IS, writeCause } from '../secrets/cause-of-expression.js';
+import type { AppState, OpenSurface, RuntimeCore } from '../runtime-core.js';
+import { codeOfFault, WHERE_CAUSE_IS } from '../secrets/cause-of-expression.js';
 import { createSurface, type SurfaceSetup } from '../surface/create-surface.js';
 import { type IssuePlace, pointerOfPlace, wordsForPlace } from '../surface/surface-errors.js';
 import type { OpenForm } from '../surface/surface.js';
@@ -19,6 +18,7 @@ import {
   type SurfaceValues,
   valuesOf,
 } from './app-scope.js';
+import { firstValuesOfPage } from './first-values.js';
 
 /** What the forms of an app need from the runtime. */
 export type AppFormsSetup = Pick<RuntimeCore, 'busy' | 'evaluate' | 'getState' | 'report'> & {
@@ -219,7 +219,7 @@ export function createAppForms(setup: AppFormsSetup): AppForms {
     } catch (failure) {
       if (!entry.hasTitleFault) {
         report({
-          code: codeOfTitleFault(failure, options),
+          code: codeOfFault(failure, options),
           severity: 'error',
           message: `The title${wordsForPlace(place)} cannot be computed. ${WHERE_CAUSE_IS}`,
           path: childPointer(pointerOfPlace(place), 'title'),
@@ -239,7 +239,7 @@ export function createAppForms(setup: AppFormsSetup): AppForms {
     follow() {
       const state = getState();
       if (page?.form.key !== state.page.key) {
-        const next = open('page', state.page, state, {});
+        const next = open('page', state.page, state, firstValuesOfPage(state, setup));
         page?.form.close();
         page = next;
       }
@@ -263,17 +263,6 @@ export function createAppForms(setup: AppFormsSetup): AppForms {
   };
 }
 
-/** The cause can also be no `StepFailure`: the text of a value whose own `toString` throws. */
-function codeOfTitleFault(failure: unknown, options: CheckedAppOptions): AppRuntimeIssueCode {
-  const { kind, code } = Object(failure) as Partial<StepFailure>;
-  if (kind !== 'stepFailure') {
-    writeCause(failure, options);
-  }
-  return kind !== 'stepFailure' || code === undefined || code === 'STEP_FAILED'
-    ? 'WIDGET_ERROR'
-    : code;
-}
-
 function partOf(
   { document: { pages, dialogs = {} } }: AppState,
   kind: 'page' | 'dialog',
@@ -285,13 +274,4 @@ function partOf(
 function draftSourceOf(part: AppPage | AppDialog): string | undefined {
   const draft = 'draft' in part ? part.draft : undefined;
   return draft === undefined ? undefined : idOfReference(draft.from);
-}
-
-/** Names the kind only, because the answer of a server cannot stand in an issue. */
-function kindOfValue(value: unknown): string {
-  return Array.isArray(value)
-    ? describeValue(value)
-    : value === null
-      ? 'null'
-      : `a ${typeof value}`;
 }

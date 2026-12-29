@@ -60,6 +60,12 @@ import type { AppIssue, AppIssueCode } from '../issues/app-issue.js';
  * - `KEPT_DATA_DROPPED`: the typed text of a page that the user left was removed, because the app
  *   keeps the text of too many pages. It is a warning.
  * - `CALLBACK_FAILED`: a callback or a listener of the host threw.
+ *
+ * An expression of the `data` of a page gives `WIDGET_ERROR`, `VALUE_TOO_LARGE` or
+ * `COMPUTATION_TOO_LARGE`, with no `uid`. A `data` that gives a text, a number, a boolean or a
+ * list, or that holds a value that is no JSON, gives the code `INVALID_TYPE` of `AppIssueCode`.
+ * A `data` that would write `[redacted]` into a secret input gives `INVALID_VALUE`. A `data` that
+ * makes too many widgets gives `VALUE_TOO_LARGE` with no `path`, and the page shows an error view.
  */
 export type AppRuntimeIssueCode =
   | 'CHANGE_NOT_APPROVED'
