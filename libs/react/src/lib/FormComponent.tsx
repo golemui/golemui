@@ -89,7 +89,7 @@ export interface FormComponentProps {
   /**
    * Renders a `div` with the `id` and the `dir` of the form in the place of the `<form>` when the
    * definition has no action with `actionType: 'submit'`. Without it, every definition gets a
-   * `<form>`.
+   * `<form>`. With it, the native `submit` event stops at the `<form>`.
    *
    * @internal
    */
@@ -359,6 +359,46 @@ function FormSubscriptions({
   return null;
 }
 
+/**
+ * The `<form>` of a page of a running app. An element around the app must not take its `submit` for
+ * its own, so the event stops here.
+ *
+ * React listens at its root, so an element between the `<form>` and that root gets the event before
+ * an `onSubmit` can stop it. A native listener on the `<form>` does the complete work instead. It is
+ * in a component of its own because a form health boundary can remove the `<form>` and show a new
+ * one later, and each new element needs the listener.
+ */
+function AppPageForm({
+  context,
+  children,
+  ...attributes
+}: Omit<React.ComponentPropsWithoutRef<'form'>, 'onSubmit'> & {
+  context: FormContext<WidgetComponent>;
+}) {
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // A layout effect, so the listener exists before the user can submit.
+  useBrowserLayoutEffect(() => {
+    const form = formRef.current;
+    const onSubmit = (event: Event) => {
+      if (event.target !== form) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      context.emitSubmitEvent();
+    };
+    form?.addEventListener('submit', onSubmit);
+    return () => form?.removeEventListener('submit', onSubmit);
+  }, [context]);
+
+  return (
+    <form {...attributes} ref={formRef}>
+      {children}
+    </form>
+  );
+}
+
 export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>(
   function FormComponent(
     {
@@ -510,6 +550,14 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
       }
     };
 
+    const formAttributes = {
+      id: instance.formName,
+      noValidate: true,
+      dir: direction,
+      autoComplete: autocomplete,
+      onSubmitCapture: onInnerFormSubmit,
+    };
+
     // Always render the form inside the boundary so a recovered health clears the error in place.
     const Boundary =
       formHealthBoundary ?? (headless ? HeadlessFormHealthBoundary : DefaultFormHealthBoundary);
@@ -533,6 +581,27 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
       </WidgetErrorBoundary>
     );
 
+    let formRoot: React.ReactNode;
+    if (!rendersForm) {
+      formRoot = (
+        <div id={instance.formName} dir={direction}>
+          {widgetTree}
+        </div>
+      );
+    } else if (formOnlyWithSubmit) {
+      formRoot = (
+        <AppPageForm {...formAttributes} context={instance.context}>
+          {widgetTree}
+        </AppPageForm>
+      );
+    } else {
+      formRoot = (
+        <form {...formAttributes} onSubmit={onFormSubmit}>
+          {widgetTree}
+        </form>
+      );
+    }
+
     return (
       <ReactFormContextProvider
         formContext={instance.context}
@@ -546,24 +615,7 @@ export const FormComponent = forwardRef<FormComponentHandle, FormComponentProps>
             // eslint-disable-next-line react/jsx-no-useless-fragment
             <>{widgetTree}</>
           ) : (
-            <div className="gui-form">
-              {rendersForm ? (
-                <form
-                  id={instance.formName}
-                  noValidate
-                  dir={direction}
-                  autoComplete={autocomplete}
-                  onSubmit={onFormSubmit}
-                  onSubmitCapture={onInnerFormSubmit}
-                >
-                  {widgetTree}
-                </form>
-              ) : (
-                <div id={instance.formName} dir={direction}>
-                  {widgetTree}
-                </div>
-              )}
-            </div>
+            <div className="gui-form">{formRoot}</div>
           )}
         </Boundary>
       </ReactFormContextProvider>
