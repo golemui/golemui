@@ -1,4 +1,5 @@
 import type { AppWidget } from './app-widget.js';
+import type { AppFirstValues } from './first-values.js';
 import type { AppHandler } from './handler-steps.js';
 import type { JsonValue, TemplateValue } from './json-value.js';
 import type {
@@ -49,6 +50,19 @@ export type AppPage = {
    */
   uses?: SourceReference[];
   draft?: AppPageDraft;
+  /**
+   * The first values of the inputs. The page computes them one time, when it opens, so a later
+   * value of `$app` and another query of the address do not change them. An expression reads
+   * `$route`, `$app` and `$fn`. A page with `draft` cannot have this key, because the source of the
+   * draft fills the page. TypeScript does not report a page with both keys.
+   *
+   * @example
+   * ```ts
+   * { path: '/products', data: { category: '{{ $app.category }}' }, body }
+   * { path: '/products', data: '{{ $app.filters }}', body }
+   * ```
+   */
+  data?: AppFirstValues;
   on?: AppPageEvents;
   states?: AppStates;
   /** The widgets of the page. They are one form, and expressions read its data as `$form`. */

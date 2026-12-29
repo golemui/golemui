@@ -66,6 +66,7 @@ export function newDocument(): Json {
         path: '/customers',
         title: 'Customers',
         uses: ['sources.customers'],
+        data: { search: '{{ $app.filter }}' },
         body: [
           { kind: 'display', type: 'heading', uid: 'title', props: { text: 'Customers' } },
           { kind: 'input', type: 'textinput', path: 'search', label: 'Search' },

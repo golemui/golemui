@@ -42,6 +42,12 @@ const decodeEffect = oneOf(appEffectNames);
 const decodeSteps = arrayOf('step', decodeStep);
 const decodeStrings = arrayOf('item', decodeString);
 
+/** Decodes the `data` of a page and the one of a step `openDialog`. */
+export const decodeFirstValues = oneTemplateOr(
+  OBJECT_OR_TEMPLATE_EXPECTED,
+  mapOf('data value', decodeJson),
+);
+
 /** The keys that every step takes besides `effect`. */
 const sharedKeys = {
   id: optional(decodeString),
@@ -132,7 +138,7 @@ const stepDecoders: {
     ...sharedKeys,
     dialog: required(reference('dialogs')),
     context: optional(mapOf('context value', decodeJson)),
-    data: optional(oneTemplateOr(OBJECT_OR_TEMPLATE_EXPECTED, mapOf('data value', decodeJson))),
+    data: optional(decodeFirstValues),
   }),
   closeDialog: stepDecoder<CloseDialogStep>('closeDialog', {
     effect: required(oneOf(['closeDialog'])),

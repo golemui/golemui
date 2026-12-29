@@ -1,4 +1,5 @@
 import type { AppOneTemplate } from './app-widget.js';
+import type { AppFirstValues } from './first-values.js';
 import type { TemplateValue } from './json-value.js';
 import type {
   AppStateReference,
@@ -127,7 +128,7 @@ export type OpenDialogStep = StepBase & {
   /** The values that the dialog reads as `$dialog`. */
   context?: { [name: string]: TemplateValue };
   /** The first data of the form of the dialog: an object, or one `{{ }}` that gives an object. */
-  data?: { [key: string]: TemplateValue } | AppOneTemplate;
+  data?: AppFirstValues;
 };
 
 /** Closes the open dialog. */

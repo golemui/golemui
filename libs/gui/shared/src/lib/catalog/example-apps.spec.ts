@@ -4,8 +4,10 @@ import type { AppDocument, AppIssue, AppWidget, JsonValue } from '@golemui/apps'
 import { decodeAppDocument } from '@golemui/apps';
 import type { AppOperation } from '@golemui/apps/operations';
 import { applyOperations } from '@golemui/apps/operations';
+import { createAppRuntime } from '@golemui/apps/runtime';
 import type { ValidateAppDocumentOptions } from '@golemui/apps/validator';
 import { validateAppDocument } from '@golemui/apps/validator';
+import { initValidators } from '@golemui/gui-validators';
 import { describe, expect, it } from 'vitest';
 import { cardRegions } from '../utils/card';
 import { guiCatalog } from './gui-catalog.generated';
@@ -327,4 +329,31 @@ describe('the example apps of @golemui/apps with guiCatalog', () => {
       expect(regions.problems).toEqual([]);
     }
   });
+
+  // No category is the `defaultValue` of the select.
+  it.each(['tools', 'garden'])(
+    'opens the page "products" with the category "%s" of the app in its select',
+    (category) => {
+      const document = readExample('example-products');
+      replaceAt(document, '/app/category', category);
+      const issues: unknown[] = [];
+
+      const runtime = createAppRuntime(document, {
+        catalog: guiCatalog,
+        validator: initValidators(),
+        requests: {
+          'products.list': { readOnly: true, run: () => [] },
+          'products.get': { readOnly: true, run: () => ({}) },
+          'products.update': { run: () => undefined },
+          'products.adjustStock': { run: () => undefined },
+        },
+        onIssue: (issue) => issues.push(issue),
+      });
+      // The host gets the issues of the creation at the start.
+      runtime.start();
+
+      expect(runtime.getData()).toEqual({ category });
+      expect(issues).toEqual([]);
+    },
+  );
 });

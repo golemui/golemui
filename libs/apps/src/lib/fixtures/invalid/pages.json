@@ -34,7 +34,7 @@
       {
         "code": "UNKNOWN_KEY",
         "severity": "error",
-        "message": "Unknown key \"titel\" on page \"home\". Allowed keys: path, title, uses, draft, on, states, body. Did you mean \"title\"?",
+        "message": "Unknown key \"titel\" on page \"home\". Allowed keys: path, title, uses, draft, data, on, states, body. Did you mean \"title\"?",
         "path": "/pages/home/titel"
       }
     ]
@@ -55,7 +55,7 @@
       {
         "code": "UNKNOWN_KEY",
         "severity": "error",
-        "message": "Unknown key \"form\" on page \"home\". Allowed keys: path, title, uses, draft, on, states, body. Did you mean \"body\"?",
+        "message": "Unknown key \"form\" on page \"home\". Allowed keys: path, title, uses, draft, data, on, states, body. Did you mean \"body\"?",
         "path": "/pages/home/form"
       },
       {
@@ -83,7 +83,7 @@
       {
         "code": "UNKNOWN_KEY",
         "severity": "error",
-        "message": "Unknown key \"title.business\" on page \"home\". Allowed keys: path, title, uses, draft, on, states, body.",
+        "message": "Unknown key \"title.business\" on page \"home\". Allowed keys: path, title, uses, draft, data, on, states, body.",
         "path": "/pages/home/title.business"
       }
     ]
@@ -309,6 +309,107 @@
     ]
   },
   {
+    "name": "the `data` of a page that is no object and not one template",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "data": "all",
+          "body": []
+        },
+        "two": {
+          "path": "/two",
+          "data": "{{ $app.a }}{{ $app.b }}",
+          "body": []
+        },
+        "number": {
+          "path": "/number",
+          "data": 7,
+          "body": []
+        },
+        "list": {
+          "path": "/list",
+          "data": [{ "category": "all" }],
+          "body": []
+        },
+        "nothing": {
+          "path": "/nothing",
+          "data": null,
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"data\" on page \"home\": expected an object or a string that is exactly one {{ }}, got the string \"all\".",
+        "path": "/pages/home/data"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"data\" on page \"two\": expected an object or a string that is exactly one {{ }}, got the string \"{{ $app.a }}{{ $app.b }}\".",
+        "path": "/pages/two/data"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"data\" on page \"number\": expected an object or a string that is exactly one {{ }}, got the number 7.",
+        "path": "/pages/number/data"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"data\" on page \"list\": expected an object or a string that is exactly one {{ }}, got an array of 1 item.",
+        "path": "/pages/list/data"
+      },
+      {
+        "code": "INVALID_TYPE",
+        "severity": "error",
+        "message": "Invalid value of \"data\" on page \"nothing\": expected an object or a string that is exactly one {{ }}, got null.",
+        "path": "/pages/nothing/data"
+      }
+    ]
+  },
+  {
+    "name": "a page with `draft` and `data`",
+    "document": {
+      "formatVersion": 1,
+      "start": "pages.home",
+      "pages": {
+        "home": {
+          "path": "/",
+          "data": { "name": "Ada" },
+          "draft": { "from": "sources.customer" },
+          "body": []
+        },
+        "one": {
+          "path": "/one",
+          "draft": { "from": "sources.customer" },
+          "data": "{{ $app.customer }}",
+          "body": []
+        }
+      }
+    },
+    "issues": [
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"data\" on page \"home\": expected no \"data\" on a page with a \"draft\", got an object. The source of the draft fills the page. Remove \"data\" or \"draft\".",
+        "path": "/pages/home/data"
+      },
+      {
+        "code": "INVALID_VALUE",
+        "severity": "error",
+        "message": "Invalid value of \"data\" on page \"one\": expected no \"data\" on a page with a \"draft\", got the string \"{{ $app.customer }}\". The source of the draft fills the page. Remove \"data\" or \"draft\".",
+        "path": "/pages/one/data"
+      }
+    ]
+  },
+  {
     "name": "an event of a page that is not `submit`",
     "document": {
       "formatVersion": 1,
@@ -398,7 +499,7 @@
       {
         "code": "UNKNOWN_KEY",
         "severity": "error",
-        "message": "Unknown key \"color\" on page \"a/b~c\". Allowed keys: path, title, uses, draft, on, states, body.",
+        "message": "Unknown key \"color\" on page \"a/b~c\". Allowed keys: path, title, uses, draft, data, on, states, body.",
         "path": "/pages/a~1b~0c/color"
       }
     ]

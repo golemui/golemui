@@ -131,6 +131,9 @@
     "products": {
       "path": "/products",
       "uses": ["sources.products"],
+      "data": {
+        "category": "{{ $app.category }}"
+      },
       "body": [
         {
           "kind": "display",

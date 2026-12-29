@@ -43,6 +43,9 @@
           "draft": {
             "from": "sources.a"
           },
+          "data": {
+            "name": "Ada"
+          },
           "body": []
         }
       }
@@ -65,6 +68,12 @@
         "severity": "error",
         "message": "Unknown key \"draft\" on dialog \"confirm\". Allowed keys: title, uses, states, body.",
         "path": "/dialogs/confirm/draft"
+      },
+      {
+        "code": "UNKNOWN_KEY",
+        "severity": "error",
+        "message": "Unknown key \"data\" on dialog \"confirm\". Allowed keys: title, uses, states, body.",
+        "path": "/dialogs/confirm/data"
       }
     ]
   },

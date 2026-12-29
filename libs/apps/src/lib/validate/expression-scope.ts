@@ -12,6 +12,7 @@ export type ScopeKind =
   | 'dialog'
   | 'pageTitle'
   | 'dialogTitle'
+  | 'pageData'
   | 'source'
   | 'handler';
 
@@ -53,7 +54,7 @@ export type ExpressionScope = {
   listsOfSchemas: Map<PlainObject, ListsOfSchema>;
   /** The state of the call for a document. `undefined` for one page body. */
   document: DocumentRules | undefined;
-  /** The page or dialog of a body, of states or of a title. */
+  /** The page or dialog of a body, of states, of a title or of the first values. */
   surface: Surface | undefined;
   /** The step of a handler. */
   step: StepOfExpression | undefined;
@@ -90,6 +91,7 @@ const PAGE_TITLE_ROOTS: ReadonlySet<string> = new Set([
   '$fn',
 ]);
 const DIALOG_TITLE_ROOTS: ReadonlySet<string> = new Set([...PAGE_TITLE_ROOTS, '$dialog']);
+/** The names that need no answer of a source. */
 const SOURCE_ROOTS: ReadonlySet<string> = new Set(['$route', '$app', '$fn']);
 const HANDLER_ROOTS: ReadonlySet<string> = new Set([
   '$sources',
@@ -185,6 +187,18 @@ export function titleScope(surface: Surface, rules: DocumentRules): ExpressionSc
       ? documentScope('dialogTitle', DIALOG_TITLE_ROOTS, rules)
       : documentScope('pageTitle', PAGE_TITLE_ROOTS, rules);
   return { ...scope, surface };
+}
+
+/**
+ * Builds the scope of the expressions of the `data` of a page.
+ *
+ * @param surface - The page.
+ * @param rules - The state of the call.
+ * @returns The scope. An expression reads `$route`, `$app` and `$fn`. It does not read `$sources`,
+ * because the page does not wait for a source when it opens.
+ */
+export function pageDataScope(surface: Surface, rules: DocumentRules): ExpressionScope {
+  return { ...documentScope('pageData', SOURCE_ROOTS, rules), surface };
 }
 
 /**

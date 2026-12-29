@@ -27,7 +27,7 @@ import type { SharedRules } from './check-surface.js';
 import { checkSurface } from './check-surface.js';
 import { checkTemplatesOfValue } from './check-values.js';
 import type { DocumentRules } from './document-rules.js';
-import { sourceScope, surfaceScope, titleScope } from './expression-scope.js';
+import { pageDataScope, sourceScope, surfaceScope, titleScope } from './expression-scope.js';
 import type { PlacedWidget } from './page-body.js';
 import type { Surface } from './validation.js';
 import { addSurfaceOfHandler, namesForHint, splitKeyInState, surfaceWords } from './validation.js';
@@ -170,6 +170,15 @@ function checkTitle(title: string | undefined, surface: Surface, rules: Document
   checkTemplate(title, place, titleScope(surface, rules));
 }
 
+/** Checks the `data` of a page. It does not compare a key with the inputs of the page. */
+function checkFirstValues({ data }: AppPage, surface: Surface, rules: DocumentRules): void {
+  if (data !== undefined) {
+    const ownerOf = () => `"data" of ${surfaceWords(surface)}`;
+    const pointer = childPointer(surface.pointer, 'data');
+    checkTemplatesOfValue(data, pointer, ownerOf, pageDataScope(surface, rules));
+  }
+}
+
 function isSubmitButton(widget: AppWidget): boolean {
   return widget.kind === 'action' && widget.actionType === 'submit';
 }
@@ -257,6 +266,7 @@ function checkPages(sharedRules: SharedRules, rules: DocumentRules, ids: IdColle
       hasWrongReference: hasWrongUse || hasWrongDraft,
     });
     checkTitle(page.title, surface, rules);
+    checkFirstValues(page, surface, rules);
     const expressions = surfaceScope(surface, rules);
     const { widgets, names } = checkSurface(page, surface, sharedRules, expressions);
     rules.namesOfSurface.set(surface, names);

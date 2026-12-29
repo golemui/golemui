@@ -97,7 +97,7 @@ function createReader(valuePlaces: number): (value: unknown, scope: Scope) => un
 
 /**
  * Creates the one place that computes a value of the document outside a form: the args of a
- * request, the value of a step, a title.
+ * request, the value of a step, a title, the `data` of a page.
  *
  * @param options - The functions and the limits of the host, and `devTools`, which writes the cause
  * of an expression that throws.

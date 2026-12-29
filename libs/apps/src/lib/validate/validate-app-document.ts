@@ -147,10 +147,10 @@ export type ValidateAppDocumentOptions = {
    * `https://cdn.example.com/{{ $form.id }}.png`, because the text before the `{{` names the
    * server. `{{ $form.photo }}` passes, and `https://{{ $form.host }}/x.png` passes when the list
    * has an origin with `https`. Also no rule checks the images inside a Markdown text, the
-   * addresses in the data of the form, such as in the `defaultValue` of a repeater or in a step
-   * `formData`, and what a step `formProp` sets after the first 100 pages and dialogs of its
-   * handler. So a host that shows a document from a source that it does not trust also sets the
-   * `img-src` of its Content Security Policy.
+   * addresses in the data of the form, such as in the `defaultValue` of a repeater, in the `data`
+   * of a page or in a step `formData`, and what a step `formProp` sets after the first 100 pages
+   * and dialogs of its handler. So a host that shows a document from a source that it does not
+   * trust also sets the `img-src` of its Content Security Policy.
    *
    * @example
    * const imageOrigins = ['https://cdn.example.com', 'http://localhost:4200'];
@@ -203,16 +203,17 @@ export type ValidateAppDocumentOptions = {
  *   dialogs.
  * - The `name` of a step `emit` holds no `{{ }}`, and it is an event of the host.
  * - An expression follows the rules of `validatePageBody`. It also stands in each `{{ }}` of the
- *   `title` of a page or dialog, of the args of a source and of the values of a step, at each
- *   depth. The `when` of a step is one expression with no braces that can give `true` or `false`.
- *   No text in the values of `app` holds a `{{`, because nothing evaluates it.
+ *   `title` of a page or dialog, of the `data` of a page, of the args of a source and of the
+ *   values of a step, at each depth. The `when` of a step is one expression with no braces that can
+ *   give `true` or `false`. No text in the values of `app` holds a `{{`, because nothing evaluates
+ *   it.
  * - Each place reads only its own names. The body and the states of a page read `$form`,
  *   `$errors`, `$formIsInvalid`, `$fn`, `$log`, `$sources`, `$route`, `$app` and `$handlers`, and
  *   the ones of a dialog also `$dialog`. The title of a page reads `$sources`, `$route`, `$app`,
- *   `$handlers` and `$fn`, and the title of a dialog also `$dialog`. A source reads `$route`,
- *   `$app` and `$fn`. A step reads `$sources`, `$route`, `$app`, `$handlers`, `$event`,
- *   `$results`, `$fn` and `$log`. A step of a list `onError` also reads `$error`, and a step of a
- *   handler that a dialog runs also `$dialog`.
+ *   `$handlers` and `$fn`, and the title of a dialog also `$dialog`. The `data` of a page and a
+ *   source read `$route`, `$app` and `$fn`. A step reads `$sources`, `$route`, `$app`,
+ *   `$handlers`, `$event`, `$results`, `$fn` and `$log`. A step of a list `onError` also reads
+ *   `$error`, and a step of a handler that a dialog runs also `$dialog`.
  * - A read with a written key names something that exists. `$app.<key>` names a key of `app`,
  *   and `$handlers.<id>` a handler. `$sources.<id>` names a source that the page or dialog lists
  *   in `uses` or in `draft.from`, and `$sources.<id>.data.<key>` a key that the `pick` of the
@@ -223,6 +224,9 @@ export type ValidateAppDocumentOptions = {
  * - A step that reads `$sources.<id>` follows the rule of the `uid` of a step `formProp`: each
  *   page and dialog that runs the handler lists the source, and for a step with `when` one of
  *   them is enough.
+ *
+ * The function does not compare the keys of the `data` of a page and of a step `openDialog` with
+ * the inputs of the page and of the dialog.
  *
  * A submit button on a page with no `on.submit` gets a warning, and the document stays valid. A
  * dialog has no `on.submit`, so a submit button of a dialog gets the warning when its `on` has no

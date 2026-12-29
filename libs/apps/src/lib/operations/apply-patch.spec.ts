@@ -208,7 +208,7 @@ describe('add', () => {
     const document = {
       app: { view: {} },
       dialogs: { ask: { body: [] } },
-      pages: { a: { path: '/a', body: [], on: {} } },
+      pages: { a: { path: '/a', body: [], on: {} }, b: { path: '/b', body: [], data: { a: {} } } },
       sources: { a: {} },
       handlers: { save: [{ effect: 'toast' }] },
     };
@@ -220,7 +220,11 @@ describe('add', () => {
       ['/sources/a/args/id', '"/sources/a" has no key "args". Add this key first.'],
       ['/pages/a/uses/-', '"/pages/a" has no key "uses". Add this key first.'],
       ['/pages/a/draft/from', '"/pages/a" has no key "draft". Add this key first.'],
+      ['/pages/a/data/name', '"/pages/a" has no key "data". Add this key first.'],
+      ['/pages/b/data/address/city', '"/pages/b/data" has no key "address". Add this key first.'],
+      ['/pages/b/data/a/b/c', '"/pages/b/data/a" has no key "b". Add this key first.'],
       ['/dialogs/ask/draft/from', '"/dialogs/ask" has no key "draft".'],
+      ['/dialogs/ask/data/name', '"/dialogs/ask" has no key "data".'],
       ['/dialogs/ask/states/busy', '"/dialogs/ask" has no key "states". Add this key first.'],
       ['/dialogs/ask/state/busy', '"/dialogs/ask" has no key "state". Did you mean "states"?'],
       ['/app/view/a/b', '"/app/view" has no key "a". Add this key first.'],

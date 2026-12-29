@@ -180,6 +180,15 @@ describe('decodeAppDocument, for a document that the format allows', () => {
       issues: [],
     });
   });
+
+  it.each([
+    { name: 'draft', page: { draft: undefined, data: { name: 'Ada' } } },
+    { name: 'data', page: { draft: { from: 'sources.customer' }, data: undefined } },
+  ])('accepts a page with `draft` and `data` when `$name` is undefined', ({ page }) => {
+    const document = documentWith({ pages: { home: { path: '/', body: [], ...page } } });
+
+    expect(decodeAppDocument(document)).toMatchObject({ ok: true, issues: [] });
+  });
 });
 
 describe('decodeAppDocument, for a document that the format does not allow', () => {

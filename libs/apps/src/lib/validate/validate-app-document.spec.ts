@@ -96,6 +96,7 @@ const NO_FORBIDDEN_PART = 'a path with no part "__proto__", "constructor" or "pr
 const NO_FORBIDDEN_NAME = 'a name that is not "__proto__", "constructor" or "prototype"';
 const PROP_NAME = 'the name of a prop with no dot, such as "options"';
 const SET_RULE = ' A step writes only to a key that "app" declares, or below one.';
+const DATA_READS = ' The "data" of a page reads $route, $app and $fn.';
 const NEVER_LOADED =
   'no page loads this source when it opens, so the server never loads it. To load it, ';
 
@@ -1441,6 +1442,170 @@ const wrongExpressions: WrongDocument[] = [
     ],
   },
   {
+    name: 'a name that the `data` of a page does not read',
+    changes: [
+      set('/pages/customers/data', {
+        rows: '{{ $sources.customers.data }}',
+        name: '{{ $form.name }}',
+        filter: { of: ['{{ $dialog.context.name }}', '{{ $event.data.name }}'] },
+        isBusy: '{{ $handlers.showCustomers.running }}',
+        saved: '{{ $results.saved }}',
+        reason: '{{ $error.message }}',
+        index: '{{ $index }}',
+        category: '{{ $ap.category }}',
+        total: '{{ app.total }}',
+      }),
+    ],
+    issues: [
+      issue(
+        'ROOT_NOT_ALLOWED',
+        '/pages/customers/data/rows',
+        `The expression "$sources.customers.data" in the text at "/rows" in "data" of page "customers" reads "$sources", and the "data" of a page cannot read it.${DATA_READS} The page reads "data" when it opens, and it waits for no source. For a page that starts with the data of a source, write "draft" in place of "data".`,
+      ),
+      issue(
+        'ROOT_NOT_ALLOWED',
+        '/pages/customers/data/name',
+        `The expression "$form.name" in the text at "/name" in "data" of page "customers" reads "$form", and the "data" of a page cannot read it.${DATA_READS}`,
+      ),
+      issue(
+        'ROOT_NOT_ALLOWED',
+        '/pages/customers/data/filter/of/0',
+        `The expression "$dialog.context.name" in the text at "/filter/of/0" in "data" of page "customers" reads "$dialog", and the "data" of a page cannot read it.${DATA_READS} Only a dialog, and a handler that a dialog runs, reads $dialog.`,
+      ),
+      issue(
+        'ROOT_NOT_ALLOWED',
+        '/pages/customers/data/filter/of/1',
+        `The expression "$event.data.name" in the text at "/filter/of/1" in "data" of page "customers" reads "$event", and the "data" of a page cannot read it.${DATA_READS} Only a handler reads $event.`,
+      ),
+      issue(
+        'ROOT_NOT_ALLOWED',
+        '/pages/customers/data/isBusy',
+        `The expression "$handlers.showCustomers.running" in the text at "/isBusy" in "data" of page "customers" reads "$handlers", and the "data" of a page cannot read it.${DATA_READS}`,
+      ),
+      issue(
+        'ROOT_NOT_ALLOWED',
+        '/pages/customers/data/saved',
+        `The expression "$results.saved" in the text at "/saved" in "data" of page "customers" reads "$results", and the "data" of a page cannot read it.${DATA_READS} Only a handler reads $results.`,
+      ),
+      issue(
+        'ROOT_NOT_ALLOWED',
+        '/pages/customers/data/reason',
+        `The expression "$error.message" in the text at "/reason" in "data" of page "customers" reads "$error", and the "data" of a page cannot read it.${DATA_READS} Only a handler reads $error.`,
+      ),
+      issue(
+        'ROOT_NOT_ALLOWED',
+        '/pages/customers/data/index',
+        `The expression "$index" in the text at "/index" in "data" of page "customers" reads "$index", and the "data" of a page cannot read it.${DATA_READS}`,
+      ),
+      issue(
+        'ROOT_NOT_ALLOWED',
+        '/pages/customers/data/category',
+        `The expression "$ap.category" in the text at "/category" in "data" of page "customers" reads "$ap", and the "data" of a page cannot read it.${DATA_READS} Did you mean "$app"?`,
+      ),
+      issue(
+        'ROOT_NOT_ALLOWED',
+        '/pages/customers/data/total',
+        `The expression "app.total" in the text at "/total" in "data" of page "customers" reads the name "app", which does not exist.${DATA_READS} Did you mean "$app"?`,
+      ),
+    ],
+  },
+  {
+    name: 'a `data` of a page that is one template with a name that it does not read',
+    changes: [set('/pages/customers/data', '{{ $sources.customer.data }}')],
+    issues: [
+      issue(
+        'ROOT_NOT_ALLOWED',
+        '/pages/customers/data',
+        `The expression "$sources.customer.data" in "data" of page "customers" reads "$sources", and the "data" of a page cannot read it.${DATA_READS} The page reads "data" when it opens, and it waits for no source. For a page that starts with the data of a source, write "draft" in place of "data".`,
+      ),
+    ],
+  },
+  {
+    name: 'a read of a key that never exists in the `data` of a page',
+    changes: [
+      remove('/pages/customer/draft'),
+      set('/pages/customer/data', {
+        id: '{{ $route.params.idd }}',
+        category: '{{ $app.categry }}',
+      }),
+      set('/pages/customers/data', '{{ $route.params.id }}'),
+    ],
+    issues: [
+      issue(
+        'UNKNOWN_KEY',
+        '/pages/customers/data',
+        'Unknown key "id" of $route.params in the expression "$route.params.id" in "data" of page "customers". The path "/customers" of page "customers" has no param.',
+      ),
+      issue(
+        'UNKNOWN_KEY',
+        '/pages/customer/data/id',
+        'Unknown key "idd" of $route.params in the expression "$route.params.idd" in the text at "/id" in "data" of page "customer". The path "/customers/:id" of page "customer" has the params: "id". Did you mean "id"?',
+      ),
+      issue(
+        'UNKNOWN_APP_KEY',
+        '/pages/customer/data/category',
+        'Unknown key "categry" of "app" in the expression "$app.categry" in the text at "/category" in "data" of page "customer". Keys of "app": "category", "lastSaved". Did you mean "category"?',
+      ),
+    ],
+  },
+  {
+    name: 'a wrong expression and an unknown function in the `data` of a page',
+    changes: [
+      set('/pages/customers/data', { a: '{{ $app.category', b: '{{ }}', c: '{{ $fn.now() }}' }),
+    ],
+    options: { functions: { companyRules: {} } },
+    issues: [
+      issue(
+        'INVALID_EXPRESSION',
+        '/pages/customers/data/a',
+        'Invalid expression in the text at "/a" in "data" of page "customers": the "{{" at index 0 has no "}}" after it, so the app shows it as text.',
+      ),
+      issue(
+        'INVALID_EXPRESSION',
+        '/pages/customers/data/b',
+        'Invalid expression in the text at "/b" in "data" of page "customers": the {{ }} at index 0 is empty.',
+      ),
+      issue(
+        'UNKNOWN_FUNCTION',
+        '/pages/customers/data/c',
+        'Unknown function "now" in the expression "$fn.now()" in the text at "/c" in "data" of page "customers". Functions of the host: "companyRules".',
+      ),
+    ],
+  },
+  {
+    name: 'a page with `draft` and `data`',
+    changes: [set('/pages/customer/data', { name: 'Ada' })],
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/pages/customer/data',
+        'Invalid value of "data" on page "customer": expected no "data" on a page with a "draft", got an object. The source of the draft fills the page. Remove "data" or "draft".',
+      ),
+    ],
+  },
+  {
+    name: 'a page with `draft` and a `data` with a wrong form: one issue, because `data` must go',
+    changes: [set('/pages/customer/data', 7)],
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/pages/customer/data',
+        'Invalid value of "data" on page "customer": expected no "data" on a page with a "draft", got the number 7. The source of the draft fills the page. Remove "data" or "draft".',
+      ),
+    ],
+  },
+  {
+    name: 'the key `data` on a dialog, whose first values stand in the step `openDialog`',
+    changes: [set('/dialogs/confirmDelete/data', { name: 'Ada' })],
+    issues: [
+      issue(
+        'UNKNOWN_KEY',
+        '/dialogs/confirmDelete/data',
+        'Unknown key "data" on dialog "confirmDelete". Allowed keys: title, uses, states, body.',
+      ),
+    ],
+  },
+  {
     name: 'a name that a handler does not read',
     changes: [
       set('/handlers/showCustomers/0/when', '$form.ready === true'),
@@ -2644,6 +2809,13 @@ describe('validateAppDocument, for expressions that the rules allow', () => {
         'Delete {{ $dialog.context.name }} of {{ $sources.customer.data.name }} in {{ $app.category }}?',
       ),
       set('/sources/customers/args/category', '{{ $fn.categoryOf($app.category, $route.query) }}'),
+      remove('/pages/customer/draft'),
+      set('/pages/customer/data', {
+        name: '{{ $route.query.name }}',
+        address: { city: '{{ $fn.cityOf($app.category) }}' },
+        phones: [{ number: '{{ $route.params.id }}-{{ $app.lastSaved }}' }, null, 7],
+      }),
+      set('/pages/customers/data', '{{ $app }}'),
       set(
         LABEL_OF_NAME,
         '{{ $form.name }} {{ $errors.name }} {{ $formIsInvalid }} {{ $sources.customer.loading }} {{ $log($route.params.id) }}',
@@ -2670,6 +2842,15 @@ describe('validateAppDocument, for expressions that the rules allow', () => {
       }),
       // The dialog runs this handler.
       set('/handlers/closeDialog/0/result', '{{ $dialog.context.name }}'),
+    ];
+
+    expect(issuesOf(changes)).toEqual([]);
+  });
+
+  it('does not compare a key of the `data` of a page or of a dialog with the inputs', () => {
+    const changes = [
+      set('/pages/customers/data', { noInput: 'a', 'address.city': 'Girona' }),
+      set('/handlers/askDelete/0/data', { noInput: 'a', 'address.city': 'Girona' }),
     ];
 
     expect(issuesOf(changes)).toEqual([]);

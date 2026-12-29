@@ -43,8 +43,8 @@ export type RuntimeCore = {
    */
   isStarted(): boolean;
   /**
-   * Computes a value of the document: the args of a request, the value of a step, a title. A text
-   * that is exactly one `{{ }}` gives the result with its type.
+   * Computes a value of the document: the args of a request, the value of a step, a title, the
+   * `data` of a page. A text that is exactly one `{{ }}` gives the result with its type.
    *
    * @param value - The value as the document has it.
    * @param scope - The values of the names that an expression reads, such as `$app`. `$fn` is

@@ -33,7 +33,17 @@ export type RunningCall = {
   abort(): void;
 };
 
-function writeFaults(faults: Extract<JsonCopy, { ok: false }>['faults'], owner: string): void {
+/**
+ * Writes each place of a value that is no JSON to the console. After 20 of them the last line gives
+ * the number of the others.
+ *
+ * @param faults - The places that `jsonCopyOf` found. A key in a place can be a typed text.
+ * @param owner - The words that name the value.
+ */
+export function writeFaults(
+  faults: Extract<JsonCopy, { ok: false }>['faults'],
+  owner: string,
+): void {
   const lines = faults
     .slice(0, MOST_LISTED_FAULTS)
     .map(({ path, found }) => `- ${path === '' ? 'the complete value' : path}: ${found}`);
