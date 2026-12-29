@@ -24,6 +24,7 @@ const KIND_WORDS: { readonly [Kind in ScopeKind]: string } = {
   dialog: 'a dialog',
   pageTitle: 'the title of a page',
   dialogTitle: 'the title of a dialog',
+  pageData: 'the "data" of a page',
   source: 'a source',
   handler: 'a handler',
 };
@@ -41,6 +42,9 @@ const READERS_IN_HANDLER: ReadonlyMap<string, string> = new Map([
 ]);
 const FORM_HINT = ' A handler reads the data of the form as $event.data.';
 const DIALOG_HINT = ' Only a dialog, and a handler that a dialog runs, reads $dialog.';
+const SOURCES_HINT =
+  ' The page reads "data" when it opens, and it waits for no source. For a page that starts with ' +
+  'the data of a source, write "draft" in place of "data".';
 const FUNCTION_HINT = ' For a value that no root gives, ask the host for a function of $fn.';
 const CUT_HINT =
   ' A {{ }} ends at the first "}}". Write a space between two closing braces of the expression.';
@@ -113,6 +117,9 @@ function otherPlaceHint(name: string, kind: ScopeKind): string | undefined {
   }
   if (name === '$dialog') {
     return DIALOG_HINT;
+  }
+  if (name === '$sources' && kind === 'pageData') {
+    return SOURCES_HINT;
   }
   return HANDLER_NAMES.has(name) ? ` Only a handler reads ${name}.` : undefined;
 }
