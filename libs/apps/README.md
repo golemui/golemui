@@ -129,9 +129,9 @@ A fault of an option makes the function throw a `TypeError` whose message lists 
 
 - `catalog` is required. The function checks a catalog object at its first use, and it keeps a copy of a catalog that passed. So a change of the object after its first use has no effect.
 - `allowedWidgets` lists the widget types that the page can use. A type of the catalog outside the list gives `WIDGET_TYPE_NOT_ALLOWED`. With no list, the page can use every type of the catalog.
-- `hostEvents` lists the events of the host, such as `{ saveStarted: {}, countriesNeeded: { events: ['load'] } }`. A value of `on` is then one of these names (`UNKNOWN_HOST_EVENT`). A page body has no handlers, so a reference such as `handlers.save` is an unknown host event. A host event with a list `events` handles only those widget events, and a host event with no list handles every widget event except `load` (`HOST_EVENT_NOT_ALLOWED`). With no `hostEvents`, the function checks no name of a host event, and it reports each `load` key. An item of `events` is the name of an event of a catalog entry, with no state suffix: a host event that lists `click` also handles `click.busy`.
+- `hostEvents` lists the events of the host, such as `{ saveStarted: {}, countriesNeeded: { events: ['load'] } }`. A value of `on` is then one of these names (`UNKNOWN_HOST_EVENT`). A page body has no handlers, so a reference such as `handlers.save` is an unknown host event. A host event with a list `events` handles only those widget events, and a host event with no list handles every widget event except `load` (`HOST_EVENT_NOT_ALLOWED`). With no `hostEvents`, the function checks no name of a host event, and it reports each `load` key. An item of `events` is the name of an event of a catalog entry, with no state suffix: a host event that lists `click` also handles `click.busy`. The optional key `description` says in one sentence what the event does, for the author of a page.
 - `validators` lists the validator types of the host, such as `{ string: {}, number: {}, custom: { rules: ['required', 'vat'] } }`. The `type` of a validator of an input is then one of these names (`UNKNOWN_VALIDATOR`). A type with a list `rules` takes only those keys beside `type`, so the list has every key that the type can have, also `required`. The function does not compare the value of a rule, so it does not check a validator inside another validator. With no `validators`, the function checks no name of a type and of a rule. It checks the expressions of a validator in each case.
-- `functions` lists the functions of the host, such as `{ today: {}, sumOf: { args: [{ name: 'lines', schema: { type: 'array' } }] } }`. A read of `$fn` is then one of these names (`UNKNOWN_FUNCTION`). For a function with `args`, a call gives the args in their order: no arg is missing unless it has `optional: true`, and no arg is too many. An arg that the expression writes out, such as `1` or `'EUR'`, has the type of its `schema`, with the keywords that the option `requests` of `validateAppDocument` reads. The function does not check an arg that the expression reads or computes. An arg after an optional arg is optional too. With no `functions`, the function checks no read of `$fn`.
+- `functions` lists the functions of the host, such as `{ today: {}, sumOf: { args: [{ name: 'lines', schema: { type: 'array' } }] } }`. A read of `$fn` is then one of these names (`UNKNOWN_FUNCTION`). For a function with `args`, a call gives the args in their order: no arg is missing unless it has `optional: true`, and no arg is too many. An arg that the expression writes out, such as `1` or `'EUR'`, has the type of its `schema`, with the keywords that the option `requests` of `validateAppDocument` reads. The function does not check an arg that the expression reads or computes. An arg after an optional arg is optional too. With no `functions`, the function checks no read of `$fn`. The optional key `description` says what a function gives, for the author of a page.
 - `imageOrigins` lists the origins from which images can load, such as `['https://cdn.example.com', 'http://localhost:4200']`. An origin is the scheme, the server and a port that is not the default one, with no path and no wildcard. The next section has the rules. With no `imageOrigins`, the function checks no address of an image.
 - `scopeRoots` lists the names of the scope roots that the host gives to the page, each with no `$`, such as `['meta']`. An expression then reads only the roots of a form (`$form`, `$errors`, `$formIsInvalid`, `$fn`, `$log`, and `$item` and `$index` in a row template) and `$<name>` for each name of the list (`ROOT_NOT_ALLOWED`). So an expression with `$meta` needs `scopeRoots: ['meta']`. A name that each form has, such as `form`, is a fault of the list. With no `scopeRoots`, the function checks no name that starts with `$`, except `$item` and `$index` outside a row template.
 
@@ -167,9 +167,14 @@ const result = validateAppDocument(JSON.parse(text), {
   hostEvents: { exportStarted: { events: ['click'] }, customerSaved: { events: [] } },
   validators: { string: {}, number: {}, custom: { rules: ['required', 'vat'] } },
   requests: {
-    'customers.list': {},
+    'customers.list': { readOnly: true },
     'customers.get': {
+      readOnly: true,
       args: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+      result: {
+        type: 'object',
+        properties: { id: { type: 'string' }, company: { type: 'string' } },
+      },
     },
   },
 });
@@ -189,6 +194,7 @@ The function first checks the form of the document, as `decodeAppDocument` does.
 - The `data` of a page has the first values of its inputs: an object, or a text that is exactly one `{{ }}` and gives an object. A page with a `draft` has no `data`, because the source of the draft fills the page (`INVALID_VALUE`). Both are rules of the form, so `decodeAppDocument` checks them too. The first values of a dialog stand in the `data` of the step `openDialog`. The function does not compare the keys of `data` with the inputs, for a page and for a dialog.
 - The `params` of a step `navigate` are the params of the path of its page.
 - The args of a source and of a step `request` fit the schema of the request: the name of each arg, each arg that the request needs, and the type of each value that the document writes out. A text that is exactly one `{{ }}` passes for every type.
+- The request of a source changes nothing (`REQUEST_NOT_READ_ONLY`), see [the declaration of a request](#the-declaration-of-a-request).
 - A list `pick` of a source has one key or more. No key has a dot or a `{{ }}`, and no key is `__proto__`, `constructor` or `prototype`. A source with `ssr: true` is one that a page loads when it opens.
 - The `path` of a step `set` names a key that `app` declares, or a place below one (`UNKNOWN_APP_KEY`). The `path` of a step `formData` and each key of `issues` of a step `formErrors` are keys joined by single dots. None of these paths holds a `{{ }}` or has a key `__proto__`, `constructor` or `prototype`.
 - The `uid` of a step `formProp` is the name of a widget of each page and each dialog that runs the handler (`UNKNOWN_WIDGET`). For a step with `when`, one page or dialog with that widget is enough. The function compares the first 100 pages and dialogs. The `prop` is the name of a prop with no state suffix. The `uid` and the `prop` hold no `{{ }}`. The `prop` is a prop of the type of that widget in the catalog (`UNKNOWN_KEY`), and a `value` that the document writes out fits the shape of the prop. A `value` that is exactly one `{{ }}`, and a list or an object that holds a `{{ }}`, pass for every shape. A text with a `{{ }}` and other characters, such as `{{ $event.data.hour }}:00`, passes for each shape that allows a text. With `imageOrigins`, each address of an image in the `value` follows the rules of a page (`ORIGIN_NOT_ALLOWED`) for each widget with that name, also when the step has a `when`. A step cannot set the prop `template` of a repeater, also with a `when`.
@@ -217,9 +223,75 @@ The function reports a read that is always `undefined`. Only a key that the expr
 - `$route.params.<name>` in a page names a param of the path of the page (`UNKNOWN_KEY`).
 - `$event.<key>` is `data`, `detail`, `row` or `widget`. `$event.row` has `index`, `indexes` and `path`, and `$event.widget` has `uid`, `type` and `path` (`UNKNOWN_KEY`).
 
+The function also reports a read of a key that the declared answer of a request does not have (`UNKNOWN_ANSWER_KEY`). The section [The answer of a request](#the-answer-of-a-request) has the rules.
+
 A submit button on a page with no `on.submit` gets the issue `SUBMIT_NOT_HANDLED` with `severity: 'warning'`. A dialog has no `on.submit`, so a submit button of a dialog gets this warning when its `on` has no event other than `load`. A document with warnings and no error has `ok: true`, and its warnings are in `issues`. With errors, the warnings come after the errors. The issue `TOO_MANY_ISSUES` is always the last one.
 
-The option `requests` lists the requests of the host. A key is the id of a request, as in `requests.customers.get`. The optional key `args` of a request is the JSON Schema of its args, such as the input schema of a tool or the result of `z.toJSONSchema(type, { io: 'input' })`. The function checks the rules of the keywords `type`, `enum`, `properties`, `required`, `items` and `additionalProperties`, and of `nullable` from OpenAPI 3.0. It checks no rule of another keyword. An arg is a key of `properties` or a name in `required`, unless `additionalProperties` is `true` or a schema, or another keyword can declare more args, such as `allOf`. With no `requests`, the function compares no id and no args with a request. A reference to a request still holds no `{{ }}`, and the function still checks the expressions of the args.
+### The declaration of a request
+
+The option `requests` lists the requests of the host. A key is the id of a request, as in `requests.customers.get`. One object with these keys fits `validateAppDocument`, `applyOperations` and `createAppRuntime`. Its type is `AppRequestDeclaration` of the entry `@golemui/apps`. A wrong form of a key and an unknown key make each of these functions throw a `TypeError`. So does a request with `readOnly: true` that also has `userGesture: true` or an id in `invalidates`. A request can be an object of a class with one of these keys. Then an unknown key of it is no fault.
+
+| Key of a request     | What it says                                                                                                                                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `description`        | What the request does, in one sentence for the author of a document. No function reads the text.                                                                                                                   |
+| `args`               | The JSON Schema of the args. The validator checks the written args of a source and of a step. A running app checks the computed args before it calls `run`.                                                        |
+| `result`             | The JSON Schema of the answer. The validator checks the reads of the answer, see [the next section](#the-answer-of-a-request).                                                                                     |
+| `readOnly`           | `true` says that the request changes nothing.                                                                                                                                                                      |
+| `userGesture`        | `true` allows the request only after a click or a submit of the user.                                                                                                                                              |
+| `callers`            | Who can cause a call with a step. The default is `['user']`, so a load that a change of an agent causes has the caller `agent`. A click on a button of an agent has the caller `user`. Only a running app uses it. |
+| `invalidates`        | The ids of the requests whose data is out of date after a success of this one.                                                                                                                                     |
+| `run(args, context)` | Gives the answer as JSON, or a promise of it. Only a running app needs it and calls it. The app works with a copy of the answer. `context.signal` is aborted when nobody needs the answer any more.                |
+
+- **`args`** can be the input schema of a tool or the result of `z.toJSONSchema(type, { io: 'input' })`. The validator checks the rules of the keywords `type`, `enum`, `properties`, `required`, `items` and `additionalProperties`, and of `nullable` from OpenAPI 3.0. It checks no rule of another keyword. An arg is a key of `properties` or a name in `required`, unless `additionalProperties` is `true` or a schema, or another keyword can declare more args, such as `allOf`.
+- **The request of a source** must change nothing, because a source loads with no action of the user. When one request of the list has the key `readOnly` or `run`, a source can use only a request with `readOnly: true`. In a list with neither key, a source can use each request with no `userGesture: true` and with no id in `invalidates`. Each other request of a source is an issue with the code `REQUEST_NOT_READ_ONLY`.
+- With no `requests`, the validator compares no id, no args and no read with a request. A reference to a request still holds no `{{ }}`, and the function still checks the expressions of the args.
+
+### The answer of a request
+
+The key `result` of a request is the JSON Schema of the value that `run` returns. **`properties` lists all keys of an object, also with no `"additionalProperties": false`.** A read of another key is an error with the code `UNKNOWN_ANSWER_KEY`. A host that does not know all keys of an object writes `"additionalProperties": true` into its schema.
+
+```ts
+const requests = {
+  'customers.get': {
+    readOnly: true,
+    result: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        company: { type: 'string' },
+        // The host does not know all keys of this object.
+        labels: { type: 'object', properties: {}, additionalProperties: true },
+      },
+    },
+  },
+};
+// Unknown key "companyName" of the data of source "customer" in the expression
+// "$sources.customer.data.companyName" in "title" of page "customer": the result of request
+// "customers.get" declares no such key. Declared keys: "id", "company", "labels".
+```
+
+The function checks each key that an expression writes out after `$sources.<id>.data` and after `$results.<id>` of a step `request`, at each depth. It also checks each item of the `pick` of a source.
+
+- An answer that is a list has `length`, an index such as `data[0]` and the methods of a list. A text has `length`, an index and the methods of a text. A number has the methods of a number. The name of a method with no call, such as `data.map`, is an unknown key.
+- `type: ['object', 'null']`, `nullable: true` and an `anyOf` or `oneOf` with one schema and `{ "type": "null" }` count as the schema with no `null`.
+- **A place that the function cannot decide gives no issue**, and so do the keys below it: a schema with no `type` and no `properties`, an object schema that names no key and has no `additionalProperties`, a key that only `required` names, a `type` with two names, and a schema with another keyword that can declare keys, such as `$ref`, `allOf`, an `anyOf` with two objects or `patternProperties`. So replace each `$ref` with its schema before you give `result` to the function.
+- An id that two steps before the read have gives no issue.
+
+The function does not find these wrong names of a key, so test a page with a real answer too:
+
+- the `key` of a column of a table, and each other text of a prop that names a key
+- a key of the parameter of a callback, as in `data.find((row) => row.idd === 1)`, and a key after a call or after a computed key
+- a key after `??`, `||` or a condition, as in `($sources.customer.data ?? {}).companyName`
+- a call of a method that only another type has, such as `toUpperCase()` on a number
+- `$item` in a row of a repeater, `$event.detail.row` of a click on a table, and `$form` of a page with a `draft`
+
+**When to call the validator.** Call it when you store a document, and again when you change the answer of a request, because a stored document can read a key that is gone. To remove a key of an answer:
+
+1. Call `validateAppDocument` with the new `result` for each stored document.
+2. Correct each document that has an issue.
+3. Change the server.
+
+**In a running app.** An app with a wrong read starts, and after `start()` the callback `onIssue` gets the issue as a warning. The read gives `undefined`: a text with only this read is empty, `{{ 'Company: ' + $sources.customer.data.companyName }}` shows `Company: undefined`, and a step `request` sends no such arg. A batch of an agent that changes the document is refused while the new document has such a read, also when the read was there before the batch. The same batch can correct it. A batch with only `setApp` changes no document, so it applies. The app does not compare a real answer with `result`.
 
 ## The operations
 
@@ -503,6 +575,13 @@ const runtime = createAppRuntime(appDocument, {
     'orders.list': {
       readOnly: true,
       args: { type: 'object', properties: { status: { type: 'string' } } },
+      result: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { id: { type: 'string' }, total: { type: 'number' } },
+        },
+      },
       run: ({ status }, { signal }) => api.get('/orders', { query: { status }, signal }),
     },
     'orders.add': {
@@ -515,14 +594,7 @@ const runtime = createAppRuntime(appDocument, {
 
 A source with `auto: true` loads when its page opens and it has no data for its args, when its args change, and when its data is out of date. The source of a `draft` does the same, and the inputs of its page are read-only until it gives an object. Each other source loads only at a step `reload` while its page is open. This version does not read the key `ssr`, so no source loads on a server. The page reads `$sources.<id>.status` (`idle`, `loading`, `ready` or `error`), `.data` and `.error.message`. Other args remove the old data at once. A failed load with the same args keeps it.
 
-| Key of a request     | What it does                                                                                                                                                                           |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `run(args, context)` | Gives the answer as JSON, or a promise of it. The app works with a copy. `context.signal` is aborted when nobody needs the answer any more.                                            |
-| `args`               | The JSON Schema of the args. The app checks the computed args before it calls `run`.                                                                                                   |
-| `readOnly`           | `true` says that the request changes nothing.                                                                                                                                          |
-| `userGesture`        | `true` allows the request only after a click or a submit of the user.                                                                                                                  |
-| `callers`            | Who can cause a call with a step. The default is `['user']`, so a load that a change of an agent causes has the caller `agent`. A click on a button of an agent has the caller `user`. |
-| `invalidates`        | The ids of the requests whose data is out of date after a success of this one.                                                                                                         |
+The table in [the declaration of a request](#the-declaration-of-a-request) has the keys of a request.
 
 The app checks the keywords `type`, `enum`, `properties`, `required`, `items`, `additionalProperties` and `nullable` before it calls `run`. It checks no other keyword, such as `pattern` or `maxLength`, and no rare form of these keywords, such as `items: false` or an `enum` with an object, so `run` checks them. An arg can come from the address of the browser or from an agent.
 
@@ -532,7 +604,7 @@ A function in the args of a source must give the same value for the same data. `
 
 The args of all sources that the app computes together share the option `limits`. When it is used up, each source that loads with no step and has no args yet gets the status `error`, and one issue `COMPUTATION_TOO_LARGE` names the first one.
 
-**A source needs a request with `readOnly: true`.** A page loads its sources with no action of the user, so such a request must change nothing. It loads them for the user, so the request also needs `user` in `callers`. A source with another request is an error at the creation, with the code `REQUEST_NOT_READ_ONLY`. A request with no `readOnly` starts only after a click, a submit or a changed input.
+**A source needs a request with `readOnly: true`.** A page loads its sources with no action of the user, so such a request must change nothing. A source with another request is an error at the creation, with the code `REQUEST_NOT_READ_ONLY`. The page loads its sources for the user, so the request also needs `user` in `callers`. With no `user` there, the load fails, and `onIssue` gets `REQUEST_NOT_ALLOWED`. A request with no `readOnly` starts only after a click, a submit or a changed input.
 
 The library cannot see what `run` does. A host that writes `readOnly: true` at a request that changes data allows a page to change data when it opens. The host is responsible for this key.
 
@@ -871,7 +943,7 @@ The text has first sentences that say what happened and what the model sends now
 Good to know:
 
 - A program reads the `code` of an issue, and only a model reads this text. The words of the text can change in each version.
-- Issues with one cause are one line. When many widgets read a source that the document does not have, the line has the first five places and the number of the others.
+- Issues with one cause are one line. When many widgets read a source that the document does not have, the line has the first five places and the number of the others. For a key that an answer does not have, it has the first 20 places, because each one needs a correction.
 - The text has at most 20 lines with issues and 10,000 characters. The last line says how many lines are missing. A message has at most 500 characters, and a place has at most 200.
 - The issues of `validateAppDocument` have no names of widgets. For a stored document with errors, call `applyOperations(document, [], options)`. It gives the same issues with the page and the `uid`, and an operation needs these names.
 - A host that answers with JSON puts the complete text into one key.
