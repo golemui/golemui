@@ -14,6 +14,7 @@ const ENTRY_LIMITS: Record<string, number> = {
   '.': 8 * 1024,
   './validator': 52 * 1024,
   './operations': 61 * 1024,
+  './agent': 5 * 1024,
   // The complete runtime has the validator, the form engine and the changes of a running document.
   // It has 149,110 bytes, and the limit leaves 5 percent above the size with all of its parts.
   './runtime': 153 * 1024,

@@ -69,6 +69,19 @@ describe('the package files of @golemui/apps', () => {
     expect(manifest.files).toEqual(expect.arrayContaining(['runtime.d.ts', 'runtime.js']));
   });
 
+  it('names one ES module file as the entry `./agent`, for import and for require', () => {
+    const manifest: { exports: Record<string, unknown>; files: string[] } = JSON.parse(
+      readFileSync(join(LIBRARY_DIRECTORY, 'package.json'), 'utf8'),
+    );
+
+    expect(manifest.exports['./agent']).toEqual({
+      types: './agent.d.ts',
+      import: './agent.js',
+      default: './agent.js',
+    });
+    expect(manifest.files).toEqual(expect.arrayContaining(['agent.d.ts', 'agent.js']));
+  });
+
   it('asks for rxjs only from a host that uses the entry `./runtime`', () => {
     const manifest: Record<string, unknown> = JSON.parse(
       readFileSync(join(LIBRARY_DIRECTORY, 'package.json'), 'utf8'),
