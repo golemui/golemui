@@ -1,15 +1,19 @@
 // @vitest-environment jsdom
 import type { AppMessage } from '@golemui/apps/runtime';
+import { enableDevMode } from '@golemui/core';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { showAppMessage } from './show-app-message';
+import { showAppMessage as showTakenMessage } from './show-app-message';
 
 const message = (text: string, level: AppMessage['level'] = 'info', id = text): AppMessage => ({
   id,
   level,
   text,
 });
+
+const showAppMessage = (root: HTMLElement, shown: AppMessage, take = () => true) =>
+  showTakenMessage(root, shown, take);
 
 const toasters = () => [...document.querySelectorAll('gui-toaster')];
 const textsIn = (parent: Element) =>
@@ -42,6 +46,59 @@ describe('showAppMessage', { timeout: 30_000 }, () => {
 
     await showsTexts(app, ['Order saved', 'Mail sent', 'Order closed']);
     expect(toasters()).toEqual([app.lastElementChild]);
+  });
+
+  it('adds the toaster to the element that the framework keeps after a navigation', async () => {
+    app.innerHTML = '<p>The page</p><div class="gui-app-messages"></div>';
+
+    showAppMessage(app, message('Order saved'));
+
+    await showsTexts(app, ['Order saved']);
+    expect(toasters()).toEqual([app.querySelector('.gui-app-messages')?.firstElementChild]);
+  });
+
+  // Nothing turns the dev mode off again, so it is the last case.
+  it.each([
+    { isDevMode: false, text: 'A message of the app cannot be shown.' },
+    { isDevMode: true, text: 'A message of the app cannot be shown: "Order saved"' },
+  ])(
+    'writes the error to the console, and the text only in the dev mode: $isDevMode',
+    async ({ isDevMode, text }) => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const fault = new Error('No toaster');
+      vi.spyOn(app, 'getRootNode').mockImplementation(() => {
+        throw fault;
+      });
+      if (isDevMode) {
+        enableDevMode();
+      }
+
+      showAppMessage(app, message('Order saved'));
+
+      await vi.waitFor(() => expect(consoleError).toHaveBeenCalled(), { timeout: 20_000 });
+      expect(consoleError.mock.calls).toEqual([[text, fault]]);
+      consoleError.mockRestore();
+    },
+  );
+
+  it('shows nothing when nobody can take the message any more after its code loaded', async () => {
+    const take = vi.fn(() => false);
+
+    showAppMessage(app, message('Salary changed'), take);
+    showAppMessage(app, message('Hello'));
+
+    await showsTexts(app, ['Hello']);
+    expect(take).toHaveBeenCalledOnce();
+  });
+
+  it('takes the message only after its code loaded', async () => {
+    const take = vi.fn(() => true);
+
+    showAppMessage(app, message('Hello'), take);
+
+    expect(take).not.toHaveBeenCalled();
+    await showsTexts(app, ['Hello']);
+    expect(take).toHaveBeenCalledOnce();
   });
 
   it('uses the toaster of the page and adds none to the app', async () => {

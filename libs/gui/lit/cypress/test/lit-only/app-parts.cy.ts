@@ -186,7 +186,11 @@ describe('a message of a running app', () => {
     cy.mount(html`<div id="app"></div>`);
 
     cy.get<HTMLElement>('#app').then(([root]) =>
-      appParts.showMessage(root, { id: 'message-1', level: 'success', text: 'Order saved' }),
+      appParts.showMessage(
+        root,
+        { id: 'message-1', level: 'success', text: 'Order saved' },
+        () => true,
+      ),
     );
 
     cy.get('#app > gui-toaster .gui-toast')
@@ -211,6 +215,23 @@ describe('the styles of a running app', () => {
 
     cy.get('#shown').should('have.css', 'display', 'grid');
     cy.get('#hidden').should('have.css', 'display', 'none');
+  });
+
+  it('does not make the web page longer with the element for a screen reader', () => {
+    cy.mount(html`
+      <div style="height: 200px; overflow: auto">
+        <div class="gui-app">
+          <div style="height: 5000px">Page</div>
+          <div class="gui-app-announcement" role="status">The page has changed.</div>
+        </div>
+      </div>
+    `);
+
+    cy.get('.gui-app-announcement').should(([element]) => {
+      const { documentElement } = element.ownerDocument;
+      expect(documentElement.scrollHeight).to.be.at.most(documentElement.clientHeight);
+      expect(element.getBoundingClientRect().top).to.be.at.most(0);
+    });
   });
 
   /** The contrast of two colors, as WCAG 2 defines it. */
