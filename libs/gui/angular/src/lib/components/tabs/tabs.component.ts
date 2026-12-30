@@ -12,6 +12,7 @@ import type { FormWidget, LayoutWidget, WithWidget } from '@golemui/core';
 import type { GuiTabChangeEventDetail } from '@golemui/gui-components';
 import type { TabsEventDetail } from '@golemui/gui-components/internals';
 import {
+  addTabsParts,
   repeaterIndexSuffix,
   tabButtonCy,
   tabButtonId,
@@ -21,6 +22,7 @@ import {
 } from '@golemui/gui-shared/internals';
 import '@golemui/gui-components/tabs';
 import { deferHydrationAttr } from '../../utils/defer-hydration';
+import { injectLayoutParts } from '../../utils/layout-parts';
 
 @Component({
   standalone: true,
@@ -42,6 +44,10 @@ export class TabsComponent implements OnInit, OnDestroy, WithWidget {
   protected adapter: LayoutWidgetAdapter<TabsProps> = inject(LayoutWidgetAdapter);
   protected readonly deferHydration = deferHydrationAttr();
   private rowIndexSuffix = '';
+
+  constructor() {
+    injectLayoutParts((host) => addTabsParts(host, this.adapter.domId));
+  }
 
   ngOnInit(): void {
     this.adapter.init(this.widget);

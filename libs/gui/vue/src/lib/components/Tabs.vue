@@ -3,6 +3,7 @@ import type { LayoutWidget, WithWidget } from '@golemui/core';
 import { useLayoutWidget, WidgetRenderer } from '@golemui/vue';
 import type { GuiTabChangeEventDetail } from '@golemui/gui-components';
 import {
+  addTabsParts,
   repeaterIndexSuffix,
   tabButtonCy,
   tabButtonId,
@@ -11,11 +12,13 @@ import {
   type TabsProps,
 } from '@golemui/gui-shared/internals';
 import { computed, ref, watch } from 'vue';
+import { useLayoutParts } from './shared/use-layout-parts.js';
 import '@golemui/gui-components/tabs';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as LayoutWidget;
 const { domId, templateData, onChange } = useLayoutWidget<TabsProps>(widget);
+const layoutRef = useLayoutParts((host) => addTabsParts(host, domId));
 
 const activeTab = ref<string | undefined>(templateData.value.defaultOpen);
 // Tab uids come from the props without row indexes, the panel children come from the store with
@@ -57,7 +60,7 @@ const onTabChange = (event: CustomEvent<GuiTabChangeEventDetail>) => {
 </script>
 
 <template>
-  <div class="gui-tabs gui-field">
+  <div ref="layoutRef" class="gui-tabs gui-field">
     <gui-tabs :id="domId" :active.prop="activeTab" @gui-tab-change="onTabChange">
       <gui-tab-list>
         <gui-tab

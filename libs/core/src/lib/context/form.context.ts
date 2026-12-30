@@ -20,6 +20,7 @@ import { type ExpressionPolicy } from '../utils/check-expression.js';
 import { queueBrowserMicrotask } from '../utils/browser-microtask.js';
 import { pruneHiddenData } from '../utils/form.js';
 import { getFormEventRow } from '../utils/repeater.js';
+import { forgetPartsToOpen, showFirstWrongInput } from './layout-parts.js';
 import { type WidgetLoaders, WidgetRegistry } from './widget-registry.js';
 
 /** The part of a DOM element that tells if the form is on the page. */
@@ -63,8 +64,7 @@ export class FormContext<ComponentType> {
    */
   startedStoreRuns = 0;
   /**
-   * True while the form is not on the page any more. The form component sets it. The Vue form does
-   * not, because each Vue widget knows that it is gone.
+   * True while the form is not on the page any more. The form component sets it.
    *
    * @internal
    */
@@ -282,13 +282,24 @@ export class FormContext<ComponentType> {
         '[GolemUI] The form sends no submit event, because all its expressions together passed a limit in the last computation. Do less work in the expressions, or give the form higher `limits`.',
       );
     }
-    if (state.isFormValid && !isStopped) {
+    if (isStopped) {
+      return;
+    }
+    if (state.isFormValid) {
+      forgetPartsToOpen(state.formName);
       this.submit$.next({
         data: pruneHiddenData(state),
         callback: (action: EventHandlerCallback) => {
           // The host can call this after the form shows another store.
           (startedStore ?? this.store).dispatch(action);
         },
+      });
+    } else {
+      const { store } = this;
+      showFirstWrongInput(state, {
+        currentState: () =>
+          this.isFormGone || this.store !== store ? undefined : store.getState(),
+        isTypeMissing: (type) => this.widgetRegistry.isMissing(type),
       });
     }
   }

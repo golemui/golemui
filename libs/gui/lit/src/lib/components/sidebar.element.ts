@@ -3,6 +3,7 @@ import { LayoutWidgetAdapter, type LitFormContext, formContext, layoutContext } 
 import { safeDefine, unsubscribeAll } from '@golemui/lit/internals';
 import type { GuiToggleEventDetail } from '@golemui/gui-components';
 import {
+  addSidebarParts,
   sidebarRegions,
   sidebarSideId,
   sidebarSideLabel,
@@ -14,6 +15,7 @@ import { html, LitElement, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
 import { type Subscription } from 'rxjs';
 import '@golemui/gui-components/sidebar';
+import { LayoutPartsController } from './layout-parts.controller.js';
 
 /**
  * The sidebar layout widget: the side child next to the main one, with `gui-sidebar`. Below
@@ -31,6 +33,9 @@ export class SidebarElement extends LitElement implements WithWidget {
   adapter = new LayoutWidgetAdapter<SidebarProps>();
 
   subscriptions: Subscription[] = [];
+  protected readonly parts = new LayoutPartsController(this, () =>
+    addSidebarParts(this, this.adapter.domId, () => this.widget),
+  );
 
   override createRenderRoot() {
     return this;

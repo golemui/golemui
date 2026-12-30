@@ -14,10 +14,12 @@ import {
   accordionButtonId,
   accordionSectionId,
   type AccordionProps,
+  addAccordionParts,
   repeaterIndexSuffix,
 } from '@golemui/gui-shared/internals';
 import '@golemui/gui-components/accordion';
 import { deferHydrationAttr } from '../../utils/defer-hydration';
+import { injectLayoutParts } from '../../utils/layout-parts';
 
 @Component({
   standalone: true,
@@ -37,6 +39,10 @@ export class AccordionComponent implements OnInit, OnDestroy, WithWidget {
   protected adapter: LayoutWidgetAdapter<AccordionProps> = inject(LayoutWidgetAdapter);
   protected readonly deferHydration = deferHydrationAttr();
   private rowIndexSuffix = '';
+
+  constructor() {
+    injectLayoutParts((host) => addAccordionParts(host, this.adapter.domId));
+  }
 
   ngOnInit(): void {
     this.adapter.init(this.widget);

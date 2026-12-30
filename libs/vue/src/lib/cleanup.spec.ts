@@ -13,6 +13,7 @@ import {
 import { type Component, createApp, defineComponent, h, nextTick, shallowReactive } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import FormComponent from './FormComponent.vue';
+import { useVueFormContext } from './provideFormContext';
 import {
   buildConfig,
   composableOutputs,
@@ -22,6 +23,7 @@ import {
   noopValidators,
   stubWidgetLoaders,
 } from './ssr.fixture';
+import { type VueFormContext } from './VueFormContext';
 
 type StubComponent = Component<WithWidget>;
 
@@ -215,6 +217,27 @@ describe('the host listeners after the form unmounts', () => {
     output.onClick();
 
     expect(formEvent).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the form context', () => {
+  it('knows that the form is gone after the unmount, as in the other frameworks', async () => {
+    const contexts: VueFormContext[] = [];
+    const ContextWidget = defineComponent({
+      props: { widget: { type: Object, required: true } },
+      setup() {
+        contexts.push(useVueFormContext());
+        return () => h('span');
+      },
+    }) as StubComponent;
+    const load = () => Promise.resolve(ContextWidget);
+    mountForm({ config: configWithSlowWidget(load), validators: noopValidators });
+    await vi.waitFor(() => expect(contexts).toHaveLength(1));
+    expect(contexts[0].isFormGone).toBe(false);
+
+    unmount();
+
+    expect(contexts[0].isFormGone).toBe(true);
   });
 });
 

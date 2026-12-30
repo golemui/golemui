@@ -192,7 +192,11 @@ export class GuiTabs extends ReactiveElement {
       composed: true,
       cancelable: true,
     });
-    if (this.dispatchEvent(event)) this.active = value;
+    if (this.dispatchEvent(event)) {
+      this.active = value;
+      // At once, because the code that selects a tab can then read which panel is open.
+      this.sync();
+    }
   }
 
   private onClick = (event: Event) => {

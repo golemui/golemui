@@ -4,6 +4,7 @@ import type { GuiTabChangeEventDetail } from '@golemui/gui-components';
 import type { TabsEventDetail } from '@golemui/gui-components/internals';
 import { safeDefine, unsubscribeAll } from '@golemui/lit/internals';
 import {
+  addTabsParts,
   repeaterIndexSuffix,
   tabButtonCy,
   tabButtonId,
@@ -17,6 +18,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { property, state } from 'lit/decorators.js';
 import { type Subscription } from 'rxjs';
 import '@golemui/gui-components/tabs';
+import { LayoutPartsController } from './layout-parts.controller.js';
 
 export class TabsElement extends LitElement implements WithWidget {
   widget!: LayoutWidget;
@@ -36,6 +38,9 @@ export class TabsElement extends LitElement implements WithWidget {
 
   subscriptions: Subscription[] = [];
   private rowIndexSuffix = '';
+  protected readonly parts = new LayoutPartsController(this, () =>
+    addTabsParts(this, this.adapter.domId),
+  );
 
   override createRenderRoot() {
     return this;
