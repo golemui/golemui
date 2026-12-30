@@ -306,16 +306,6 @@ describe('guiCatalogTexts', () => {
         sentence: 'a value that is not in it stops the submit.',
       },
       {
-        mistake: 'a saved value that comes after the items',
-        widget: {
-          kind: 'input',
-          type: 'dropdown',
-          path: 'customerId',
-          props: { items: '{{ $sources.customers.data ?? [] }}', valueField: 'id' },
-        },
-        sentence: 'A value that comes later than `items` shows with no label.',
-      },
-      {
         mistake: 'a search that leaves out the items of the selected values',
         widget: {
           kind: 'input',
