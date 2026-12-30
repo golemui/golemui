@@ -26,10 +26,42 @@ const toCssName = (prop: string) => {
   return cssName;
 };
 
+// The parts that can hold any character: a quoted text, and an address without quotes in `url()`.
+// The address has no quote, opening bracket, escape or `*`, so it ends at the first `)`, also in a
+// function with a name such as `my-url`.
+const quotedTextOrAddress = /(url\()[^"'()[{\\*]*(?=\))|"[^"\\\n\r\f]*"|'[^'\\\n\r\f]*'/gi;
+
+/**
+ * Whether the text of a `style` attribute can hold `value` as the value of one declaration: it does
+ * not end the declaration, and it leaves no quote, bracket or comment open for the next one.
+ * It also refuses each escape, and each square bracket, brace and comment outside of quotes. No
+ * style of a widget needs them, so the check does not read the complete CSS syntax.
+ */
+const isOneValue = (value: string) => {
+  const rest = value.replace(quotedTextOrAddress, '$1');
+  if (/["'\\;!{}[\]]|\/\*|url\((?!\))/i.test(rest)) {
+    return false;
+  }
+  let openBrackets = 0;
+  for (const character of rest) {
+    if (character === '(') {
+      openBrackets++;
+    } else if (character === ')') {
+      openBrackets--;
+    }
+    if (openBrackets < 0) {
+      return false;
+    }
+  }
+  return openBrackets === 0;
+};
+
+// The server leaves out a value that could change the declarations after it. In the browser,
+// `style.setProperty()` ignores such a value, or closes what is open in it.
 const toCssString = (styleInfo: CspStyleInfo) =>
   Object.keys(styleInfo).reduce((style, prop) => {
-    const value = styleInfo[prop];
-    return value == null ? style : `${style}${toCssName(prop)}:${value};`;
+    const value = String(styleInfo[prop] ?? '');
+    return value && isOneValue(value) ? `${style}${toCssName(prop)}:${value};` : style;
   }, '');
 
 class CspStyleMapDirective extends Directive {
@@ -84,6 +116,7 @@ class CspStyleMapDirective extends Directive {
  * `setAttribute('style', …)` and is therefore blocked by a strict `style-src` policy.
  * Every client write goes through the CSSOM, which the policy allows. It also runs while
  * hydrating, so styles the browser blocked in server-rendered markup are re-applied.
+ * The server leaves out a value that is not safe in the text of a `style` attribute.
  */
 export const cspStyleMap: (
   styleInfo: CspStyleInfo,
