@@ -143,6 +143,9 @@ export {
   tabPanelCy,
   tabPanelId,
 } from './lib/utils/layout-ids.js';
+
+// The form opens the part of a layout that has the first wrong input.
+export { addAccordionParts, addSidebarParts, addTabsParts } from './lib/utils/layout-parts.js';
 export { repeaterIndexSuffix } from './lib/utils/repeater.js';
 export { imageClasses, typographyClasses, typographyTag } from './lib/utils/content.js';
 export { pickableRows, tableCellClass, tableCellText } from './lib/utils/table.js';

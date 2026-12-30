@@ -3,8 +3,13 @@ import type { GuiVisibleItem } from '@golemui/gui-components';
 import type { InputWidget, WithWidget } from '@golemui/core';
 import { useDebounceCallback, useInputWidget, useItemRenderer } from '@golemui/vue';
 import type { DropdownProps, ListItem, OptionValue } from '@golemui/gui-shared/internals';
-import { searchItems, type ItemFields } from '@golemui/gui-components/internals';
-import { computed, onMounted, onUnmounted, ref, watch, type Component } from 'vue';
+import {
+  holdsFocus,
+  searchItems,
+  ValueText,
+  type ItemFields,
+} from '@golemui/gui-components/internals';
+import { computed, onMounted, onUnmounted, ref, shallowRef, triggerRef, type Component } from 'vue';
 import { vExactValue } from './shared/exact-value.js';
 import { useFloatingPanel } from './shared/use-floating-panel.js';
 import DefaultListItemRenderer from './item-renderers/DefaultListItemRenderer.vue';
@@ -33,7 +38,9 @@ const listItems = ref<ListItem<never>[]>([]);
 const filteredItems = ref<ListItem<never>[]>([]);
 const isFiltering = ref(false);
 const isListVisible = ref(false);
-const selectedItem = ref<ListItem<never> | undefined>(undefined);
+// The text of the field while the user types in it. `undefined` shows the text of the value.
+const typedText = ref<string | undefined>(undefined);
+const valueText = shallowRef(new ValueText());
 
 const listRef = ref<GuiListElement | null>(null);
 const panelRef = ref<HTMLDivElement | null>(null);
@@ -49,6 +56,12 @@ const isReadOnly = computed(() => templateData.value.readonly as boolean);
 const listValue = computed(() =>
   templateData.value.value === undefined ? '' : templateData.value.value,
 );
+const fieldText = computed(() => {
+  const { value, items } = templateData.value;
+  // Read first, so that the kept item follows each value while the user types.
+  const textOfValue = valueText.value.of(value, items, templateData.value as ItemFields);
+  return typedText.value ?? textOfValue;
+});
 const asyncFiltering = computed(() => !!(props.widget as InputWidget<unknown>).on?.filter);
 const showErrors = computed(
   () => templateData.value.touched && templateData.value.errors.length > 0,
@@ -73,19 +86,16 @@ const handleVisibleItemsChange = (e: Event) => {
 const handleUpdateItems = (e: Event) => {
   const items = (e as CustomEvent).detail;
   listItems.value = items ? [...items] : [];
-  if (!selectedItem.value && templateData.value.value !== undefined && items) {
-    const match = items.find((item: ListItem<never>) => item.value === templateData.value.value);
-    if (match) selectedItem.value = match;
-  }
 };
 
 const handleListChange = (e: Event) => {
   const val = (e as CustomEvent).detail.value;
+  valueText.value.keep(listItems.value.find((item) => item.value === val));
+  // The picked item can be the only change, when two items have the same value.
+  triggerRef(valueText);
+  typedText.value = undefined;
   handleValueChange(val);
   onFilter('');
-  selectedItem.value = listItems.value.find((item) => item.value === val);
-  // A pick of the same item again runs no watcher, and the user can have typed in the field.
-  showSelectedItem();
   isFiltering.value = false;
   isListVisible.value = false;
 };
@@ -101,7 +111,11 @@ const handleDocumentClick = (event: MouseEvent) => {
   const target = event.target as Node;
   const clickedInput = inputRef.value && inputRef.value.contains(target);
   const clickedPanel = panelRef.value && panelRef.value.contains(target);
-  if (!clickedInput && !clickedPanel) closeList();
+  if (!clickedInput && !clickedPanel) {
+    // The browser can fill in the field without the focus, and then no `focusout` comes.
+    endTyping();
+    closeList();
+  }
 };
 
 onMounted(() => {
@@ -109,24 +123,11 @@ onMounted(() => {
   if (labelRef.value && inputRef.value && listRef.value) {
     labelRef.value.targetElement = [inputRef.value, listRef.value];
   }
-  if (inputRef.value) {
-    inputRef.value.value = String(templateData.value.value ?? '');
-  }
 });
 
 onUnmounted(() => {
   document.removeEventListener('click', handleDocumentClick);
 });
-
-/** Writes the text of the picked item into the field. */
-const showSelectedItem = () => {
-  const item = selectedItem.value;
-  const isObject = item?.template !== null && typeof item?.template === 'object';
-  const referenceField = isObject ? (templateData.value.labelField ?? 'label') : null;
-  const val = referenceField ? (item?.template as any)[referenceField] : item?.template;
-  if (inputRef.value) inputRef.value.value = (val ?? '') as string;
-};
-watch([selectedItem, () => templateData.value.labelField], showSelectedItem);
 
 const handleInputKeyDown = (event: KeyboardEvent) => {
   switch (event.key) {
@@ -164,10 +165,16 @@ const filterItems = (filterValue: string) => {
   }
 };
 
-const debouncedFilter = useDebounceCallback(filterItems, templateData.value.inputDebounce ?? 500);
+const debouncedFilter = useDebounceCallback((filterValue: string) => {
+  // A pick or a leave can end the search while this text waits.
+  if (filterValue === (typedText.value ?? '')) {
+    filterItems(filterValue);
+  }
+}, templateData.value.inputDebounce ?? 500);
 
 const handleInputFilter = (event: Event) => {
   const target = event.target as HTMLInputElement;
+  typedText.value = target.value;
   if (!isListVisible.value) isListVisible.value = true;
   debouncedFilter(target.value);
 };
@@ -193,7 +200,22 @@ const handleWidgetKeyDown = (event: KeyboardEvent) => {
 const handleFocusOut = (e: FocusEvent) => {
   const newFocus = e.relatedTarget as Node;
   if (newFocus && widgetRef.value?.contains(newFocus)) return;
+  endTyping();
   closeList();
+};
+
+/** The user left without a pick: the field shows its value again, and the search ends. */
+const endTyping = () => {
+  // The text stays when the user only goes to another window.
+  if (inputRef.value && holdsFocus(inputRef.value)) {
+    return;
+  }
+  const lastTypedText = typedText.value;
+  typedText.value = undefined;
+  // At once, because the dropdown can leave the page now, for example with its tab.
+  if (lastTypedText) {
+    filterItems('');
+  }
 };
 
 const handleToggleMouseDown = (event: MouseEvent) => {
@@ -258,6 +280,7 @@ const ItemRenderer = useItemRenderer(
         :readonly="isReadOnly"
         :placeholder="templateData.placeholder ?? ''"
         :autocomplete="templateData.autocomplete ?? undefined"
+        :value="fieldText"
         :aria-expanded="isListVisible ? 'true' : 'false'"
         :aria-controls="`${domId}-list`"
         aria-autocomplete="list"

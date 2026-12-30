@@ -9,6 +9,7 @@ import { LayoutWidgetAdapter, WidgetDirective } from '@golemui/angular';
 import type { FormWidget, LayoutWidget, WithWidget } from '@golemui/core';
 import type { GuiToggleEventDetail } from '@golemui/gui-components';
 import {
+  addSidebarParts,
   sidebarRegions,
   sidebarSideId,
   sidebarSideLabel,
@@ -17,6 +18,7 @@ import {
 } from '@golemui/gui-shared/internals';
 import '@golemui/gui-components/sidebar';
 import { deferHydrationAttr } from '../../utils/defer-hydration';
+import { injectLayoutParts } from '../../utils/layout-parts';
 
 /**
  * The sidebar layout widget: the side child next to the main one, with `gui-sidebar`. Below
@@ -40,6 +42,10 @@ export class SidebarComponent implements OnInit, OnDestroy, WithWidget {
   protected readonly deferHydration = deferHydrationAttr();
   protected readonly sidebarSideLabel = sidebarSideLabel;
   protected readonly sidebarToggleLabel = sidebarToggleLabel;
+
+  constructor() {
+    injectLayoutParts((host) => addSidebarParts(host, this.adapter.domId, () => this.widget));
+  }
 
   ngOnInit(): void {
     this.adapter.init(this.widget);

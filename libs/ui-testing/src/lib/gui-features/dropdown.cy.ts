@@ -1,6 +1,7 @@
 import { defineForm, type FormEvent } from '@golemui/core';
 import {
   afterTwoFrames,
+  dictionaryTranslator,
   eventsNamed,
   type FormHandle,
   type MountComponentFn,
@@ -215,6 +216,435 @@ export const runDropdownComponentTests = (baseMountFn: MountComponentFn) => {
       cy.then(() => handle.setMeta({ countries: [{ label: 'France', value: 'fr' }] }));
 
       field().should('have.value', 'France');
+    });
+
+    describe('the label of the value', () => {
+      type Customer = { label: string; value: string | number };
+      const customers: Customer[] = [
+        { label: 'Ada', value: 'c1' },
+        { label: 'Bob', value: 'c2' },
+        { label: 'Cid', value: 'c3' },
+      ];
+      let handle!: FormHandle;
+
+      const mountOrder = (
+        data: Record<string, unknown> | undefined,
+        items: Customer[] = customers,
+        extra: {
+          on?: { filter: string };
+          disabled?: { when: string };
+          formEvent?: (event: FormEvent) => void;
+          inputDebounce?: number;
+        } = {},
+      ) =>
+        mountFn({
+          formDef: defineForm({
+            form: [
+              {
+                uid: 'testSubject',
+                kind: 'input',
+                type: 'dropdown',
+                path: 'customer',
+                props: {
+                  items: '{{ $meta.customers }}',
+                  inputDebounce: extra.inputDebounce ?? 0,
+                },
+                ...(extra.on ? { on: extra.on } : {}),
+                ...(extra.disabled ? { disabled: extra.disabled } : {}),
+              } as never,
+              { uid: 'note', kind: 'input', type: 'textinput', path: 'note' },
+            ],
+          }),
+          data,
+          meta: { customers: items },
+          ...(extra.formEvent ? { formEvent: extra.formEvent } : {}),
+          onFormReady: (formHandle) => {
+            handle = formHandle;
+          },
+        });
+      const field = () => cy.get('[data-cy="testSubject_textinput"]');
+      const setData = (data: Record<string, unknown>) => cy.then(() => handle.setData(data));
+      const setItems = (items: Customer[]) => cy.then(() => handle.setMeta({ customers: items }));
+
+      it('should show the label of a value that comes after the items', () => {
+        mountOrder(undefined);
+        field().should('have.value', '');
+        cy.then(afterTwoFrames);
+
+        setData({ customer: 'c1' });
+
+        field().should('have.value', 'Ada');
+      });
+
+      it('should show the label of each new value', () => {
+        mountOrder({ customer: 'c1', note: 'first' });
+        field().should('have.value', 'Ada');
+
+        setData({ customer: 'c3', note: 'second' });
+        field().should('have.value', 'Cid');
+
+        setData({ customer: 'c2', note: 'third' });
+        field().should('have.value', 'Bob');
+      });
+
+      it('should show the first label again after a reset, and nothing without a value', () => {
+        mountOrder({ customer: 'c1' });
+        field().click();
+        visibleItems().eq(1).click();
+        field().should('have.value', 'Bob');
+
+        setData({ customer: 'c1' });
+        field().should('have.value', 'Ada');
+
+        setData({});
+        field().should('have.value', '');
+      });
+
+      it('should show the new label when the items change and still have the value', () => {
+        mountOrder({ customer: 'c1' });
+        field().should('have.value', 'Ada');
+
+        setItems([customers[1], { label: 'Ada Lovelace', value: 'c1' }]);
+
+        field().should('have.value', 'Ada Lovelace');
+      });
+
+      it('should keep the last label when the new items do not have the value', () => {
+        mountOrder({ customer: 'c1' });
+        field().should('have.value', 'Ada');
+
+        setItems([customers[1], customers[2]]);
+        cy.then(afterTwoFrames);
+        field().should('have.value', 'Ada');
+
+        // The label belongs to the value, so another value never shows it.
+        setData({ customer: 'c2' });
+        field().should('have.value', 'Bob');
+        setData({ customer: 'c1' });
+        field().should('have.value', 'c1');
+      });
+
+      it('should show the value itself when no item has it', () => {
+        mountOrder({ customer: 'c1' });
+        field().should('have.value', 'Ada');
+
+        setData({ customer: 'c9' });
+        field().should('have.value', 'c9');
+
+        setData({ customer: 'c1' });
+        field().should('have.value', 'Ada');
+      });
+
+      it('should show the label of a number for the same characters as a text', () => {
+        mountOrder({ customer: 'c1' }, [
+          { label: 'Ada', value: 'c1' },
+          { label: 'Seven', value: 7 },
+        ]);
+        setData({ customer: '7' });
+        field().should('have.value', 'Seven');
+      });
+
+      it('should keep the typed text when the value or the items change', () => {
+        mountOrder({ customer: 'c1' });
+        field().should('have.value', 'Ada');
+        field().clear();
+        field().type('Bo');
+        visibleItems().should('have.length', 1);
+
+        setData({ customer: 'c3' });
+        cy.then(afterTwoFrames);
+        field().should('have.value', 'Bo');
+
+        setItems([...customers, { label: 'Dee', value: 'c4' }]);
+        cy.then(afterTwoFrames);
+        field().should('have.value', 'Bo').and('have.focus');
+
+        // The user leaves without a pick, so the field shows the label of the new value.
+        cy.get('[data-cy="note_textinput"]').focus();
+        field().should('have.value', 'Cid');
+      });
+
+      it('should show the value itself when the items are not a list', () => {
+        mountOrder({ customer: 'c1' }, { results: customers } as never);
+        field().should('have.value', 'c1');
+
+        setItems(customers);
+        field().should('have.value', 'Ada');
+      });
+
+      it('should end the typing when the user goes to another window from the list', () => {
+        mountOrder({ customer: 'c1' });
+        field().type('{selectall}Bo');
+        visibleItems().should('have.length', 1);
+        field().type('{downArrow}');
+        cy.get('gui-list').should(([list]) => {
+          expect(list.contains(list.ownerDocument.activeElement), 'focus in the list').to.equal(
+            true,
+          );
+        });
+
+        // The browser sends this event with no new target, and the list keeps the focus.
+        cy.get('gui-list').then(([list]) => {
+          list.dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true }));
+        });
+
+        setData({ customer: 'c3' });
+        field().should('have.value', 'Cid');
+      });
+
+      it('should end the typing when the dropdown becomes disabled', () => {
+        mountOrder({ customer: 'c1' }, customers, { disabled: { when: '!!$form.isSaving' } });
+        field().type('{selectall}Bo');
+        visibleItems().should('have.length', 1);
+
+        setData({ customer: 'c3', isSaving: true });
+        field().should('be.disabled').and('have.value', 'Cid');
+
+        setData({ customer: 'c2', isSaving: false });
+        field().should('be.enabled').and('have.value', 'Bob');
+      });
+
+      it('should show the label again when the user types and picks the same item', () => {
+        mountOrder({ customer: 'c1' });
+        field().should('have.value', 'Ada');
+
+        field().type('{selectall}Ad');
+        visibleItems().should('have.length', 1);
+        visibleItems().first().click();
+
+        field().should('have.value', 'Ada');
+      });
+
+      it('should show the label of the picked item when the search then gives other items', () => {
+        // The app searches: each text gives other items, and no text gives the first two.
+        mountOrder({ customer: 'c1' }, customers.slice(0, 2), {
+          on: { filter: 'search' },
+          formEvent: (event) => {
+            if (event.name !== 'search') {
+              return;
+            }
+            const items = event.detail
+              ? customers.filter(({ label }) => label.includes(event.detail))
+              : customers.slice(0, 2);
+            handle.setMeta({ customers: items });
+          },
+        });
+        field().should('have.value', 'Ada');
+
+        field().type('{selectall}Cid');
+        visibleItems().should('have.length', 1);
+        field().should('have.value', 'Cid');
+        visibleItems().first().should('contain.text', 'Cid').click();
+
+        field().click();
+        visibleItems().should('have.length', 2);
+        field().should('have.value', 'Cid');
+      });
+
+      it('should end the search at a pick, also while the last typed text waits', () => {
+        const formEvent = cy.stub();
+        mountOrder({ customer: 'c1' }, customers, {
+          on: { filter: 'search' },
+          formEvent,
+          inputDebounce: 400,
+        });
+        field().click();
+        visibleItems().should('have.length', 3);
+        field().type('Bo');
+        visibleItems().eq(1).click();
+        field().should('have.value', 'Bob');
+
+        cy.wait(600);
+        cy.then(() => {
+          const texts = eventsNamed(formEvent, 'search').map(({ detail }) => detail);
+          expect(texts, 'texts of the search').to.deep.equal(['']);
+        });
+        cy.get('gui-list').should('not.be.visible');
+        field().should('have.value', 'Bob');
+      });
+
+      it('should send the empty text of the search when it leaves the page with its tab', () => {
+        const formEvent = cy.stub();
+        const parts = ['customer', 'note'].map((uid) => ({ uid, label: uid }));
+        mountFn({
+          formDef: defineForm({
+            form: [
+              {
+                uid: 'parts',
+                kind: 'layout',
+                type: 'tabs',
+                props: { tabs: parts, renderMode: 'activeOnly' },
+                children: [
+                  {
+                    uid: 'customer',
+                    kind: 'input',
+                    type: 'dropdown',
+                    path: 'customer',
+                    props: { items: customers, inputDebounce: 200 },
+                    on: { filter: 'search' },
+                  },
+                  { uid: 'note', kind: 'input', type: 'textinput', path: 'note' },
+                ],
+              },
+            ],
+          }),
+          formEvent,
+        });
+        const searchedTexts = () => eventsNamed(formEvent, 'search').map(({ detail }) => detail);
+        cy.get('[data-cy="customer_textinput"]').type('Bo');
+        cy.wrap(null).should(() => expect(searchedTexts()).to.deep.equal(['Bo']));
+
+        // As a press of the pointer on the tab does.
+        cy.get('[data-cy="tab_parts_note"]').focus().click();
+        cy.get('[data-cy="customer_textinput"]').should('not.exist');
+        cy.wrap(null).should(() => expect(searchedTexts()).to.deep.equal(['Bo', '']));
+      });
+
+      it('should show its value after a click on the page when the browser filled it in', () => {
+        mountOrder({ customer: 'c1' });
+        // The browser fills in a field without the focus.
+        field().then(([element]) => {
+          const input = element as HTMLInputElement;
+          // React does not see a value that is set on the element itself.
+          const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+          value?.set?.call(input, 'Bob');
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        visibleItems().should('have.length', 1);
+        field().should('have.value', 'Bob').and('not.have.focus');
+
+        cy.get('body').click('bottomRight');
+        cy.get('gui-list').should('not.be.visible');
+        field().should('have.value', 'Ada');
+        setData({ customer: 'c3' });
+        field().should('have.value', 'Cid');
+      });
+
+      it('should show the label of the picked item of two items with the same value', () => {
+        mountOrder({}, [
+          { label: 'USA', value: 'us' },
+          { label: 'United States', value: 'us' },
+        ]);
+        field().type('United');
+        visibleItems().should('have.length', 1);
+        visibleItems().first().click();
+        field().should('have.value', 'United States');
+
+        // The value and the items are the same after this pick, and only the picked item is new.
+        field().click();
+        visibleItems().should('have.length', 2).first().click();
+        field().should('have.value', 'USA');
+      });
+
+      it('should show the label of an object that comes back as a copy', () => {
+        mountOrder({}, [
+          { label: 'Ada', value: { id: 1 } },
+          { label: 'Bob', value: { id: 2 } },
+        ] as never);
+        field().click();
+        visibleItems().eq(1).click();
+        field().should('have.value', 'Bob');
+
+        cy.then(() => handle.setData(JSON.parse(JSON.stringify(handle.getData()))));
+        cy.then(afterTwoFrames);
+        field().should('have.value', 'Bob');
+      });
+
+      it('should follow the language of the labels, also of a picked item', () => {
+        const translator = dictionaryTranslator('en', {
+          en: { red: 'Red', blue: 'Blue' },
+          es: { red: 'Rojo', blue: 'Azul' },
+        });
+        mountFn({
+          formDef: defineForm({
+            form: [
+              {
+                uid: 'testSubject',
+                kind: 'input',
+                type: 'dropdown',
+                path: 'color',
+                props: {
+                  items: [
+                    { label: { key: 'red', default: 'Red' }, value: 'r' },
+                    { label: { key: 'blue', default: 'Blue' }, value: 'b' },
+                  ],
+                },
+              } as never,
+            ],
+          }),
+          data: { color: 'r' },
+          localization: translator,
+        });
+        field().should('have.value', 'Red');
+        field().click();
+        visibleItems().eq(1).click();
+        field().should('have.value', 'Blue');
+
+        cy.then(() => translator.setLang('es'));
+        field().should('have.value', 'Azul');
+      });
+
+      it('should not read the items again at each key press', () => {
+        let reads = 0;
+        const items = Array.from({ length: 2_000 }, (_, index) => ({
+          label: `Person ${index}`,
+          get value() {
+            reads += 1;
+            return `p${index}`;
+          },
+        }));
+        mountOrder({ customer: 'p1999' }, items, { inputDebounce: 10_000 });
+        field().should('have.value', 'Person 1999');
+        // The first key press opens the list, and the list reads the items that it shows.
+        field().type('{selectall}P');
+        cy.then(afterTwoFrames).then(() => (reads = 0));
+
+        field().type('erson');
+        cy.get('[data-cy="note_textinput"]').focus();
+        cy.get('[data-cy="note_textinput"]').type('abc');
+        cy.then(afterTwoFrames);
+        field().should('have.value', 'Person 1999');
+        cy.then(() => expect(reads, 'reads of the values').to.be.lessThan(2_000));
+      });
+
+      it('should show the label of its own row after the row before it is removed', () => {
+        mountFn({
+          formDef: defineForm({
+            form: [
+              {
+                uid: 'orders',
+                kind: 'input',
+                type: 'repeater',
+                path: 'orders',
+                props: {
+                  template: {
+                    kind: 'layout',
+                    type: 'grid',
+                    uid: 'row',
+                    children: [
+                      {
+                        uid: 'testSubject',
+                        kind: 'input',
+                        type: 'dropdown',
+                        path: 'orders.items.customer',
+                        props: { items: customers, inputDebounce: 0 },
+                      },
+                    ],
+                  },
+                },
+              } as never,
+            ],
+          }),
+          data: { orders: [{ customer: 'c1' }, { customer: 'c3' }] },
+        });
+        cy.get('[data-cy="testSubject[0]_textinput"]').should('have.value', 'Ada');
+        cy.get('[data-cy="testSubject[1]_textinput"]').should('have.value', 'Cid');
+
+        cy.get('.gui-repeater__remove-btn').first().click();
+
+        cy.get('[data-cy="testSubject[1]_textinput"]').should('not.exist');
+        cy.get('[data-cy="testSubject[0]_textinput"]').should('have.value', 'Cid');
+      });
     });
 
     it('should submit the form when the user presses Enter in the field', () => {

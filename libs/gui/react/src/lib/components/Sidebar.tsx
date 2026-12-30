@@ -2,14 +2,16 @@ import type { LayoutWidget, WithWidget } from '@golemui/core';
 import { useLayoutWidget, WidgetRenderer } from '@golemui/react';
 import type { GuiToggleEventDetail } from '@golemui/gui-components';
 import {
+  addSidebarParts,
   sidebarRegions,
   sidebarSideId,
   sidebarSideLabel,
   sidebarToggleLabel,
   type SidebarProps,
 } from '@golemui/gui-shared/internals';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import '@golemui/gui-components/sidebar';
+import { useLayoutParts } from './shared/use-layout-parts.js';
 import '../styles.scss';
 
 /**
@@ -22,6 +24,15 @@ export function Sidebar(widgetInstance: WithWidget) {
   const { uid, domId, templateData, onChange } = useLayoutWidget<SidebarProps>(widget);
   const { side, main } = sidebarRegions(widget.uid, widget.children, templateData.children);
   const sideId = sidebarSideId(domId);
+  // A ref, because a new widget must not remove the layout while its drawer opens.
+  const currentWidget = useRef(widget);
+  currentWidget.current = widget;
+  const addParts = useCallback(
+    (element: Element, layoutDomId: string) =>
+      addSidebarParts(element, layoutDomId, () => currentWidget.current),
+    [],
+  );
+  const layoutRef = useLayoutParts(addParts, domId);
 
   const host = useRef<HTMLElement>(null);
   const change = useRef(onChange);
@@ -41,7 +52,7 @@ export function Sidebar(widgetInstance: WithWidget) {
   }, []);
 
   return (
-    <div className="gui-sidebar gui-field">
+    <div ref={layoutRef} className="gui-sidebar gui-field">
       <gui-sidebar ref={host} id={domId} side={templateData.side} side-size={templateData.sideSize}>
         {side ? (
           <>

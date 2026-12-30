@@ -2,6 +2,7 @@ import { type FormWidget, isInputWidget } from '../form-widget.js';
 import { forEachInstance } from '../instances/widget-instance.js';
 import { type $Errors, type DotPath, type ValidationStatus } from '../shared.js';
 import { type State } from '../store/model.js';
+import { messagesOf } from './messages.js';
 import { cloneObject, isPlainObject, unset } from './object.js';
 import { isReportedByWidget } from './reported-by-widget.js';
 
@@ -62,13 +63,6 @@ export function calculateValidationVariables(
 
 function hasMessages(statuses: Record<DotPath, ValidationStatus>): boolean {
   return Object.values(statuses).some((status) => messagesOf(status).length > 0);
-}
-
-const NO_MESSAGES: readonly string[] = [];
-
-function messagesOf(status: ValidationStatus | undefined): readonly string[] {
-  // Without an entry, a path such as `toString` reads a function that every object has.
-  return Array.isArray(status) ? status : NO_MESSAGES;
 }
 
 /**

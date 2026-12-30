@@ -50,10 +50,10 @@ const widgetTexts: { readonly [widgetType in GolemWidget]: AppWidgetText } = {
   },
   dropdown: {
     description:
-      'One choice from many, with a search. The user can empty it. A value that comes later than `items` shows with no label. An object in `items` is `{"label":"Ada","value":"c1"}`, or `labelField` and `valueField` name its keys.',
+      'One choice from many, with a search. The user can empty it. A value that no item has shows with no label. An object in `items` is `{"label":"Ada","value":"c1"}`, or `labelField` and `valueField` name its keys.',
     events: {
       filter:
-        '`$event.detail` is the text that the user typed. It is empty after a pick. With a handler for this event, the widget does not search, so `items` must have only the items that match the text. No `filter` event comes when the page opens, so a saved value that is not in `items` shows with no label.',
+        '`$event.detail` is the text that the user typed. It is empty after a pick, and when the user leaves. With a handler for it, the widget does not search, so `items` must have only the items that match. No event comes when the page opens, so a saved value that is not in `items` shows with no label.',
     },
     minorProps: guiMinorProps.dropdown,
   },

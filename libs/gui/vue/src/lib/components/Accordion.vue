@@ -6,14 +6,17 @@ import {
   accordionButtonId,
   accordionSectionId,
   type AccordionProps,
+  addAccordionParts,
   repeaterIndexSuffix,
 } from '@golemui/gui-shared/internals';
 import { computed, ref, watch, type WatchStopHandle } from 'vue';
+import { useLayoutParts } from './shared/use-layout-parts.js';
 import '@golemui/gui-components/accordion';
 
 const props = defineProps<WithWidget>();
 const widget = props.widget as LayoutWidget;
 const { domId, templateData, onChange } = useLayoutWidget<AccordionProps>(widget);
+const layoutRef = useLayoutParts((host) => addAccordionParts(host, domId));
 
 const activeSections = ref<NonNullable<AccordionProps['defaultOpen']>>({});
 let initialized = false;
@@ -73,7 +76,7 @@ const sections = computed(() => templateData.value.sections || []);
 </script>
 
 <template>
-  <div class="gui-accordion gui-field">
+  <div ref="layoutRef" class="gui-accordion gui-field">
     <gui-accordion :id="domId" :multiple.prop="!templateData.singleOpen">
       <gui-accordion-item
         v-for="section in sections"

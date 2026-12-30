@@ -299,6 +299,7 @@ const endStoreSubscriptions = () => {
 // Vue does not run `onUnmounted` when a `<Suspense>` drops the page of the form while it loads. A
 // subscription would then stay on the store of the host.
 onScopeDispose(() => {
+  formContext.isFormGone = true;
   if (startedStore.value) {
     endStoreSubscriptions();
   }

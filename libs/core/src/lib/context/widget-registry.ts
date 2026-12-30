@@ -23,6 +23,9 @@ export class WidgetRegistry<ComponentType> {
   // to every instance configured with the same loader functions.
   private static resolvedCache = new Map<() => Promise<any>, any>();
 
+  // The loaders whose component arrived, for a render or a preload.
+  private static finishedLoaders = new WeakSet<() => Promise<any>>();
+
   private widgetLoaders: WidgetLoaders<ComponentType> = {} as WidgetLoaders<ComponentType>;
   private _ready = false;
 
@@ -41,10 +44,16 @@ export class WidgetRegistry<ComponentType> {
   async loadWidget(widget: FormWidget['type']): Promise<ComponentType> {
     const loader = this.widgetLoaders[widget];
     if (!WidgetRegistry.sharedCache.has(loader)) {
-      const promise = loader().catch((err) => {
-        WidgetRegistry.sharedCache.delete(loader);
-        return Promise.reject(err);
-      });
+      const promise = loader().then(
+        (component) => {
+          WidgetRegistry.finishedLoaders.add(loader);
+          return component;
+        },
+        (err) => {
+          WidgetRegistry.sharedCache.delete(loader);
+          return Promise.reject(err);
+        },
+      );
       WidgetRegistry.sharedCache.set(loader, promise);
     }
     return WidgetRegistry.sharedCache.get(loader);
@@ -63,6 +72,15 @@ export class WidgetRegistry<ComponentType> {
         WidgetRegistry.resolvedCache.set(this.widgetLoaders[type], component);
       }),
     );
+  }
+
+  /**
+   * Tells if the component of a widget type did not arrive yet, so that no widget of this type is on
+   * the page. Never starts a load.
+   */
+  isMissing(widget: FormWidget['type']): boolean {
+    const loader = this.widgetLoaders[widget];
+    return loader !== undefined && !WidgetRegistry.finishedLoaders.has(loader);
   }
 
   /**

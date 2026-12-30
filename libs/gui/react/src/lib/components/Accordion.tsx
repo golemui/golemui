@@ -5,10 +5,12 @@ import {
   accordionButtonId,
   accordionSectionId,
   type AccordionProps,
+  addAccordionParts,
   repeaterIndexSuffix,
 } from '@golemui/gui-shared/internals';
 import { useEffect, useRef, useState } from 'react';
 import { GuiAccordionItemReact, GuiAccordionReact } from '../web-components.js';
+import { useLayoutParts } from './shared/use-layout-parts.js';
 
 const empty = {};
 
@@ -27,10 +29,14 @@ export function Accordion(widgetInstance: WithWidget) {
   const rowIndexSuffix = repeaterIndexSuffix(widget.uid);
 
   useEffect(() => {
-    if (activeSections === empty && templateData.defaultOpen) {
-      setActiveSections(templateData.defaultOpen || {});
+    if (sectionsRef.current === empty && templateData.defaultOpen) {
+      // The ref too, because the form can open a section before the next render.
+      sectionsRef.current = templateData.defaultOpen;
+      setActiveSections(templateData.defaultOpen);
     }
   }, [activeSections, templateData]);
+  // After the effect above, so that a part that the form opens is added to `defaultOpen`.
+  const layoutRef = useLayoutParts(addAccordionParts, domId);
 
   const onToggle = (event: CustomEvent<GuiToggleEventDetail>, sectionUid: string) => {
     // An accordion nested in a section fires its own.
@@ -52,7 +58,7 @@ export function Accordion(widgetInstance: WithWidget) {
   };
 
   return (
-    <div className="gui-accordion gui-field">
+    <div ref={layoutRef} className="gui-accordion gui-field">
       <GuiAccordionReact id={domId} multiple={!templateData.singleOpen}>
         {(templateData.sections ?? []).map((section) => {
           const isOpen = !!activeSections[section.uid];

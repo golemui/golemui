@@ -7,16 +7,15 @@ import { DefaultListItemRenderer } from './item-renderers/DefaultListItemRendere
 import { type ListItemRendererProps } from './item-renderers/props.js';
 import { useBrowserLayoutEffect } from './shared/use-browser-layout-effect.js';
 import { useFloatingPanel } from './shared/use-floating-panel.js';
-import { searchItems } from '@golemui/gui-components/internals';
+import {
+  holdsFocus,
+  type ItemFields,
+  searchItems,
+  ValueText,
+} from '@golemui/gui-components/internals';
 import type { GuiList } from '@golemui/gui-components/list';
 import type { GuiVisibleItem } from '@golemui/gui-components';
 import type { GuiLabel } from '@golemui/gui-components/label';
-
-/** The text that the field shows for a picked item. */
-const itemText = (item: ListItem<any> | undefined, labelField = 'label') => {
-  const isObject = item?.template !== null && typeof item?.template === 'object';
-  return isObject ? item?.template[labelField] : item?.template;
-};
 
 export function Dropdown(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as InputWidget<string | null>;
@@ -33,7 +32,9 @@ export function Dropdown(widgetInstance: WithWidget) {
   const [filteredItems, setFilteredItems] = useState<ListItem<never>[]>([]);
   const [isFiltering, setIsFiltering] = useState(false);
   const [isListVisible, setIsListVisible] = useState(false);
-  const [selectedItem, setSelectedItem] = useState<ListItem<never> | undefined>(undefined);
+  // The text of the field while the user types in it. `undefined` shows the text of the value.
+  const [typedText, setTypedText] = useState<string | undefined>(undefined);
+  const [valueText] = useState(() => new ValueText());
 
   const listRef = useRef<GuiList>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -71,24 +72,14 @@ export function Dropdown(widgetInstance: WithWidget) {
     const handleUpdateItems = (e: Event) => {
       const items = (e as CustomEvent).detail;
       setListItems(items ? [...items] : []);
-
-      // Resolve selected item on initial load when a default value is set
-      if (!selectedItem && value !== undefined && items) {
-        const match = items.find((item: ListItem<never>) => item.value === value);
-        if (match) {
-          setSelectedItem(match);
-        }
-      }
     };
 
     const handleChange = (e: Event) => {
       const val = (e as CustomEvent).detail.value;
-      const item = listItems.find((item) => item.value === val);
+      valueText.keep(listItems.find((item) => item.value === val));
+      setTypedText(undefined);
       handleValueChange(val);
       onFilter('');
-      setSelectedItem(item);
-      // A pick of the same item again runs no effect, and the user can have typed in the field.
-      inputRef.current!.value = itemText(item, templateData.labelField) ?? '';
       setIsFiltering(false);
       setIsListVisible(false);
     };
@@ -106,42 +97,7 @@ export function Dropdown(widgetInstance: WithWidget) {
       element.removeEventListener('gui-update-items', handleUpdateItems);
       element.removeEventListener('gui-input', handleChange);
     };
-  }, [
-    handleValueChange,
-    listItems,
-    onFilter,
-    onValueChanged,
-    selectedItem,
-    templateData.labelField,
-    value,
-  ]);
-
-  useEffect(() => {
-    const handleDocumentClick = (event: MouseEvent) => {
-      if (!isListVisible) return;
-
-      const target = event.target as Node;
-      const clickedInput = inputRef.current && inputRef.current.contains(target);
-      const clickedPanel = panelRef.current && panelRef.current.contains(target);
-
-      if (!clickedInput && !clickedPanel) {
-        closeList();
-      }
-    };
-
-    document.addEventListener('click', handleDocumentClick);
-    return () => document.removeEventListener('click', handleDocumentClick);
-  }, [closeList, isListVisible]);
-
-  // A value no item matches shows as is, like the other frameworks. Only read while nothing is
-  // selected: clearing with Enter keeps selectedItem and must not write its label back.
-  const unmatchedValue = selectedItem ? null : value;
-
-  useEffect(() => {
-    inputRef.current!.value =
-      itemText(selectedItem, templateData.labelField) ??
-      (unmatchedValue != null ? String(unmatchedValue) : '');
-  }, [selectedItem, templateData.labelField, unmatchedValue]);
+  }, [handleValueChange, listItems, onFilter, valueText]);
 
   useEffect(() => {
     if (labelRef.current && inputRef.current && listRef.current) {
@@ -205,10 +161,20 @@ export function Dropdown(widgetInstance: WithWidget) {
     ],
   );
 
-  const debouncedFilter = useDebounceCallback(filterItems, templateData.inputDebounce ?? 500);
+  const filterByWaitingText = (filterValue: string) => {
+    // A pick or a leave can end the search while this text waits.
+    if (filterValue === (typedText ?? '')) {
+      filterItems(filterValue);
+    }
+  };
+  const debouncedFilter = useDebounceCallback(
+    filterByWaitingText,
+    templateData.inputDebounce ?? 500,
+  );
 
-  const handleInputFilter = (event: React.FormEvent<HTMLInputElement>) => {
-    const filterValue = (event.target as HTMLInputElement).value;
+  const handleInputFilter = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const filterValue = event.target.value;
+    setTypedText(filterValue);
 
     if (!isListVisible) {
       setIsListVisible(true);
@@ -257,6 +223,40 @@ export function Dropdown(widgetInstance: WithWidget) {
     }
   };
 
+  // The user left without a pick: the field shows its value again, and the search ends.
+  const endTyping = useCallback(() => {
+    // The text stays when the user only goes to another window.
+    if (inputRef.current && holdsFocus(inputRef.current)) {
+      return;
+    }
+    setTypedText(undefined);
+    // At once, because the dropdown can leave the page now, for example with its tab.
+    if (typedText) {
+      filterItems('');
+    }
+  }, [filterItems, typedText]);
+
+  useEffect(() => {
+    const handleDocumentClick = (event: MouseEvent) => {
+      if (!isListVisible) {
+        return;
+      }
+
+      const target = event.target as Node;
+      const clickedInput = inputRef.current && inputRef.current.contains(target);
+      const clickedPanel = panelRef.current && panelRef.current.contains(target);
+
+      if (!clickedInput && !clickedPanel) {
+        // The browser can fill in the field without the focus, and then no `focusout` comes.
+        endTyping();
+        closeList();
+      }
+    };
+
+    document.addEventListener('click', handleDocumentClick);
+    return () => document.removeEventListener('click', handleDocumentClick);
+  }, [closeList, endTyping, isListVisible]);
+
   const handleFocusOut = (e: React.FocusEvent) => {
     const newFocusTarget = e.relatedTarget as Node;
 
@@ -264,8 +264,12 @@ export function Dropdown(widgetInstance: WithWidget) {
       return;
     }
 
+    endTyping();
     closeList();
   };
+
+  // Read in each render, so that the kept item follows each value while the user types.
+  const textOfValue = valueText.of(value, templateData.items, templateData as ItemFields);
 
   const ItemRenderer = useItemRenderer(
     templateData.itemRenderer as string | undefined,
@@ -312,14 +316,14 @@ export function Dropdown(widgetInstance: WithWidget) {
           id={domId}
           data-cy={`${uid}_textinput`}
           className={`gui-widget-input${templateData.icon ? ' gui-dropdown--icon' : ''}`}
-          defaultValue={value ?? ''}
+          value={typedText ?? textOfValue}
           required={isRequired}
           disabled={isDisabled}
           readOnly={isReadOnly}
           placeholder={templateData.placeholder ?? ''}
           autoComplete={templateData.autocomplete ?? undefined}
           onKeyDown={handleInputKeyDown}
-          onInput={handleInputFilter}
+          onChange={handleInputFilter}
           onClick={showList}
           aria-expanded={isListVisible ? 'true' : 'false'}
           aria-controls={`${domId}-list`}

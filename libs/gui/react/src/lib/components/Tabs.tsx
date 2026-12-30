@@ -2,6 +2,7 @@ import type { LayoutWidget, WithWidget } from '@golemui/core';
 import { useLayoutWidget, WidgetRenderer } from '@golemui/react';
 import type { GuiTabChangeEventDetail } from '@golemui/gui-components';
 import {
+  addTabsParts,
   repeaterIndexSuffix,
   tabButtonCy,
   tabButtonId,
@@ -9,21 +10,28 @@ import {
   tabPanelId,
   type TabsProps,
 } from '@golemui/gui-shared/internals';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { GuiTabsReact } from '../web-components.js';
+import { useLayoutParts } from './shared/use-layout-parts.js';
 
 export function Tabs(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as LayoutWidget;
   const { domId, templateData, onChange } = useLayoutWidget<TabsProps>(widget);
+  const layoutRef = useLayoutParts(addTabsParts, domId);
   const tabs = templateData.tabs ?? [];
   const [activeTab, setActiveTab] = useState(templateData.defaultOpen ?? tabs[0]?.uid);
   // Tab uids come from the props without row indexes, the panel children come from the store with
   // them, so the lookup adds this layout's own suffix.
   const rowIndexSuffix = repeaterIndexSuffix(widget.uid);
 
-  useEffect(() => {
-    if (templateData.defaultOpen) setActiveTab(templateData.defaultOpen);
-  }, [templateData.defaultOpen]);
+  // Not in an effect. After the mount, it would undo the tab that a refused submit just opened.
+  const [lastDefaultOpen, setLastDefaultOpen] = useState(templateData.defaultOpen);
+  if (templateData.defaultOpen !== lastDefaultOpen) {
+    setLastDefaultOpen(templateData.defaultOpen);
+    if (templateData.defaultOpen) {
+      setActiveTab(templateData.defaultOpen);
+    }
+  }
 
   const onTabChange = (event: CustomEvent<GuiTabChangeEventDetail>) => {
     // A tab set nested in a panel fires its own.
@@ -33,7 +41,7 @@ export function Tabs(widgetInstance: WithWidget) {
   };
 
   return (
-    <div className="gui-tabs gui-field">
+    <div ref={layoutRef} className="gui-tabs gui-field">
       {/* The parts are plain tags, not React wrappers: a server render then has their attributes,
           such as the inactive panels' hidden. Nothing holds them, so they upgrade before React
           hydrates and add their role (and a panel its tabindex): the markup has them too, or

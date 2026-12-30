@@ -4,6 +4,7 @@ import {
   accordionButtonId,
   accordionSectionId,
   type AccordionProps,
+  addAccordionParts,
   repeaterIndexSuffix,
 } from '@golemui/gui-shared/internals';
 import { consume, provide } from '@lit/context';
@@ -15,6 +16,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import type { GuiToggleEventDetail } from '@golemui/gui-components';
 import type { AccordionEventDetail } from '@golemui/gui-components/internals';
 import '@golemui/gui-components/accordion';
+import { LayoutPartsController } from './layout-parts.controller.js';
 
 export class AccordionElement extends LitElement implements WithWidget {
   widget!: LayoutWidget;
@@ -34,6 +36,9 @@ export class AccordionElement extends LitElement implements WithWidget {
 
   // Section uids come from raw props, children arrive from the store with row indexes applied.
   private rowIndexSuffix = '';
+  protected readonly parts = new LayoutPartsController(this, () =>
+    addAccordionParts(this, this.adapter.domId),
+  );
 
   override createRenderRoot() {
     return this;
