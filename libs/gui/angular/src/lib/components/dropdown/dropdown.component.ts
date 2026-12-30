@@ -15,7 +15,12 @@ import { type AngularItemRenderer, InputWidgetAdapter } from '@golemui/angular';
 import type { InputWidget, WithWidget } from '@golemui/core';
 import type { GuiVisibleItem } from '@golemui/gui-components';
 import type { DropdownProps, ListItem } from '@golemui/gui-shared/internals';
-import { searchItems, type ItemFields } from '@golemui/gui-components/internals';
+import {
+  holdsFocus,
+  searchItems,
+  ValueText,
+  type ItemFields,
+} from '@golemui/gui-components/internals';
 import { debounceTime, Subject, type Subscription } from 'rxjs';
 import { DefaultListItemRenderer } from '../list/default-list.item-renderer';
 import '@golemui/gui-components/label';
@@ -53,7 +58,10 @@ export class DropdownComponent implements OnInit, OnDestroy, WithWidget {
   protected readonly floating = injectFloatingPanel(() => this.isListVisible());
   protected isFiltering = signal(false);
 
-  protected selectedItem = signal<ListItem<never> | undefined>(undefined);
+  // The text of the field while the user types in it. `undefined` shows the text of the value.
+  protected typedText = signal<string | undefined>(undefined);
+  // The picked item can be the only change, when two items have the same value. So each update counts.
+  private readonly valueText = signal(new ValueText(), { equal: () => false });
   protected filteredItems = signal<ListItem<never>[]>([]);
 
   protected asyncFiltering = computed(() => {
@@ -71,15 +79,11 @@ export class DropdownComponent implements OnInit, OnDestroy, WithWidget {
   /** The options to render, as the list reports them. */
   protected visibleItems = signal<GuiVisibleItem<any>[]>([]);
 
-  protected selectedItemValue = computed(() => {
+  protected fieldText = computed(() => {
     const data = this.adapter.templateData();
-    const isObject =
-      this.selectedItem()?.template !== null && typeof this.selectedItem()?.template === 'object';
-    const referenceField = isObject ? (data.labelField ?? 'label') : null;
-
-    return referenceField
-      ? this.selectedItem()?.template[referenceField]
-      : this.selectedItem()?.template;
+    // Read first, so that the kept item follows each value while the user types.
+    const textOfValue = this.valueText().of(data.value, data.items, data as ItemFields);
+    return this.typedText() ?? textOfValue;
   });
 
   protected debouncer = new Subject<string>();
@@ -92,7 +96,10 @@ export class DropdownComponent implements OnInit, OnDestroy, WithWidget {
       this.debouncer
         .pipe(debounceTime(this.adapter.templateData().inputDebounce ?? 500))
         .subscribe((value: string) => {
-          this.inputValue(value);
+          // A pick or a leave can end the search while this text waits.
+          if (value === (this.typedText() ?? '')) {
+            this.inputValue(value);
+          }
         }),
     );
   }
@@ -107,6 +114,8 @@ export class DropdownComponent implements OnInit, OnDestroy, WithWidget {
     if (!this.isListVisible()) return;
 
     if (!this.el.nativeElement.contains(event.target)) {
+      // The browser can fill in the field without the focus, and then no `focusout` comes.
+      this.endTyping();
       this.closeList();
     }
   }
@@ -183,6 +192,7 @@ export class DropdownComponent implements OnInit, OnDestroy, WithWidget {
 
   protected onInput(event: Event) {
     const filterValue = (event.target as HTMLInputElement).value;
+    this.typedText.set(filterValue);
     this.debouncer.next(filterValue);
   }
 
@@ -214,22 +224,27 @@ export class DropdownComponent implements OnInit, OnDestroy, WithWidget {
       return;
     }
 
+    this.endTyping();
     this.closeList();
+  }
+
+  /** The user left without a pick: the field shows its value again, and the search ends. */
+  private endTyping() {
+    // The text stays when the user only goes to another window.
+    if (holdsFocus(this.inputRef().nativeElement)) {
+      return;
+    }
+    const typedText = this.typedText();
+    this.typedText.set(undefined);
+    // At once, because the dropdown can leave the page now, for example with its tab.
+    if (typedText) {
+      this.inputValue('');
+    }
   }
 
   protected onUpdateItems(event: Event) {
     const items = (event as CustomEvent).detail;
     this.listItems.set(items ? [...items] : []);
-
-    // Resolve selected item on initial load when a default value is set
-    if (!this.selectedItem() && this.adapter.templateData().value !== undefined) {
-      const match = (items ?? []).find(
-        (item: ListItem<never>) => item.value === this.adapter.templateData().value,
-      );
-      if (match) {
-        this.selectedItem.set(match);
-      }
-    }
   }
 
   protected onVisibleItemsChange(event: Event) {
@@ -238,9 +253,13 @@ export class DropdownComponent implements OnInit, OnDestroy, WithWidget {
 
   protected onValueChange(event: Event) {
     const value = (event as CustomEvent).detail.value;
+    this.valueText.update((valueText) => {
+      valueText.keep(this.listItems().find((item) => item.value === value));
+      return valueText;
+    });
+    this.typedText.set(undefined);
     this.adapter.onValueChanged(value);
     this.adapter.onFilter('');
-    this.selectedItem.set(this.listItems().find((item) => item.value === value));
     this.isListVisible.set(false);
     this.isFiltering.set(false);
   }

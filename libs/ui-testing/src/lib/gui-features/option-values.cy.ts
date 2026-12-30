@@ -234,4 +234,90 @@ export const runOptionValuesTests = (mountFn: MountComponentFn) => {
       });
     }
   });
+
+  describe('The options and the value that change later', () => {
+    const ann = { label: 'Ann', value: 'a' };
+    const bob = { label: 'Bob', value: 'b' };
+    const cid = { label: 'Cid', value: 'c' };
+
+    const pickedInputLabels = () =>
+      cy.get('gui-radiogroup, gui-checkbox-group').then(([group]) =>
+        Array.from(group.querySelectorAll('input'))
+          .filter((input) => input.checked)
+          .map((input) => input.closest('label')?.textContent?.trim()),
+      );
+    const pickedItemLabels = () =>
+      cy
+        .get('gui-list, gui-multi-list')
+        .then(([list]) =>
+          Array.from(list.querySelectorAll('[role="option"][aria-selected="true"]')).map((item) =>
+            item.textContent?.trim(),
+          ),
+        );
+    const pillLabels = () =>
+      cy
+        .get('gui-multi-select-trigger')
+        .then(([trigger]) =>
+          Array.from(trigger.querySelectorAll('.gui-pills__strip .gui-pills__pill-text')).map(
+            (pill) => pill.textContent?.trim(),
+          ),
+        );
+    const selectedLabels = () =>
+      cy
+        .get<HTMLSelectElement>('[data-cy="choice_select"]')
+        .then(([select]) => Array.from(select.selectedOptions).map((option) => option.label));
+
+    const widgets = [
+      { type: 'select', optionsProp: 'options', labels: selectedLabels },
+      { type: 'radiogroup', optionsProp: 'options', labels: pickedInputLabels },
+      { type: 'checkboxGroup', optionsProp: 'options', labels: pickedInputLabels },
+      { type: 'list', optionsProp: 'items', labels: pickedItemLabels },
+      { type: 'multiList', optionsProp: 'items', labels: pickedItemLabels },
+      { type: 'multiDropdown', optionsProp: 'items', labels: pillLabels },
+    ];
+
+    for (const { type, optionsProp, labels } of widgets) {
+      it(`should show the option of the value in the widget ${type}`, () => {
+        const holdsList = ['checkboxGroup', 'multiList', 'multiDropdown'].includes(type);
+        const inData = (value: string) => ({ choice: holdsList ? [value] : value });
+        const expectLabel = (label: string) => {
+          cy.then(afterTwoFrames);
+          labels().should('deep.equal', [label]);
+        };
+        let handle!: FormHandle;
+        mountFn({
+          data: inData('a'),
+          meta: { options: [] },
+          formDef: defineForm({
+            form: [
+              {
+                uid: 'choice',
+                kind: 'input',
+                type,
+                path: 'choice',
+                label: 'Choice',
+                props: { [optionsProp]: '{{ $meta.options }}' },
+              } as never,
+            ],
+          }),
+          onFormReady: (formHandle) => {
+            handle = formHandle;
+          },
+        });
+        cy.contains('Choice').should('be.visible');
+
+        cy.then(() => handle.setMeta({ options: [ann, bob, cid] }));
+        expectLabel('Ann');
+
+        cy.then(() => handle.setData(inData('c')));
+        expectLabel('Cid');
+
+        cy.then(() => handle.setMeta({ options: [{ label: 'Cid Ray', value: 'c' }, ann] }));
+        expectLabel('Cid Ray');
+
+        cy.then(() => handle.setData(inData('a')));
+        expectLabel('Ann');
+      });
+    }
+  });
 };

@@ -1,7 +1,13 @@
 import type { InputWidget, WithWidget } from '@golemui/core';
 import { InputWidgetAdapter, type LitFormContext, formContext, inputContext } from '@golemui/lit';
 import type { DropdownProps, ListItem } from '@golemui/gui-shared/internals';
-import { GUIFloatingPanel, type ItemFields, searchItems } from '@golemui/gui-components/internals';
+import {
+  GUIFloatingPanel,
+  holdsFocus,
+  type ItemFields,
+  searchItems,
+  ValueText,
+} from '@golemui/gui-components/internals';
 import type { GuiVisibleItem } from '@golemui/gui-components';
 import { consume, provide } from '@lit/context';
 import { html, LitElement, nothing } from 'lit';
@@ -39,7 +45,9 @@ export class DropdownElement extends LitElement implements WithWidget {
     panel: () => this.querySelector<HTMLElement>(':scope > .gui-widget > .gui-picker__panel'),
     anchor: () => this.querySelector(':scope > .gui-widget'),
   });
-  @state() private _selectedItem: ListItem<never> | undefined = undefined;
+  private readonly valueText = new ValueText();
+  // The text of the field while the user types in it. `undefined` shows the text of the value.
+  @state() private _typedText: string | undefined = undefined;
 
   @query('input') private _inputRef!: any;
   @query('gui-list') private _listRef!: any;
@@ -53,6 +61,8 @@ export class DropdownElement extends LitElement implements WithWidget {
     const clickedInsidePanel = this._panelRef && path.includes(this._panelRef);
 
     if (!clickedInsideInput && !clickedInsidePanel) {
+      // The browser can fill in the field without the focus, and then no `focusout` comes.
+      this._endTyping();
       this._isListVisible = false;
     }
   };
@@ -85,7 +95,10 @@ export class DropdownElement extends LitElement implements WithWidget {
       this.debouncer
         .pipe(debounceTime(this.adapter.templateData.inputDebounce ?? 500))
         .subscribe((value: string) => {
-          this._filterItems(value);
+          // A pick or a leave can end the search while this text waits.
+          if (value === (this._typedText ?? '')) {
+            this._filterItems(value);
+          }
         }),
     );
   }
@@ -107,25 +120,15 @@ export class DropdownElement extends LitElement implements WithWidget {
   }
 
   private _onUpdateItems(e: CustomEvent) {
-    const items = e.detail || [];
-    this._listItems = items;
-
-    // Resolve selected item on initial load when a default value is set
-    if (!this._selectedItem && this.adapter.templateData.value !== undefined) {
-      const match = items.find(
-        (item: ListItem<never>) => item.value === this.adapter.templateData.value,
-      );
-      if (match) {
-        this._selectedItem = match;
-      }
-    }
+    this._listItems = e.detail || [];
   }
 
   private _onValueChange(e: CustomEvent) {
     const value = e.detail.value;
+    this.valueText.keep(this._listItems.find((item) => item.value === value));
+    this._typedText = undefined;
     this.adapter.onValueChanged(value);
     this.adapter.onFilter('');
-    this._selectedItem = this._listItems.find((item) => item.value === value);
     this._isFiltering = false;
     this._isListVisible = false;
   }
@@ -153,8 +156,8 @@ export class DropdownElement extends LitElement implements WithWidget {
   }
 
   private _onInput(event: InputEvent) {
-    const filterValue = (event.target as HTMLInputElement).value;
-    this.debouncer.next(filterValue);
+    this._typedText = (event.target as HTMLInputElement).value;
+    this.debouncer.next(this._typedText);
   }
 
   private _filterItems(filterValue: string) {
@@ -228,9 +231,24 @@ export class DropdownElement extends LitElement implements WithWidget {
       return;
     }
 
+    this._endTyping();
     this.adapter.onBlur();
     this._isListVisible = false;
     this._isFiltering = false;
+  }
+
+  /** The user left without a pick: the field shows its value again, and the search ends. */
+  private _endTyping() {
+    // The text stays when the user only goes to another window.
+    if (holdsFocus(this._inputRef)) {
+      return;
+    }
+    const typedText = this._typedText;
+    this._typedText = undefined;
+    // At once, because the dropdown can leave the page now, for example with its tab.
+    if (typedText) {
+      this._filterItems('');
+    }
   }
 
   override render() {
@@ -244,12 +262,11 @@ export class DropdownElement extends LitElement implements WithWidget {
       defaultListItemRenderer,
     );
 
-    const isSelectedItemObject =
-      this._selectedItem?.template !== null && typeof this._selectedItem?.template === 'object';
-    const referenceField = isSelectedItemObject ? (templateData.labelField ?? 'label') : null;
-    const selectedItemValue = referenceField
-      ? this._selectedItem?.template[referenceField]
-      : this._selectedItem?.template;
+    const valueText = this.valueText.of(
+      templateData.value,
+      templateData.items,
+      templateData as ItemFields,
+    );
 
     const asyncFiltering = !!this.widget.on?.filter;
 
@@ -283,7 +300,7 @@ export class DropdownElement extends LitElement implements WithWidget {
             'gui-widget-input': true,
             'gui-dropdown--icon': !!templateData.icon,
           })}
-          .value=${selectedItemValue ?? templateData.value ?? ''}
+          .value=${live(this._typedText ?? valueText)}
           ?required=${templateData.validator?.required}
           ?disabled=${templateData.disabled}
           ?readonly=${templateData.readonly}

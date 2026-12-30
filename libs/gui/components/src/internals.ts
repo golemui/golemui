@@ -1,5 +1,11 @@
 export { updateListItems } from './lib/components/list-items.js';
-export { searchItems, itemLabel, selectedPills, type ItemFields } from './lib/utils/items.js';
+export {
+  searchItems,
+  itemLabel,
+  selectedPills,
+  ValueText,
+  type ItemFields,
+} from './lib/utils/items.js';
 export {
   createDateRange,
   getDateFormatParts,
@@ -44,5 +50,8 @@ export { configureMessages, interpolate, message } from './lib/utils/messages.js
 export { safeHref } from './lib/utils/url.js';
 // Places floating elements next to their anchors. The playground forces its measuring path.
 export { GUIAnchorController } from './lib/controllers/anchor.controller.js';
+export { holdsFocus } from './lib/utils/focus.js';
+// Opens an accordion item with the event that the user's click gives.
+export { dispatchToggle } from './lib/utils/events.js';
 // Floats a field's panel in the top layer: the Forms adapters' own dropdowns use it.
 export { GUIFloatingPanel } from './lib/controllers/floating-panel.js';
