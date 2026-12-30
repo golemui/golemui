@@ -1,3 +1,18 @@
+## 3.0.0-alpha.7 (2026-12-30)
+
+### 🚀 Features
+
+- **apps:** describe the format of an app document to a language model ([#759](https://github.com/golemui/golemui/pull/759))
+- **apps:** check the reads of an answer against the declaration of its request ([#758](https://github.com/golemui/golemui/pull/758))
+- **apps:** describe the issues of an app document to a language model ([#757](https://github.com/golemui/golemui/pull/757))
+- **apps:** give a page its first values ([#755](https://github.com/golemui/golemui/pull/755))
+- **gui-lit:** show a complete app with <gui-app> ([#754](https://github.com/golemui/golemui/pull/754))
+- **apps:** let an agent change a running app ([#753](https://github.com/golemui/golemui/pull/753))
+
+### ❤️ Thank You
+
+- Joan Llenas @joanllenas
+
 ## 3.0.0-alpha.6 (2026-12-24)
 
 ### 🚀 Features

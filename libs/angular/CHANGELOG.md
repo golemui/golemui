@@ -1,3 +1,13 @@
+## 3.0.0-alpha.7 (2026-12-30)
+
+### 🚀 Features
+
+- **gui-lit:** show a complete app with <gui-app> ([#754](https://github.com/golemui/golemui/pull/754))
+
+### ❤️ Thank You
+
+- Joan Llenas @joanllenas
+
 ## 3.0.0-alpha.6 (2026-12-24)
 
 ### 🚀 Features

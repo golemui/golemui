@@ -1,3 +1,25 @@
+## 3.0.0-alpha.7 (2026-12-30)
+
+### 🚀 Features
+
+- ⚠️  **gui-validators:** use one rule for an input with no value ([#761](https://github.com/golemui/golemui/pull/761))
+- **gui-lit:** show a complete app with <gui-app> ([#754](https://github.com/golemui/golemui/pull/754))
+
+### 🩹 Fixes
+
+- **core,vue,gui-components,gui-shared,gui-lit,gui-react,gui-vue,gui-angular:** show the label of a dropdown value and the part with a wrong input ([#763](https://github.com/golemui/golemui/pull/763))
+- **gui-components,gui-lit,gui-react,gui-vue,gui-angular:** correct picked option values and the blur of range inputs ([#760](https://github.com/golemui/golemui/pull/760))
+- **gui-components:** check the same text of a link address that the link gets ([#756](https://github.com/golemui/golemui/pull/756))
+
+### ⚠️  Breaking Changes
+
+- **gui-validators:** use one rule for an input with no value  ([#761](https://github.com/golemui/golemui/pull/761))
+  an optional input accepts `null` and an empty text, and no other rule of its validator checks them. Add `required: true` where the form must refuse them, for example for a checkbox with `const: true`. A required input with no value shows `messages.required`, then `messages.invalid`, then "This field is required". An empty text in `messages` counts as no text. An input of one date or time with an incomplete entry stops the submit, also when it has no validator. The submitted data and the `custom` validators do not change.
+
+### ❤️ Thank You
+
+- Joan Llenas @joanllenas
+
 ## 3.0.0-alpha.6 (2026-12-24)
 
 ### 🚀 Features

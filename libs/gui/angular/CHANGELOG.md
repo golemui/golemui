@@ -1,3 +1,14 @@
+## 3.0.0-alpha.7 (2026-12-30)
+
+### 🩹 Fixes
+
+- **core,vue,gui-components,gui-shared,gui-lit,gui-react,gui-vue,gui-angular:** show the label of a dropdown value and the part with a wrong input ([#763](https://github.com/golemui/golemui/pull/763))
+- **gui-components,gui-lit,gui-react,gui-vue,gui-angular:** correct picked option values and the blur of range inputs ([#760](https://github.com/golemui/golemui/pull/760))
+
+### ❤️ Thank You
+
+- Joan Llenas @joanllenas
+
 ## 3.0.0-alpha.6 (2026-12-24)
 
 ### 🚀 Features

@@ -1,3 +1,19 @@
+## 3.0.0-alpha.7 (2026-12-30)
+
+### 🚀 Features
+
+- **gui-shared:** add the texts of the widgets for a language model ([#762](https://github.com/golemui/golemui/pull/762))
+- **apps:** give a page its first values ([#755](https://github.com/golemui/golemui/pull/755))
+- **gui-lit:** show a complete app with <gui-app> ([#754](https://github.com/golemui/golemui/pull/754))
+
+### 🩹 Fixes
+
+- **core,vue,gui-components,gui-shared,gui-lit,gui-react,gui-vue,gui-angular:** show the label of a dropdown value and the part with a wrong input ([#763](https://github.com/golemui/golemui/pull/763))
+
+### ❤️ Thank You
+
+- Joan Llenas @joanllenas
+
 ## 3.0.0-alpha.6 (2026-12-24)
 
 ### 🚀 Features
