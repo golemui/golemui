@@ -42,6 +42,11 @@
       "import": "./catalog.js",
       "require": "./catalog.umd.cjs"
     },
+    "./catalog-texts": {
+      "types": "./catalog-texts.d.ts",
+      "import": "./catalog-texts.js",
+      "require": "./catalog-texts.umd.cjs"
+    },
     "./runtime": {
       "types": "./runtime.d.ts",
       "import": "./runtime.js",
@@ -60,6 +65,9 @@
     "catalog.d.ts",
     "catalog.js",
     "catalog.umd.cjs",
+    "catalog-texts.d.ts",
+    "catalog-texts.js",
+    "catalog-texts.umd.cjs",
     "runtime.d.ts",
     "runtime.js",
     "runtime.umd.cjs",
