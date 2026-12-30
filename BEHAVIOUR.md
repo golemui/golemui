@@ -734,7 +734,7 @@ is not leaving it.
 ### 21. `defaultOpen` is read once, when the layout mounts
 
 `defaultOpen` chooses the first selected tab, or the open sections of an accordion. After that,
-only the user changes the selection.
+only the user changes the selection. The one exception is a refused submit (rule 77).
 
 - Scenario: a customer form opens on the "Company" tab for companies. A state sets
   `defaultOpen`. The user opens the "Address" tab, then changes the customer type above the tabs.
@@ -798,6 +798,71 @@ Moving a `gui-form` to another parent element keeps its data. It must keep its l
   -> the user had selected tab B before the move -> tab B is still selected.
 
 - Status: follows.
+
+### 77. A refused submit opens the part with the first wrong input
+
+A part is a tab, a section of an accordion, or the side drawer of a narrow `sidebar`. When the form
+refuses a submit and the user sees no wrong input, the form opens the part with the first wrong input
+of the document. A wrong input is a visible input (rule 11) with a message, or an input that blocks
+the submit with an error (rule 49).
+
+- While one wrong input is in an open part, or outside the parts, nothing opens.
+- Parts inside parts open from the outside to the inside, for example a tab, and then the section of
+  an accordion in it. In a repeater, only the parts of the row with the wrong input open.
+- A layout can come to the page after the submit, because its code still loads or because it was in a
+  closed part. Its part opens then. It does not open when the input is not wrong any more, or when the
+  form sent a later submit.
+- An open section of an accordion stays open, unless the accordion has `singleOpen`.
+- The layout sends its `change` event, as after a click of the user.
+- The focus stays where it is. When it is in the part that closes, it goes to the button of the part
+  that opens. The drawer moves the focus to its first control, as after a click on its button.
+- It does not matter who starts the submit: a button, the Enter key, or `requestSubmit()` in the code
+  of the page.
+- A message that the app adds later opens nothing, because the user can work in another part then. The
+  next refused submit opens its part.
+- A layout of a custom widget that hides its children is not part of this rule. The form does not know
+  that they are hidden.
+
+- Scenario: an order has the tabs "Customer" and "Address". The user fills in "Customer" and clicks
+  "Save", and a required input in "Address" is empty.
+- Example:
+
+  ```json
+  {
+    "form": [
+      {
+        "kind": "layout",
+        "type": "tabs",
+        "uid": "order",
+        "props": {
+          "tabs": [
+            { "uid": "customer", "label": "Customer" },
+            { "uid": "city", "label": "Address" }
+          ]
+        },
+        "children": [
+          { "kind": "input", "type": "textinput", "uid": "customer", "path": "customer" },
+          {
+            "kind": "input",
+            "type": "textinput",
+            "uid": "city",
+            "path": "city",
+            "validator": { "type": "string", "required": true }
+          }
+        ]
+      },
+      { "kind": "action", "type": "button", "label": "Save", "actionType": "submit" }
+    ]
+  }
+  ```
+
+  -> a click on "Save" sends no submit event and selects the tab "Address". The input shows its
+  message.
+
+- Why: the message in a closed part is not on the screen, so the user sees no reason why nothing
+  happens. Rule 23 is different: there the user did not ask the form for anything.
+- Status: follows. In a running app this holds for the submit of a page. A step `validate`, such as
+  the one of a button in a dialog, opens no part yet.
 
 ## Form component
 
@@ -2415,3 +2480,47 @@ to the next.
 - Example: `{ "kind": "input", "type": "rangeDateInput", "path": "stay", "on": { "blur": "stayLeft" } }`
   -> one form event `stayLeft` for each time that the focus leaves the input.
 - Status: follows. A repeater has its own rule (19).
+
+### 78. The field of a dropdown shows the label of its value
+
+The field of a `dropdown` shows the label of the item that has the value. It does not matter what
+comes first, the value or the items, and it follows each later change of both.
+
+- The text that the user types stays while the user is in the dropdown, also when the value or the
+  items change. After a pick, or after the user leaves the dropdown, the field shows the label of the
+  value again. Then the event `filter` comes at once with an empty text, because the search has ended.
+  A typed text that still waits for the time of `inputDebounce` is not sent any more.
+- When new items do not have the value any more, the form keeps the value, and the field keeps its last
+  label. So a picked item keeps its label when a search on the server gives other items.
+- The dropdown keeps this label only while it is on the page. A dropdown in a closed tab with
+  `renderMode: 'activeOnly'` leaves the page, and a repeater moves only the values when a row is
+  removed. So the items must have the item of each saved value, or the field shows the value itself.
+- When two items have the same value, the field shows the label of the item that the user picked.
+- When the value is an object from saved data, the field shows the label of the item with the same
+  content. The list still shows no option as picked (rule 75).
+- When no item had the value since it is in the form, the field shows the value itself.
+- An input with no value has an empty field, unless an item has the value `null` (rule 75).
+
+- Scenario: an edit page shows one order after the other. The app loads the customers one time, and
+  calls `setData` for each order.
+- Example:
+
+  ```json
+  {
+    "kind": "input",
+    "type": "dropdown",
+    "path": "customer",
+    "label": "Customer",
+    "props": {
+      "items": [
+        { "label": "Ada", "value": "c1" },
+        { "label": "Cid", "value": "c3" }
+      ]
+    }
+  }
+  ```
+
+  -> `setData({ customer: 'c1' })` shows "Ada", and then `setData({ customer: 'c3' })` shows "Cid".
+  `setData({ customer: 'c9' })` shows "c9".
+
+- Status: follows.
