@@ -399,6 +399,46 @@ export const runDialogsTests = (host: AppTestHost): void => {
       field('name').should('have.value', 'Grace Hopper');
     });
 
+    it('[dialog-closed-part] opens the tab with the wrong input at a step `validate`, and the dialog stays open', () => {
+      const document = customersApp();
+      document.handlers['check'] = [{ effect: 'validate' }, { effect: 'closeDialog' }];
+      document.dialogs.confirmDelete.body = [
+        {
+          uid: 'parts',
+          kind: 'layout',
+          type: 'tabs',
+          props: {
+            tabs: [
+              { uid: 'reason', label: 'Reason' },
+              { uid: 'code', label: 'Code' },
+            ],
+          },
+          children: [
+            inputOf('reason'),
+            { ...inputOf('code'), validator: { type: 'string', required: true } },
+          ],
+        },
+        buttonOf('check'),
+      ];
+      page.mount({ runtime: customerPage(document).runtime });
+      button('delete').click();
+      field('reason').should('be.visible');
+
+      ['first', 'second'].forEach(() => {
+        button('check').click();
+
+        field('code').should('be.visible').and('have.attr', 'aria-invalid', 'true');
+        field('reason').should('not.be.visible');
+        cy.get('[data-cy="tab_parts_reason"]').click();
+        field('reason').should('be.visible');
+      });
+
+      button('check').click();
+      field('code').type('42');
+      button('check').click();
+      expectNoDialog();
+    });
+
     it('[sibling-forms] shows the form of the dialog beside the form of the page, and none inside the other', () => {
       const document = customersApp();
       // Only a page or dialog with a submit button has a `<form>`.
