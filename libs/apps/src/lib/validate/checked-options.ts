@@ -146,10 +146,13 @@ const decodeHostEvents = mapOf(
 
 const decodeValidators = mapOf(
   'validator type',
-  strictObject<{ rules?: string[] }>({
+  strictObject<{ rules?: string[]; regularExpressions?: string[] }>({
     expected: 'an object',
     owner: 'a validator type',
-    shape: { rules: optional(arrayOf('rule', decodeString)) },
+    shape: {
+      rules: optional(arrayOf('rule', decodeString)),
+      regularExpressions: optional(arrayOf('rule', decodeString)),
+    },
   }),
 );
 
@@ -351,23 +354,51 @@ function checkedHostEvents(
   return events;
 }
 
-/** Checks an option that is an object with one object for each name, and gives its copy. */
-function checkedMap<Entry>(
-  option: unknown,
-  place: Place,
-  decodeMap: Decoder<{ [name: string]: Entry }>,
-  optionName: string,
-  functionName: string,
-): { [name: string]: Entry } | undefined {
-  if (option === undefined) {
+/** Reports each regular expression of a validator type that is no rule of its list `rules`. */
+function reportRegularExpressionsOfNoRule(
+  validators: ValidatorTypes,
+  context: DecodeContext,
+): void {
+  for (const [type, { rules, regularExpressions = [] }] of Object.entries(validators)) {
+    if (rules === undefined) {
+      continue;
+    }
+    const typePointer = childPointer(VALIDATORS_PLACE.pointer, type);
+    const listPointer = childPointer(typePointer, 'regularExpressions');
+    regularExpressions.forEach((rule, index) => {
+      if (rules.includes(rule)) {
+        return;
+      }
+      const place = { pointer: childPointer(listPointer, index), name: `rule at index ${index}` };
+      const expected = 'a name of the list "rules"';
+      const hint = didYouMean(rule, rules);
+      reportWrongValue(context, 'INVALID_VALUE', place, expected, describeValue(rule), hint);
+    });
+  }
+}
+
+/**
+ * Checks the option `validators`: an object with one object for each validator type. An item of a
+ * list `regularExpressions` is a name of the list `rules` of the type, when the type has that list.
+ *
+ * @param validators - The option.
+ * @param functionName - The name of the function, for the message.
+ * @returns A copy of the validator types, or `undefined` when the host gave none.
+ * @throws A `TypeError` that lists the faults of the option.
+ */
+function checkedValidators(validators: unknown, functionName: string): ValidatorTypes | undefined {
+  if (validators === undefined) {
     return undefined;
   }
   const context = newDecodeContext();
-  const entries = decodeMap(option, place, context);
-  if (entries === undefined || context.issueCount > 0) {
-    throw faultOfOption(optionName, functionName, reportedIssues(context, FINDER));
+  const types = decodeValidators(validators, VALIDATORS_PLACE, context);
+  if (types !== undefined) {
+    reportRegularExpressionsOfNoRule(types, context);
   }
-  return entries;
+  if (types === undefined || context.issueCount > 0) {
+    throw faultOfOption('validators', functionName, reportedIssues(context, FINDER));
+  }
+  return types;
 }
 
 /** A call gives its args by their position, so it cannot leave out an arg before another arg. */
@@ -498,13 +529,7 @@ export function checkedOptionsOf(
     checkedCatalog,
     allowedWidgets: checkedAllowedWidgets(written.allowedWidgets, checkedCatalog, functionName),
     hostEvents: checkedHostEvents(written.hostEvents, checkedCatalog, functionName),
-    validators: checkedMap(
-      written.validators,
-      VALIDATORS_PLACE,
-      decodeValidators,
-      'validators',
-      functionName,
-    ),
+    validators: checkedValidators(written.validators, functionName),
     functions: checkedFunctions(written.functions, functionName),
     images: checkedImageOrigins(written.imageOrigins, checkedCatalog, functionName),
   };

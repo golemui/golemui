@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { AppCatalog, AppCatalogEntry, AppPropShape } from '@golemui/apps';
+import { validatePageBody } from '@golemui/apps/validator';
 import { describe, expect, it } from 'vitest';
 import { actionWidgets, displayWidgets, inputWidgets, layoutWidgets } from '../widgets';
 import { guiCatalog } from './gui-catalog.generated';
@@ -467,6 +468,24 @@ describe('the catalog of the gui widgets', () => {
       expect(entryOf('image').props?.['src'].format).toBe('image-url');
       expect(entryOf('link').props?.['href'].format).toBe('link-url');
       expect(markedShapes).toHaveLength(2);
+    });
+
+    it.each([
+      ['select', 'options'],
+      ['radiogroup', 'options'],
+      ['checkboxGroup', 'options'],
+      ['list', 'items'],
+      ['dropdown', 'items'],
+    ])('accepts an option with the value null in a %s', (type, optionsProp) => {
+      const props = {
+        [optionsProp]: [
+          { label: 'Nobody', value: null },
+          { label: 'Ann', value: 'ann' },
+        ],
+      };
+      const body = [{ kind: 'input', type, path: 'owner', props }];
+
+      expect(validatePageBody({ body }, { catalog }).issues).toEqual([]);
     });
 
     it('is any object for the row template of a repeater, which is a widget', () => {

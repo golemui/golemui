@@ -552,7 +552,7 @@ describe('a hostile text of the host', () => {
         [hostile]: { description: hostile, args: [{ name: hostile, schema: { type: hostile } }] },
       },
       hostEvents: { [hostile]: { description: hostile } },
-      validators: { [hostile]: { rules: [hostile] } },
+      validators: { [hostile]: { rules: [hostile], regularExpressions: [hostile] } },
     });
 
     expect(lines).toContain(
@@ -562,7 +562,9 @@ describe('a hostile text of the host', () => {
     );
     expect(lines).toContain(`- ${written}: ${written} Args (${written}: any).`);
     expect(lines).toContain(`- ${written}: ${written}`);
-    expect(lines).toContain(`- ${written}: Rules: ${written}.`);
+    expect(lines).toContain(
+      `- ${written}: Rules: ${written}. JavaScript regular expressions: ${written}.`,
+    );
     expect(lines.filter((line) => /^##|[\u2028\u200b]/.test(line))).toEqual([]);
   });
 
@@ -616,6 +618,22 @@ describe('the other declarations of the host', () => {
         '`{"op":"setApp","path":"app.status","value":"open"}`. You can change only: ' +
         '`app.status`, `app.filter`. The running app also refuses a `replace` and a `remove` of ' +
         'each other key of `app`. An `add` of a new key is possible.',
+    ]);
+  });
+
+  it('say which rules of a validator type are a regular expression', () => {
+    const [, ...lines] = appLines({
+      validators: {
+        string: { regularExpressions: ['pattern'] },
+        custom: { rules: ['required', 'matches'], regularExpressions: ['matches'] },
+        none: { rules: [], regularExpressions: [] },
+      },
+    });
+
+    expect(lines).toEqual([
+      '- "string": JavaScript regular expressions: "pattern".',
+      '- "custom": Rules: "required", "matches". JavaScript regular expressions: "matches".',
+      '- "none": No rules.',
     ]);
   });
 

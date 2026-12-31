@@ -116,6 +116,28 @@ describe('createPageRuntime', () => {
     }
   });
 
+  // An older browser can refuse a regular expression that the server accepted.
+  it('starts with a rule that is no regular expression, and gives the host a warning', () => {
+    const onIssue = vi.fn();
+    const { runtime, form } = openPage(
+      [input('code', { validator: { type: 'string', pattern: '[a-' } }), input('name')],
+      { validator, validators: { string: { regularExpressions: ['pattern'] } }, onIssue },
+    );
+    runtime.start();
+
+    expect(form.view().health).toEqual({ status: 'ok' });
+    expect(onIssue.mock.calls).toEqual([
+      [
+        {
+          code: 'INVALID_VALUE',
+          severity: 'warning',
+          message: expect.stringMatching(/^Invalid rule "pattern" on widget "code": /),
+          path: '/body/0/validator/pattern',
+        },
+      ],
+    ]);
+  });
+
   it('says that a list of issues with more than 100 faults is not complete', () => {
     const wrong = (count: number) =>
       Array.from({ length: count }, (_, index) => button(`b${index}`, { type: 'unknown' }));

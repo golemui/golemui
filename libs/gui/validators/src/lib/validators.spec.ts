@@ -621,7 +621,8 @@ describe('Golem validators', () => {
           type: 'string',
           format: 'phone-number',
         } as unknown as StringValidator;
-        expect(() => validate(configWithBadFormat)).toThrow(
+        const schema = validate(configWithBadFormat);
+        expect(() => getErrors(schema, '555 0100')).toThrow(
           /Unknown string validation format: "phone-number"\. The "format" property must be one of:/,
         );
       });
@@ -650,6 +651,51 @@ describe('Golem validators', () => {
       it('accepts integers', () => {
         expect(isValid(schema, 1)).toBe(true);
         expect(isValid(schema, -10)).toBe(true);
+      });
+
+      it('shows messages.invalid for a number with decimals', () => {
+        const withMessage = validate({
+          type: 'integer',
+          messages: { invalid: 'Enter a whole number' },
+        } satisfies NumberValidator);
+
+        expect(getErrors(withMessage, 1.5)).toEqual(['Enter a whole number']);
+        expect(getErrors(withMessage, 2)).toEqual([]);
+      });
+
+      it('shows messages.invalid for a number that JavaScript cannot hold exactly', () => {
+        const messages = { invalid: 'Enter a whole number' };
+        const withMessage = validate({ type: 'integer', messages } satisfies NumberValidator);
+
+        expect(getErrors(withMessage, Number.MAX_SAFE_INTEGER)).toEqual([]);
+        expect(getErrors(withMessage, Number.MAX_SAFE_INTEGER + 1)).toEqual([
+          'Enter a whole number',
+        ]);
+      });
+
+      it('shows the translation of messages.invalid for a number with decimals', () => {
+        const translator = mockTranslator({ 'errors.count': 'Escribe un número entero' });
+        const translated = validate(
+          {
+            type: 'integer',
+            messages: { invalid: { key: 'errors.count', default: 'Enter a whole number' } },
+          } satisfies NumberValidator,
+          translator,
+        );
+
+        expect(getErrors(translated, 1.5)).toEqual(['Escribe un número entero']);
+      });
+
+      it.each([
+        ['no messages', undefined],
+        ['an empty text', { invalid: '' }],
+        ['only a text for required', { required: 'Enter a number' }],
+      ])('shows the text of the library for a number with decimals with %s', (_name, messages) => {
+        const withoutText = validate({ type: 'integer', messages } satisfies NumberValidator);
+
+        expect(getErrors(withoutText, 1.5)).toEqual([
+          'Invalid input: expected int, received number',
+        ]);
       });
     });
 
@@ -798,6 +844,50 @@ describe('Golem validators', () => {
       expect(() => validateWithEmptyCustom({ type: 'custom', minAge: 18 })).toThrow(
         /Unknown custom validator rule "minAge"\. Registered rules: \(none\)\./,
       );
+    });
+  });
+
+  describe('a rule with a wrong value', () => {
+    /** A validator as a JSON definition writes it, without the TypeScript types. */
+    const written = (validator: object) => validate(validator as Validator);
+    const wrongRules = [
+      { type: 'string', pattern: '[a-' },
+      { type: 'string', format: 'phone' },
+      { type: 'string', format: '' },
+      { type: 'string', format: 5 },
+      { type: 'string', enum: 5 },
+      { type: 'string', minLength: 'two' },
+      { type: 'string', minLength: 3, format: 'phone' },
+      { type: 'number', minimum: {} },
+      { type: 'integer', maximum: [] },
+      { type: 'number', multipleOf: 'two' },
+      { type: 'number', enum: true },
+      { type: 'array', minItems: 'two' },
+      { type: 'files', maxItems: {} },
+    ];
+
+    it.each(wrongRules)('does not stop an input with no value: %j', (rules) => {
+      const required = { ...rules, required: true, messages: { required: 'Enter a value' } };
+
+      for (const value of [undefined, null, '']) {
+        expect(getErrors(written(rules), value)).toEqual([]);
+        expect(getErrors(written(required), value)).toEqual(['Enter a value']);
+      }
+    });
+
+    it.each([
+      ['a pattern that is no regular expression', { pattern: '[a-' }, SyntaxError],
+      ['an unknown format', { format: 'phone' }, 'Unknown string validation format: "phone"'],
+    ])('throws the reason for each value: %s', (_name, rule, reason) => {
+      const messages = { pattern: 'Wrong code', format: 'Wrong code', invalid: 'Not correct' };
+
+      for (const rules of [rule, { ...rule, messages }, { ...rule, minLength: 3 }]) {
+        const schema = written({ type: 'string', ...rules });
+
+        expect(() => getErrors(schema, 'a')).toThrow(reason);
+        // The next value of the user is checked too.
+        expect(() => getErrors(schema, 'abcd')).toThrow(reason);
+      }
     });
   });
 
@@ -1060,9 +1150,9 @@ describe('Golem validators', () => {
     });
 
     it("still reads format: '' as a format, which no validator knows", () => {
-      expect(() => withNull({ type: 'string', format: '' })).toThrow(
-        'Unknown string validation format: ""',
-      );
+      const schema = withNull({ type: 'string', format: '' });
+
+      expect(() => getErrors(schema, 'abc')).toThrow('Unknown string validation format: ""');
     });
 
     it('reads a message that is the empty text as no message', () => {

@@ -294,6 +294,36 @@ describe('gui-range-time-picker', () => {
         .should('deep.equal', { value: { start: '09:15:00', end: '11:45:00' } });
     });
 
+    it('clears its value when the user empties the four parts and leaves', () => {
+      const onInput = cy.spy().as('input');
+      const onChange = cy.spy().as('change');
+      cy.mount(
+        html`<button data-cy="other">Other</button>
+          <gui-range-time-picker
+            label="Opening hours"
+            locale-id="en-US"
+            hour-format="24"
+            allow-custom-time
+            .value=${morning}
+            @gui-input=${onInput}
+            @gui-change=${onChange}
+          ></gui-range-time-picker>`,
+      );
+
+      for (const group of ['start', 'end'] as const) {
+        for (const type of ['hour', 'minute']) {
+          part(group, type).click();
+          part(group, type).type('{selectAll}{backspace}');
+        }
+      }
+      cy.get('[data-cy="other"]').click();
+
+      shown(['', '', '', '']);
+      element().should(($element) => expect($element[0].value).to.equal(undefined));
+      cy.get('@input').its('lastCall.args.0.detail').should('deep.equal', { value: null });
+      cy.get('@change').its('lastCall.args.0.detail').should('deep.equal', { value: null });
+    });
+
     it('keeps its parts read-only without custom times', () => {
       cy.mount(html`<gui-range-time-picker label="Opening hours"></gui-range-time-picker>`);
 

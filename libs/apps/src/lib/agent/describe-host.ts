@@ -177,12 +177,18 @@ function lineOfEvent([eventName, { events, description }]: [string, HostEvent]):
   return lineWithName(name, `${start}${events?.length === 0 ? noEvents : eventsText}`);
 }
 
-function lineOfValidator([type, { rules }]: [string, HostValidator]): string {
+function lineOfValidator([type, validator]: [string, HostValidator]): string {
+  const { rules, regularExpressions = [] } = validator;
   const name = nameOfHost(type, 'a validator type');
-  const names = (rules ?? []).map((rule) => nameOfHost(rule, 'a rule'));
+  const namesOf = (list: readonly string[]) =>
+    list.map((rule) => nameOfHost(rule, 'a rule')).join(', ');
   const noRules = ' No rules.';
-  const rulesText = rules === undefined ? '' : ` Rules: ${names.join(', ')}.`;
-  return lineWithName(name, rules?.length === 0 ? noRules : rulesText);
+  const rulesText = rules === undefined ? '' : ` Rules: ${namesOf(rules)}.`;
+  const expressionsText =
+    regularExpressions.length === 0
+      ? ''
+      : ` JavaScript regular expressions: ${namesOf(regularExpressions)}.`;
+  return lineWithName(name, `${rules?.length === 0 ? noRules : rulesText}${expressionsText}`);
 }
 
 /** Writes the list of one declaration. With no declaration, the text says nothing about it. */

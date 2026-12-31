@@ -6,7 +6,7 @@ import { type CheckedOptions, checkedOptionsOf, checkedScopeRoots } from './chec
 import { pageBodyScope } from './expression-scope.js';
 import type { AppPageBody } from './page-body.js';
 import { decodePageBody } from './page-body.js';
-import type { Surface } from './validation.js';
+import type { Surface, Validation } from './validation.js';
 
 const FUNCTION_NAME = 'validatePageBody';
 const PAGE_BODY: Surface = { pointer: ROOT_PLACE.pointer, kind: 'pageBody', id: '' };
@@ -58,16 +58,32 @@ export type ValidatePageBodyOptions = {
   /**
    * The validator types of the host. The `type` of a validator of an input is one of them. A
    * type with a list `rules` takes only those keys beside `type`, so the list has every key that
-   * the type can have, also `required`. A type with no list takes every key. The function does
-   * not compare the value of a rule, so it does not check a validator inside another validator.
-   * With no `validators`, the function checks no name of a type and of a rule. It checks the
-   * expressions of a validator in each case.
+   * the type can have, also `required`. A type with no list takes every key.
+   *
+   * The list `regularExpressions` of a type names the rules whose text is a JavaScript regular
+   * expression. The function compiles such a text as `new RegExp(text)`, with no flag. A wrong text
+   * is an issue, and so is a value that is no text, except `null`, which is no rule. It does not
+   * compile a text with a `{{ }}`. Each name of this list is also in `rules`, when the type has
+   * that list.
+   *
+   * The function compares no other value of a rule, so it does not check a validator inside another
+   * validator. With no `validators`, the function checks no name of a type and of a rule. It checks
+   * the expressions of a validator in each case.
    *
    * @example
    * // `{ type: 'custom', vat: true }` passes, and `{ type: 'custom', iban: true }` does not.
-   * const validators = { string: {}, number: {}, custom: { rules: ['required', 'vat'] } };
+   * const validators = {
+   *   // `{ type: 'string', pattern: '[a-' }` does not pass, because it is no regular expression.
+   *   string: { regularExpressions: ['pattern'] },
+   *   custom: { rules: ['required', 'vat'] },
+   * };
    */
-  validators?: { readonly [type: string]: { readonly rules?: readonly string[] } };
+  validators?: {
+    readonly [type: string]: {
+      readonly rules?: readonly string[];
+      readonly regularExpressions?: readonly string[];
+    };
+  };
   /**
    * The functions of the host, which an expression calls as `$fn.<name>(...)`. With the list,
    * each name after `$fn.` is one of them. With no `functions`, the function checks no name of a
@@ -180,8 +196,9 @@ export type ValidatePageBodyOptions = {
  *   its name, so it is not a name such as `toString`, it does not end with an index such as
  *   `[0]`, and it is not a name such as `#0.1`, which a form gives to a widget with no name.
  * - The `type` of a validator is a validator type of the host, and each other key of the
- *   validator is a rule of that type. A `type` that is exactly one `{{ }}` gets no check, and
- *   neither do its rules.
+ *   validator is a rule of that type. A rule that the host names in `regularExpressions` is the
+ *   text of a JavaScript regular expression (`INVALID_VALUE`, or `INVALID_TYPE` for a value that
+ *   is no text). A `type` that is exactly one `{{ }}` gets no check, and neither do its rules.
  * - An expression passes the check of a form in its strict policy. It parses, it has at most 400
  *   characters, 80 nodes and a depth of 30, and it calls only `$fn.<name>(...)`, `$log(...)` and
  *   the allowed methods. It is not empty, and each `{{` has its `}}`. Nothing after a `;`, or
@@ -237,22 +254,26 @@ export function validatePageBody(
  *
  * @param options - The options of the call.
  * @param functionName - The name of the function that the host called, for the message of a fault.
+ * @param wrongRegularExpressionIs - The severity of a rule that is no regular expression.
  * @returns The check of one page body. It has the result of {@link validatePageBody}.
  * @throws A `TypeError` when an option has a fault.
  */
 export function pageBodyValidatorOf(
   options: ValidatePageBodyOptions,
   functionName: string,
+  wrongRegularExpressionIs: Validation['wrongRegularExpressionIs'] = 'error',
 ): (pageBody: unknown) => AppResult<AppPageBody> {
   const checkedOptions = checkedOptionsOf(options, ['scopeRoots'], functionName);
   const scopeRoots = checkedScopeRoots(options.scopeRoots, functionName);
-  return (pageBody) => checkWithOptions(pageBody, checkedOptions, scopeRoots);
+  return (pageBody) =>
+    checkWithOptions(pageBody, checkedOptions, scopeRoots, wrongRegularExpressionIs);
 }
 
 function checkWithOptions(
   pageBody: unknown,
   checkedOptions: CheckedOptions,
   scopeRoots: ReturnType<typeof checkedScopeRoots>,
+  wrongRegularExpressionIs: Validation['wrongRegularExpressionIs'],
 ): AppResult<AppPageBody> {
   const context = newDecodeContext();
   const decodedPageBody = decodePageBody(pageBody, ROOT_PLACE, context);
@@ -260,7 +281,7 @@ function checkWithOptions(
     return { ok: false, issues: reportedIssues(context) };
   }
   const expressions = pageBodyScope(context, checkedOptions.functions, scopeRoots);
-  const sharedRules = sharedRulesOf(checkedOptions, context, undefined);
+  const sharedRules = sharedRulesOf(checkedOptions, context, undefined, wrongRegularExpressionIs);
   checkSurface(decodedPageBody, PAGE_BODY, sharedRules, expressions);
   const issues = reportedIssues(context, 'validator');
   return context.errorCount > 0

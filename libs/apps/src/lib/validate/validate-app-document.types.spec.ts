@@ -26,7 +26,12 @@ describe('the options of validateAppDocument', () => {
           readonly description?: string;
         };
       };
-      validators?: { readonly [type: string]: { readonly rules?: readonly string[] } };
+      validators?: {
+        readonly [type: string]: {
+          readonly rules?: readonly string[];
+          readonly regularExpressions?: readonly string[];
+        };
+      };
       requests?: { readonly [id: string]: AppRequestDeclaration };
       functions?: {
         readonly [name: string]: {

@@ -4749,7 +4749,25 @@ describe('validateAppDocument, for an option with a fault', () => {
       name: 'a validator type with an unknown key',
       validators: { custom: { rule: ['vat'] } },
       fault:
-        '- at "/custom/rule": Unknown key "rule" on a validator type. Allowed keys: rules. Did you mean "rules"?',
+        '- at "/custom/rule": Unknown key "rule" on a validator type. Allowed keys: rules, regularExpressions. Did you mean "rules"?',
+    },
+    {
+      name: 'a regular expression that is no rule of the type',
+      validators: { string: { rules: ['required', 'pattern'], regularExpressions: ['patern'] } },
+      fault:
+        '- at "/string/regularExpressions/0": Invalid rule at index 0: expected a name of the list "rules", got the string "patern". Did you mean "pattern"?',
+    },
+    {
+      name: 'a regular expression for a type with no rules',
+      validators: { string: { rules: [], regularExpressions: ['pattern'] } },
+      fault:
+        '- at "/string/regularExpressions/0": Invalid rule at index 0: expected a name of the list "rules", got the string "pattern".',
+    },
+    {
+      name: 'a list of regular expressions with a value that is no text',
+      validators: { string: { regularExpressions: [/a/] } },
+      fault:
+        '- at "/string/regularExpressions/0": Invalid rule at index 0: expected a string, got an object of the class "RegExp".',
     },
     {
       name: 'a rule that is no text',
