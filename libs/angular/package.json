@@ -17,6 +17,7 @@
   "peerDependencies": {
     "@angular/common": ">=18.0.0",
     "@angular/core": ">=18.0.0",
+    "@golemui/apps": "*",
     "@golemui/core": "*",
     "rxjs": "^7.8.0"
   },

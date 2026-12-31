@@ -75,7 +75,9 @@ export const runSeveralRuntimesTests = (host: AppTestHost): void => {
       const second = page.runtime(body);
       const expectEmpty = (root: HTMLElement) => {
         expect(root.matches('.gui-app')).to.equal(true);
-        expect(root.childElementCount).to.equal(0);
+        // A component of Angular has the element of another component inside, which has no box.
+        const elements = [...root.querySelectorAll('*:not(.gui-app-part)')];
+        expect(elements).to.have.length(0);
         expect(root.textContent?.trim()).to.equal('');
       };
 

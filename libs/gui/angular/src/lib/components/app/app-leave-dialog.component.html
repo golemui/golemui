@@ -1,0 +1,20 @@
+<ng-template #content>
+  <p [id]="textId()">{{ texts().leaveText }}</p>
+  <div class="gui-app-dialog-actions">
+    <gui-button
+      #stayButton
+      variant="outlined"
+      [label]="texts().stay"
+      (click)="onAnswer()('stay')"
+    ></gui-button>
+    <gui-button [label]="texts().leave" (click)="onAnswer()('leave')"></gui-button>
+  </div>
+</ng-template>
+
+<gui-app-dialog
+  [titleId]="titleId()"
+  [title]="texts().leaveTitle"
+  [content]="content"
+  [alertTextId]="textId()"
+  [onClose]="stay"
+/>

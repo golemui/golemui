@@ -2194,8 +2194,8 @@ server. The host parses a JSON text itself, so a text that is no JSON is an erro
 ## Running apps and page bodies
 
 `createPageRuntime` and `createAppRuntime` start a page body or an app without a form component. The
-app component shows the running page: `<gui-app>` in Lit, and `GuiApp` in React and Vue. Angular has no
-such component yet, so the status of each rule below is about Lit, React and Vue.
+app component shows the running page: `<gui-app>` in Lit, and `GuiApp` in React, Vue and Angular. The
+status of each rule below is about these components.
 
 ### 61. The app component starts the runtime after its first draw, and stops it when it leaves
 
@@ -2205,10 +2205,10 @@ then it calls `start()`. When the component leaves the document, it calls `stop(
 back, it calls `start()` again.
 
 - A move to another place of the document is one `stop()` and one `start()` in Lit. A component of
-  React or Vue gets no notice of a move, so the runtime stays started. In all of them, the typed text,
-  the shown errors and the elements stay.
-- A `<KeepAlive>` of Vue takes the component out of the document and brings it back. This is one `stop()`
-  and one `start()` too.
+  React, Vue or Angular gets no notice of a move, so the runtime stays started. In all of them, the
+  typed text, the shown errors and the elements stay.
+- A `<KeepAlive>` of Vue takes the component out of the document and brings it back. In Angular, a
+  `RouteReuseStrategy` does this with the view of a route. This is one `stop()` and one `start()` too.
 - The runtime keeps the typed text. So a new component for the same runtime shows it too.
 - The component never calls `dispose()`. An error that `start()` throws goes to the host.
 - One runtime is in one component at a time. A host can move it to another component in one render, and
@@ -2385,7 +2385,8 @@ beside the page, so nobody can use the page behind it. The page keeps its elemen
 - The first control of a dialog gets the focus when the dialog opens.
 - While the host hides the app, for example in a closed tab, the component draws no dialog. A modal
   dialog that nobody sees would block the complete web page. The dialog opens when the app is visible
-  again. This is also true for an app in a `Suspense` of React that waits, and in a `<KeepAlive>` of Vue.
+  again. This is also true for an app in a `Suspense` of React that waits, in a `<KeepAlive>` of Vue, and
+  in a view that a `RouteReuseStrategy` of Angular keeps.
 - The question about unsaved changes is a dialog too. The first focus is on the button "Stay", and
   Escape means "Stay".
 - When the code of the dialog element cannot load, the runtime gets the close, and the question gets

@@ -1,0 +1,11 @@
+<!-- With a static `open`, the dialog would open before Angular sets its name and draws its content. -->
+<gui-dialog [open]="true" [alert]="alertTextId() !== undefined" (gui-toggle)="onToggle($event)">
+  <dialog
+    class="gui-app-dialog"
+    [attr.aria-labelledby]="titleId()"
+    [attr.aria-describedby]="alertTextId()"
+  >
+    <h2 [id]="titleId()">{{ title() }}</h2>
+    <ng-container [ngTemplateOutlet]="content()" />
+  </dialog>
+</gui-dialog>

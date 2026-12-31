@@ -201,6 +201,28 @@ describe('a form component with a started store', () => {
     expect(actionTypes).toEqual([]);
   });
 
+  it('writes a console line for a fault of the library, and none for an error that the host set', () => {
+    const line = 'GolemUI form failed to initialize:';
+    const hasLine = () => consoleError.mock.calls.some(([text]: unknown[]) => text === line);
+    const setCode = (store: FormStore, code: number) => {
+      const formHealth: FormHealth = { status: 'errored', code, message: `Code ${code}` };
+      store.dispatch({ type: 'SET_FORM_HEALTH', payload: { formHealth } });
+    };
+    const { store } = startStore();
+    mountForm(store);
+
+    setCode(store, 1000);
+    expect(hasLine()).toBe(false);
+    setCode(store, 999);
+    expect(hasLine()).toBe(true);
+
+    // A form with its own store writes the line for each error.
+    consoleError.mockClear();
+    mountForm(undefined);
+    host.forms()[0].setHealth({ status: 'errored', code: 1000, message: 'Offline' });
+    expect(hasLine()).toBe(true);
+  });
+
   it('leaves no subscription on the store when it goes away', () => {
     const { store, subscriptionCount, openSubscriptionCount } = startStore();
     mountForm(store);
