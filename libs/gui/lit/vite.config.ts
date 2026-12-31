@@ -4,6 +4,7 @@ import { defineConfig } from 'vite';
 import dts from 'vite-plugin-dts';
 import { join } from 'path';
 import { compileStyles } from '../../../tools/vite/compile-styles';
+import { keepIdleViteConnections } from '../../../tools/vite/keep-idle-connections';
 import { importTypesFromLit } from '../../../tools/vite/lit-type-imports';
 
 export default defineConfig(() => ({
@@ -22,6 +23,7 @@ export default defineConfig(() => ({
       }),
     }),
     compileStyles(__dirname, { '../shared/src/styles/styles.scss': 'styles.css' }),
+    keepIdleViteConnections(),
   ],
   // Configuration for building your library.
   build: {
