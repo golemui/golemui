@@ -160,7 +160,8 @@ export default [
   },
   {
     // vite/vitest legitimately reference sibling workspace packages by relative path and don't need module-boundary enforcement
-    files: ['**/vite.config.*', '**/vitest.config.*'],
+    // cypress.config imports tools/vite by relative path
+    files: ['**/vite.config.*', '**/vitest.config.*', '**/cypress.config.*'],
     rules: {
       '@nx/enforce-module-boundaries': 'off',
     },

@@ -1,6 +1,7 @@
 import { defineConfig } from 'cypress';
 import vue from '@vitejs/plugin-vue';
 import { nxViteTsPaths } from '@nx/vite/plugins/nx-tsconfig-paths.plugin';
+import { keepIdleViteConnections } from '../../../tools/vite/keep-idle-connections';
 
 export default defineConfig({
   // The Electron renderer runs out of memory partway through this suite and dies. CI never
@@ -20,6 +21,7 @@ export default defineConfig({
             },
           }),
           nxViteTsPaths(),
+          keepIdleViteConnections(),
         ],
       },
     },
