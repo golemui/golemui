@@ -1,6 +1,8 @@
+import { getDirectionFromLanguage } from '@golemui/core';
 import type { AppRuntime } from '../runtime/app-runtime.js';
 import type { AppSurfaceView } from '../runtime/app-runtime-view.js';
 import { appTexts, type AppTexts } from './app-texts.js';
+import { numberOf } from './number-of.js';
 
 /** What the component needs of a runtime. An `AppRuntime` and a `PageRuntime` both fit. */
 export type GuiAppRuntime = Pick<AppRuntime, 'view' | 'start' | 'stop'>;
@@ -23,7 +25,15 @@ export type AppViewState = {
   /** The question about unsaved changes, with the id of the page. `null` with no question. */
   readonly leaveQuestion: { readonly page: string } | null;
   readonly texts: AppTexts;
+  /**
+   * The text direction for the parts outside a form: the dialogs, the messages and the errors. A
+   * form has its own one. `undefined` with no `localization`: the parts have the one of the web page.
+   */
+  readonly dir: TextDirection | undefined;
 };
+
+/** The direction of the texts of a language. */
+export type TextDirection = ReturnType<typeof getDirectionFromLanguage>;
 
 /** The state of a runtime in the form that a framework follows. */
 export type AppViewSource = {
@@ -32,20 +42,6 @@ export type AppViewSource = {
   /** Gives the same object until something in it changes. It works with no subscription too. */
   getState(): AppViewState;
 };
-
-const runtimeNumbers = new WeakMap<GuiAppRuntime, number>();
-let runtimeCount = 0;
-
-/** Two runtimes with the same document have the same keys, so a number tells them apart. */
-function numberOf(runtime: GuiAppRuntime): number {
-  let number = runtimeNumbers.get(runtime);
-  if (number === undefined) {
-    runtimeCount += 1;
-    number = runtimeCount;
-    runtimeNumbers.set(runtime, number);
-  }
-  return number;
-}
 
 /**
  * Gives what the component draws for a runtime, as `useSyncExternalStore`, a `shallowRef` or a
@@ -60,6 +56,7 @@ function numberOf(runtime: GuiAppRuntime): number {
  */
 export function createAppViewSource(runtime: GuiAppRuntime): AppViewSource {
   const { view } = runtime;
+  // Two runtimes with the same document have the same keys, so a number tells them apart.
   const runtimeNumber = numberOf(runtime);
 
   let state: AppViewState | undefined;
@@ -109,13 +106,15 @@ export function createAppViewSource(runtime: GuiAppRuntime): AppViewSource {
       const surfaces = currentSurfaces();
       const texts = currentTexts();
       const leaveQuestion = view.leaveQuestion();
+      const dir = view.localization && getDirectionFromLanguage(view.localization.lang);
       if (
         state === undefined ||
         surfaces !== state.surfaces ||
         texts !== state.texts ||
-        leaveQuestion !== state.leaveQuestion
+        leaveQuestion !== state.leaveQuestion ||
+        dir !== state.dir
       ) {
-        state = { surfaces, leaveQuestion, texts };
+        state = { surfaces, leaveQuestion, texts, dir };
       }
       return state;
     },

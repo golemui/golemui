@@ -236,7 +236,10 @@ watch(
     healthSub?.unsubscribe();
     healthSub = watchFormHealth(formContext.store.state$).subscribe((next) => {
       health.value = next;
-      if (next.status === 'errored') {
+      // A code from 1000 in a started store is an error that the host of the store set itself.
+      const isErrorOfHost =
+        startedStore.value !== undefined && next.status === 'errored' && next.code >= 1000;
+      if (next.status === 'errored' && !isErrorOfHost) {
         console.error('GolemUI form failed to initialize:', next.message);
       }
       emit('form-health', next);

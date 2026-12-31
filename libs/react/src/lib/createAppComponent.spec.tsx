@@ -1,10 +1,5 @@
 // @vitest-environment jsdom
-import {
-  type I18nTranslator,
-  identityTranslator,
-  preloadFormWidgets,
-  type WithWidget,
-} from '@golemui/core';
+import { identityTranslator, preloadFormWidgets, type WithWidget } from '@golemui/core';
 import { act, Component, type ComponentProps, type ReactNode, StrictMode } from 'react';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
@@ -15,6 +10,7 @@ import {
   pageBody,
   recordedRuntime,
   startsAndStops,
+  switchingTranslator,
   TestApp,
 } from './app.fixture';
 import type { AppErrorViewProps } from './AppErrorBoundary';
@@ -392,18 +388,9 @@ describe('the error of one widget', () => {
   };
 
   it('has the text of the language now, and an own view builds no widget again', async () => {
-    let lang = 'en';
-    let tell: ((lang: string) => void) | undefined;
-    const localization: I18nTranslator = {
-      get lang() {
-        return lang;
-      },
-      translate: (key) => (key === 'golemui.app.widgetError' && lang === 'es' ? 'Sin parte' : key),
-      subscribe(listener) {
-        tell = listener;
-        return () => undefined;
-      },
-    };
+    const { localization, change } = switchingTranslator({
+      es: { 'golemui.app.widgetError': 'Sin parte' },
+    });
     const runtime = recordedRuntime(brokenBody, { functions, localization });
     await show({ runtime });
     const input = nameInput();
@@ -411,10 +398,7 @@ describe('the error of one widget', () => {
       '<div class="gui-app-widget-error"><p>This part cannot be shown.</p></div>',
     );
 
-    await act(async () => {
-      lang = 'es';
-      tell?.(lang);
-    });
+    await act(async () => change('es'));
     expect(query('.gui-app-widget-error')?.textContent).toBe('Sin parte');
 
     await show({ runtime, widgetErrorView: (_error, { uid }) => <i>{uid} is missing</i> });

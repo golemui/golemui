@@ -13,16 +13,13 @@ import {
   isHidden,
   leaveTitleId,
   loadSurfaceWidgets,
+  numberOf,
   pageErrorContent,
+  type TextDirection,
   widgetErrorContent,
 } from '@golemui/apps/internals';
 import type { AppRuntimeView } from '@golemui/apps/runtime';
-import {
-  type FormInitConfig,
-  getDirectionFromLanguage,
-  type ValidatorFn,
-  type WithWidget,
-} from '@golemui/core';
+import type { FormInitConfig, ValidatorFn, WithWidget } from '@golemui/core';
 import type { WidgetSetDefinition } from '@golemui/core/internals';
 import {
   type ComponentPropsWithoutRef,
@@ -198,10 +195,8 @@ export function createAppComponent<Dependencies extends object = object>(
       runtime?.view.localization,
     );
 
-    function renderParts(runtime: GuiAppRuntime, { texts }: AppViewState) {
+    function renderParts(runtime: GuiAppRuntime, { texts, dir }: AppViewState) {
       const { view } = runtime;
-      // The dialogs and the messages stand outside the form, so they need their own text direction.
-      const dir = view.localization && getDirectionFromLanguage(view.localization.lang);
       const renderSurface = (surface: AppViewSurface) => (
         <AppSurface
           key={surface.key}
@@ -316,20 +311,6 @@ function useDialogOpening(
   return { opening: hasDialogs && isVisible ? showCount : undefined, isShown };
 }
 
-const numbers = new WeakMap<object, number>();
-let lastNumber = 0;
-
-/** React needs a text as a key, and two questions or two runtimes can have the same content. */
-function numberOf(object: object): number {
-  let number = numbers.get(object);
-  if (number === undefined) {
-    lastNumber += 1;
-    number = lastNumber;
-    numbers.set(object, number);
-  }
-  return number;
-}
-
 /**
  * Draws a page or dialog with its error view. Its key is the one of the surface, so its load is for one
  * page or dialog.
@@ -346,7 +327,7 @@ function AppSurface({
 }: {
   surface: AppViewSurface;
   texts: AppTexts;
-  dir: 'ltr' | 'rtl' | undefined;
+  dir: TextDirection | undefined;
   runtimeView: AppRuntimeView;
   config: FormInitConfig<ComponentType<WithWidget>>;
   validators: ValidatorFn<any>;

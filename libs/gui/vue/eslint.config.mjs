@@ -58,6 +58,8 @@ export default [
             '@golemui/vue',
             '@golemui/gui-components',
             '@golemui/gui-validators',
+            // `@golemui/gui-shared/runtime` needs it, and there it is an optional peer dependency.
+            '@golemui/apps',
           ],
         },
       ],

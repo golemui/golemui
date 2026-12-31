@@ -129,6 +129,7 @@ describe('the entry @golemui/apps/internals', () => {
         "isHidden",
         "leaveTitleId",
         "loadSurfaceWidgets",
+        "numberOf",
         "pageErrorContent",
         "widgetErrorContent",
       ]

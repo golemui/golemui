@@ -13,6 +13,7 @@ export type {
   AppViewState,
   AppViewSurface,
   GuiAppRuntime,
+  TextDirection,
 } from './lib/component/app-view-source.js';
 export { connectAppRoot } from './lib/component/connect-app-root.js';
 export type { AppRootParts } from './lib/component/connect-app-root.js';
@@ -21,4 +22,5 @@ export { pageErrorContent, widgetErrorContent } from './lib/component/error-cont
 export type { PageErrorContent, WidgetErrorContent } from './lib/component/error-content.js';
 export { loadSurfaceWidgets } from './lib/component/load-surface-widgets.js';
 export type { WidgetLoad } from './lib/component/load-surface-widgets.js';
+export { numberOf } from './lib/component/number-of.js';
 export { followVisibility, isHidden } from './lib/component/visibility.js';

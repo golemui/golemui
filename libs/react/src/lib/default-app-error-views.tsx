@@ -1,4 +1,4 @@
-import type { PageErrorContent, WidgetErrorContent } from '@golemui/apps/internals';
+import type { PageErrorContent, TextDirection, WidgetErrorContent } from '@golemui/apps/internals';
 
 /**
  * The error view of a page or dialog of a component with no `errorView`.
@@ -11,7 +11,7 @@ export function DefaultAppErrorView({
   dir,
 }: {
   content: PageErrorContent;
-  dir: 'ltr' | 'rtl' | undefined;
+  dir: TextDirection | undefined;
 }) {
   return (
     <div className="gui-app-error" role="alert" dir={dir}>

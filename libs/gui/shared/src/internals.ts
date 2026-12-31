@@ -130,6 +130,7 @@ export { golemForm } from './lib/golem-form.js';
 
 // The parts of a running app that draw with GolemUI Components.
 
+export { focusFirstButton } from './lib/app/focus-first-button.js';
 export { showAppMessage } from './lib/app/show-app-message.js';
 
 // ─── Utils ───

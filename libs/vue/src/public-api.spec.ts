@@ -11,6 +11,7 @@ describe('public exports', () => {
         "VueFormContext",
         "WidgetErrorBoundary",
         "WidgetRenderer",
+        "createAppComponent",
         "createFormComponent",
         "formContextInjectionKey",
         "provideFormContext",

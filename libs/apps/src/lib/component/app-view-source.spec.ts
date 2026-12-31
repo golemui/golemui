@@ -226,6 +226,29 @@ describe('the texts of createAppViewSource', () => {
   });
 });
 
+describe('the text direction of createAppViewSource', () => {
+  it('is the one of the language now, also when the language has no texts for the component', () => {
+    const localization = new SwitchingTranslator();
+    const runtime = handWrittenRuntime({ surfaces: [page()], localization });
+    const source = createAppViewSource(runtime);
+    source.subscribe(() => undefined);
+    const before = source.getState();
+    expect(before.dir).toBe('ltr');
+
+    localization.lang = 'ar';
+    runtime.change({});
+
+    expect(source.getState().dir).toBe('rtl');
+    expect(source.getState().texts === before.texts).toBe(true);
+  });
+
+  it('is undefined with no translator', () => {
+    const runtime = handWrittenRuntime({ surfaces: [page()] });
+
+    expect(createAppViewSource(runtime).getState().dir).toBeUndefined();
+  });
+});
+
 describe('the subscription of createAppViewSource', () => {
   it('calls the listener after a change, and the listener reads the new state', () => {
     const runtime = handWrittenRuntime({ surfaces: [page()] });

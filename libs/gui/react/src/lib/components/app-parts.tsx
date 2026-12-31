@@ -11,9 +11,13 @@ type AppParts = Pick<AppWidgetSet, 'dialog' | 'leaveDialog' | 'showMessage'>;
  *
  * @param close - Tells the component that the dialog is closed. It also runs when the code cannot
  * load, because the user never sees the dialog then, and the runtime would wait for its end.
+ * @param firstButton - The button that gets the first focus. With none, the browser chooses.
  * @returns The ref for the `<gui-dialog>`.
  */
-function useGuiDialog(close: () => void): RefObject<HTMLElement | null> {
+function useGuiDialog(
+  close: () => void,
+  firstButton?: RefObject<GuiButton | null>,
+): RefObject<HTMLElement | null> {
   const dialogRef = useRef<HTMLElement>(null);
   const latestClose = useRef(close);
   useEffect(() => {
@@ -25,10 +29,13 @@ function useGuiDialog(close: () => void): RefObject<HTMLElement | null> {
     dialogRef.current?.setAttribute('open', '');
   }, []);
   useEffect(() => {
-    import('./app-dialog-elements.js').catch((error: unknown) => {
-      console.error(error);
-      latestClose.current();
-    });
+    import('./app-dialog-elements.js').then(
+      ({ focusFirstButton }) => firstButton?.current && focusFirstButton(firstButton.current),
+      (error: unknown) => {
+        console.error(error);
+        latestClose.current();
+      },
+    );
     const dialog = dialogRef.current;
     // React 18 has no prop for an event of an element.
     const onToggle = (event: Event) => {
@@ -43,26 +50,9 @@ function useGuiDialog(close: () => void): RefObject<HTMLElement | null> {
     };
     dialog?.addEventListener('gui-toggle', onToggle);
     return () => dialog?.removeEventListener('gui-toggle', onToggle);
-  }, []);
+  }, [firstButton]);
   return dialogRef;
 }
-
-/**
- * Sets the focus to a `gui-button` after its first render. The dialog can open before it, and the
- * browser then finds no button for the first focus and gives it to the dialog.
- */
-const focusFirst = async (button: GuiButton) => {
-  await customElements.whenDefined('gui-button');
-  await button.updateComplete;
-  // During the wait, the dialog can close, or the user can choose the other button.
-  const dialog = button.closest('dialog');
-  // Not `:focus`: in Firefox, the dialog can be the active element before `:focus` matches it. In
-  // an older browser a dialog cannot have the focus, so no element of it has the focus.
-  const { activeElement } = button.getRootNode() as Document | ShadowRoot;
-  if (dialog?.open && (dialog === activeElement || !dialog.contains(activeElement))) {
-    button.querySelector('button')?.focus();
-  }
-};
 
 function AppDialog({ titleId, title, children, onClose }: AppDialogProps) {
   const dialogRef = useGuiDialog(onClose);
@@ -77,11 +67,8 @@ function AppDialog({ titleId, title, children, onClose }: AppDialogProps) {
 }
 
 function AppLeaveDialog({ titleId, texts, onAnswer }: AppLeaveDialogProps) {
-  const dialogRef = useGuiDialog(() => onAnswer('stay'));
-  const stayRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    void focusFirst(stayRef.current as GuiButton);
-  }, []);
+  const stayRef = useRef<GuiButton>(null);
+  const dialogRef = useGuiDialog(() => onAnswer('stay'), stayRef);
   const textId = `${titleId}-text`;
   return (
     <gui-dialog ref={dialogRef} alert>

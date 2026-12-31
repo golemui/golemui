@@ -17,7 +17,13 @@ import {
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { appRuntime, appWidgetLoaders, shownMessages, TestApp } from './app.fixture';
+import {
+  appRuntime,
+  appWidgetLoaders,
+  shownMessages,
+  switchingTranslator,
+  TestApp,
+} from './app.fixture';
 import { type ActionHookOutput, hookOutputs, lastHookOutput } from './ssr.fixture';
 
 /**
@@ -412,6 +418,16 @@ describe('the elements beside the page', () => {
     await show();
     expect(messagesElement()?.hasAttribute('dir')).toBe(false);
     expect(query('.gui-app-dialogs')).toBeNull();
+  });
+
+  it('follow a new language that has no texts for the component', async () => {
+    const translator = switchingTranslator();
+    await show({ localization: translator.localization });
+    expect(messagesElement()?.getAttribute('dir')).toBe('ltr');
+
+    await act(async () => translator.change('ar'));
+
+    expect(messagesElement()?.getAttribute('dir')).toBe('rtl');
   });
 });
 
