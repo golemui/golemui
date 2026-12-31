@@ -146,12 +146,23 @@ export type Surface = {
    */
   setProp(uid: string, prop: string, value: JsonValue, row?: FormEventRow): boolean;
   /**
+   * Says if the user changed a value or a row after `data()` gave this object.
+   *
+   * @param data - The object that `data()` gave.
+   * @returns `false` when only the app changed the form, for example with a step or a load. A widget
+   * that changes its own value counts as the user.
+   */
+  isTypedAfter(data: JsonObject): boolean;
+  /**
    * Shows the messages of each input.
    *
+   * @param options - With `opensPart`, the closed part with the first wrong input opens, such as a
+   * tab, when the user sees no wrong input. Nothing opens before the record of a draft is there. The
+   * default is `false`.
    * @returns `false` when the form must send nothing: it is not valid, it shows an error view, its
    * last computation was too large, or the source of its draft gave no data yet.
    */
-  validate(): boolean;
+  validate(options?: { readonly opensPart?: boolean }): boolean;
 };
 
 /** What the runtime itself reads from a page or dialog, beside what the parts read. */

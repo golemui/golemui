@@ -773,7 +773,8 @@ is not leaving it.
 ### 21. `defaultOpen` is read once, when the layout mounts
 
 `defaultOpen` chooses the first selected tab, or the open sections of an accordion. After that,
-only the user changes the selection. The one exception is a refused submit (rule 77).
+only the user changes the selection. The one exception is a refused submit, or a step `validate` of an
+app (rule 77).
 
 - Scenario: a customer form opens on the "Company" tab for companies. A state sets
   `defaultOpen`. The user opens the "Address" tab, then changes the customer type above the tabs.
@@ -857,8 +858,16 @@ the submit with an error (rule 49).
   that opens. The drawer moves the focus to its first control, as after a click on its button.
 - It does not matter who starts the submit: a button, the Enter key, or `requestSubmit()` in the code
   of the page.
+- A step `validate` of an app opens the part in the same way after a click, for example on a button in
+  a dialog. A second click on this button opens it again. The step opens nothing after another event,
+  such as `change`, or when the user typed during an earlier step, because the user can work in
+  another part then. A text that the input did not send to the form yet, such as an incomplete date or
+  a tag, does not count as typed. The step also opens nothing while the record of a page with a
+  `draft` loads.
 - A message that the app adds later opens nothing, because the user can work in another part then. The
   next refused submit opens its part.
+- A step `formErrors` of an app adds such a message. The next submit of an app removes it before the
+  validation, so its part stays closed. Add a step `toast` that says what is wrong.
 - A layout of a custom widget that hides its children is not part of this rule. The form does not know
   that they are hidden.
 
@@ -900,8 +909,8 @@ the submit with an error (rule 49).
 
 - Why: the message in a closed part is not on the screen, so the user sees no reason why nothing
   happens. Rule 23 is different: there the user did not ask the form for anything.
-- Status: follows. In a running app this holds for the submit of a page. A step `validate`, such as
-  the one of a button in a dialog, opens no part yet.
+- Status: follows. In a running app, a step `validate` opens no part while the code of its layout
+  still loads.
 
 ## Form component
 
@@ -2492,6 +2501,53 @@ component writes "The page has changed." into an element with `role="status"`, w
 - Scenario: the user asks an agent for a new input, and goes on typing.
 - Example: the agent sends three batches in one second -> the text is there one time, one second after
   the third one. After seven more seconds the element is empty again.
+- Status: follows.
+
+### 79. A request of another record keeps the typed text
+
+A page with a `draft` loads its record again after a request whose `invalidates` names the request
+of this record. Such a request is a save, and then the sent values are no unsaved changes any more.
+It is no save when it has another `id` than the page.
+
+- After a request of another record, each typed value stays as an unsaved change. So a step `navigate`
+  directly after it asks, and `leave: "keep"` keeps the text for the next visit.
+- When the request has only one arg, such as `{ "order": { "id": "2" } }`, the `id` can be in this
+  object. `7` and `"7"` are equal.
+- In each doubt the request is a save, also when it changed another record:
+  - The request or the loaded record has no `id`, for example because `pick` leaves it out. An id in
+    an inner object or under another name, such as `orderId`, is not enough. A new order whose `id` is
+    `null`, `0` or a text of zeros has no `id` yet.
+  - Another id in the request is the `id` of the page, in an arg whose name ends with `Id`, `ID` or
+    `_id`, or in an object with no other key, such as `"order": { "id": "1" }`. An `id` that has more
+    than digits counts in each arg, such as `"order": "r_1"`. A list of ids does not count. For
+    example, `{ "id": "line_9", "orderId": "1" }` adds a line to the order 1.
+  - An id in the request is in the `args` of the source, such as `"id": "me"` or `"userId": "me"`, and
+    no id in these `args` is the one of the page.
+  - The request has all `args` of the source with the same values, such as `"slug": "my-post"`.
+  - The user or a step changed the `id` of the page.
+  - The other record is a part of this one, such as `"customer": { "id": "c_1", "name": "Ada" }` in
+    the order, and the request sends a value of this part and not only its `id`, or an earlier step
+    `formData` wrote one. It is the same for a row of a repeater, also with a value of another row. A
+    request that sends the complete list `$event.data.lines` with more than one row to another order
+    is no save.
+
+- Scenario: the user opens the order 1 and types a note. They do not save. Then they click on "Copy
+  the note to the order 2".
+- Example: the source of the order has the `args` `{ "id": "{{ $route.params.id }}" }`,
+  `orders.update` has `invalidates: ['orders.get']`, and the button starts this step:
+
+  ```json
+  {
+    "effect": "request",
+    "request": "requests.orders.update",
+    "args": { "id": "2", "order": { "notes": "{{ $event.data.notes }}" } }
+  }
+  ```
+
+  -> the order 2 has the note. The input of the order 1 still shows the typed note, and the app asks
+  when the user leaves the page.
+
+- Why: typed text that disappears without a question is lost work.
 - Status: follows.
 
 ## Values and events of the inputs

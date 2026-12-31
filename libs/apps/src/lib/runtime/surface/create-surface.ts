@@ -226,8 +226,13 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
   });
   let times: EnteredTimes = new Map();
   const followedRows = createRowFollower(shape);
+  /** The number of changes that the user made, and not the code of the app. */
+  let userChanges = 0;
   /** The moment in which `data()` gave these values, and the form of this moment. */
-  const momentsOfData = new WeakMap<JsonObject, { moment: number; version: FormVersion }>();
+  const momentsOfData = new WeakMap<
+    JsonObject,
+    { moment: number; version: FormVersion; userChanges: number }
+  >();
   /** The values that the unsaved changes are compared with. */
   let startData: FormData = {};
   /** The record that the form got or saved, as the server has it, also the values with no input. */
@@ -306,6 +311,7 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     if (isChanging) {
       hasChanged = true;
     } else {
+      userChanges += change === undefined ? 0 : 1;
       setup.onChange();
     }
   };
@@ -922,7 +928,7 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
 
   function data(): JsonObject {
     const leaving = leavingData(getState(), context.getData(), shape, times);
-    momentsOfData.set(leaving, { moment: followedRows.moment(), version });
+    momentsOfData.set(leaving, { moment: followedRows.moment(), version, userChanges });
     return leaving;
   }
 
@@ -1367,15 +1373,23 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     }),
     typedPaths: () => [...Object.keys(keptText ?? {}), ...typedNow().map(({ path }) => path)],
     hasUnsavedChanges,
+    isTypedAfter: (earlier) =>
+      userChanges > (momentsOfData.get(earlier)?.userChanges ?? userChanges),
     markSaved: (sent) => asOneChange(() => markSaved(sent)),
     sentData,
     widgetErrors,
     setData: (newValues) => asOneChange(() => setData(newValues)),
     setErrors,
     setProp,
-    validate() {
-      // The component validated the form already for its own submit.
-      if (getState() !== validatedState) {
+    validate({ opensPart = false } = {}) {
+      const isValidated = getState() === validatedState;
+      // The user can have closed the part with the wrong input since the last validation. Before the
+      // record is there, each required input is empty.
+      if (opensPart && isFilled && !(isValidated && getState().isFormValid)) {
+        // This validates the form and opens the part. Nobody listens to the submit event of it.
+        context.emitSubmitEvent();
+      } else if (!isValidated) {
+        // The component validated the form already for its own submit.
         dispatch({ type: 'VALIDATE_ALL' });
       }
       return canSubmit();
@@ -1410,6 +1424,8 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     setHostError: (error) => asOneChange(() => setHostError(error)),
     close() {
       isClosed = true;
+      // Else a later visit of the page would open the parts that this one waits for.
+      context.isFormGone = true;
       endLoadWait?.();
     },
   };

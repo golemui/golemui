@@ -15,6 +15,16 @@ export function isUserGesture({ caller, by }: Cause): boolean {
 }
 
 /**
+ * Says if a click or a submit caused the work, also one of an agent.
+ *
+ * @param cause - Who caused it.
+ * @returns `false` for example for a `change`, because the user types then.
+ */
+export function isClickOrSubmit({ by }: Cause): boolean {
+  return GESTURES.includes(by);
+}
+
+/**
  * Says why a step cannot start a request.
  *
  * @param request - The request with each default.

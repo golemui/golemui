@@ -1,4 +1,5 @@
 import { isPlainObject } from '../../../decode/describe-value.js';
+import { isClickOrSubmit } from '../../requests/request-permission.js';
 import { jsonOf, redactedTextFailed, stepFailed } from '../step-failure.js';
 import { DONE, type Effect, PAGE_GONE, ROW_GONE } from './step-work.js';
 
@@ -30,12 +31,14 @@ function messagesOf(issues: unknown): Messages {
 }
 
 /** Shows the messages of each input. The run ends when the form is not valid. */
-export const validate: Effect<'validate'> = (_step, { place }) => {
+export const validate: Effect<'validate'> = (_step, { place, start }) => {
   const form = place.form();
   if (form === undefined) {
     return { skipped: PAGE_GONE, endsRun: true };
   }
-  return { endsRun: !form.validate() };
+  // While the user types in one tab, another one must not open.
+  const opensPart = isClickOrSubmit(start.cause) && !form.isTypedAfter(start.data);
+  return { endsRun: !form.validate({ opensPart }) };
 };
 
 /**
