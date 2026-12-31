@@ -8,7 +8,7 @@ export const guiValidatorTexts = {
   number:
     'For a number. Rules: `required` (without it, an empty input is valid), `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `const`, `enum`. `messages` has a text for each rule and for `invalid`.',
   integer:
-    'For a whole number. Rules: `required` (without it, an empty input is valid), `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `const`, `enum`. `messages` has a text for each rule and for `invalid`, but not for a number such as 1.5. For an own text there, write `{"type":"number","multipleOf":1}` with a text for `multipleOf`.',
+    'For a whole number. Rules: `required` (without it, an empty input is valid), `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `const`, `enum`. `messages` has a text for each rule and for `invalid`. A number with decimals does not pass, and shows the text of `invalid`.',
   boolean:
     'For yes or no. Rules: `required`, `const`. The value `false` passes `required`. For a box that the user must check, write `{"type":"boolean","required":true,"const":true}`. `messages` has a text for `required` (a box before the first click), `const` (a box that is not checked) and `invalid`.',
   array:
