@@ -62,6 +62,7 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
   runs('dialog-opener-gone', 'dialogs'),
   runs('dialog-replaced', 'dialogs'),
   runs('dialog-redrawn', 'dialogs'),
+  runs('dialog-closed-part', 'dialogs'),
   runs('page-without-heading', 'routes'),
   runs('document-title', 'routes'),
   runs('two-runtimes', 'several-runtimes'),

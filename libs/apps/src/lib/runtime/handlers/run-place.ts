@@ -2,6 +2,9 @@ import type { JsonObject, JsonValue } from '../../format/json-value.js';
 import type { AppState, OpenSurface, RuntimeCore } from '../runtime-core.js';
 import type { Surface, WrittenValues } from '../surface/surface.js';
 
+/** The values that a page reads. */
+type PageValues = Pick<AppState, 'route' | 'sources' | 'app'>;
+
 /**
  * The page or dialog of a run, which can be gone while the run goes on. A page whose form shows
  * another record is gone too, because the values of the run belong to the record of the event.
@@ -16,9 +19,10 @@ export type RunPlace = {
   hasOtherRecord(): boolean;
   /**
    * The values of `$route` and `$sources`. After the page is gone, they are the ones that the run
-   * saw last on it. The page below a dialog is still there after the dialog closed.
+   * saw last on it. The page below a dialog is still there after the dialog closed. `app` belongs to
+   * these values, and `$app` of a step is always the one of now.
    */
-  pageValues(): Pick<AppState, 'route' | 'sources'>;
+  pageValues(): PageValues;
   /** The value of `$dialog`. It is `undefined` for a run of a page. */
   readonly dialog: JsonObject | undefined;
   /**
@@ -66,8 +70,8 @@ export function createRunPlace(core: RuntimeCore, surface: Surface): RunPlace {
   /** Names the page on the screen with its record. */
   const pageNow = () => recordOf(core.getState().page.key);
 
-  const { route, sources, dialog } = core.getState();
-  let values: Pick<AppState, 'route' | 'sources'> = { route, sources };
+  const { route, sources, app, dialog } = core.getState();
+  let values: PageValues = { route, sources, app };
   const recordOfEvent = surface.recordKey();
   let record = recordOfEvent;
   /** The page of the event, or the page below its dialog. */
@@ -84,10 +88,11 @@ export function createRunPlace(core: RuntimeCore, surface: Surface): RunPlace {
     pageValues() {
       const state = core.getState();
       if (form() !== undefined) {
-        values = { route: state.route, sources: state.sources };
+        values = { route: state.route, sources: state.sources, app: state.app };
       } else if (pageNow() === pageOfEvent) {
         // The sources that only the dialog used have no record any more.
-        values = { route: state.route, sources: { ...values.sources, ...state.sources } };
+        const ownSources = { ...values.sources, ...state.sources };
+        values = { route: state.route, sources: ownSources, app: state.app };
       }
       return values;
     },

@@ -32,7 +32,7 @@ describe('The ids of the shared checks', () => {
   it('has each id one time in the list', () => {
     const ids = SHARED_CHECKS.map(({ id }) => id);
 
-    expect(ids).toHaveLength(56);
+    expect(ids).toHaveLength(57);
     expect([...new Set(ids)]).toEqual(ids);
   });
 

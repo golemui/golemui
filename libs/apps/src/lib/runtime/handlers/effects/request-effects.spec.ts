@@ -8,6 +8,7 @@ import {
   appOf,
   failure,
   hostRequests,
+  openPage,
   promisesDone,
   routesWith,
   runHandlers,
@@ -262,6 +263,94 @@ describe('the step `request` on a page with a draft', () => {
     });
     expect(saved).toEqual([{ note: 'sent', by: 'Ada' }]);
   });
+
+  it('saves the value that a step `formData` wrote into a row, after the user removed another row', async () => {
+    let answer!: () => void;
+    const saved: Json[] = [];
+    const steps = [
+      { effect: 'request', request: 'requests.wait' },
+      { effect: 'formData', path: 'lines.0.price', value: '9' },
+      { effect: 'request', request: 'requests.save', args: { id: 2, price: '9' } },
+    ];
+    const { page, runtime, core } = runHandlers(
+      stepsApp(steps, {
+        body: [repeater('lines', [input('lines.items.price')])],
+        sources: { order: { request: 'requests.get', args: { id: 'r_1' } } },
+        page: { draft: { from: 'sources.order', leave: 'discard' } },
+      }),
+      {
+        requests: {
+          get: { readOnly: true },
+          wait: { run: () => new Promise<void>((resolve) => (answer = resolve)) },
+          save: { run: () => undefined },
+        },
+        parts: routesWith(() => ({
+          requestSucceeded(_surface, requestId, data) {
+            if (requestId === 'save') {
+              saved.push(data);
+            }
+          },
+        })),
+      },
+    );
+    const data = { id: 'r_1', ...ORDER };
+    core.update((state) => ({ ...state, sources: { order: { status: 'ready', data } } }));
+    page.send('go', 'click');
+    page.removeRow('lines', 0);
+
+    answer();
+    await runtime.idle();
+
+    expect(saved).toEqual([{ lines: [{ price: '9' }] }]);
+  });
+});
+
+it('compares a request with the record that the user left during the run', async () => {
+  let answer!: () => void;
+  const saved: Json[] = [];
+  const steps = [
+    { effect: 'request', request: 'requests.wait' },
+    {
+      effect: 'request',
+      request: 'requests.save',
+      args: { id: 2, note: '{{ $event.data.note }}' },
+    },
+  ];
+  const { page, runtime, core } = runHandlers(
+    stepsApp(steps, {
+      body: [input('note')],
+      app: { orderId: 1 },
+      sources: { order: { request: 'requests.get', args: { id: '{{ $app.orderId }}' } } },
+      page: { draft: { from: 'sources.order', leave: 'keep' } },
+      pages: { other: { path: '/other', body: [] } },
+    }),
+    {
+      requests: {
+        get: { readOnly: true },
+        wait: { run: () => new Promise<void>((resolve) => (answer = resolve)) },
+        save: { run: () => undefined },
+      },
+      parts: routesWith(() => ({
+        requestSucceeded(_surface, requestId, data) {
+          if (requestId === 'save') {
+            saved.push(data);
+          }
+        },
+      })),
+    },
+  );
+  const order = { status: 'ready' as const, data: { id: 1 } };
+  core.update((state) => ({ ...state, app: { orderId: 1 }, sources: { order } }));
+  page.type('note', 'typed');
+  page.send('go', 'click');
+
+  // The user opens the order 2 on another page.
+  core.update((state) => ({ ...state, app: { orderId: 2 } }));
+  openPage(core, 'other');
+  answer();
+  await runtime.idle();
+
+  expect(saved).toEqual([{}]);
 });
 
 describe('the step `reload`', () => {

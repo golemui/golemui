@@ -636,11 +636,11 @@ An event of a widget starts the handler that its key `on` names. A page with `on
 
 - `$event` is the event of the start, and the run keeps the steps that the handler has at its start. `$app`, `$handlers`, `$sources` and `$route` are new at each step.
 - A step with `when` runs only for exactly `true`.
-- A step `validate` with a form that is not valid ends the run, and so does a step `navigate` when the user stays on the page. Both are no failure.
+- A step `validate` with a form that is not valid ends the run, and so does a step `navigate` when the user stays on the page. Both are no failure. When the wrong inputs are only in closed parts, such as a tab, `validate` opens the part with the first one after a click or a submit. It opens nothing after another event, such as `change`, or when the user typed during an earlier step.
 - An object that a step writes or sends leaves out each key with no value, at each depth. For example, `openDialog` with the data `{ "phone": "{{ $event.detail.row.phone }}" }` opens the dialog also for a row with no `phone`. A step `set`, `formData` or `formProp` with no value at all fails. So does a step with an item with no value in a list, with a function, with a date object or with a file.
 - A step `set` adds at most one item to a list: `app.rows.2` works for a list with two or more items. When `app.rows` is `null`, `app.rows.0` makes a list, as a step `formData` does.
 - A step `emit` gives the host the data of the form at that moment, with the row and the widget at their place in it. When the page or the row is gone, all of it is from the event.
-- On a page with a `draft`, a request that succeeds makes only the values that its `args` read from `$event.data` the saved ones. With `{ "name": "{{ $event.data.name }}" }`, a changed input `notes` stays an unsaved change, and a reload of the record keeps its text. `{{ $event.data }}` reads all values. A value that only the condition of a `filter` or a `find` reads does not count, because the request does not send it. A value that a step `formData` of the same run wrote before the request counts as saved too.
+- On a page with a `draft`, a request that succeeds makes only the values that its `args` read from `$event.data` the saved ones. With `{ "name": "{{ $event.data.name }}" }`, a changed input `notes` stays an unsaved change, and a reload of the record keeps its text. `{{ $event.data }}` reads all values. A value that only the condition of a `filter` or a `find` reads does not count, because the request does not send it. A value that a step `formData` of the same run wrote before the request counts as saved too. A request of another record saves none of the values, see "Unsaved changes" below.
 - A step `formProp` of a run that a repeater row started changes a widget of the same repeater only in this row. The run follows the row while the user types and adds or removes other rows. After new data for the complete list, such as a load of its source, the run finds the row by its key `id`. It finds a row with no `id` only when the row at the same index has the same values. When the row is gone, or when nothing says which row it is, the step changes nothing and the host gets the warning `STEP_SKIPPED`. So give each row an `id` of its own.
 - A step `formErrors` shows a message only in the row that the request sent. When the user removed a row of the list in that time, only a row with an `id` can show it. Each other message goes to `onIssue`, and so does a message for an input that the user changed after the event. An input that a step `formData` of the same run changed still shows its message.
 - A step `openDialog` with an `id` gives `null` for each dialog that ends with no result, also when the dialog did not open, for example because the user left the page. So a step after a question can have `"when": "$results.ok !== null"`. When the `when` of the step `openDialog` itself is false, nobody is asked, and `$results.ok` is `undefined`.
@@ -713,7 +713,7 @@ A step `openDialog` opens a dialog of the document beside the page. The page kee
 ```
 
 - **The result.** A step `openDialog` with an `id` waits until the dialog closes. Then `$results.<id>` is the `result` of the step `closeDialog`. It is `null` when the step has no `result`, when the user closes the dialog, and when another page or another dialog opens. It is also `null` when the dialog cannot open because the user left the page or the app is stopped, and it is `undefined` when the step does not run because of its own `when`. So check the result with `when` before a later step uses it. With no `id`, the next step runs while the dialog is open.
-- **The rules of the inputs.** A step `closeDialog` does not check the inputs of the dialog. So the example has a step `validate` before it. When an input is not valid, the dialog stays open and shows the message.
+- **The rules of the inputs.** A step `closeDialog` does not check the inputs of the dialog. So the example has a step `validate` before it. When an input is not valid, the dialog stays open and shows the message, also in a closed tab.
 - **A request after the answer.** The run that waits keeps the event that started it, and the click in the dialog does not change it. After a `change`, a request with `userGesture: true` is refused, and after a `blur` each request with no `readOnly: true`. Put such a request into the handler of the button in the dialog.
 - **`context` and `data`.** The title, the widgets and the handlers of the dialog read `context` as `$dialog`. It does not change while the dialog is open. `data` has the first values of the inputs, and the user can change them. Both are copies, so a source that loads again changes nothing in them.
 - **One dialog at a time.** A step `openDialog` closes the open dialog before the new one opens, also when the step belongs to the open dialog.
@@ -788,6 +788,27 @@ requests: {
 ```
 
 A text that the user typed after the click on the button of the save is still an unsaved change.
+
+A request is no save when it has another `id` than the page. When a request has only one arg, such as `{ order: { id, notes } }`, the `id` can be in this object. For example, `orders.update` has `invalidates: ['orders.get']`, and a button on the order 1 sends the typed notes to the order 2:
+
+```json
+{
+  "effect": "request",
+  "request": "requests.orders.update",
+  "args": { "id": "2", "order": { "notes": "{{ $event.data.notes }}" } }
+}
+```
+
+The typed notes stay in the input as an unsaved change, so a step `navigate` after this step asks. In each other case a request with such an `invalidates` is the save. The sent text is no unsaved change any more, and the next load of the record replaces it:
+
+- The request or the loaded record has no `id`, for example because `pick` leaves it out. An id in an inner object or under another name, such as `orderId` or `code`, is not enough. A new order whose `id` is `null`, `0` or a text of zeros has no `id` yet.
+- Another id in the request is the `id` of the page, in an arg whose name ends with `Id`, `ID` or `_id`, or in an object with no other key, such as `order: { id: '1' }`. An `id` that has more than digits counts in each arg, such as `order: 'r_1'`. A list of ids does not count. For example, `{ id: 'line_9', orderId: '1' }` adds a line to the order 1.
+- An id in the request is in the `args` of the source, such as `id: 'me'` or `userId: 'me'`, and no id in these `args` is the one of the page.
+- The request has all `args` of the source with the same values, such as `slug: 'my-post'`.
+- The user or a step changed the `id` of the page.
+- The other record is a part of the page, and the request sends a value of this part, or an earlier step `formData` wrote one. For example, the data of the order has `customer: { id: 'c_1', name: 'Ada' }`, and a request with the `id` `c_1` sends the name of the customer. It is the same for a row of a repeater, also with a value of another row. A request that sends the complete list `$event.data.lines` with more than one row to another order is no save.
+
+When the data of the order has only `customerName`, nothing says that this name belongs to the customer `c_1`. It is the same when the data has the id of the customer under another name, such as `customerId`. So after a request that saves the customer, the typed name stays an unsaved change until the order loads with the same name.
 
 ### Changes of an agent
 
