@@ -1,6 +1,8 @@
 import { nxComponentTestingPreset } from '@nx/angular/plugins/component-testing';
 import { defineConfig } from 'cypress';
+import type { Server } from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { keepIdleConnections } from '../../../tools/vite/keep-idle-connections';
 
 const configFilename = fileURLToPath(import.meta.url);
 const preset = nxComponentTestingPreset(configFilename);
@@ -12,7 +14,12 @@ export default defineConfig({
       ...preset.devServer,
       // The library sources import `./name.js`, and the file is `name.ts`. The preset does not
       // read the webpack file of the playground.
-      webpackConfig: { resolve: { extensionAlias: { '.js': ['.ts', '.js'] } } },
+      webpackConfig: {
+        resolve: { extensionAlias: { '.js': ['.ts', '.js'] } },
+        devServer: {
+          onListening: ({ server }: { server: Server }) => keepIdleConnections(server),
+        },
+      },
     },
     specPattern: ['cypress/test/**/*.cy.ts'],
     justInTimeCompile: false,
