@@ -73,7 +73,11 @@ export type SetStep = StepBase & {
   value: TemplateValue;
 };
 
-/** Validates the form of the page or dialog. The handler stops when the form is not valid. */
+/**
+ * Validates the form of the page or dialog. The handler stops when the form is not valid. After a
+ * click or a submit, it opens the closed tab with the first wrong input when the user sees no wrong
+ * input.
+ */
 export type ValidateStep = StepBase & {
   effect: 'validate';
 };

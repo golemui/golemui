@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { CheckedRequest } from '../checked-runtime-options.js';
 import type { Cause } from '../runtime-core.js';
-import { isUserGesture, refusalOfLoad, refusalOfStep } from './request-permission.js';
+import {
+  isClickOrSubmit,
+  isUserGesture,
+  refusalOfLoad,
+  refusalOfStep,
+} from './request-permission.js';
 
 const EVENTS: Cause['by'][] = ['click', 'submit', 'change', 'filter', 'blur', 'source'];
 
@@ -94,6 +99,14 @@ describe('refusalOfLoad', () => {
     const cause: Cause = { caller: 'agent', by: 'click' };
 
     expect(refusalOfLoad(request({ readOnly: true }), cause)).toBeDefined();
+  });
+});
+
+describe('isClickOrSubmit', () => {
+  it('is true for a click and a submit, also of an agent', () => {
+    for (const caller of ['user', 'agent'] as const) {
+      expect(EVENTS.filter((by) => isClickOrSubmit({ caller, by }))).toEqual(['click', 'submit']);
+    }
   });
 });
 

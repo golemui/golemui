@@ -45,10 +45,11 @@ export type Routes = {
   /**
    * A run of a page made a request, and the request succeeded. It is a save when it makes the
    * source of the `draft` of the page out of date. The data has a key only for each
-   * value that the request sent. A value with no key stays an unsaved change, and the page keeps
+   * value that the request saved. A value with no key stays an unsaved change, and the page keeps
    * its text for a later visit. Give the same object to `Surface.markSaved`.
    *
-   * @param data - The data of the page that the run read.
+   * @param data - The data of the page that the run read. It has no key after a request of another
+   * record.
    */
   requestSucceeded(surface: Surface, requestId: string, data: JsonObject): void;
   /** Lists the typed text that the app keeps of the pages that the user left. */
