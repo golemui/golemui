@@ -25,14 +25,10 @@ const views = [
 ];
 
 describe('the direction of the default error view of a page', () => {
-  it.each([
-    { lang: 'ar', dir: 'rtl' },
-    { lang: 'es', dir: 'ltr' },
-    { lang: undefined, dir: null },
-  ])('is $dir for the language $lang', ({ lang, dir }) => {
-    const root = rootOf(defaultErrorView({ text: 'Offline', page: 'inert' }, lang));
+  it.each(['rtl', 'ltr', undefined] as const)('is %s', (dir) => {
+    const root = rootOf(defaultErrorView({ text: 'Offline', page: 'inert' }, dir));
 
-    expect(root.getAttribute('dir')).toBe(dir);
+    expect(root.getAttribute('dir')).toBe(dir ?? null);
   });
 });
 

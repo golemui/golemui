@@ -19,7 +19,7 @@ import {
   widgetErrorContent,
 } from '@golemui/apps/internals';
 import type { AppHealth, AppRuntimeView, AppSurfaceView } from '@golemui/apps/runtime';
-import { type FormEvent, getDirectionFromLanguage, type WithWidget } from '@golemui/core';
+import type { FormEvent, WithWidget } from '@golemui/core';
 import type { WidgetSetDefinition, WidgetSetFormBundle } from '@golemui/core/internals';
 import { html, LitElement, nothing, type PropertyValues } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
@@ -356,22 +356,20 @@ export function createAppComponent<Dependencies extends object = object>(
         return nothing;
       }
       const { view } = runtime;
-      const direction = directionOf(view);
       const page = state.surfaces.find((surface) => surface.view.kind === 'page');
       const pagePart = page && keyed(page.key, this.renderSurface(page, state.texts, view));
       const messagesPart = keyed(
         runtime,
-        html`<div class="gui-app-messages" dir=${direction}></div>`,
+        html`<div class="gui-app-messages" dir=${state.dir ?? nothing}></div>`,
       );
       // One template around all parts. Without it, a new key of the page also removes the elements
       // after the page that Lit does not know, such as the one for the announcement.
-      return html`${pagePart}${this.renderDialogs(state, view, direction)}${messagesPart}`;
+      return html`${pagePart}${this.renderDialogs(state, view)}${messagesPart}`;
     }
 
     private renderDialogs(
-      { surfaces, leaveQuestion, texts }: AppViewState,
+      { surfaces, leaveQuestion, texts, dir }: AppViewState,
       runtime: AppRuntimeView,
-      direction: ReturnType<typeof directionOf>,
     ) {
       const page = surfaces.find(({ view }) => view.kind === 'page');
       const dialog = surfaces.find(({ view }) => view.kind === 'dialog');
@@ -387,7 +385,7 @@ export function createAppComponent<Dependencies extends object = object>(
       // again after the element comes back.
       return keyed(
         this.connectionCount,
-        html`<div class="gui-app-dialogs" dir=${direction}>${dialogPart}${questionPart}</div>`,
+        html`<div class="gui-app-dialogs" dir=${dir ?? nothing}>${dialogPart}${questionPart}</div>`,
       );
     }
 
@@ -465,7 +463,7 @@ export function createAppComponent<Dependencies extends object = object>(
           console.error(error);
         }
       }
-      return defaultErrorView(content, this.runtime?.view.localization?.lang);
+      return defaultErrorView(content, this.state?.dir);
     }
 
     // The runtime gets the event and the submit. It reads the health and the errors of the widgets
@@ -492,11 +490,6 @@ export function createAppComponent<Dependencies extends object = object>(
   // version of Lit warns about each such update.
   WidgetSetApp.disableWarning?.('change-in-update');
   return WidgetSetApp;
-}
-
-/** The dialogs and the messages stand outside the form, so they need their own text direction. */
-function directionOf({ localization }: AppRuntimeView) {
-  return localization === undefined ? nothing : getDirectionFromLanguage(localization.lang);
 }
 
 /**

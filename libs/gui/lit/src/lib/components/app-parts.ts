@@ -30,23 +30,14 @@ const onClosed = (close: () => void) => (event: CustomEvent<{ open: boolean }>) 
   }
 };
 
-/**
- * Sets the focus to a `gui-button` after its first render. The dialog can open before it, and the
- * browser then finds no button for the first focus and gives it to the dialog.
- */
-const focusFirst = async (button?: Element) => {
-  if (!button) {
-    return;
-  }
-  await customElements.whenDefined('gui-button');
-  await (button as GuiButton).updateComplete;
-  // During the wait, the dialog can close, or the user can choose the other button.
-  const dialog = button.closest('dialog');
-  // Not `:focus`: in Firefox, the dialog can be the active element before `:focus` matches it. In
-  // an older browser a dialog cannot have the focus, so no element of it has the focus.
-  const { activeElement } = button.getRootNode() as Document | ShadowRoot;
-  if (dialog?.open && (dialog === activeElement || !dialog.contains(activeElement))) {
-    button.querySelector('button')?.focus();
+/** One function for all renders, because `ref` calls a new function again after each render. */
+const focusFirst = (button?: Element) => {
+  if (button) {
+    import('./app-dialog-elements.js').then(
+      ({ focusFirstButton }) => focusFirstButton(button as GuiButton),
+      // `loadDialogElements` closes the dialog after this error.
+      () => undefined,
+    );
   }
 };
 

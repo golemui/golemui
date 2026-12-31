@@ -1,5 +1,4 @@
-import type { PageErrorContent, WidgetErrorContent } from '@golemui/apps/internals';
-import { getDirectionFromLanguage } from '@golemui/core';
+import type { PageErrorContent, TextDirection, WidgetErrorContent } from '@golemui/apps/internals';
 import { html, nothing } from 'lit';
 
 const detailOf = (detail: string | undefined) =>
@@ -10,15 +9,11 @@ const detailOf = (detail: string | undefined) =>
  * form, so it needs its own text direction.
  *
  * @param content - What the view shows.
- * @param lang - The language of the runtime. With none, the box has the direction of the web page.
+ * @param dir - The text direction of the runtime. With none, the box has the one of the web page.
  * @returns The template of the box.
  */
-export const defaultErrorView = ({ text, detail }: PageErrorContent, lang?: string) =>
-  html`<div
-    class="gui-app-error"
-    role="alert"
-    dir=${lang === undefined ? nothing : getDirectionFromLanguage(lang)}
-  >
+export const defaultErrorView = ({ text, detail }: PageErrorContent, dir?: TextDirection) =>
+  html`<div class="gui-app-error" role="alert" dir=${dir ?? nothing}>
     <p>${text}</p>
     ${detailOf(detail)}
   </div>`;

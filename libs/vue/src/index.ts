@@ -12,6 +12,19 @@ export type {
   WidgetSetFormHandle,
   WidgetSetFormProps,
 } from './lib/createFormComponent.js';
+export { createAppComponent } from './lib/createAppComponent.js';
+export type {
+  AppDialogEmits,
+  AppDialogProps,
+  AppErrorView,
+  AppErrorViewProps,
+  AppLeaveDialogEmits,
+  AppLeaveDialogProps,
+  AppWidgetSet,
+  WidgetErrorView,
+  WidgetSetAppComponent,
+  WidgetSetAppProps,
+} from './lib/AppComponent.types.js';
 export { default as DefaultFormHealthBoundary } from './lib/DefaultFormHealthBoundary.vue';
 export { default as WidgetRenderer } from './lib/WidgetRenderer.vue';
 export { default as WidgetErrorBoundary } from './lib/WidgetErrorBoundary.vue';

@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "lib": ["es2022", "dom", "dom.iterable"],
     "allowJs": false,
     "esModuleInterop": false,
     "allowSyntheticDefaultImports": true,

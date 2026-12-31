@@ -9,6 +9,7 @@ import {
   type PageRuntime,
   type PageRuntimeOptions,
 } from '@golemui/apps/runtime';
+import type { I18nTranslator } from '@golemui/core';
 import { createAppComponent } from './createAppComponent.js';
 import { noopValidators, stubWidgetLoaders } from './ssr.fixture.js';
 
@@ -53,6 +54,36 @@ const catalog: AppCatalog = {
   text: { kind: 'display', events: [] },
   'acme-widget': { kind: 'display', events: [] },
 };
+
+/**
+ * Makes a translator with a language that a spec changes.
+ *
+ * @param texts - The texts by language and key. A key with no text gives the default text.
+ * @returns The translator, and the function that changes its language.
+ */
+export function switchingTranslator(texts: { [lang: string]: { [key: string]: string } } = {}): {
+  localization: I18nTranslator;
+  change(lang: string): void;
+} {
+  let lang = 'en';
+  const listeners = new Set<(lang: string) => void>();
+  return {
+    localization: {
+      get lang() {
+        return lang;
+      },
+      translate: (key, _params, defaultValue) => texts[lang]?.[key] ?? defaultValue ?? key,
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    },
+    change(next) {
+      lang = next;
+      listeners.forEach((listener) => listener(lang));
+    },
+  };
+}
 
 /** A page with an input for a name, a text that reads it, and a submit button. */
 export const pageBody = [
