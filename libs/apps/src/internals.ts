@@ -21,3 +21,4 @@ export { pageErrorContent, widgetErrorContent } from './lib/component/error-cont
 export type { PageErrorContent, WidgetErrorContent } from './lib/component/error-content.js';
 export { loadSurfaceWidgets } from './lib/component/load-surface-widgets.js';
 export type { WidgetLoad } from './lib/component/load-surface-widgets.js';
+export { followVisibility, isHidden } from './lib/component/visibility.js';

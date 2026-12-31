@@ -8,6 +8,68 @@
 npm install @golemui/react
 ```
 
+npm and pnpm also install the peer dependencies of this package. Yarn does not, so name them:
+
+```bash
+yarn add @golemui/react @golemui/apps @golemui/core rxjs
+```
+
+## A component that shows a running page
+
+`createAppComponent` makes a component that shows a running app or a running page body with the widgets
+of one widget set. `GuiApp` of `@golemui/gui-react` is such a component:
+
+```tsx
+import { createAppComponent } from '@golemui/react';
+import { appParts } from './app-parts.js';
+import { initValidators } from './validators.js';
+import { widgetLoaders } from './widget-loaders.js';
+
+export const AcmeApp = createAppComponent({
+  widgetLoaders,
+  validators: initValidators,
+  ...appParts,
+});
+```
+
+The type `AppWidgetSet` has the parts that a widget set gives:
+
+| Part            | What it is                                                                                                        |
+| --------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `widgetLoaders` | The code of the widgets by widget type, with the entries `grid` and `repeater`                                    |
+| `validators`    | A function that makes the validator of the widget set                                                             |
+| `dialog`        | A component that draws an open modal dialog with a title                                                          |
+| `leaveDialog`   | A component that draws the question about unsaved changes, with the first focus on the button that keeps the page |
+| `showMessage`   | A function that shows a short message for the user                                                                |
+| `dependencies`  | Optional: the services that the widgets read when the host gives no other ones                                    |
+
+One page body uses only `widgetLoaders` and `dependencies`. `dialog`, `leaveDialog` and `showMessage` are
+for an app with several pages. A `dialog` has the props `titleId`, `title`, `children` and `onClose`, and
+a `leaveDialog` has the props `titleId`, `texts` and `onAnswer`. They follow these rules:
+
+- They draw a native `<dialog>` that is open with `showModal()`, with the attribute `aria-labelledby`
+  and the `titleId` that they get. The component finds the dialog with this id.
+- They call `showModal()` in an effect, for example in `useLayoutEffect`. After React changed the page,
+  it gives the focus back to the element that had it before, and a dialog must open after that.
+- They call `onClose` when the user closes the dialog, and `onAnswer('stay')` when the user closes the
+  question. They can call it late or two times: a call for a dialog that is closed does nothing.
+- When their code cannot load, they call the function too. Else the app waits for an answer that the
+  user cannot give.
+
+`showMessage` gets the root element of the app. Its child with the class `gui-app-messages` is the place
+for an element that shows messages. The component draws this child one time for each runtime, so it stays
+after a navigation. When its code is loaded, `showMessage` calls its third argument `take()` one time,
+directly before it shows the message. With the result `false` it shows nothing, because the component has
+another runtime now, which can belong to another user.
+
+The runtime checks the values with its own option `validator`, and `validators` is there because each
+widget set has it for its form component.
+
+The host creates the runtime with `createAppRuntime` or `createPageRuntime` of `@golemui/apps/runtime`,
+with the catalog and the validator of the widget set, and gives it to the prop `runtime`. The props are
+the ones of `GuiApp`, and the README of `@golemui/gui-react` describes them. The component needs a DOM,
+so it does not work with `headless`.
+
 ## Rendering without a DOM
 
 By default, a form renders its widget tree inside a `div.gui-form` and a `form` element. A React

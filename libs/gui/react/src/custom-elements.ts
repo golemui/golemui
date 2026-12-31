@@ -15,6 +15,7 @@ import type { GuiDate } from '@golemui/gui-components/date-input';
 import type { GuiDatePicker } from '@golemui/gui-components/date-picker';
 import type { GuiDateTimePicker } from '@golemui/gui-components/date-time-picker';
 import type { GuiErrors } from '@golemui/gui-components/errors';
+import type { GuiDialog } from '@golemui/gui-components/dialog';
 import type { GuiFileUpload } from '@golemui/gui-components/file-upload';
 import type { GuiLabel } from '@golemui/gui-components/label';
 import type { GuiLink } from '@golemui/gui-components/link';
@@ -57,6 +58,7 @@ import type { GuiTextarea } from '@golemui/gui-components/textarea';
 import type { GuiTextinput } from '@golemui/gui-components/textinput';
 import type { GuiTimeList } from '@golemui/gui-components/time-list';
 import type { GuiTimePicker } from '@golemui/gui-components/time-picker';
+import type { GuiToaster } from '@golemui/gui-components/toast';
 import type { GuiToggle } from '@golemui/gui-components/toggle';
 
 /**
@@ -106,6 +108,9 @@ declare module 'react' {
         HTMLElement
       > &
         Partial<GuiDateTimePicker>;
+
+      'gui-dialog': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> &
+        OwnProps<GuiDialog>;
 
       'gui-errors': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> &
         Partial<GuiErrors>;
@@ -251,6 +256,8 @@ declare module 'react' {
         OwnProps<GuiTabPanel>;
       'gui-time-picker': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> &
         Partial<GuiTimePicker>;
+      'gui-toaster': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> &
+        OwnProps<GuiToaster>;
       'gui-toggle': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> &
         Partial<GuiToggle>;
     }

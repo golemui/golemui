@@ -3,6 +3,7 @@ import {
   type ActionWidget,
   type DisplayWidget,
   type FormEvent,
+  type FormHealth,
   type I18nTranslator,
   identityTranslator,
   preloadFormWidgets,
@@ -192,6 +193,31 @@ describe('a form component with a started store', () => {
     expect(lines().filter((line: string) => line.startsWith('[GolemUI] The widget'))).toEqual([
       expect.stringContaining('The widget "total" failed: [40]'),
     ]);
+  });
+
+  it('writes a console line for a fault of the library, and none for an error that the host set', async () => {
+    const line = 'GolemUI form failed to initialize:';
+    const setCode = (store: FormStore, code: number) =>
+      act(async () => {
+        const formHealth: FormHealth = { status: 'errored', code, message: `Code ${code}` };
+        store.dispatch({ type: 'SET_FORM_HEALTH', payload: { formHealth } });
+      });
+    const { store } = startStore();
+    await render(formOf(store));
+
+    await setCode(store, 1000);
+    expect(lines()).not.toContain(line);
+    await setCode(store, 999);
+    expect(lines()).toContain(line);
+
+    // A form with its own store writes the line for each error.
+    consoleError.mockClear();
+    const formRef = createRef<FormComponentHandle>();
+    await render(<FormComponent ref={formRef} config={config} validators={noopValidators} />);
+    await act(async () => {
+      formRef.current?.setHealth({ status: 'errored', code: 1000, message: 'Offline' });
+    });
+    expect(lines()).toContain(line);
   });
 
   it('reads the language from the store, and does not listen to the translator', async () => {

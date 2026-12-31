@@ -506,6 +506,23 @@ describe('followFocus', () => {
       expect(focused()).toBe(input('second'));
     });
 
+    it('waits for a dialog that opens some time after its draw', async () => {
+      const dialog = surfaceWith(INPUTS, { id: INPUTS, kind: 'dialog', key: 'dialog' });
+      const start = surfaceWith('<button>Edit</button>');
+      const app = await followedApp(start);
+      await app.show(start, dialog);
+      input('second').focus();
+
+      const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockReturnValue();
+      await app.show(start, { ...dialog, key: 'dialog:again' });
+      showModal.mockRestore();
+      expect(focused()).toBe(document.body);
+      document.querySelector('dialog')?.showModal();
+      await observersOfPage();
+
+      expect(focused()).toBe(input('second'));
+    });
+
     it('stops after five seconds', async () => {
       const app = await followedApp(page);
       input('second').focus();

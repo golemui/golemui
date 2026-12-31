@@ -10,6 +10,17 @@ export type {
   WidgetSetFormProps,
 } from './lib/createFormComponent.js';
 
+export { createAppComponent } from './lib/createAppComponent.js';
+export type {
+  AppDialogProps,
+  AppLeaveDialogProps,
+  AppWidgetSet,
+  WidgetErrorView,
+  WidgetSetAppComponent,
+  WidgetSetAppProps,
+} from './lib/createAppComponent.js';
+export type { AppErrorView, AppErrorViewProps } from './lib/AppErrorBoundary.js';
+
 export { DefaultWidgetErrorFallback } from './lib/WidgetErrorBoundary.js';
 export type { WidgetErrorFallback } from './lib/WidgetErrorBoundary.js';
 

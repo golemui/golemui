@@ -502,7 +502,7 @@ A key is the path of an input, with the index of a row. `null` empties the input
 
 ### The runtime in a component
 
-The element `<gui-app>` of `@golemui/gui-lit` is the component for Lit. For React, Vue and Angular there is none in this version, so a host writes its own one. The component reads `runtime.view`, calls `start()` when it is on the screen, and calls `stop()` when it leaves. For an app it also draws the dialogs and the messages, moves the focus, writes the title of the document and gives the clicks on links to the runtime. A host follows these rules:
+`GuiApp` of `@golemui/gui-react` is the component for React, and the element `<gui-app>` of `@golemui/gui-lit` is the one for Lit. For Vue and Angular there is none in this version, so a host writes its own one. The component reads `runtime.view`, calls `start()` when it is on the screen, and calls `stop()` when it leaves. For an app it also draws the dialogs and the messages, moves the focus, writes the title of the document and gives the clicks on links to the runtime. A host follows these rules:
 
 - Create the runtime one time for each page body, and not at each render. In React, use `useMemo` or `useState`. In another framework, create it when the component is created.
 - Create a new runtime for a new page body or a new `name`. For new values, call `updateData` or `setValues`.

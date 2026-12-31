@@ -337,7 +337,10 @@ function FormSubscriptions({
       callbacksRef.current.formSubmit?.(event),
     );
     const healthSub = watchFormHealth(instance.store.state$).subscribe((health) => {
-      if (health.status === 'errored') {
+      // A code from 1000 in a started store is an error that the host of the store set itself.
+      const isErrorOfHost =
+        instance.startedStore !== undefined && health.status === 'errored' && health.code >= 1000;
+      if (health.status === 'errored' && !isErrorOfHost) {
         console.error('GolemUI form failed to initialize:', health.message);
       }
       callbacksRef.current.formHealth?.(health);
