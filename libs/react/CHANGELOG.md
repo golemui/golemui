@@ -1,3 +1,13 @@
+## 3.0.0-alpha.8 (2026-12-31)
+
+### 🚀 Features
+
+- **gui-react:** show a complete app with GuiApp ([#769](https://github.com/golemui/golemui/pull/769))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 3.0.0-alpha.7 (2026-12-30)
 
 ### 🚀 Features

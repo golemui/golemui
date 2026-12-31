@@ -1,3 +1,13 @@
+## 3.0.0-alpha.8 (2026-12-31)
+
+### 🩹 Fixes
+
+- **lit-utils:** write a style value on the server only when it is one value ([#765](https://github.com/golemui/golemui/pull/765))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 3.0.0-alpha.7 (2026-12-30)
 
 This was a version bump only for lit-utils to align it with other projects, there were no code changes.

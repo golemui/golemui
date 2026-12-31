@@ -1,3 +1,14 @@
+## 3.0.0-alpha.8 (2026-12-31)
+
+### 🩹 Fixes
+
+- **apps,gui-validators,gui-shared:** correct a wrong pattern or format and the text of an integer ([#767](https://github.com/golemui/golemui/pull/767))
+
+### ❤️ Thank You
+
+- Joan Llenas @joanllenas
+- Raúl Jiménez @Elecash
+
 ## 3.0.0-alpha.7 (2026-12-30)
 
 ### 🚀 Features

@@ -1,3 +1,19 @@
+## 3.0.0-alpha.8 (2026-12-31)
+
+### 🚀 Features
+
+- **gui-react:** show a complete app with GuiApp ([#769](https://github.com/golemui/golemui/pull/769))
+
+### 🩹 Fixes
+
+- **apps:** keep the typed text after a write of another record ([#768](https://github.com/golemui/golemui/pull/768))
+- **apps,gui-validators,gui-shared:** correct a wrong pattern or format and the text of an integer ([#767](https://github.com/golemui/golemui/pull/767))
+
+### ❤️ Thank You
+
+- Joan Llenas @joanllenas
+- Raúl Jiménez @Elecash
+
 ## 3.0.0-alpha.7 (2026-12-30)
 
 ### 🚀 Features
