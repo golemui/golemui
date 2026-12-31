@@ -879,6 +879,28 @@ describe('a load that a batch causes', () => {
     });
   });
 
+  it('starts with a rule that is no regular expression, and refuses a batch until it is right', async () => {
+    const document: Json = structuredClone(agentDocument);
+    const code = (pattern: string) => input('code', { validator: { type: 'string', pattern } });
+    document.pages.help.body = [code('[a-')];
+    const { send, runtime, issues } = runAgentApp({
+      document,
+      options: { validators: { string: { regularExpressions: ['pattern'] } } },
+    });
+    const wrongRule = { code: 'INVALID_VALUE', path: '/pages/help/body/0/validator/pattern' };
+    await runtime.idle();
+
+    expect(issues).toMatchObject([{ ...wrongRule, severity: 'warning' }]);
+
+    const other = replace('/pages/order/title', 'An order');
+    expect(await send(other)).toMatchObject({
+      ok: false,
+      issues: [{ ...wrongRule, severity: 'error' }],
+    });
+    const correction = put('pages.help', code('[a-z]'));
+    expect(await send(other, correction)).toMatchObject({ ok: true, issues: [] });
+  });
+
   it('gives the warnings of the document with the error', async () => {
     const document: Json = structuredClone(agentDocument);
     delete document.pages.order.on;

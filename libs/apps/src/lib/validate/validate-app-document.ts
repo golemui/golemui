@@ -75,15 +75,31 @@ export type ValidateAppDocumentOptions = {
   /**
    * The validator types of the host. The `type` of a validator of an input is one of them. A
    * type with a list `rules` takes only those keys beside `type`, so the list has every key that
-   * the type can have, also `required`. A type with no list takes every key. The function does
-   * not compare the value of a rule, so it does not check a validator inside another validator.
-   * With no `validators`, the function checks no name of a type and of a rule. It checks the
-   * expressions of a validator in each case.
+   * the type can have, also `required`. A type with no list takes every key.
+   *
+   * The list `regularExpressions` of a type names the rules whose text is a JavaScript regular
+   * expression. The function compiles such a text as `new RegExp(text)`, with no flag. A wrong text
+   * is an issue, and so is a value that is no text, except `null`, which is no rule. It does not
+   * compile a text with a `{{ }}`. Each name of this list is also in `rules`, when the type has
+   * that list.
+   *
+   * The function compares no other value of a rule, so it does not check a validator inside another
+   * validator. With no `validators`, the function checks no name of a type and of a rule. It checks
+   * the expressions of a validator in each case.
    *
    * @example
-   * const validators = { string: {}, number: {}, custom: { rules: ['required', 'vat'] } };
+   * const validators = {
+   *   string: { rules: ['required', 'pattern'], regularExpressions: ['pattern'] },
+   *   number: {},
+   *   custom: { rules: ['required', 'vat'] },
+   * };
    */
-  validators?: { readonly [type: string]: { readonly rules?: readonly string[] } };
+  validators?: {
+    readonly [type: string]: {
+      readonly rules?: readonly string[];
+      readonly regularExpressions?: readonly string[];
+    };
+  };
   /**
    * The requests of the host. The key is the id of a request, as in `requests.<id>`. With no
    * `requests`, the function compares no id, no args and no read with a request. A reference to a
@@ -278,7 +294,8 @@ export function validateAppDocument(
  *
  * @param options - The options of the call.
  * @param functionName - The name of the function that the host called, for the message of a fault.
- * @param wrongAnswerReadIs - The severity of `UNKNOWN_ANSWER_KEY`.
+ * @param laterFaultIs - The severity of a fault that a right document can get later: a read of an
+ * answer that the host changed, or a regular expression that an older browser does not know.
  * @returns The check of one document. It has the result of {@link validateAppDocument}. The
  * function `checkMore` can report more issues about the document, which stand in the same list.
  * @throws A `TypeError` when an option has a fault.
@@ -286,19 +303,19 @@ export function validateAppDocument(
 export function documentValidatorOf(
   options: ValidateAppDocumentOptions,
   functionName: string,
-  wrongAnswerReadIs: DocumentRules['wrongAnswerReadIs'] = 'error',
+  laterFaultIs: DocumentRules['wrongAnswerReadIs'] = 'error',
 ): (document: unknown, checkMore?: CheckOfDocument) => AppResult<AppDocument> {
   const checkedOptions = checkedOptionsOf(options, ['requests'], functionName);
   const declaredRequests = checkedRequests(options.requests, functionName);
   return (document, checkMore = () => undefined) =>
-    checkWithOptions(document, checkedOptions, declaredRequests, wrongAnswerReadIs, checkMore);
+    checkWithOptions(document, checkedOptions, declaredRequests, laterFaultIs, checkMore);
 }
 
 function checkWithOptions(
   document: unknown,
   checkedOptions: CheckedOptions,
   declaredRequests: DeclaredRequests | undefined,
-  wrongAnswerReadIs: DocumentRules['wrongAnswerReadIs'],
+  laterFaultIs: DocumentRules['wrongAnswerReadIs'],
   checkMore: CheckOfDocument,
 ): AppResult<AppDocument> {
   const decodeContext = newDecodeContext();
@@ -324,7 +341,7 @@ function checkWithOptions(
     requests: requestCollection(declaredRequests),
     declaredRequests,
     answerSchemas: new Map(),
-    wrongAnswerReadIs,
+    wrongAnswerReadIs: laterFaultIs,
     hostEvents: checkedOptions.hostEvents,
     functions: checkedOptions.functions,
     catalog: checkedOptions.checkedCatalog.catalog,
@@ -340,7 +357,7 @@ function checkWithOptions(
     picksOfSources: new Map(),
     surfacesWithNoSource: { withCondition: new Map(), withNoCondition: new Map() },
   };
-  checkDocument(sharedRulesOf(checkedOptions, context, scope), rules);
+  checkDocument(sharedRulesOf(checkedOptions, context, scope, laterFaultIs), rules);
   checkMore(context);
   const issues = reportedIssues(context, 'validator');
   return context.errorCount > 0

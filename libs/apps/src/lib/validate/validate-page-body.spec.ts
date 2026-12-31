@@ -1976,6 +1976,16 @@ const wrongPaths: WrongPageBody[] = [
   },
 ];
 
+/** The words of this JavaScript engine for a wrong regular expression. Each engine has its own. */
+function reasonOfEngine(pattern: string): string {
+  try {
+    new RegExp(pattern);
+  } catch (error) {
+    return (error as SyntaxError).message.split(': ').at(-1) ?? '';
+  }
+  throw new Error(`${pattern} is a right regular expression.`);
+}
+
 const wrongValidators: WrongPageBody[] = [
   {
     name: 'a validator type that the host does not have',
@@ -2041,6 +2051,79 @@ const wrongValidators: WrongPageBody[] = [
         'UNKNOWN_VALIDATOR',
         '/body/1/validator/type',
         'Unknown validator type "str{{ $form.kind }}" on widget "vat". Validator types of the host: string, number, custom. A type is a template only when it is exactly one {{ }}.',
+      ),
+    ],
+  },
+  {
+    name: 'a rule that is no regular expression, in the validator of an input and of a state',
+    pageBody: {
+      states: { business: 'true' },
+      body: [
+        textinput('code', { validator: { type: 'string', pattern: '[a-' } }),
+        grid([
+          textinput('vat', {
+            uid: 'vatNumber',
+            'validator.business': { type: 'string', required: true, pattern: '(?i)es[0-9]+' },
+          }),
+        ]),
+      ],
+    },
+    options: { validators: { string: { regularExpressions: ['pattern'] } } },
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/body/0/validator/pattern',
+        `Invalid rule "pattern" on widget "code": expected the text of a JavaScript regular expression, got the string "[a-". The reason: ${reasonOfEngine('[a-')}.`,
+      ),
+      issue(
+        'INVALID_VALUE',
+        '/body/1/children/0/validator.business/pattern',
+        `Invalid rule "pattern" on widget "vatNumber": expected the text of a JavaScript regular expression, got the string "(?i)es[0-9]+". The reason: ${reasonOfEngine('(?i)es[0-9]+')}.`,
+      ),
+    ],
+  },
+  {
+    name: 'a rule that is a regular expression, with a value that is no text',
+    pageBody: {
+      body: [
+        textinput('code', { validator: { type: 'string', pattern: 5 } }),
+        textinput('vat', { validator: { type: 'string', pattern: ['^ES'] } }),
+      ],
+    },
+    options: { validators: { string: { regularExpressions: ['pattern'] } } },
+    issues: [
+      issue(
+        'INVALID_TYPE',
+        '/body/0/validator/pattern',
+        'Invalid rule "pattern" on widget "code": expected the text of a JavaScript regular expression, got the number 5.',
+      ),
+      issue(
+        'INVALID_TYPE',
+        '/body/1/validator/pattern',
+        'Invalid rule "pattern" on widget "vat": expected the text of a JavaScript regular expression, got an array of 1 item.',
+      ),
+    ],
+  },
+  {
+    name: 'a rule that is no regular expression beside an unknown rule',
+    pageBody: {
+      body: [textinput('code', { validator: { type: 'string', pattern: 'a**', minLenght: 2 } })],
+    },
+    options: {
+      validators: {
+        string: { rules: ['pattern', 'minLength'], regularExpressions: ['pattern'] },
+      },
+    },
+    issues: [
+      issue(
+        'INVALID_VALUE',
+        '/body/0/validator/pattern',
+        `Invalid rule "pattern" on widget "code": expected the text of a JavaScript regular expression, got the string "a**". The reason: ${reasonOfEngine('a**')}.`,
+      ),
+      issue(
+        'UNKNOWN_VALIDATOR',
+        '/body/0/validator/minLenght',
+        'Unknown rule "minLenght" of the validator type "string" on widget "code". Rules of that type: pattern, minLength. Did you mean "minLength"?',
       ),
     ],
   },
@@ -3438,6 +3521,83 @@ describe('validatePageBody, for a page body that the rules allow', () => {
     const pageBody = { body: [textinput('name', { validator: { type: 'string', minLenght: 2 } })] };
 
     expect(validate(pageBody, { validators: VALIDATORS }).issues).toEqual([]);
+  });
+
+  it.each([
+    ['a regular expression', '^[A-Z]{2}\\d+$'],
+    // The flag `u` refuses the escaped hyphen, and the validators use no flag.
+    ['a regular expression that is wrong only with the flag "u"', '^\\d{2}\\-\\d{2}$'],
+    ['one template, which the form computes', '{{ $form.expression }}'],
+    ['null, which is no rule', null],
+  ])('accepts %s for a rule that is a regular expression', (_name, pattern) => {
+    const pageBody = { body: [textinput('code', { validator: { type: 'string', pattern } })] };
+    const validators = { string: { rules: ['pattern'], regularExpressions: ['pattern'] } };
+
+    expect(validate(pageBody, { validators }).issues).toEqual([]);
+  });
+
+  it('compiles no rule when the host names no rule that is a regular expression', () => {
+    const pageBody = {
+      body: [textinput('code', { validator: { type: 'string', pattern: '[a-' } })],
+    };
+
+    for (const validators of [undefined, { string: {} }, { string: { rules: ['pattern'] } }]) {
+      expect(validate(pageBody, { validators }).issues).toEqual([]);
+    }
+  });
+
+  it('gives one issue for a regular expression with braces that are no template', () => {
+    const validator = { type: 'string', pattern: '[a-{{ $form.a }}' };
+    const validators = { string: { regularExpressions: ['pattern'] } };
+
+    const { issues } = validate({ body: [textinput('code', { validator })] }, { validators });
+
+    expect(issues.map((found) => `${found.code} ${found.path}`)).toEqual([
+      'INVALID_VALUE /body/0/validator/pattern',
+    ]);
+    expect(issues[0].message).toContain('{{');
+  });
+
+  it('writes a wrong regular expression only one time, and cuts a long one', () => {
+    const pattern = `(MARKER: ${'x'.repeat(1000)}`;
+    const validators = { string: { regularExpressions: ['pattern'] } };
+
+    const { issues } = validate(
+      { body: [textinput('code', { validator: { type: 'string', pattern } })] },
+      { validators },
+    );
+
+    expect(issues).toHaveLength(1);
+    expect(issues[0].message.match(/MARKER/g)).toHaveLength(1);
+    expect(issues[0].message.endsWith(` The reason: ${reasonOfEngine(pattern)}.`)).toBe(true);
+    expect(issues[0].message.length).toBeLessThan(300);
+  });
+
+  it.each([
+    ['Chrome', 'Invalid regular expression: /a{2,1}/: numbers out of order in {} quantifier'],
+    ['Firefox', 'numbers out of order in {} quantifier.'],
+    ['Safari', 'Invalid regular expression: numbers out of order in {} quantifier'],
+  ])('writes only the reason of the message of %s', (_browser, message) => {
+    const pageBody = {
+      body: [textinput('code', { validator: { type: 'string', pattern: 'a{2,1}' } })],
+    };
+    const validators = { string: { regularExpressions: ['pattern'] } };
+    vi.stubGlobal('RegExp', function throwAsTheBrowser() {
+      throw new SyntaxError(message);
+    });
+    const { issues } = validate(pageBody, { validators });
+    vi.unstubAllGlobals();
+
+    expect(issues.map((found) => found.message)).toEqual([
+      expect.stringMatching(/ The reason: numbers out of order in \{\} quantifier\.$/),
+    ]);
+  });
+
+  it('does not read the type of a validator as a regular expression', () => {
+    const pageBody = { body: [textinput('code', { validator: { type: '(own' } })] };
+    const validators = { '(own': { regularExpressions: ['type'] } };
+
+    expect(validate(pageBody, { validators }).issues).toEqual([]);
   });
 
   it('does not check a validator that is one template, or one with a template as type', () => {
