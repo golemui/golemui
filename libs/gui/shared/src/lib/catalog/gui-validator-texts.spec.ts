@@ -32,7 +32,6 @@ const schemas = new Map(
 /** Names in the text of a type that are no rule and no message key: a value, or a key of one. */
 const OTHER_NAMES: { [validatorType: string]: string[] } = {
   boolean: ['false'],
-  integer: ['number'],
   range: ['start', 'end'],
 };
 
@@ -174,17 +173,13 @@ describe('what guiValidatorTexts says about the rules', () => {
     },
   );
 
-  it('integer: a number with decimals does not pass', () => {
-    expect(errorsOf({ type: 'integer' }, 1.5)).toHaveLength(1);
-    expect(errorsOf({ type: 'number' }, 1.5)).toEqual([]);
-  });
-
-  it('integer: the text gives a validator that shows the text of the app for 1.5', () => {
-    const [, example = ''] = /write `([^`]*)`/.exec(guiValidatorTexts.integer) ?? [];
-    const wholeNumber = { ...JSON.parse(example), messages: { multipleOf: 'multipleOf' } };
-
-    expect(errorsOf(wholeNumber, 1.5)).toEqual(['multipleOf']);
-    expect(errorsOf(wholeNumber, 2)).toEqual([]);
+  it('integer: a number with decimals does not pass, and shows the text of `invalid`', () => {
+    expect(errorsOf({ type: 'integer', messages }, 1.5)).toEqual(['invalid']);
+    expect(errorsOf({ type: 'integer', messages }, 2)).toEqual([]);
+    expect(errorsOf({ type: 'number', messages }, 1.5)).toEqual([]);
+    expect(guiValidatorTexts.integer).toContain(
+      'A number with decimals does not pass, and shows the text of `invalid`.',
+    );
   });
 
   it('boolean: `false` passes `required`, and only `true` passes the validator of the text', () => {

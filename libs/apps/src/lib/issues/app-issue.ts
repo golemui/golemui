@@ -96,6 +96,10 @@ export const appIssueCodes = [
  * an arg of a function with a wrong type. The validator of a document also gives `UNKNOWN_KEY` for
  * a read of a field that never exists, such as `$event.foo`.
  *
+ * For a rule of an input that the host names in `regularExpressions`, the validators give
+ * `INVALID_VALUE` for a text that is no regular expression, and `INVALID_TYPE` for another value. It
+ * is an error. At the start of an app or of a page body it is a warning.
+ *
  * Only the validator of a document gives these codes. `applyOperations` gives `UNKNOWN_PAGE`,
  * `UNKNOWN_DIALOG`, `UNKNOWN_WIDGET` and `DUPLICATE_NAME` also for an operation with such a name.
  *

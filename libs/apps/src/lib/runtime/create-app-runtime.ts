@@ -42,8 +42,9 @@ function checkedDocument(
   input: unknown,
   { validation }: CheckedAppOptions,
 ): { document: AppDocument; warnings: readonly AppRuntimeIssue[] } {
-  // The host can change an answer after it stored the document. An empty text is a smaller fault
-  // than an app that does not start.
+  // The host can change an answer after it stored the document, and an older browser can refuse a
+  // regular expression. An empty text or one input with an error is a smaller fault than an app
+  // that does not start.
   const result = documentValidatorOf(validation, 'createAppRuntime', 'warning')(input);
   if (!result.ok) {
     throw new AppDocumentError('The app document', result.issues);

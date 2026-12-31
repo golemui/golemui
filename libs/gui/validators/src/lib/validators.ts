@@ -76,7 +76,7 @@ export interface StringValidator extends BaseValidator {
   minLength?: number;
   maxLength?: number;
   exactLength?: number; // a fixed length, such as a one-time code's
-  pattern?: string; // regex pattern
+  pattern?: string; // the text of a JavaScript regular expression, with no slashes and no flags
   format?: StringFormat;
 }
 
@@ -179,33 +179,49 @@ export const initValidators =
 /**
  * Makes the schema of a type. It gets no `undefined`, `null` or empty text, because
  * {@link withRuleForNoValue} answers for them.
+ *
+ * A rule that cannot check anything, such as a `pattern` that is no regular expression or an unknown
+ * `format`, gives a schema that throws the reason for each value. This function does not throw it,
+ * because an optional input with no value must stay valid.
  */
 function schemaOfValue(
   validator: BuiltInValidator,
   localization: I18nTranslator | undefined,
 ): StandardSchemaV1 {
+  const makeSchema = schemaMakerOf(validator);
+  try {
+    return makeSchema(localization);
+  } catch (reason) {
+    return schemaThatThrows(reason);
+  }
+}
+
+type SchemaMaker = (localization: I18nTranslator | undefined) => StandardSchemaV1;
+
+/** Gives the function that makes the schema of a type. It throws for an unknown type. */
+function schemaMakerOf(validator: BuiltInValidator): SchemaMaker {
   switch (validator.type) {
     case 'string':
-      return fromStringValidator(validator, localization);
+      return (localization) => fromStringValidator(validator, localization);
 
     case 'integer':
     case 'number':
-      return fromNumberValidator(validator, localization);
+      return (localization) => fromNumberValidator(validator, localization);
 
     case 'boolean':
-      return fromBooleanValidator(validator, localization);
+      return (localization) => fromBooleanValidator(validator, localization);
 
     case 'array':
-      return fromArrayValidator(validator, localization);
+      return (localization) => fromArrayValidator(validator, localization);
 
     case 'file':
-      return fromFileValidator(validator, localization);
+      return (localization) => fromFileValidator(validator, localization);
 
     case 'files':
-      return fromFilesValidator(validator, localization);
+      return (localization) => fromFilesValidator(validator, localization);
 
     case 'range':
-      return fromRangeValidator(validator, localization);
+      return (localization) => fromRangeValidator(validator, localization);
 
     default: {
       const unknownValidator: never = validator;
@@ -283,6 +299,18 @@ function resolveMessage(
     message.default ||
     undefined
   );
+}
+
+function schemaThatThrows(reason: unknown): StandardSchemaV1 {
+  return {
+    '~standard': {
+      version: 1,
+      vendor: 'golemui',
+      validate() {
+        throw reason;
+      },
+    },
+  };
 }
 
 function fromStringValidator(v: StringValidator, localization?: I18nTranslator) {
@@ -380,7 +408,8 @@ function fromNumberValidator(v: NumberValidator, localization?: I18nTranslator) 
   let schema = invalidMsg ? number(invalidMsg) : number();
 
   if (v.type === 'integer') {
-    schema = schema.check(int());
+    // With no text of its own, the check gives the text of the library also with `messages.invalid`.
+    schema = schema.check(invalidMsg ? int(invalidMsg) : int());
   }
 
   if (hasValue(v.minimum)) {

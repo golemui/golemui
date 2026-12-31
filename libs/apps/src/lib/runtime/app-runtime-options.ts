@@ -33,7 +33,11 @@ export type SharedRuntimeOptions = {
    * `validator`, the creation throws a `TypeError`. A validator must not call the runtime.
    */
   validator?: ValidatorFn<any>;
-  /** The validator types that the document can name, see `validators` of the validators. */
+  /**
+   * The validator types that the document can name, see `validators` of the validators. A wrong
+   * regular expression does not stop the start: `onIssue` gets a warning, because an older browser
+   * can refuse a text that the server accepted.
+   */
   validators?: ValidateAppDocumentOptions['validators'];
   /** The widget types that the document can use. With no list it can use the whole catalog. */
   allowedWidgets?: readonly string[];
