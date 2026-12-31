@@ -68,6 +68,7 @@
       "inputs": [
         "default",
         "^production",
+        "{workspaceRoot}/tools/vite/**/*",
         {
           "input": "default",
           "projects": ["ui-testing"]
