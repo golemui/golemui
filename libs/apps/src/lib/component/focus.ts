@@ -312,8 +312,13 @@ export function followFocus(root: HTMLElement, view: AppRuntimeView): FocusPart 
         return;
       }
       if (isBrowserMoving) {
+        const isDialog = surface?.kind === 'dialog';
+        if (isDialog && findDialog(root, dialogTitleId(surface))?.open !== true) {
+          // A framework can open it after the draw.
+          return;
+        }
         isBrowserMoving = false;
-        choiceOfBrowser = surface?.kind === 'dialog' ? focusedElementOf(root) : undefined;
+        choiceOfBrowser = isDialog ? focusedElementOf(root) : undefined;
       }
       const element = findAgain(lost, surfaceElement);
       const hasFocus = element !== undefined && focusedElementOf(root) === element;

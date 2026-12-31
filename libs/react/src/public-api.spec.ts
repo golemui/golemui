@@ -11,6 +11,7 @@ describe('public exports', () => {
         "FormComponent",
         "WidgetRenderer",
         "cn",
+        "createAppComponent",
         "createFormComponent",
         "useActionWidget",
         "useDebounceCallback",

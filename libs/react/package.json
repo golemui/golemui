@@ -34,6 +34,7 @@
   ],
   "peerDependencies": {
     "react": ">=18.0.0",
+    "@golemui/apps": "*",
     "@golemui/core": "*"
   },
   "repository": {

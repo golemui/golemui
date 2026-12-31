@@ -8,7 +8,9 @@ import {
   createAppFormConfig,
   createAppViewSource,
   dialogTitleId,
+  followVisibility,
   type GuiAppRuntime,
+  isHidden,
   leaveTitleId,
   loadSurfaceWidgets,
   type PageErrorContent,
@@ -180,7 +182,7 @@ export function createAppComponent<Dependencies extends object = object>(
     /** What the last draw found: an open dialog or question, and an app that nobody sees. */
     private hasDialog = false;
     private isAppHidden = false;
-    private visibility: ResizeObserver | undefined;
+    private endVisibility: (() => void) | undefined;
 
     static override get observedAttributes() {
       return [...super.observedAttributes, 'class'];
@@ -211,7 +213,7 @@ export function createAppComponent<Dependencies extends object = object>(
     override disconnectedCallback() {
       super.disconnectedCallback();
       this.stopRuntime();
-      this.endVisibility();
+      this.ignoreVisibility();
       for (const running of this.loads.values()) {
         running.endWait?.();
         running.endWait = undefined;
@@ -260,20 +262,19 @@ export function createAppComponent<Dependencies extends object = object>(
      */
     private followVisibility() {
       if (!this.hasDialog) {
-        this.endVisibility();
-      } else if (!this.visibility && typeof ResizeObserver !== 'undefined') {
-        this.visibility = new ResizeObserver(() => {
-          if (isHidden(this) !== this.isAppHidden) {
-            this.requestUpdate();
-          }
-        });
-        this.visibility.observe(boxOf(this) ?? this);
+        this.ignoreVisibility();
+        return;
       }
+      this.endVisibility ??= followVisibility(this, (isAppHidden) => {
+        if (isAppHidden !== this.isAppHidden) {
+          this.requestUpdate();
+        }
+      });
     }
 
-    private endVisibility() {
-      this.visibility?.disconnect();
-      this.visibility = undefined;
+    private ignoreVisibility() {
+      this.endVisibility?.();
+      this.endVisibility = undefined;
     }
 
     private addRootClass() {
@@ -492,18 +493,6 @@ export function createAppComponent<Dependencies extends object = object>(
   WidgetSetApp.disableWarning?.('change-in-update');
   return WidgetSetApp;
 }
-
-/** Gives the element, or its next parent when the element itself has no box. */
-function boxOf(element: Element): Element | null {
-  let box: Element | null = element;
-  while (box && getComputedStyle(box).display === 'contents') {
-    box = box.parentElement;
-  }
-  return box;
-}
-
-/** An older browser does not know `checkVisibility`, and there the app counts as visible. */
-const isHidden = (element: Element): boolean => boxOf(element)?.checkVisibility?.() === false;
 
 /** The dialogs and the messages stand outside the form, so they need their own text direction. */
 function directionOf({ localization }: AppRuntimeView) {

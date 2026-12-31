@@ -125,6 +125,8 @@ describe('the entry @golemui/apps/internals', () => {
         "createAppFormConfig",
         "createAppViewSource",
         "dialogTitleId",
+        "followVisibility",
+        "isHidden",
         "leaveTitleId",
         "loadSurfaceWidgets",
         "pageErrorContent",

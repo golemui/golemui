@@ -1027,7 +1027,7 @@ an ancestor, for example of an outer page form, must not run for it.
   -> the listener is not called when the GolemUI form submits.
 
 - Status: follows in Vue. Not yet in React, Angular and Lit. The page of a running app follows it in
-  Lit too (rule 68).
+  Lit and React too (rule 68).
 
 ### 28. Nothing is sent after the form is removed
 
@@ -2194,8 +2194,8 @@ server. The host parses a JSON text itself, so a text that is no JSON is an erro
 ## Running apps and page bodies
 
 `createPageRuntime` and `createAppRuntime` start a page body or an app without a form component. The
-app component shows the running page: `<gui-app>` in Lit. React, Vue and Angular have no such
-component yet, so the status of each rule below is about Lit.
+app component shows the running page: `<gui-app>` in Lit and `GuiApp` in React. Vue and Angular have
+no such component yet, so the status of each rule below is about Lit and React.
 
 ### 61. The app component starts the runtime after its first draw, and stops it when it leaves
 
@@ -2204,12 +2204,13 @@ since the creation of the runtime, so the component draws it first. Then it foll
 then it calls `start()`. When the component leaves the document, it calls `stop()`. When it comes
 back, it calls `start()` again.
 
-- A move to another place of the document is one `stop()` and one `start()`. The typed text, the
-  shown errors and the elements stay.
+- A move to another place of the document is one `stop()` and one `start()` in Lit. A component of
+  React gets no notice of a move, so the runtime stays started. In both, the typed text, the shown
+  errors and the elements stay.
 - The runtime keeps the typed text. So a new component for the same runtime shows it too.
 - The component never calls `dispose()`. An error that `start()` throws goes to the host.
 - One runtime is in one component at a time. A host can move it to another component in one render, and
-  the runtime then stays started.
+  the runtime is started after it.
 - The start does not wait for the code of the widgets (rule 64). So it can come before the page is in
   the document.
 - A server render calls neither `start()` nor `stop()`.
@@ -2382,7 +2383,7 @@ beside the page, so nobody can use the page behind it. The page keeps its elemen
 - The first control of a dialog gets the focus when the dialog opens.
 - While the host hides the app, for example in a closed tab, the component draws no dialog. A modal
   dialog that nobody sees would block the complete web page. The dialog opens when the app is visible
-  again.
+  again. In React, this is also true for an app in a `Suspense` that waits.
 - The question about unsaved changes is a dialog too. The first focus is on the button "Stay", and
   Escape means "Stay".
 - When the code of the dialog element cannot load, the runtime gets the close, and the question gets

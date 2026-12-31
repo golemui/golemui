@@ -67,6 +67,7 @@ export default defineConfig(() => ({
         '@golemui/gui-components',
         '@golemui/gui-shared',
         '@golemui/gui-validators',
+        /^@golemui\/apps($|\/)/,
         /^@golemui\/gui-components\/.+/,
         /^@golemui\/gui-shared\/.+/,
       ],

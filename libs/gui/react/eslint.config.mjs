@@ -30,6 +30,8 @@ export default [
             // An optional peer of @golemui/gui-components, whose React components this package
             // imports. A package manager installs it only when a package needs it as a peer.
             '@lit/react',
+            // `@golemui/gui-shared/runtime` needs it, and there it is an optional peer dependency.
+            '@golemui/apps',
           ],
         },
       ],
