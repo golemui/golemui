@@ -29,12 +29,14 @@ export type SharedRules = Omit<
  * @param checkedOptions - The checked options of the call.
  * @param context - It holds the list of the issues.
  * @param document - The scope of the document. `undefined` for one page body.
+ * @param wrongRegularExpressionIs - The severity of a rule that is no regular expression.
  * @returns The shared state.
  */
 export function sharedRulesOf(
   checkedOptions: CheckedOptions,
   context: DecodeContext,
   document: DocumentScope | undefined,
+  wrongRegularExpressionIs: Validation['wrongRegularExpressionIs'],
 ): SharedRules {
   const { checkedCatalog, allowedWidgets, hostEvents, validators } = checkedOptions;
   const allowedTypes = allowedWidgets ?? checkedCatalog.types;
@@ -50,6 +52,7 @@ export function sharedRulesOf(
     ),
     hostEvents,
     validators,
+    wrongRegularExpressionIs,
     document,
   };
 }

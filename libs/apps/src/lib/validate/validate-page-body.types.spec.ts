@@ -39,7 +39,12 @@ describe('the options of validatePageBody', () => {
           readonly description?: string;
         };
       };
-      validators?: { readonly [type: string]: { readonly rules?: readonly string[] } };
+      validators?: {
+        readonly [type: string]: {
+          readonly rules?: readonly string[];
+          readonly regularExpressions?: readonly string[];
+        };
+      };
       functions?: {
         readonly [name: string]: {
           readonly description?: string;

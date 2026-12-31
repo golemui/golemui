@@ -142,6 +142,42 @@ export const runRangeTimePickerComponentTests = (baseMountFn: MountComponentFn) 
       cy.get(toggle).should('be.disabled');
     });
 
+    describe('emptied by the user', () => {
+      const mountTypedRange = (validator: Record<string, unknown>) =>
+        mountWidget({
+          props: { hourFormat: '24', allowCustomTime: true },
+          data: { range: morning },
+          validator,
+          formSubmit: cy.stub().as('formSubmit'),
+        });
+
+      const emptyEachPart = () => {
+        for (const group of ['start', 'end'] as const) {
+          for (const type of ['hour', 'minute']) {
+            cy.get(part(group, type)).click();
+            cy.get(part(group, type)).type('{selectAll}{backspace}');
+            cy.get(part(group, type)).should('have.value', '');
+          }
+        }
+      };
+
+      it('should submit null for an optional range', () => {
+        mountTypedRange({ type: 'range' });
+        emptyEachPart();
+
+        submitAndGetData().then((data) => expect(data.range).to.equal(null));
+      });
+
+      it('should show the required message and not submit a required range', () => {
+        mountTypedRange({ type: 'range', required: true, messages: { required: 'Pick a range' } });
+        emptyEachPart();
+
+        cy.get('[data-cy="submitBtn_button"]').click({ force: true });
+        cy.get(error).should('be.visible').and('contain', 'Pick a range');
+        cy.get('@formSubmit').should('not.have.been.called');
+      });
+    });
+
     it('should keep its value when readonly', () => {
       const formSubmit = cy.stub().as('formSubmit');
       mountWidget({ readonly: true, data: { range: morning }, formSubmit });

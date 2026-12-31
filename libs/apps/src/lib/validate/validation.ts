@@ -12,9 +12,15 @@ export type HostEvents = {
   readonly [name: string]: { readonly events?: readonly string[] };
 };
 
-/** The validator types of the host. Each one can name the rules that it has. */
+/**
+ * The validator types of the host. Each one can name the rules that it has, and which of them are
+ * the text of a regular expression.
+ */
 export type ValidatorTypes = {
-  readonly [type: string]: { readonly rules?: readonly string[] };
+  readonly [type: string]: {
+    readonly rules?: readonly string[];
+    readonly regularExpressions?: readonly string[];
+  };
 };
 
 /** At most this number of names of a document stands in one message. */
@@ -73,6 +79,11 @@ export type Validation = {
   hostEvents: HostEvents | undefined;
   /** `undefined` when the host gave no list of its validator types. */
   validators: ValidatorTypes | undefined;
+  /**
+   * The severity of a rule that is no regular expression. It is a warning at the start of an app,
+   * because an older browser can refuse a text that the server accepted.
+   */
+  wrongRegularExpressionIs: 'error' | 'warning';
   /** `undefined` for one page body, which has no handlers. */
   document: DocumentScope | undefined;
   surface: Surface;

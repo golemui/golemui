@@ -34,10 +34,10 @@ function checkedPageBody(
   body: unknown,
   { states, validation }: CheckedPageOptions,
 ): { pageBody: AppPageBody; warnings: readonly AppRuntimeIssue[] } {
-  const result = pageBodyValidatorOf(
-    validation,
-    'createPageRuntime',
-  )({ body, ...(states === undefined ? {} : { states }) });
+  // An older browser can refuse a regular expression. One input with an error is a smaller fault
+  // than a page that does not start.
+  const checkPageBody = pageBodyValidatorOf(validation, 'createPageRuntime', 'warning');
+  const result = checkPageBody({ body, ...(states === undefined ? {} : { states }) });
   if (!result.ok) {
     throw new AppDocumentError('The page body', result.issues);
   }

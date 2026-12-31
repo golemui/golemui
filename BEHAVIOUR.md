@@ -577,6 +577,10 @@ presses Enter inside the input, and also when an app submits the form at each ch
 A `custom` validator is a rule of the host, so it gets `null`, the empty text and the empty list, and
 it decides what they mean. For an optional input it does not get `undefined`.
 
+A rule with a wrong value does not change this. Examples are the `pattern` `[a-`, which is no
+regular expression, and the unknown `format` `phone`. An optional input with no value is valid, and
+a required one shows the message above. Rule 50 says what an input with a value shows.
+
 - Scenario: an optional nickname field has a minimum length. The user types a letter, changes
   their mind and deletes it.
 - Example:
@@ -612,6 +616,41 @@ it decides what they mean. For an optional input it does not get `undefined`.
 
 - Status: follows. The validators of GolemUI look for an input with no value before the rules of
   its type run.
+
+### 80. A number with decimals in an `integer` shows the text of `invalid`
+
+The validator `integer` accepts only whole numbers. A number such as `1.5` shows `messages.invalid`,
+the same text as a value that is no number. `messages` has no own key for the decimals. With no
+`messages.invalid`, the input shows the English text of the validation library.
+
+A number above 9007199254740991 or below -9007199254740991 shows `messages.invalid` too. JavaScript
+cannot hold each whole number there exactly, so the form could send another number than the typed
+one.
+
+- Scenario: a form asks for the number of guests. The user types 1.5.
+- Example:
+
+  ```json
+  {
+    "kind": "input",
+    "type": "number",
+    "path": "guests",
+    "label": "Guests",
+    "validator": {
+      "type": "integer",
+      "messages": { "invalid": "Write a whole number" }
+    }
+  }
+  ```
+
+  -> the input shows "Write a whole number", and the form does not submit.
+
+- Scenario: a form asks for the number of a parcel, which has 17 digits.
+- Example: the same validator, and the user types 12345678901234567. JavaScript reads it as
+  12345678901234568 -> the input shows "Write a whole number", and the form does not submit. Use a
+  text for such a number: a `textinput` with the validator
+  `{ "type": "string", "pattern": "^[0-9]+$" }` keeps each digit.
+- Status: follows.
 
 ## Visibility
 
@@ -1547,11 +1586,11 @@ a limit that the data does not have. A custom rule of the host gets the `null`.
 - Example: an input with `"label": "{{ $form.count }}"` and a count of 0 -> the label is the text
   `0`. A progress has its label in the props: `"props": { "label": "{{ $form.count }}" }` -> the
   prop is the number `0`.
-- Example: `"validator": "{{ { type: 'string', pattern: $form.regex } }}"`, and the user types
-  `[` into the input `regex`. `[` is no pattern, so the validators throw -> the input gets an
-  error with code 60 and the validation message `This field cannot be validated` (rule 50), and
-  the other widgets work. The user types `[x]`, which is a pattern -> the next validation uses
-  the new pattern, and the error is gone.
+- Example: `"validator": "{{ { type: 'string', pattern: $form.regex } }}"`, the input has the value
+  `x`, and the user types `[` into the input `regex`. `[` is no pattern, so the validators throw
+  -> the input gets an error with code 60 and the validation message
+  `This field cannot be validated` (rule 50), and the other widgets work. The user types `[x]`,
+  which is a pattern -> the next validation uses the new pattern, and the error is gone.
 - Example: the same input with `"validator": { "type": "string", "pattern": "{{ $form.regex }}" }`
   -> the same results: the error with code 60 after `[`, and the new pattern after `[x]`.
 - Example: an app writes the definition as an object, and a getter of a rule of a validator
@@ -1897,6 +1936,15 @@ updating.
   visible. The text is fixed English.
 - Each validation runs the validator again. When it works, the error and the message are gone.
   The app clears nothing.
+- A `pattern` that is no regular expression and an unknown `format` give this error only for an
+  input with a value. So the user can empty an optional input and submit the form (rule 15).
+- `validateAppDocument` and `validatePageBody` of `@golemui/apps` report a wrong pattern before the
+  page runs, when the host names the rule in `regularExpressions` of the option `validators`. The
+  issue has the code `INVALID_VALUE`, and its message names the input and the reason. A pattern that
+  a `{{ }}` computes is not checked there, and neither is the name of a `format`.
+- `createAppRuntime` and `createPageRuntime` make the same check, and there the issue is a warning
+  for `onIssue`. The app starts, and only this input shows an error, for a typed value. An older
+  browser can refuse a pattern that the server accepted, such as `(?i:es)`.
 - The form writes the cause to the console one time for each new cause, not at each validation.
 - A schema that returns a Promise or thenable gives the cause `Schema validation must be synchronous`.
   This also applies to nested GUI custom rules and Promises from another JavaScript realm.
@@ -1920,6 +1968,15 @@ updating.
   `This field cannot be validated`, every other input shows its own result, and the report has
   `iban` with code 60 and the message `[60] The validator of input "iban" failed:` with the
   cause.
+- Scenario: a language model writes a page with the pattern `[a-` for an optional discount code.
+- Example: `"validator": { "type": "string", "pattern": "[a-" }` -> the user types `abc` and presses
+  the submit button. The input shows `This field cannot be validated`, and the form does not submit.
+  The user deletes the text and presses the button again -> the form submits. The same is true for
+  `{ "type": "string", "format": "phone" }`.
+- Example: `validatePageBody` checks the same page with the option
+  `validators: { string: { regularExpressions: ['pattern'] } }` -> an issue for the rule `pattern`
+  on the widget `code`. The reason is the text of the JavaScript engine, such as
+  `Unterminated character class`. Each browser has its own text.
 - Status: follows.
 
 ### 51. A failure that belongs to no widget still stops the whole form
@@ -2536,6 +2593,22 @@ to the next.
 - Example: `{ "kind": "input", "type": "rangeDateInput", "path": "stay", "on": { "blur": "stayLeft" } }`
   -> one form event `stayLeft` for each time that the focus leaves the input.
 - Status: follows. A repeater has its own rule (19).
+
+### 81. A time range that the user empties gives the form `null`
+
+The user can empty the four parts of a `rangeTimePicker` with the prop `allowCustomTime`. The value
+is then `null`, and the times of before are gone. An optional input submits the `null`, and a
+required input shows its message for no value (rule 15).
+
+- With no `allowCustomTime`, the parts are read-only. The user changes a time with a pick in the
+  list, and cannot empty the input.
+
+- Scenario: a shop saves its opening hours. The owner closes on Sundays, and empties the hours of
+  that day.
+- Example: `{ "kind": "input", "type": "rangeTimePicker", "path": "sunday", "props": { "allowCustomTime": true } }`
+  with the value `{ "start": "09:00:00", "end": "17:00:00" }` -> the user empties the hour and the
+  minute of the start and of the end, and leaves the input. The submit sends `{ "sunday": null }`.
+- Status: follows.
 
 ### 78. The field of a dropdown shows the label of its value
 

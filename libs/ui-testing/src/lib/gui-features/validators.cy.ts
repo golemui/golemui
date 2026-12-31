@@ -179,6 +179,49 @@ export const runValidatorsComponentTests = (mountFn: MountComponentFn) => {
         );
       });
 
+      it('should go on working with a pattern that is no regular expression', () => {
+        const formSubmit = cy.stub().as('formSubmit');
+        mountFn({
+          formDef: defineForm({
+            form: [
+              {
+                uid: 'code',
+                kind: 'input',
+                type: 'textinput',
+                path: 'code',
+                validator: { type: 'string', pattern: '[a-' },
+              },
+              {
+                uid: 'testButton',
+                kind: 'action',
+                type: 'button',
+                label: 'Test',
+                actionType: 'submit',
+              },
+            ],
+          }),
+          formSubmit,
+        });
+
+        // The optional input is empty, so its pattern does not stop the submit.
+        cy.get('[data-cy="testButton_button"]').click();
+        cy.get('@formSubmit').should('have.been.calledOnce');
+        cy.get('[data-cy="code_validator-errors"]').should('not.exist');
+
+        cy.get('[data-cy="code_textinput"]').type('abc');
+        cy.get('[data-cy="testButton_button"]').click();
+        cy.get('[data-cy="code_validator-error"]').should(
+          'have.text',
+          'This field cannot be validated',
+        );
+        cy.get('@formSubmit').should('have.been.calledOnce');
+
+        cy.get('[data-cy="code_textinput"]').clear();
+        cy.get('[data-cy="testButton_button"]').click();
+        cy.get('@formSubmit').should('have.been.calledTwice');
+        cy.get('[data-cy="code_validator-errors"]').should('not.exist');
+      });
+
       it('should display an error validating enum', () => {
         mountFn({
           formDef: defineForm({
@@ -1429,6 +1472,32 @@ export const runValidatorsComponentTests = (mountFn: MountComponentFn) => {
           cy.get('[data-cy="testButton_button"]').click();
           cy.get('[data-cy="age_validator-errors"]').should('exist');
           cy.get('[data-cy="age_validator-error"]').contains('Age must be a number');
+        });
+
+        it('should show the custom invalid message for an integer with decimals', () => {
+          mountFn({
+            formDef: defineForm({
+              form: [
+                {
+                  uid: 'guests',
+                  kind: 'input',
+                  type: 'number',
+                  path: 'guests',
+                  validator: { type: 'integer', messages: { invalid: 'Write a whole number' } },
+                },
+                {
+                  uid: 'testButton',
+                  kind: 'action',
+                  type: 'button',
+                  label: 'Submit',
+                  actionType: 'submit',
+                },
+              ],
+            }),
+          });
+          cy.get('[data-cy="guests_number"]').type('1.5');
+          cy.get('[data-cy="testButton_button"]').click();
+          cy.get('[data-cy="guests_validator-error"]').should('have.text', 'Write a whole number');
         });
 
         it('should show custom message for minimum', () => {
