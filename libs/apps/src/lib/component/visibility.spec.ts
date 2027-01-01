@@ -63,7 +63,7 @@ describe('followVisibility', () => {
     const listener = vi.fn();
     root.style.display = 'contents';
     const end = followVisibility(root, listener);
-    expect([...observed.keys()]).toEqual([panel]);
+    expect([...observed.keys()]).toEqual([root, panel]);
 
     hiddenElements.add(panel);
     observed.get(panel)?.();
@@ -75,19 +75,36 @@ describe('followVisibility', () => {
     expect(observed.size).toBe(0);
   });
 
-  it('observes the outermost element while the root is out of the document', () => {
-    const observe = vi.fn();
+  /** Gives the elements whose size the function observes. */
+  const observedElements = () => {
+    const elements: Element[] = [];
     vi.stubGlobal(
       'ResizeObserver',
-      vi.fn(function () {
-        return { observe, disconnect: () => undefined };
-      }),
+      class {
+        observe = (element: Element) => elements.push(element);
+        disconnect = () => undefined;
+      },
     );
+    followVisibility(root, vi.fn())();
+    return elements;
+  };
+
+  it('observes only the root when it has a size', () => {
+    expect(observedElements()).toEqual([root]);
+  });
+
+  it('observes also the next parent with a size when the root is inline', () => {
+    // The browser reports no size for an inline element.
+    root.style.display = 'inline';
+
+    expect(observedElements()).toEqual([root, panel]);
+  });
+
+  it('observes the root and all its parents while they are out of the document', () => {
+    // The outermost one can be inline, so its size alone is not enough.
     panel.remove();
 
-    followVisibility(root, vi.fn())();
-
-    expect(observe.mock.calls).toEqual([[panel]]);
+    expect(observedElements()).toEqual([root, panel]);
   });
 
   it('does nothing in a browser with no ResizeObserver', () => {
