@@ -10,6 +10,14 @@ export {
   WidgetSetFormComponent,
 } from './lib/components/form/widget-set-form.component';
 export type { AngularWidgetSet } from './lib/components/form/widget-set-form.component';
+export { WidgetSetAppComponent } from './lib/components/app/widget-set-app.component';
+export type {
+  AppDialogInputs,
+  AppErrorView,
+  AppLeaveDialogInputs,
+  AppWidgetSet,
+  WidgetErrorView,
+} from './lib/components/app/app-widget-set';
 export { DefaultFormHealthBoundaryComponent } from './lib/components/form/default-form-health-boundary.component';
 export type { WidgetErrorFallback } from './lib/components/widget-error-fallback/widget-error-fallback.component';
 export type {

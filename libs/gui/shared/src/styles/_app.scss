@@ -53,9 +53,11 @@
   cursor: pointer;
 }
 
-// They have no box, so a host that sets a grid or a flex layout on the app gets no empty cell.
+// They have no box, so a host that sets a grid or a flex layout on the app gets no empty cell. Angular
+// has a `.gui-app-part` around the parts of an app, because each component has an element there.
 .gui-app-dialogs,
-.gui-app-messages {
+.gui-app-messages,
+.gui-app-part {
   display: contents;
 }
 

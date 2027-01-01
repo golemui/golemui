@@ -1,7 +1,8 @@
 import type { InputSignal, InputSignalWithTransform, Type } from '@angular/core';
 import type { ItemRenderContext, ItemRenderItemData } from '@golemui/core';
 
-type SignalOrValue<T> = T | InputSignal<T> | InputSignalWithTransform<T, any>;
+/** An input of a component, declared with `input()` or with `@Input()`. */
+export type SignalOrValue<T> = T | InputSignal<T> | InputSignalWithTransform<T, any>;
 
 type AngularItemRendererInputs<T extends ItemRenderItemData> = {
   [K in keyof ItemRenderContext<T>]: SignalOrValue<ItemRenderContext<T>[K]>;

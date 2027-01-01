@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "target": "es2022",
+    "lib": ["es2022", "dom", "dom.iterable"],
     "moduleResolution": "bundler",
     "strict": true,
     "noImplicitOverride": true,

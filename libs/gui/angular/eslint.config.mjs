@@ -10,7 +10,13 @@ export default [
         'error',
         {
           ignoredFiles: ['{projectRoot}/eslint.config.{js,cjs,mjs,ts,cts,mts}'],
-          ignoredDependencies: ['vite', '@nx/vite', '@analogjs/vite-plugin-angular'],
+          ignoredDependencies: [
+            'vite',
+            '@nx/vite',
+            '@analogjs/vite-plugin-angular',
+            // `@golemui/gui-shared/runtime` needs it, and there it is an optional peer dependency.
+            '@golemui/apps',
+          ],
         },
       ],
     },

@@ -3,8 +3,7 @@
 [Golem UI](https://golemui.com): the declarative form engine.
 
 The component tests that the framework packages run in Cypress. The package is private. A suite is a
-function that gets the mount of a framework, so the frameworks can run the same checks. Lit, React
-and Vue have the component of a running app today.
+function that gets the mount of a framework, so the frameworks can run the same checks.
 
 ## The suites
 

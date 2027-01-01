@@ -1,0 +1,46 @@
+@let view = surface().view;
+
+@if (error(); as error) {
+  <ng-container
+    #ownView="guiAppErrorView"
+    [guiAppErrorView]="context.errorView()"
+    [health]="view.health"
+  />
+  @if (!ownView.isShown()) {
+    <div class="gui-app-error" role="alert" [attr.dir]="context.dir()">
+      <p>{{ error.text }}</p>
+      @if (error.detail !== undefined) {
+        <pre>{{ error.detail }}</pre>
+      }
+    </div>
+  }
+  <!-- The widgets of a dialog with an error cannot close it, and a phone has no key Escape. -->
+  @if (view.kind === 'dialog') {
+    <button
+      type="button"
+      class="gui-app-close"
+      [textContent]="context.texts().close"
+      (click)="runtimeView?.closeDialog()"
+    ></button>
+  }
+}
+
+@if (isReady()) {
+  <div
+    class="gui-app-surface"
+    [attr.data-kind]="view.kind"
+    [hidden]="error()?.page === 'hidden'"
+    [attr.inert]="error()?.page === 'inert' ? '' : null"
+  >
+    <gui-core-form
+      [config]="config()"
+      [validators]="context.form().validators"
+      [startedStore]="view.store"
+      [formOnlyWithSubmit]="true"
+      [formHealthBoundary]="noBoundary"
+      [widgetErrorFallback]="context.widgetErrorView() ?? defaultWidgetErrorView"
+      (formEvent)="runtimeView?.handleFormEvent(view.key, $event)"
+      (formSubmit)="runtimeView?.handleFormSubmit(view.key)"
+    />
+  </div>
+}
