@@ -310,7 +310,7 @@ const widgetTexts: { readonly [widgetType in GolemWidget]: AppWidgetText } = {
   },
   table: {
     description:
-      'Records, one in each row. The `key` of a column must be a key of the rows, and not a path such as `customer.name`. No check finds a wrong one. A cell shows only text. `emptyMessage` also shows while the rows load.',
+      'Records, one in each row. The `key` of a column must be a key of the rows, not a path such as `customer.name`. No check finds a wrong one. A cell shows only text. `date` shows no time, `dateTime` does. `emptyMessage` also shows while the rows load.',
     events: {
       click:
         '`$event.detail.row` is the data of the row, and `$event.detail.index` is its number from 0. `$event.row` is another thing: the place of a row in a repeater, and not its data.',
