@@ -2553,6 +2553,39 @@ It is no save when it has another `id` than the page.
 - Why: typed text that disappears without a question is lost work.
 - Status: follows.
 
+### 83. The host knows what the user saw of a failed request
+
+The option `onRequestFailed` of `createAppRuntime` gets one call for each request that failed, of a
+step or of a source, at the end of the run. `shown` has what the user saw of the failure. An empty
+list means that the app knows no message for it on the screen, so the host can show its own one then.
+
+- `toast`: a step `toast` with a text, or the fixed message for a step with no `onError`.
+- `inputMessage`: a message of a step `formErrors` at an input that the user can see. An input that is
+  hidden, in a closed tab or behind a dialog does not count, and nothing on the page counts behind the
+  question about unsaved changes.
+- `dialog`: a dialog of a step `openDialog` is open, or the step waited until the user closed it.
+- `widget`: only for a source. A `display` widget on the screen, such as an alert, appeared or got
+  another text when the source failed. Its condition is true only with an error of the source, or its text
+  reads the message of the error. A list that comes back after the load with its old rows does not count.
+- A widget that a step changed does not count, because the app does not know what its text means. The app
+  also does not know if the user scrolled to a message, or if the code of the first toast or dialog could
+  load with no connection.
+- An `onError` that corrects the failure with a second request still gives a call with an empty list.
+- A `draft` whose request gives no object counts as a failed request.
+- The call has the request, the code of an issue, and the place in the document. It has no text of the
+  server and no value of the user.
+- A host with no `onRequestFailed` gets no new call.
+- A failure with the code `REQUEST_FAILED` or `STEP_FAILED` that an `onError` handles still gives no
+  issue. Any other code gives an issue and a call.
+
+- Scenario: a language model writes the `onError` of each page, and the host wants that no failure
+  stays without a message.
+- Example: the `onError` of `requests.orders.save` is
+  `[{ "effect": "formErrors", "issues": "{{ $error.fields }}" }]`. The server refuses with a message for
+  `title` -> `shown` is `["inputMessage"]`. The server is down -> `shown` is `[]`, and the host shows
+  "Not saved".
+- Status: follows.
+
 ## Values and events of the inputs
 
 ### 75. A picked option gives the form its exact value
