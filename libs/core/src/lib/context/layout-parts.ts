@@ -1,4 +1,5 @@
 import { layoutsAroundWrongInputs } from '../instances/wrong-inputs.js';
+import { type WidgetInstance } from '../instances/widget-instance.js';
 import { type Uid } from '../shared.js';
 import { type State } from '../store/model.js';
 import { toDomId } from '../utils/dom-id.js';
@@ -95,6 +96,47 @@ export function showFirstWrongInput(state: State, form: RefusedForm): void {
   const partsToOpen = { form, parts: partsAroundInputs[0], openedLayouts: new Set<string>() };
   partsToOpenOfForms.set(state.formName, partsToOpen);
   partsToOpen.parts.forEach((part) => openPart(part, partsToOpen));
+}
+
+/**
+ * Visits each widget that the user can find on the page now: no condition hides the widget or a
+ * layout around it, and each layout around it has the part of the widget open. The scroll position
+ * does not count. It leaves out a widget with an error and no computed values, because the page has a
+ * fallback in its place.
+ *
+ * @param state - The state of a form that is on the page.
+ * @param visit - The function gets each instance one time, in the order of the document.
+ * @param canHideChildren - Says if a widget type is a layout with parts, such as tabs. While such a
+ *   layout is not on the page yet, all its parts count as closed. Without the function, they count
+ *   as open.
+ *
+ * @example
+ * ```ts
+ * const uids: string[] = [];
+ * forEachInstanceOnScreen(state, ({ uid }) => uids.push(uid));
+ * // With the first tab open, the list has no widget of the second tab.
+ * ```
+ */
+export function forEachInstanceOnScreen(
+  { formName, instances }: State,
+  visit: (instance: WidgetInstance) => void,
+  canHideChildren: (type: string) => boolean = () => false,
+): void {
+  const visitWidget = (instance: WidgetInstance | undefined): void => {
+    if (instance === undefined || instance.flags?.hidden === true) {
+      return;
+    }
+    if (instance.error?.hasGoodUpdate === false) {
+      return;
+    }
+    visit(instance);
+    const layout = layoutOnPage(toDomId(formName, instance.uid));
+    instance.children
+      .filter(({ uid }) => layout?.isOpen(uid) ?? !canHideChildren(instance.source.type))
+      .forEach(visitWidget);
+    instance.rows.forEach(visitWidget);
+  };
+  visitWidget(instances.root);
 }
 
 /**

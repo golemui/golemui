@@ -53,6 +53,7 @@ describe('@golemui/core entry points', () => {
       'errorOfWidgetError',
       'filterTap',
       'forEachInstance',
+      'forEachInstanceOnScreen',
       'get',
       'getFormEventRow',
       'hasSubmitAction',
