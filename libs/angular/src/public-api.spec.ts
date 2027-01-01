@@ -15,6 +15,7 @@ describe('public exports', () => {
         "InputWidgetAdapter",
         "LayoutWidgetAdapter",
         "WidgetDirective",
+        "WidgetSetAppComponent",
         "WidgetSetFormComponent",
         "provideWidgetSet",
       ]

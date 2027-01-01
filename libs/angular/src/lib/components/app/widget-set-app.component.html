@@ -1,0 +1,42 @@
+@let shownRuntime = runtime();
+
+@if (shownRuntime) {
+  @for (page of pages(); track page.key) {
+    <gui-app-surface [surface]="page" />
+  }
+
+  <!-- A dialog that left the document is not modal any more, so each visit gets new dialogs. -->
+  @for (group of dialogGroups(); track group.visit) {
+    <div class="gui-app-dialogs" [attr.dir]="dir()">
+      @for (dialog of dialogs(); track dialog.surface.key) {
+        <ng-template #content>
+          <gui-app-surface [surface]="dialog.surface" />
+        </ng-template>
+        <ng-container
+          *ngComponentOutlet="
+            widgetSet.dialog;
+            inputs: {
+              titleId: dialog.titleId,
+              title: dialog.title,
+              content,
+              onClose: dialog.onClose,
+            }
+          "
+        />
+      }
+      @for (question of questions(); track question.identity) {
+        <ng-container
+          *ngComponentOutlet="
+            widgetSet.leaveDialog;
+            inputs: { titleId: question.titleId, texts: texts(), onAnswer: question.onAnswer }
+          "
+        />
+      }
+    </div>
+  }
+
+  <!-- Another code adds the messages to this element, so another runtime gets a new one. -->
+  @for (ownerOfMessages of [shownRuntime]; track ownerOfMessages.view) {
+    <div class="gui-app-messages" [attr.dir]="dir()"></div>
+  }
+}

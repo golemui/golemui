@@ -289,7 +289,12 @@ export class FormCoreComponent implements OnInit, OnDestroy {
       )
       .subscribe((health) => {
         this.health.set(health);
-        if (health.status === 'errored') {
+        // A code from 1000 in a started store is an error that the host of the store set itself.
+        const isErrorOfHost =
+          this.context.startedStore !== undefined &&
+          health.status === 'errored' &&
+          health.code >= 1000;
+        if (health.status === 'errored' && !isErrorOfHost) {
           console.error('GolemUI form failed to initialize:', health.message);
         }
         this.formHealth.emit(health);

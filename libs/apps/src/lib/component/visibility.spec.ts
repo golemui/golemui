@@ -75,6 +75,21 @@ describe('followVisibility', () => {
     expect(observed.size).toBe(0);
   });
 
+  it('observes the outermost element while the root is out of the document', () => {
+    const observe = vi.fn();
+    vi.stubGlobal(
+      'ResizeObserver',
+      vi.fn(function () {
+        return { observe, disconnect: () => undefined };
+      }),
+    );
+    panel.remove();
+
+    followVisibility(root, vi.fn())();
+
+    expect(observe.mock.calls).toEqual([[panel]]);
+  });
+
   it('does nothing in a browser with no ResizeObserver', () => {
     vi.stubGlobal('ResizeObserver', undefined);
 

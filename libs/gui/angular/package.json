@@ -24,6 +24,7 @@
     "@angular/common": ">=18.0.0",
     "@angular/core": ">=18.0.0",
     "@golemui/angular": "*",
+    "@golemui/apps": "*",
     "@golemui/core": "*",
     "@golemui/gui-components": "*",
     "@golemui/gui-shared": "*",

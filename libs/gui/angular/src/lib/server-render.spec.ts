@@ -279,11 +279,12 @@ describe('server rendering the gui widget set in plain node', () => {
     // The rendered markup contains only the widgets this fixture declares, so the test above
     // cannot check a template the fixture never renders. This one reads the template sources.
     const templateDirectory = join(dirname(fileURLToPath(import.meta.url)), 'components');
+    // The dialogs of a running app are never in a server render.
     const templates = readdirSync(templateDirectory, { encoding: 'utf8', recursive: true }).filter(
-      (file) => file.endsWith('.html'),
+      (file) => file.endsWith('.html') && !/app-(leave-)?dialog\.component\.html$/.test(file),
     );
-    // gui-widget-set-form is an angular component selector, not a lit element.
-    const angularSelectors = new Set(['gui-widget-set-form']);
+    // These are angular component selectors, not lit elements.
+    const angularSelectors = new Set(['gui-widget-set-form', 'gui-widget-set-app']);
     const litElements = templates.flatMap((file) => {
       const template = readFileSync(join(templateDirectory, file), 'utf8');
       return [...template.matchAll(/<(gui-[a-z0-9-]+)([^>]*)>/g)]

@@ -25,6 +25,7 @@ import {
   type WidgetSetDefinition,
   type WidgetSetFormInitConfig,
 } from '@golemui/core/internals';
+import type { AppWidgetSet } from '../app/app-widget-set';
 import { type WidgetErrorFallback } from '../widget-error-fallback/widget-error-fallback.component';
 import { FormCoreComponent } from './form.component';
 
@@ -43,15 +44,16 @@ export type AngularWidgetSet<
 export const GOLEMUI_WIDGET_SET = new InjectionToken<AngularWidgetSet<any>>('GOLEMUI_WIDGET_SET');
 
 /**
- * Provides a widget set for {@link WidgetSetFormComponent}. A widget set
- * package puts this in the providers of its preconfigured form component
- * (the gui set's `gui-form` is one example). An application using the
+ * Provides a widget set for {@link WidgetSetFormComponent} and for `WidgetSetAppComponent`. A widget
+ * set package puts this in the providers of its preconfigured components
+ * (the gui set's `gui-form` and `gui-app` are two examples). An application using the
  * generic component directly can also provide it at component, route, or
  * application level.
  *
- * @param widgetSet - The widget set's loaders, validator factory and default dependencies.
+ * @param widgetSet - The widget set's loaders, validator factory and default dependencies. For
+ * `WidgetSetAppComponent`, also the parts of an app.
  */
-export function provideWidgetSet(widgetSet: AngularWidgetSet<any>): Provider {
+export function provideWidgetSet(widgetSet: AngularWidgetSet<any> | AppWidgetSet): Provider {
   return { provide: GOLEMUI_WIDGET_SET, useValue: widgetSet };
 }
 
