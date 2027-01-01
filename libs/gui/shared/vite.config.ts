@@ -32,9 +32,8 @@ export default defineConfig(() => ({
         'catalog-texts': 'src/catalog-texts.ts',
         runtime: 'src/runtime.ts',
       },
-      formats: ['es', 'cjs'],
-      fileName: (format, entryName) =>
-        format === 'cjs' ? `${entryName}.umd.cjs` : `${entryName}.js`,
+      formats: ['es'],
+      fileName: (_format, entryName) => `${entryName}.js`,
     },
     rollupOptions: {
       // External packages that should not be bundled into your library.

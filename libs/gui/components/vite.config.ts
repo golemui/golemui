@@ -126,9 +126,8 @@ export default defineConfig(() => ({
         'lib/components/toggle': 'src/lib/components/toggle.ts',
         'lib/components/tooltip': 'src/lib/components/tooltip.ts',
       },
-      formats: ['es', 'cjs'],
-      fileName: (format, entryName) =>
-        format === 'cjs' ? `${entryName}.umd.cjs` : `${entryName}.js`,
+      formats: ['es'],
+      fileName: (_format, entryName) => `${entryName}.js`,
     },
     rollupOptions: {
       // External packages that should not be bundled into your library.

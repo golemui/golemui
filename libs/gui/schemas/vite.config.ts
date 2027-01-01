@@ -57,9 +57,8 @@ export default defineConfig(() => ({
         index: 'src/index.ts',
         'json-schema': 'src/json-schema.ts',
       },
-      // Multiple entries rule out umd, and nothing loads this package through a script tag.
-      formats: ['es', 'cjs'],
-      fileName: (format, entryName) => `${entryName}.${format === 'es' ? 'js' : 'cjs'}`,
+      formats: ['es'],
+      fileName: (_format, entryName) => `${entryName}.js`,
     },
   },
   test: {

@@ -332,11 +332,8 @@ describe('the entry @golemui/gui-shared/runtime', () => {
 
     expect(manifest.exports['./runtime']).toEqual({
       types: './runtime.d.ts',
-      import: './runtime.js',
-      require: './runtime.umd.cjs',
+      default: './runtime.js',
     });
-    expect(manifest.files).toEqual(
-      expect.arrayContaining(['runtime.d.ts', 'runtime.js', 'runtime.umd.cjs']),
-    );
+    expect(manifest.files).toEqual(expect.arrayContaining(['runtime.d.ts', 'runtime.js']));
   });
 });

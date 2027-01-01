@@ -23,34 +23,29 @@
     "access": "public"
   },
   "type": "module",
-  "main": "./index.umd.cjs",
+  "main": "./index.js",
   "module": "./index.js",
   "types": "./index.d.ts",
   "exports": {
     ".": {
       "types": "./index.d.ts",
-      "import": "./index.js",
-      "require": "./index.umd.cjs"
+      "default": "./index.js"
     },
     "./internals": {
       "types": "./internals.d.ts",
-      "import": "./internals.js",
-      "require": "./internals.umd.cjs"
+      "default": "./internals.js"
     },
     "./catalog": {
       "types": "./catalog.d.ts",
-      "import": "./catalog.js",
-      "require": "./catalog.umd.cjs"
+      "default": "./catalog.js"
     },
     "./catalog-texts": {
       "types": "./catalog-texts.d.ts",
-      "import": "./catalog-texts.js",
-      "require": "./catalog-texts.umd.cjs"
+      "default": "./catalog-texts.js"
     },
     "./runtime": {
       "types": "./runtime.d.ts",
-      "import": "./runtime.js",
-      "require": "./runtime.umd.cjs"
+      "default": "./runtime.js"
     },
     "./forms.css": "./forms.css"
   },
@@ -58,21 +53,15 @@
     "lib",
     "index.d.ts",
     "index.js",
-    "index.umd.cjs",
     "internals.d.ts",
     "internals.js",
-    "internals.umd.cjs",
     "catalog.d.ts",
     "catalog.js",
-    "catalog.umd.cjs",
     "catalog-texts.d.ts",
     "catalog-texts.js",
-    "catalog-texts.umd.cjs",
     "runtime.d.ts",
     "runtime.js",
-    "runtime.umd.cjs",
     "*.js",
-    "*.cjs",
     "*.md",
     "forms.css"
   ],
