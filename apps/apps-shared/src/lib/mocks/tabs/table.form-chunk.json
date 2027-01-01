@@ -159,6 +159,11 @@
           {
             "key": "status",
             "label": "Status"
+          },
+          {
+            "key": "updated",
+            "label": "Updated",
+            "type": "dateTime"
           }
         ],
         "rows": [
@@ -171,7 +176,8 @@
             "carrier": "Northwind Freight",
             "from": "Rotterdam",
             "to": "Barcelona",
-            "status": "In transit"
+            "status": "In transit",
+            "updated": "2026-11-23T18:45:00.000Z"
           },
           {
             "id": "A-1043",
@@ -182,7 +188,8 @@
             "carrier": "Blue Harbor Lines",
             "from": "Hamburg",
             "to": "Valencia",
-            "status": "Delivered"
+            "status": "Delivered",
+            "updated": "2026-11-24T08:05:00.000Z"
           },
           {
             "id": "A-1044",
@@ -193,7 +200,8 @@
             "carrier": "Contoso Cargo",
             "from": "Antwerp",
             "to": "Bilbao",
-            "status": "Held at customs"
+            "status": "Held at customs",
+            "updated": "2026-11-24T23:30:00.000Z"
           }
         ]
       }
