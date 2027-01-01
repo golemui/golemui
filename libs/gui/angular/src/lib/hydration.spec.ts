@@ -34,6 +34,20 @@ const config: GuiFormInitConfig = {
         },
         { kind: 'input', type: 'checkbox', path: 'acceptTerms', label: 'I accept the terms' },
         { kind: 'action', type: 'button', label: 'Send', actionType: 'submit' },
+        {
+          uid: 'visits',
+          kind: 'display',
+          type: 'table',
+          props: {
+            caption: 'Visits',
+            columns: [
+              { key: 'id', label: 'Visit' },
+              { key: 'day', label: 'Day', type: 'date' },
+              { key: 'at', label: 'Time', type: 'dateTime' },
+            ],
+            rows: [{ id: 'V-1', day: '2026-01-07T09:30:00Z', at: '2026-01-07T09:30:00Z' }],
+          },
+        },
       ],
     },
   },
@@ -107,10 +121,20 @@ describe('hydrating a server-rendered gui-form', () => {
   let litElementsBeforeHydration: Element[] = [];
   let deferHydrationBeforeHydration: (string | null)[] = [];
   let eventCountAfterServerRender = 0;
+  let cellTextsOfBrowser: (string | null)[] = [];
   const consoleMessages: string[] = [];
   const consoleLogs: string[] = [];
 
   beforeAll(async () => {
+    // jsdom has no ResizeObserver, and gui-table makes one when it connects.
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
     await preloadFormWidgets({ widgetLoaders });
 
     // Recorded from the server render on, so a warning of either side fails the spec.
@@ -143,6 +167,11 @@ describe('hydrating a server-rendered gui-form', () => {
       throw new Error('server render produced no body');
     }
     document.body.innerHTML = body;
+    const cells = Array.from(document.querySelectorAll('td'));
+    cellTextsOfBrowser = cells.map((cell) => cell.textContent);
+    // The text of a server in another time zone.
+    cells[1].firstChild!.nodeValue = ' Jan 1, 2020 ';
+    cells[2].firstChild!.nodeValue = ' Jan 1, 2020, 1:23 AM ';
     litElementsBeforeHydration = litElements();
     deferHydrationBeforeHydration = litElementsBeforeHydration.map((element) =>
       element.getAttribute('defer-hydration'),
@@ -187,6 +216,12 @@ describe('hydrating a server-rendered gui-form', () => {
         ?.checked,
     ).toBe(true);
     expect(document.querySelector('gui-button button')?.textContent).toContain('Send');
+  });
+
+  it('shows the times of the browser when the server has another time zone', () => {
+    const cellTexts = Array.from(document.querySelectorAll('td'), (cell) => cell.textContent);
+
+    expect(cellTexts).toEqual(cellTextsOfBrowser);
   });
 
   it('fires the load event once, on the client only', () => {
