@@ -8,6 +8,7 @@ export {
 } from '@golemui/apps/runtime';
 export type {
   AppChangeToApprove,
+  AppFailedRequest,
   AppFunction,
   AppHealth,
   AppHostEvent,
@@ -21,6 +22,7 @@ export type {
   AppRuntimeOperation,
   AppRuntimeOperationIssue,
   AppRuntimeOperationsResult,
+  AppShownFailure,
   AppToast,
   AppWidgetError,
   PageRuntime,
