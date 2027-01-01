@@ -1442,6 +1442,43 @@ describe('createSources', () => {
       expect(recordOf(app, 'orders')).toEqual({ status: 'ready', data: [{ id: 2 }] });
     });
 
+    it('keeps the data of before when a `refresh` came before an old answer', async () => {
+      const old = lateAnswer();
+      const app = runOrders({ 'orders.list': [[{ id: 1 }], old.answer, [{ id: 3 }]] });
+      await app.runtime.idle();
+      app.runtime.refresh(['orders.list']);
+      app.runtime.stop();
+      app.runtime.refresh(['orders.list']);
+
+      old.give([{ id: 2 }]);
+      await afterAllPromises();
+      expect(recordOf(app, 'orders')).toEqual({ status: 'ready', data: [{ id: 1 }] });
+
+      app.runtime.start();
+      await app.runtime.idle();
+      expect(recordOf(app, 'orders')).toEqual({ status: 'ready', data: [{ id: 3 }] });
+    });
+
+    it('keeps the error of before when a `refresh` came before an old answer', async () => {
+      const old = lateAnswer();
+      const app = runOrders({
+        'orders.list': [[{ id: 1 }], refusal({ message: 'Server down' }), old.answer],
+      });
+      await app.runtime.idle();
+      app.runtime.refresh(['orders.list']);
+      await app.runtime.idle();
+      const failed = { status: 'error', data: [{ id: 1 }], error: { message: 'Server down' } };
+      expect(recordOf(app, 'orders')).toEqual(failed);
+      app.runtime.refresh(['orders.list']);
+      app.runtime.stop();
+      app.runtime.refresh(['orders.list']);
+
+      old.give([{ id: 2 }]);
+      await afterAllPromises();
+
+      expect(recordOf(app, 'orders')).toEqual(failed);
+    });
+
     it('lets `idle()` end when the work of an answer throws', async () => {
       const list = lateAnswer();
       const app = runOrders({ 'orders.list': [list.answer] });

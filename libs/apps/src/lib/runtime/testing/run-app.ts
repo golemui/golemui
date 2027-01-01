@@ -1,5 +1,6 @@
 import { type ShownForm, showForm } from './show-form.js';
 import type { JsonObject } from '../../format/json-value.js';
+import type { AppFailedRequest } from '../app-failed-request.js';
 import type { AppHostEvent } from '../app-host-event.js';
 import type { AppRequest, AppRequestContext } from '../app-request.js';
 import type { AppRuntimeIssue, AppWidgetError } from '../app-runtime-issue.js';
@@ -48,6 +49,7 @@ export type TestApp = {
   readonly calls: TestCall[];
   readonly events: AppHostEvent[];
   readonly issues: AppRuntimeIssue[];
+  readonly failedRequests: AppFailedRequest[];
   readonly health: AppHealth[];
   readonly widgetErrors: (readonly AppWidgetError[])[];
   readonly toasts: AppToast[];
@@ -143,6 +145,7 @@ export function runApp(document: unknown, setup: RunAppSetup = {}): TestApp {
   const calls: TestCall[] = [];
   const events: AppHostEvent[] = [];
   const issues: AppRuntimeIssue[] = [];
+  const failedRequests: AppFailedRequest[] = [];
   const health: AppHealth[] = [];
   const widgetErrors: (readonly AppWidgetError[])[] = [];
   const toasts: AppToast[] = [];
@@ -156,6 +159,7 @@ export function runApp(document: unknown, setup: RunAppSetup = {}): TestApp {
       requests: requestsOf(setup, calls),
       onEvent: (event) => events.push(event),
       onIssue: (issue) => issues.push(issue),
+      onRequestFailed: (failure) => failedRequests.push(failure),
       onHealth: (state) => health.push(state),
       onWidgetErrors: (errors) => widgetErrors.push(errors),
       onToast: (toast) => toasts.push(toast),
@@ -183,6 +187,7 @@ export function runApp(document: unknown, setup: RunAppSetup = {}): TestApp {
     calls,
     events,
     issues,
+    failedRequests,
     health,
     widgetErrors,
     toasts,

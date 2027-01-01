@@ -7,6 +7,7 @@ import type { Dialogs } from './dialogs/dialogs.js';
 import type { Handlers } from './handlers/handlers.js';
 import type { Routes } from './routes/routes.js';
 import type { Sources } from './sources/sources.js';
+import type { DisplaysOnScreen } from './surface/shown-widgets.js';
 import type { Surface } from './surface/surface.js';
 
 /**
@@ -75,10 +76,31 @@ export type RuntimeCore = {
    * Gives an issue to `onIssue`. Before `start()` it waits, and after `dispose()` it is dropped.
    */
   report(issue: AppRuntimeIssue): void;
-  /** Shows a short message with `onToast`, or in the component when the host has no `onToast`. */
-  showToast(toast: AppToast): void;
-  /** Shows the fixed message for a run that ended with a failed step and no `onError`. */
-  showFailedStep(): void;
+  /**
+   * Shows a short message with `onToast`, or in the component when the host has no `onToast`.
+   *
+   * @returns `false` when the user does not see it now: it has no text, or it waits because the app
+   * is not on the screen.
+   */
+  showToast(toast: AppToast): boolean;
+  /**
+   * Shows the fixed message for a run that ended with a failed step and no `onError`.
+   *
+   * @returns As `showToast`.
+   */
+  showFailedStep(): boolean;
+  /**
+   * `true` for the open dialog, and for the page while no dialog is over it. After `stop()`, and
+   * behind the question about unsaved changes, nothing is on the screen.
+   */
+  isOnScreen(surfaceKey: string): boolean;
+  /**
+   * Lists what the widgets of the kind `display` on the screen show, in the page or dialog on top.
+   *
+   * @returns No entry for a widget with an empty text. The list is empty when the app is not on the
+   * screen.
+   */
+  displaysOnScreen(): DisplaysOnScreen;
   /**
    * Calls code of the host. Before the first `start()` the call waits, because a component draws
    * the form before it starts the runtime. When it throws, the host gets the issue

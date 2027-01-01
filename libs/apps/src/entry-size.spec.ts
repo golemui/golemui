@@ -23,7 +23,7 @@ const ENTRY_LIMITS: Record<string, number> = {
   // for it.
   './agent': 31 * 1024,
   // The complete runtime has the validator, the form engine and the changes of a running document.
-  // It has about 152,000 bytes, and the limit leaves 5 percent above the size with all of its parts.
+  // It has about 155,400 bytes, and the limit leaves 3 percent above the size with all of its parts.
   './runtime': 156 * 1024,
   // About 23,600 bytes. 2,700 of them come with the main entry of `@golemui/core`, which has the
   // text direction of a language. A page loads that entry with its form component in any case.

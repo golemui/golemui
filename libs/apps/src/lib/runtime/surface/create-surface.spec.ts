@@ -510,8 +510,9 @@ describe('an open page', () => {
       });
 
       // The host sends a copy of the data, so the list is another object.
-      surface.setErrors({ tags: 'Too few' }, structuredClone(surface.data()));
+      const isShown = surface.setErrors({ tags: 'Too few' }, structuredClone(surface.data()));
 
+      expect(isShown()).toBe(true);
       expect(form.messages('tags')).toEqual(['Too few']);
       expect(issues).toEqual([]);
     });
@@ -522,7 +523,9 @@ describe('an open page', () => {
         { data: { name: 'Ada', locked: 'x' } },
       );
 
-      surface.setErrors({ wrong: 'a', locked: 'b', name: 'c' }, { locked: 'x', name: 'Linus' });
+      const messages = { wrong: 'a', locked: 'b', name: 'c' };
+
+      expect(surface.setErrors(messages, { locked: 'x', name: 'Linus' })()).toBe(false);
 
       const issue = (reason: string, path: string) => ({
         code: 'INPUT_NOT_FOUND',

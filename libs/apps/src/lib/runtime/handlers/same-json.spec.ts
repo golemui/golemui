@@ -15,6 +15,18 @@ describe('isSameJson', () => {
     expect(isSameJson(first, second)).toBe(true);
   });
 
+  it('does not read a value to compare it with itself', () => {
+    const rows = [
+      {
+        get id(): number {
+          throw new Error('The comparison reads each row.');
+        },
+      },
+    ];
+
+    expect(isSameJson({ rows }, { rows })).toBe(true);
+  });
+
   it.each([
     ['a number and its text', 1, '1'],
     ['null and an object', null, {}],

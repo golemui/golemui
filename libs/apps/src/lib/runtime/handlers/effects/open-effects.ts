@@ -101,7 +101,7 @@ function nextDialogKey(core: RuntimeCore): () => string | undefined {
 
 /** Opens a dialog. A step with an `id` waits for its end. */
 export const openDialog: Effect<'openDialog'> = async (step, work) => {
-  const { core, place, compute } = work;
+  const { core, place, compute, failedRequests } = work;
   const skipped = reasonToSkip(work);
   if (skipped !== undefined) {
     return { skipped };
@@ -123,6 +123,9 @@ export const openDialog: Effect<'openDialog'> = async (step, work) => {
   place.movedUser();
   if (dialogKey !== undefined) {
     place.openedDialog(dialogKey);
+    // The dialog of a step that waits is on the screen until the user or another run closes it. The app
+    // does not know if the component could load the code of its dialogs.
+    failedRequests.noteShown('dialog', () => step.id !== undefined || core.isOnScreen(dialogKey));
   }
   if (step.id === undefined) {
     return DONE;

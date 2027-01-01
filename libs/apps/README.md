@@ -616,7 +616,7 @@ After a success of a request with `invalidates`, the sources of the named reques
 
 `invalidates` and `refresh` do not load a source that loads only at a step `reload`, also when it is on the screen. For example, a button loads the stock of a product with a step `reload`, and the request `stock.order` has `invalidates: ['stock.get']`. After an order, the page shows the old stock until the next click. To show the new stock at once, add a step `reload` after the step `request`.
 
-A rejection of `run` can have a text `message`, a text `code`, and `fields` with a text or a list of texts for each input. The app reads these three values and nothing else. An issue in `onIssue` names only the source and the request. The complete error is in the console.
+A rejection of `run` can have a text `message`, a text `code`, and `fields` with a text or a list of texts for each input. The app reads these three values and nothing else. An issue in `onIssue` names only the source and the request. The complete error is in the console. [`onRequestFailed`](#a-failed-request-and-the-user) says if a widget of the page shows the failure.
 
 The app has no time limit for a request. A request that never ends keeps its source on `loading`. Set the limit in `run`:
 
@@ -654,6 +654,7 @@ An event of a widget starts the handler that its key `on` names. A page with `on
 - An issue that names a fault of the document or of the host, such as `INVALID_REQUEST_ARGS`, comes also with an `onError`. A failure with the code `REQUEST_FAILED` or `STEP_FAILED` gives no issue with an `onError`. So a step `set` with a wrong `path` is not visible for the host when it has an `onError`.
 - For such a step that failed with `STEP_FAILED`, the console has one line with the place of the step and the general reason, for example for an expression that throws in the `args` of a request.
 - A step `formErrors` with `{{ $error.fields }}` does nothing when the failure has no `fields`. So add a step `toast` to the `onError`.
+- A host that wants a message for each failure uses [`onRequestFailed`](#a-failed-request-and-the-user).
 
 **A second start** of a handler that still runs, in the same page, dialog or repeater row:
 
@@ -681,6 +682,58 @@ When a step of the run itself opened another page or closed the dialog, a later 
 **The limit.** With no action of the user between, the app runs at most 1,000 handlers and opens at most 20 pages and dialogs. Then the host gets the issue `TOO_MUCH_WORK`. It names the handler and no step, and it comes one time until the next action of the user. An action is a click, a submit, a changed input, a click on a link of the app, the button "back", and the end of a dialog or of a question. The usual cause is a custom widget that sends `change` for a value that it got. A custom widget must send `change` only for a value that the user changed, and `click` and `submit` only for an action of the user. The app cannot see each case: a `click`, a `submit`, and a `change` that comes some time after the last step, for example after a delay in the widget, look like an action of the user. So does a `change` for a value that your own code writes while a request still runs. So give a request that cannot be undone `userGesture: true`. Then a `change` cannot start it.
 
 In a test, a `change` that comes directly after a run counts as work of the app. `idle()` does not wait for the end of this time. So a test that opens more than 20 pages with `change` events waits 10 milliseconds between two of them.
+
+### A failed request and the user
+
+The `onError` of a step can show nothing, for example when it only writes a value of `app`. The option `onRequestFailed` of `createAppRuntime` gets one call for each request that failed, of a step or of a source, also when an `onError` handled it. `shown` has what the user saw of the failure. So a host can show its own message only when the page shows none:
+
+```ts
+const runtime = createAppRuntime(document, {
+  catalog: guiCatalog,
+  requests,
+  onRequestFailed({ path, shown }) {
+    if (shown.length === 0 || !navigator.onLine) {
+      const isLoad = path?.startsWith('/sources/');
+      notifications.show(isLoad ? 'Some data could not load.' : 'This did not work.');
+    }
+  },
+});
+```
+
+- The component loads the code of its toasts at the first toast, and the code of its dialogs at the first dialog. With no connection at that moment, the user sees nothing, and `shown` still has `toast` or `dialog`. So the example also shows its message when `navigator.onLine` is `false`.
+- The `path` of a source starts with `/sources/`. Such a load can fail directly after a save that worked, because of `invalidates`. So the message for it does not ask the user to do the action again.
+
+The call also has the `request`, the `code` that an issue has for the failure, and the `path` of the step or of the source. It has no text of the server and no value of the user. It comes at the end of the run, so a request in the `onError` that never ends delays it. A fault still gives its issue to `onIssue`. A `draft` whose request gives no object counts as a failed request, because its inputs stay read-only. So does a step `request` or `reload` whose `when` or `args` throw, because the user waits for it. After `stop()` the call still comes, for example for a save that the user started before.
+
+| `shown` has    | When                                                                                                                                                                                                                                      |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `toast`        | A step `toast` with a text ran after the failure, or the user got the fixed message for a step with no `onError`. After `stop()`, it counts only with `onToast`, and it does not count when `onToast` throws                              |
+| `inputMessage` | A step `formErrors` gave a message to an input, and at the end of the run the message is still there. An input that is hidden, in a closed tab or behind an open dialog or the question about unsaved changes does not count              |
+| `dialog`       | A dialog of a step `openDialog` is open at the end of the run, or the step has an `id` and waited until the user closed the dialog                                                                                                        |
+| `widget`       | Only for a source. A widget of the kind `display`, such as an alert, appeared or got another text when the source failed, and it is about the error of the source. It is on the page or dialog on top, not hidden and not in a closed tab |
+
+For `widget`, the app compares the page directly before and after the failure. Only a prop that the catalog requires counts, such as the `text` of an alert. A widget is about the error in two cases:
+
+- The condition in its `include.when` is true only with an error of the source, such as `$sources.orders.status === 'error'` or `$sources.orders.error.code === 'NOT_FOUND'`.
+- Its text reads the message of the error, such as `{{ $sources.orders.error.message }}`.
+
+So a text with the condition `$sources.orders.status !== 'loading'` does not count. It comes back after each load, also with the old data after a failed one.
+
+A widget that a step changed never counts, because the app does not know what its text means. For example, an `onError` empties a list with a step `set`, and the alert "Your basket is empty" appears. So show the failure of a step with a step `toast`, `formErrors` or `openDialog`. The app also does not know if the user scrolled to the message, or if a widget of the host draws the message that it gets. A layout of the host that can hide its children needs the event `change` in the catalog. With no such event, each message in it counts as visible.
+
+In these cases the page shows something, and `shown` does not have it. Then the user can get two messages:
+
+- An `onError` shows an alert with a step `set`, or an alert reads `$handlers.<id>.status`.
+- An `onError` opens a page with a step `navigate`, and the page says what failed.
+- The user closed a dialog with no `id` before the run ended, for example during a later request of the `onError`.
+- A step `reload` fails, its `onError` shows nothing, and an alert is about the error of the source.
+- An alert has no message of the error, and the condition is not in its own `include.when`. For example, the layout around it has the condition, a state of the page in `include.in` has it, or the alert is always there and only its text changes.
+- Two sources failed, and one alert stands for both.
+- A message is inside a layout such as `tabs`, `accordion` or `sidebar` that is not on the page yet, for example at the first load of the page or after a step `navigate`. The app does not know then which part is open. It never knows this for a layout of the host that sends `change`.
+- An alert is about the wrong data of a `draft`, such as `$sources.order.data === null`.
+- The host itself shows something, for example for a step `emit` or for an issue.
+
+An `onError` can also correct the failure, for example with a second `request` that works. The first request still gives its call with an empty `shown`. So add a step `toast` such as "Saved at the second try" after the second request.
 
 ### Dialogs
 

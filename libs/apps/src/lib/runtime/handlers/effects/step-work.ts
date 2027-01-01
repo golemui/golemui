@@ -1,6 +1,7 @@
 import type { AppEffectName, HandlerStep } from '../../../format/handler-steps.js';
 import type { JsonObject, JsonValue, TemplateValue } from '../../../format/json-value.js';
 import type { RuntimeCore } from '../../runtime-core.js';
+import type { FailedRequests } from '../failed-requests.js';
 import type { HandlerStart } from '../handler-start.js';
 import type { RunPlace } from '../run-place.js';
 import { jsonOf } from '../step-failure.js';
@@ -22,6 +23,8 @@ export type StepWork = {
   waitForPerson<Answer>(answer: Promise<Answer>, isWaiting: () => boolean): Promise<Answer>;
   /** Counts a page or a dialog that opens. It throws when too many opened with no action. */
   countOpening(): void;
+  /** A step that shows something to the user notes it here. */
+  readonly failedRequests: Pick<FailedRequests, 'noteShown'>;
 };
 
 /** How a step ended, when it did not fail. */

@@ -12,8 +12,10 @@ import type { RunPlace } from '../run-place.js';
 import { DONE, type Effect } from './step-work.js';
 
 /** Shows a short message. */
-export const toast: Effect<'toast'> = ({ level, text }, { core, compute }) => {
-  core.showToast({ level, text: String(compute(text) ?? '') });
+export const toast: Effect<'toast'> = ({ level, text }, { core, compute, failedRequests }) => {
+  if (core.showToast({ level, text: String(compute(text) ?? '') })) {
+    failedRequests.noteShown('toast');
+  }
   return DONE;
 };
 

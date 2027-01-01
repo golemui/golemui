@@ -202,20 +202,30 @@ export function createAppWithParts(
     base.run(changeState);
   }
 
-  function showToast(toast: AppToast): void {
+  function showToast(toast: AppToast): boolean {
+    const hasText = toast.text.trim() !== '';
     if (onToast !== undefined) {
-      base.tellEvent(() => onToast(toast));
-      return;
+      let hasHost = false;
+      base.tellEvent(() => {
+        onToast(toast);
+        hasHost = true;
+      });
+      // With an error in `onToast`, the user saw nothing.
+      return hasText && hasHost;
     }
     lastMessageNumber += 1;
     const message = { ...toast, id: String(lastMessageNumber) };
     update((current) => ({ ...current, messages: withMessage(current.messages, message) }));
+    return hasText && base.isStarted();
   }
 
   function newSurfaceKey(id: string): string {
     lastSurfaceNumber += 1;
     return `${id}:${lastSurfaceNumber}`;
   }
+
+  /** The question about unsaved changes is over the page and over a dialog. */
+  const isInFront = () => base.isStarted() && leaveQuestion() === null;
 
   // The parts read each other through the core, so the object exists before them.
   const parts = {} as { -readonly [part in keyof RuntimeParts]: RuntimeParts[part] };
@@ -235,6 +245,9 @@ export function createAppWithParts(
           base.reportCallback('The translator', cause),
         ),
       ),
+    isOnScreen: (surfaceKey) =>
+      isInFront() && (getState().dialog ?? getState().page).key === surfaceKey,
+    displaysOnScreen: () => (isInFront() ? appForms.displaysOnScreen() : new Map()),
     callHost: base.tellEvent,
     isChanging: drawing.isNow,
     noteChange: drawing.note,

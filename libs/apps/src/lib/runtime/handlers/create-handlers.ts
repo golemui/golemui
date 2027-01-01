@@ -2,6 +2,7 @@ import { quoteText } from '../../decode/describe-value.js';
 import { missingPlaceFor } from '../agent/missing-place.js';
 import type { OpenRun } from '../agent/open-runs.js';
 import type { RuntimeCore } from '../runtime-core.js';
+import { createFailedRequests } from './failed-requests.js';
 import { type HandlerStart, referenceOf, referenceTextOf } from './handler-start.js';
 import { createHandlerStatuses } from './handler-status.js';
 import type { Handlers } from './handlers.js';
@@ -72,24 +73,29 @@ export function createHandlers(core: RuntimeCore): Handlers {
     const placeKey = placeKeyOf(start);
     statuses.started(start, placeKey);
     start.openRun.steps = steps;
+    const failedRequests = createFailedRequests(core);
     void runHandler({
       core,
       limit,
       start,
       place,
       steps,
+      failedRequests,
       onEnd(end) {
-        if (end === 'unhandled') {
-          core.showFailedStep();
+        if (end === 'unhandled' && core.showFailedStep()) {
+          failedRequests.noteShown('toast');
         }
         // The host can call `dispose()` in the callback of the message.
         if (core.disposed.aborted) {
           return;
         }
+        // The first steps of the next run can take a message of this run back.
+        const tellHost = failedRequests.end();
         // The next run starts first, so the status stays `running` between the two.
         const isRunningAgain = runNext(start);
         const isFailed = end === 'failed' || end === 'unhandled';
         statuses.ended(start, placeKey, isFailed && !isRunningAgain);
+        tellHost();
       },
     });
     return true;

@@ -3,6 +3,7 @@ import type { JsonObject } from '../../format/json-value.js';
 import type { AppStepError, RuntimeCore, StepFailure } from '../runtime-core.js';
 import { runEffect } from './effects/run-effect.js';
 import type { StepEnd, StepWork } from './effects/step-work.js';
+import type { FailedRequests } from './failed-requests.js';
 import { eventWithNoSecret, type HandlerStart } from './handler-start.js';
 import type { RunPlace } from './run-place.js';
 import { failureOf } from './step-failure.js';
@@ -17,6 +18,7 @@ export type RunSetup = {
   readonly start: HandlerStart;
   readonly place: RunPlace;
   readonly steps: AppHandler;
+  readonly failedRequests: FailedRequests;
   /** Does the work after the last step. `idle()` waits for it, so the next run can start in it. */
   onEnd(end: RunEnd): void;
 };
@@ -35,7 +37,7 @@ type RunEnd = 'done' | 'ended' | 'failed' | 'unhandled';
  * gets its call also after `dispose()`.
  */
 export async function runHandler(setup: RunSetup): Promise<void> {
-  const { core, limit, start, place, steps, onEnd } = setup;
+  const { core, limit, start, place, steps, failedRequests, onEnd } = setup;
   const { handlerId } = start;
   let results: JsonObject = {};
   let endWork = core.busy();
@@ -100,6 +102,7 @@ export async function runHandler(setup: RunSetup): Promise<void> {
         ),
       waitForPerson,
       countOpening,
+      failedRequests,
     };
     core.noteChange();
     return runEffect(step, work);
@@ -112,6 +115,7 @@ export async function runHandler(setup: RunSetup): Promise<void> {
   ): Promise<RunEnd> {
     for (const [index, step] of list.entries()) {
       const stepPlace: StepPlace = { start, place, steps, step, pointer: `${pointer}/${index}` };
+      const request = failedRequests.requestOf(step);
       try {
         const { result, endsRun, skipped } = await runStep(step, error);
         if (core.disposed.aborted) {
@@ -132,6 +136,7 @@ export async function runHandler(setup: RunSetup): Promise<void> {
         }
         const failure = failureOf(reason, core);
         reportFailedStep(core, stepPlace, failure);
+        failedRequests.add(stepPlace, failure.code, request);
         if (step.onError === undefined) {
           return 'unhandled';
         }

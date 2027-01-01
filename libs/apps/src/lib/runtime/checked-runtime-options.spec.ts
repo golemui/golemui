@@ -51,6 +51,7 @@ const APP_OPTIONS: Required<AppRuntimeOptions> = {
   router: { location: () => '/', push: run, subscribe: () => run },
   agentWritable: ['filter'],
   approveChange: () => Promise.resolve(true),
+  onRequestFailed: run,
   onToast: run,
   onTitle: run,
 };
@@ -138,14 +139,29 @@ describe('the options for the validators', () => {
 
 describe('the check of the options', () => {
   it('accepts each option of both functions', () => {
-    const { requests, router, agentWritable, approveChange, onToast, onTitle, ...shared } =
-      APP_OPTIONS;
+    const {
+      requests,
+      router,
+      agentWritable,
+      approveChange,
+      onRequestFailed,
+      onToast,
+      onTitle,
+      ...shared
+    } = APP_OPTIONS;
+    const appOnly = [
+      requests,
+      router,
+      agentWritable,
+      approveChange,
+      onRequestFailed,
+      onToast,
+      onTitle,
+    ];
 
     expect(() => checkedAppOptions(APP_OPTIONS)).not.toThrow();
     expect(() => checkedPageOptions({ ...shared, ...PAGE_ONLY })).not.toThrow();
-    expect([requests, router, agentWritable, approveChange, onToast, onTitle]).not.toContain(
-      undefined,
-    );
+    expect(appOnly).not.toContain(undefined);
   });
 
   it('gives each default', () => {
@@ -383,7 +399,7 @@ describe('the check of the options', () => {
     const wrong = (options: string[]) =>
       options.map((option) => `- "${option}" must be a function, and it is null.`);
 
-    for (const option of ['approveChange', 'onToast', 'onTitle']) {
+    for (const option of ['approveChange', 'onRequestFailed', 'onToast', 'onTitle']) {
       expect(appFaults({ [option]: null })).toEqual(wrong([option]));
     }
     expect(pageFaults({ onSubmit: null })).toEqual(wrong(['onSubmit']));
@@ -423,6 +439,7 @@ describe('the check of the options', () => {
       invalidates: ['customers.get'],
     });
     expect(Object.values(appCallbacks).map((callback) => typeof callback)).toEqual([
+      'function',
       'function',
       'function',
       'function',
