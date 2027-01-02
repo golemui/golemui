@@ -2732,3 +2732,44 @@ With the language `en-US` and a browser in New York:
 - Example: `"columns": [{ "key": "at", "label": "Time", "type": "dateTime" }]` with the rows
   `[{ "at": "2026-01-07T09:30:00.000Z" }]` -> a browser in Madrid shows "Jan 7, 2026, 10:30 AM".
 - Status: follows.
+
+## Icons
+
+A prop such as `icon` or `removeButtonIcon` has the name of an icon. The widget makes an empty
+element with this name in `class` and in `data-icon`, and the page draws the icon.
+
+### 84. A screen reader does not read the name of an icon
+
+An icon only decorates. A page with an icon font writes the name of the icon into the element, such
+as `delete`. A screen reader reads the label of the button, and not this name.
+
+- This is true for each icon of each widget.
+- An Add or Remove button of a `repeater` with an empty label shows only its icon. A screen reader
+  reads "Add" or "Remove". The app translates these two names with `configureMessages` and the keys
+  `add` and `remove`.
+- A `button`, a `link` or a `menuButton` with no label needs an `ariaLabel` or a `tooltip` in the
+  form definition. The library does not know what the button does, so it has no default name for it.
+
+- Scenario: an invoice form has a button with a bin icon and the text "Remove line" in each row. A
+  screen reader says "Remove line, button", and not "delete Remove line, button".
+- Example: a `repeater` with `"removeLabel": "Remove line"` and `"removeButtonIcon": "delete"` in
+  its props -> the name of the button is "Remove line". With `"removeLabel": ""`, the name is
+  "Remove".
+- Status: follows.
+
+### 85. No name of an icon stops a widget
+
+A person, a model or the app writes the name of an icon, and it can be any text. A widget with a
+wrong name can have no icon to see, and everything else of the widget works.
+
+- A name with spaces or tabs goes into `data-icon` as it is. Each word of it is a class of the
+  element.
+- A number is a name like its text. An empty text and the number 0 give no icon.
+- The library does not compare the name with a list of icons, and a wrong name gives no error.
+
+- Scenario: a model writes the name "Arrow Back" in the place of `arrow_back` for a state of an
+  input.
+- Example: an input with `"props": { "icon": "home", "icon.typed": "Arrow Back" }` -> when the state
+  `typed` starts, the element of the icon has `data-icon="Arrow Back"`, and the input still shows
+  each new label, value and error.
+- Status: follows.

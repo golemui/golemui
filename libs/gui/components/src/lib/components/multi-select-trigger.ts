@@ -11,6 +11,7 @@ import type { GuiPillEventDetail, GuiPillItem, GuiPillsDropdownEventDetail } fro
 import { GuiElement } from '../gui-element.js';
 import { message, requiredName } from '../utils/messages.js';
 import { fires } from '../utils/events.js';
+import { iconElement } from '../utils/templates.js';
 
 /**
  * The field of a multi-select dropdown: the selected options as pills and a search input. A
@@ -139,11 +140,6 @@ export class GuiMultiSelectTrigger extends GuiElement {
   override render() {
     const pillItems = this.pills ?? [];
 
-    const iconClassMap = {
-      'gui-widget-icon': true,
-      [this.icon as string]: !!this.icon,
-    };
-
     // Of the pills' events, gui-pill-remove and gui-dropdown-toggle pass through as the trigger's
     // own. The navigation controller stops gui-pill-keydown and gui-pill-exit, and the pills fire
     // no other event unless clickable or editable.
@@ -156,13 +152,7 @@ export class GuiMultiSelectTrigger extends GuiElement {
         })}
         role="group"
       >
-        ${this.icon
-          ? html`<span
-              class=${classMap(iconClassMap)}
-              data-icon=${this.icon}
-              aria-hidden="true"
-            ></span>`
-          : nothing}
+        ${iconElement(this.icon)}
 
         <gui-pills
           class="gui-multi-select__pills"

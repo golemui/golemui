@@ -2,6 +2,7 @@ import type { InputWidget, WithWidget } from '@golemui/core';
 import {
   findRepeaterRowFocus,
   focusAfterRowRemoval,
+  repeaterButtonAriaLabel,
   type RepeaterProps,
   type RepeaterRowFocus,
 } from '@golemui/gui-shared/internals';
@@ -122,11 +123,14 @@ export class RepeaterElement extends LitElement implements WithWidget {
                       class="gui-button gui-button--sm gui-repeater__remove-btn"
                       @click=${() => this.removeItem(index)}
                       ?disabled=${disabled}
+                      aria-label=${repeaterButtonAriaLabel(templateData.removeLabel, 'remove') ??
+                      nothing}
                     >
                       ${templateData.removeButtonIcon
                         ? html`<span
                             class="gui-widget-icon gui-button-icon ${templateData.removeButtonIcon}"
                             data-icon=${templateData.removeButtonIcon}
+                            aria-hidden="true"
                           ></span>`
                         : nothing}
                       ${templateData.removeLabel ?? 'Remove'}
@@ -144,11 +148,13 @@ export class RepeaterElement extends LitElement implements WithWidget {
               class="gui-button gui-repeater__add-btn"
               @click=${() => this.addItem()}
               ?disabled=${disabled}
+              aria-label=${repeaterButtonAriaLabel(templateData.addLabel, 'add') ?? nothing}
             >
               ${templateData.addButtonIcon
                 ? html`<span
                     class="gui-widget-icon gui-button-icon ${templateData.addButtonIcon}"
                     data-icon=${templateData.addButtonIcon}
+                    aria-hidden="true"
                   ></span>`
                 : nothing}
               ${templateData.addLabel ?? 'Add'}

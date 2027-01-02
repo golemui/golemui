@@ -16,6 +16,7 @@ import type { FormWidget, InputWidget, WithWidget } from '@golemui/core';
 import {
   findRepeaterRowFocus,
   focusAfterRowRemoval,
+  repeaterButtonAriaLabel,
   type RepeaterProps,
   type RepeaterRowFocus,
 } from '@golemui/gui-shared/internals';
@@ -41,6 +42,7 @@ export class RepeaterComponent implements OnInit, OnDestroy, WithWidget {
   protected adapter: InputWidgetAdapter<Record<string, unknown>[], RepeaterProps<FormWidget>> =
     inject(InputWidgetAdapter);
   protected readonly deferHydration = deferHydrationAttr();
+  protected readonly repeaterButtonAriaLabel = repeaterButtonAriaLabel;
 
   isFocused = false;
 

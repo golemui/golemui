@@ -262,8 +262,7 @@ const ItemRenderer = useItemRenderer(
     >
       <span
         v-if="templateData.icon"
-        class="gui-widget-icon"
-        :class="templateData.icon"
+        :class="`gui-widget-icon ${templateData.icon}`"
         :data-icon="templateData.icon"
         aria-hidden="true"
       ></span>

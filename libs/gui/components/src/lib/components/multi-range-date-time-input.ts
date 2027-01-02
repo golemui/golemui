@@ -3,7 +3,6 @@ import { property } from 'lit/decorators.js';
 import { booleanAttribute } from '../utils/converters.js';
 import { cspStyleMap } from '@golemui/lit-utils';
 import { safeDefine } from '@golemui/lit-utils';
-import { classMap } from 'lit/directives/class-map.js';
 import { GUIAriaController } from '../controllers/aria.controller.js';
 import { GUIEditSessionController } from '../controllers/edit-session.controller.js';
 import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
@@ -37,7 +36,7 @@ import {
   sameRanges,
   sortRangesByStart,
 } from '../utils/pill-ranges.js';
-import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
+import { addErrors, addLabel, type ControlTemplateData, iconElement } from '../utils/templates.js';
 import './pills.js';
 import type { GuiPillEventDetail, GuiPillItem, GuiPillsDropdownEventDetail } from './pills.js';
 import type { DateTimeRange } from '../types.js';
@@ -434,11 +433,6 @@ export class GuiMultiRangeDateTimeInput extends GuiFormControl {
       buildPillItems(this.getSortedPills(), (range) => this.formatPillLabel(range)),
     );
 
-    const iconClassMap = {
-      'gui-widget-icon': true,
-      [this.icon as string]: !!this.icon,
-    };
-
     return html`
       ${addLabel(
         this,
@@ -460,13 +454,7 @@ export class GuiMultiRangeDateTimeInput extends GuiFormControl {
           role="group"
           aria-labelledby=${`${this.domId}_label`}
         >
-          ${this.icon
-            ? html`<span
-                class=${classMap(iconClassMap)}
-                data-icon=${this.icon}
-                aria-hidden="true"
-              ></span>`
-            : nothing}
+          ${iconElement(this.icon)}
 
           <gui-pills
             class="gui-multi-range-date-time-input__pills"

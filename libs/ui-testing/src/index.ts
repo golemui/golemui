@@ -98,6 +98,7 @@ export * from './lib/gui-features/validators.cy';
 export * from './lib/gui-features/cleared-input-error.cy';
 export { runOptionValuesTests } from './lib/gui-features/option-values.cy';
 export { runRangeInputBlurTests } from './lib/gui-features/range-input-blur.cy';
+export { runIconNamesTests } from './lib/gui-features/icon-names.cy';
 
 // Utils
 export * from './lib/mocks/upload-service.mock';

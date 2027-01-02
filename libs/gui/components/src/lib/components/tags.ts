@@ -5,7 +5,7 @@ import { safeDefine } from '@golemui/lit-utils';
 import { classMap } from 'lit/directives/class-map.js';
 import { GUIAriaController } from '../controllers/aria.controller.js';
 import { GUIPillsNavigationController } from '../controllers/pills-navigation.controller.js';
-import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
+import { addErrors, addLabel, type ControlTemplateData, iconElement } from '../utils/templates.js';
 import './pills.js';
 import type { GuiPillEventDetail, GuiPillItem } from './pills.js';
 import { GuiFormControl } from '../gui-form-control.js';
@@ -124,11 +124,6 @@ export class GuiTags extends GuiFormControl {
       icon: this.icon,
     };
 
-    const iconClassMap = {
-      'gui-widget-icon': true,
-      [this.icon as string]: !!this.icon,
-    };
-
     const pillItems: GuiPillItem[] = tags.map((tag, index) => ({
       key: this.pillKey(tag, index),
       label: tag,
@@ -147,13 +142,7 @@ export class GuiTags extends GuiFormControl {
           role="group"
           aria-labelledby=${`${this.domId}_label`}
         >
-          ${this.icon
-            ? html`<span
-                class=${classMap(iconClassMap)}
-                data-icon=${this.icon}
-                aria-hidden="true"
-              ></span>`
-            : nothing}
+          ${iconElement(this.icon)}
 
           <gui-pills
             class="gui-tags__pills"

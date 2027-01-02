@@ -142,6 +142,9 @@ export const DEFAULT_MESSAGES = {
   // The name of a sidebar's side region and its drawer, when the app gives none.
   sidebarSide: 'Menu',
 
+  // The name of a repeater's Add button with no text. Its Remove button uses `remove`.
+  add: 'Add',
+
   // ─── Toasts ───
   notifications: 'Notifications',
   dismissNotification: 'Dismiss notification',
