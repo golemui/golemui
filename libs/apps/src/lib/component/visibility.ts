@@ -29,20 +29,34 @@ export function followVisibility(
   }
   // An element that the user cannot see has no size.
   const observer = new ResizeObserver(() => listener(isHidden(root)));
-  observer.observe(boxOf(root) ?? root);
+  elementsUpToSize(root).forEach((element) => observer.observe(element));
   return () => observer.disconnect();
 }
 
-/**
- * Gives the element, or its next parent when the element itself has no box. Out of the document no
- * element has a box, so it gives the outermost one then, whose size changes when it comes back.
- */
+/** Gives the element, or its next parent when the element itself has no box. */
 function boxOf(element: Element): Element | null {
   let box: Element | null = element;
-  const hasNoBox = (node: Element) =>
-    node.isConnected ? getComputedStyle(node).display === 'contents' : node.parentElement !== null;
-  while (box && hasNoBox(box)) {
+  while (box && getComputedStyle(box).display === 'contents') {
     box = box.parentElement;
   }
   return box;
 }
+
+/**
+ * Gives the element and its parents, up to the first one whose size the browser reports. It reports no
+ * size for an inline element, such as a component of Angular with no CSS. Out of the document no
+ * element has a size, so it gives all the parents then. The block `.gui-app` is one of them, and it
+ * gets a size when they come back.
+ */
+function elementsUpToSize(element: Element): Element[] {
+  const elements = [element];
+  let outermost = element;
+  while (outermost.parentElement && hasNoSize(outermost)) {
+    outermost = outermost.parentElement;
+    elements.push(outermost);
+  }
+  return elements;
+}
+
+const hasNoSize = (element: Element): boolean =>
+  !element.isConnected || ['contents', 'inline'].includes(getComputedStyle(element).display);
