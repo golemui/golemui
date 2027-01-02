@@ -10,8 +10,8 @@ import {
 } from '@angular/core';
 import { NgComponentOutlet } from '@angular/common';
 import { appTexts } from '@golemui/apps/internals';
-import type { AppRuntime } from '@golemui/apps/runtime';
-import { createAppRuntime, createMemoryRouter } from '../../../src';
+import type { AppRuntime, PageRuntime } from '@golemui/apps/runtime';
+import { createAppRuntime, createMemoryRouter, createPageRuntime } from '../../../src';
 import { GuiApp } from '../../../src/lib/components/app/app.component';
 import { appParts } from '../../../src/lib/components/app/app-parts';
 
@@ -306,5 +306,64 @@ describe('a running app in a view that leaves the document and comes back', () =
       cy.get('[data-cy="text_textinput"]').should('have.value', 'Late');
       cy.then(() => expect(stop).to.have.been.calledOnce);
     });
+  });
+});
+
+describe('a page in a tab of the host that is closed at first', () => {
+  /** Angular gives this element no display, so it is `inline`, and a browser reports no size for it. */
+  @Component({
+    selector: 'gui-test-sign-up',
+    imports: [GuiApp],
+    template: `<gui-app [runtime]="runtime()" />`,
+  })
+  class SignUpComponent {
+    runtime = input.required<PageRuntime>();
+  }
+
+  /** Its content exists from the start, and it is in the document only while the tab is open. */
+  @Component({
+    selector: 'gui-test-tab',
+    template: `<button type="button" (click)="isOpen.set(!isOpen())">Tab</button>
+      @if (isOpen()) {
+        <div><ng-content /></div>
+      }`,
+  })
+  class TabComponent {
+    isOpen = signal(false);
+  }
+
+  @Component({
+    imports: [SignUpComponent, TabComponent],
+    template: `<gui-test-tab><gui-test-sign-up [runtime]="runtime()" /></gui-test-tab>`,
+  })
+  class TabHostComponent {
+    runtime = input.required<PageRuntime>();
+  }
+
+  it('starts when the user opens the tab, and stops when the user closes it', () => {
+    const runtime = createPageRuntime(
+      [
+        { uid: 'name', kind: 'input', type: 'textinput', path: 'name', label: 'Name' },
+        { uid: 'save', kind: 'action', type: 'button', label: 'Save', actionType: 'submit' },
+      ],
+      { name: 'signup', onSubmit: cy.spy().as('submit') },
+    );
+    cy.spy(runtime, 'start').as('start');
+    cy.spy(runtime, 'stop').as('stop');
+    cy.mount(TabHostComponent, { providers, componentProperties: { runtime } });
+    cy.get('@start').should('not.have.been.called');
+
+    cy.contains('button', 'Tab').click();
+    cy.get('@start').should('have.been.calledOnce');
+    cy.get('[data-cy="name_textinput"]').type('Ada');
+    buttonWith('Save').click();
+    cy.get('@submit').should('have.been.calledOnceWithExactly', { name: 'Ada' });
+
+    cy.contains('button', 'Tab').click();
+    cy.get('@stop').should('have.been.calledOnce');
+
+    cy.contains('button', 'Tab').click();
+    cy.get('@start').should('have.been.calledTwice');
+    cy.get('[data-cy="name_textinput"]').should('have.value', 'Ada');
   });
 });
