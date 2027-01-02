@@ -62,8 +62,8 @@
           "description": "Where the cells sit. Defaults to `end` for a number column, `start` otherwise."
         },
         "type": {
-          "enum": ["text", "number", "date"],
-          "description": "How the cells are shown: `text` (the default) as they are, `number` and `date` (an ISO date such as `2026-11-20`) formatted in the form's language. A value that doesn't parse is shown as it is."
+          "enum": ["text", "number", "date", "dateTime"],
+          "description": "How the cells are shown: `text` (the default) as they are, `number`, `date` (an ISO date such as `2026-11-20`) and `dateTime` (an ISO date with a time, such as `2026-11-20T09:30:00Z`) formatted in the form's language. `dateTime` shows the day and the time in the time zone of the browser, with no seconds. A value with no zone is a local time. A value that doesn't parse is shown as it is."
         }
       },
       "required": ["key", "label"],

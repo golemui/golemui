@@ -149,7 +149,12 @@ export {
 export { addAccordionParts, addSidebarParts, addTabsParts } from './lib/utils/layout-parts.js';
 export { repeaterIndexSuffix } from './lib/utils/repeater.js';
 export { imageClasses, typographyClasses, typographyTag } from './lib/utils/content.js';
-export { pickableRows, tableCellClass, tableCellText } from './lib/utils/table.js';
+export {
+  isFormattedColumn,
+  pickableRows,
+  tableCellClass,
+  tableCellText,
+} from './lib/utils/table.js';
 export { findRepeaterRowFocus, focusAfterRowRemoval } from './lib/utils/repeater-focus.js';
 export type { RepeaterRowFocus } from './lib/utils/repeater-focus.js';
 export {

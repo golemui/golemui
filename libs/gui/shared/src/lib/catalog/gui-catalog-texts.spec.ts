@@ -75,6 +75,8 @@ const OWN_NAME: { [widgetType: string]: string } = {
 const OTHER_NAMES: { [name: string]: string } = {
   address: 'a uid in an example',
   body: 'a value of `variant`',
+  date: 'a value of the `type` of a column',
+  dateTime: 'a value of the `type` of a column',
   end: 'a key of a range',
   exactLength: 'a rule of a validator',
   file: 'a type of a validator',
