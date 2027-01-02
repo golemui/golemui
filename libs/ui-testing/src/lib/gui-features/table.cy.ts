@@ -80,6 +80,97 @@ export const runTableComponentTests = (baseMountFn: MountComponentFn) => {
       table('orders').parent().should('have.class', 'gui-table').and('have.class', 'gui-field');
     });
 
+    it('shows the day and the time of a dateTime column in the time zone of the browser', () => {
+      const moment = new Date('2026-01-07T09:30:00.000Z');
+      const timeOfBrowser = moment.toLocaleString('en-US', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      });
+      const dayOfBrowser = moment.toLocaleDateString('en-US', { dateStyle: 'medium' });
+
+      mountFn({
+        localization: identityTranslator('en-US'),
+        formDef: defineForm({
+          form: [
+            {
+              uid: 'visits',
+              kind: 'display',
+              type: 'table',
+              props: {
+                caption: 'Visits',
+                columns: [
+                  { key: 'id', label: 'Visit' },
+                  { key: 'at', label: 'Time', type: 'dateTime' },
+                  // Two columns can show one value.
+                  { key: 'at', label: 'Day', type: 'date' },
+                ],
+                rows: [
+                  { id: 'V-1', at: '2026-01-07T09:30:00.000Z' },
+                  // A local time, as a date and time input gives it.
+                  { id: 'V-2', at: '2026-01-07T21:05:59' },
+                  { id: 'V-3', at: '2026-01-07' },
+                  { id: 'V-4', at: null },
+                  { id: 'V-5', at: 'soon' },
+                ],
+              },
+            },
+          ],
+        }),
+      });
+
+      cells('visits', [
+        ['V-1', timeOfBrowser, dayOfBrowser],
+        ['V-2', 'Jan 7, 2026, 9:05 PM', 'Jan 7, 2026'],
+        ['V-3', 'Jan 7, 2026', 'Jan 7, 2026'],
+        ['V-4', '', ''],
+        ['V-5', 'soon', 'soon'],
+      ]);
+    });
+
+    it('sorts and filters by the values of the rows, and not by the texts of the cells', () => {
+      type Visit = { id: string; at: string };
+
+      mountFn({
+        localization: identityTranslator('en-US'),
+        functions: {
+          newestFirst: (visits: Visit[]) =>
+            [...visits].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)),
+        },
+        data: {
+          visits: [
+            { id: 'V-1', at: '2026-01-09T10:00:00' },
+            { id: 'V-2', at: '2026-02-01T10:00:00' },
+            { id: 'V-3', at: '2026-01-10T10:00:00' },
+            { id: 'V-4', at: '2025-12-31T10:00:00' },
+          ],
+        },
+        formDef: defineForm({
+          form: [
+            {
+              uid: 'visits',
+              kind: 'display',
+              type: 'table',
+              props: {
+                caption: 'Visits',
+                columns: [
+                  { key: 'id', label: 'Visit' },
+                  { key: 'at', label: 'Time', type: 'dateTime' },
+                ],
+                rows: "{{ $fn.newestFirst($form.visits.filter((visit) => visit.at >= '2026-01-01')) }}",
+              },
+            },
+          ],
+        }),
+      });
+
+      // The texts have another order: "Jan 10" comes before "Jan 9", and "Feb" before "Jan".
+      cells('visits', [
+        ['V-2', 'Feb 1, 2026, 10:00 AM'],
+        ['V-3', 'Jan 10, 2026, 10:00 AM'],
+        ['V-1', 'Jan 9, 2026, 10:00 AM'],
+      ]);
+    });
+
     it('aligns number columns at the end, and each column as it says', () => {
       mountFn({
         formDef: defineForm({
@@ -155,6 +246,71 @@ export const runTableComponentTests = (baseMountFn: MountComponentFn) => {
       cells('orders', [['A-1042']]);
       cy.get('[data-cy="view_textinput"]').type('closed');
       cells('orders', [['Z-0001'], ['Z-0002']]);
+    });
+
+    it('follows a change of the order and of the number of its columns', () => {
+      const at = '2026-01-07T09:30:00';
+      const type = 'dateTime' as const;
+
+      mountFn({
+        localization: identityTranslator('en-US'),
+        formDef: defineForm({
+          states: { short: "$form.view === 'short'" },
+          form: [
+            { uid: 'view', kind: 'input', type: 'textinput', path: 'view' },
+            {
+              uid: 'orders',
+              kind: 'display',
+              type: 'table',
+              props: {
+                caption: 'Orders',
+                columns: [
+                  { key: 'total', label: 'Total', type: 'number' },
+                  { key: 'at', label: 'Time', type },
+                  { key: 'id', label: 'Order' },
+                ],
+                'columns.short': [
+                  { key: 'id', label: 'Order' },
+                  { key: 'total', label: 'Total', type: 'number' },
+                ],
+                rows: [{ id: 'A-1042', total: 1280.5, at }],
+              },
+            },
+          ],
+        }),
+      });
+      const headers = (expected: string[]) =>
+        table('orders')
+          .find('th')
+          .should(($headers) =>
+            expect($headers.toArray().map((header) => header.textContent?.trim())).to.deep.equal(
+              expected,
+            ),
+          );
+      const cellsAtTheEnd = (expected: number[]) =>
+        table('orders')
+          .find('td')
+          .should(($cells) =>
+            expect(
+              $cells
+                .toArray()
+                .flatMap((cell, index) =>
+                  cell.classList.contains('gui-table__cell--end') ? [index] : [],
+                ),
+            ).to.deep.equal(expected),
+          );
+
+      headers(['Total', 'Time', 'Order']);
+      cells('orders', [['1,280.5', 'Jan 7, 2026, 9:30 AM', 'A-1042']]);
+      cellsAtTheEnd([0]);
+      cy.get('[data-cy="view_textinput"]').type('short');
+      headers(['Order', 'Total']);
+      cells('orders', [['A-1042', '1,280.5']]);
+      cellsAtTheEnd([1]);
+      cy.get('[data-cy="view_textinput"]').clear();
+      headers(['Total', 'Time', 'Order']);
+      cells('orders', [['1,280.5', 'Jan 7, 2026, 9:30 AM', 'A-1042']]);
+      cellsAtTheEnd([0]);
     });
 
     it('translates its caption, labels and empty message, and formats cells in the language', () => {

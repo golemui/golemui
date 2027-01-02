@@ -7,9 +7,14 @@
 import type { TableCell, TableColumn, TableRow } from '../widget.props.js';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+/**
+ * An ISO day, a time after `T` or a space, and the zone: `Z`, or the hours and minutes of an offset.
+ * The fraction of a second is in no group, because Safari rounds `.9999999` up to the next second.
+ */
+const ISO_DATE_TIME =
+  /^(\d{4}-\d{2}-\d{2})(?:([T ])(\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?(?:(Z)|([+-]\d{2})(?::?(\d{2}))?)?)?$/i;
 
 const numberFormats = new Map<string, Intl.NumberFormat>();
-const dateFormats = new Map<string, Intl.DateTimeFormat>();
 
 /** A formatter for a language, cached, or one for `en` when the language isn't valid. */
 function cached<F>(cache: Map<string, F>, lang: string, create: (lang: string) => F): F {
@@ -25,12 +30,18 @@ function cached<F>(cache: Map<string, F>, lang: string, create: (lang: string) =
   return format;
 }
 
-/** A date from an ISO string: a bare date is a calendar day, so it is read and shown in UTC. */
-function parseDate(value: string): { date: Date; utc: boolean } | undefined {
-  const utc = ISO_DATE.test(value);
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? undefined : { date, utc };
+/** Makes a function that formats a date in a language. It keeps the formatter of each language. */
+function dateFormatter(options: Intl.DateTimeFormatOptions): (date: Date, lang: string) => string {
+  const formats = new Map<string, Intl.DateTimeFormat>();
+  return (date, lang) =>
+    cached(formats, lang, (language) => new Intl.DateTimeFormat(language, options)).format(date);
 }
+
+// A text with no zone is read and shown in UTC, so no time zone and no clock change moves it.
+const showCalendarDay = dateFormatter({ dateStyle: 'medium', timeZone: 'UTC' });
+const showWrittenTime = dateFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+const showDay = dateFormatter({ dateStyle: 'medium' });
+const showMoment = dateFormatter({ dateStyle: 'medium', timeStyle: 'short' });
 
 function formatNumber(value: TableCell, lang: string): string | undefined {
   const number =
@@ -44,21 +55,63 @@ function formatNumber(value: TableCell, lang: string): string | undefined {
 }
 
 function formatDate(value: TableCell, lang: string): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const parsed = parseDate(value);
-  if (!parsed) return undefined;
-  const key = `${lang}|${parsed.utc ? 'utc' : 'local'}`;
-  const format = cached(dateFormats, key, () => {
-    const options: Intl.DateTimeFormatOptions = { dateStyle: 'medium' };
-    if (parsed.utc) options.timeZone = 'UTC';
-    return new Intl.DateTimeFormat(lang, options);
-  });
-  return format.format(parsed.date);
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return undefined;
+  }
+  return ISO_DATE.test(value) ? showCalendarDay(date, lang) : showDay(date, lang);
+}
+
+function formatDateTime(value: TableCell, lang: string): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  // `new Date` also reads other texts, such as `Order 5`, and each browser reads other ones.
+  const parts = ISO_DATE_TIME.exec(value);
+  if (parts === null || !isDayOfCalendar(parts[1])) {
+    return undefined;
+  }
+  const [, day, separator, time, utc, offsetHours, offsetMinutes = '00'] = parts;
+  if (time === undefined) {
+    return showCalendarDay(new Date(day), lang);
+  }
+  const hasZone = utc !== undefined || offsetHours !== undefined;
+  // Databases often write a UTC time with a space, and the text does not say that it is UTC.
+  if (separator === ' ' && !hasZone) {
+    return undefined;
+  }
+  const zone = offsetHours === undefined ? 'Z' : `${offsetHours}:${offsetMinutes}`;
+  const date = new Date(`${day}T${time}${zone}`);
+  if (Number.isNaN(date.getTime())) {
+    return undefined;
+  }
+  return hasZone ? showMoment(date, lang) : showWrittenTime(date, lang);
+}
+
+/** Some engines read `2026-02-30` as March 2, and other ones refuse it. */
+function isDayOfCalendar(day: string): boolean {
+  return new Date(day).getUTCDate() === Number(day.slice(-2));
 }
 
 /**
- * The text of a cell: a number or a date formatted in the form's language, for a column of that
- * type, and any other value as it is. An empty cell (`null` or missing) is an empty string.
+ * Whether the cells of a column show a formatted text: a number, a day, or a day with a time. The
+ * text of a server can differ from the text of the browser, because the server has another time
+ * zone or other language data.
+ *
+ * @param column - The column, for its type.
+ * @returns False for a column that shows its values as they are.
+ */
+export function isFormattedColumn({ type }: Pick<TableColumn, 'type'>): boolean {
+  return type !== undefined && type !== 'text';
+}
+
+/**
+ * The text of a cell: a number, a date or a date with a time formatted in the form's language, for
+ * a column of that type, and any other value as it is. A moment is shown in the time zone of the
+ * browser. An empty cell (`null` or missing) is an empty string.
  *
  * @param value - The row's value under the column's key.
  * @param column - The column, for its type.
@@ -78,7 +131,9 @@ export function tableCellText(
       ? formatNumber(value, language)
       : column.type === 'date'
         ? formatDate(value, language)
-        : undefined;
+        : column.type === 'dateTime'
+          ? formatDateTime(value, language)
+          : undefined;
   return formatted ?? String(value);
 }
 

@@ -1376,7 +1376,7 @@ export const guiCatalog: Readonly<Record<GolemWidget, AppCatalogEntry>> = {
             key: { type: 'string', minLength: 1 },
             label: localizable,
             align: { enum: ['start', 'center', 'end'] },
-            type: { enum: ['text', 'number', 'date'] },
+            type: { enum: ['text', 'number', 'date', 'dateTime'] },
           },
           required: ['key', 'label'],
           additionalProperties: false,

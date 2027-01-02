@@ -935,10 +935,12 @@ export type TableColumn = {
   /** Where the column's cells sit. Defaults to `end` for a number column, `start` otherwise. */
   align?: 'start' | 'center' | 'end';
   /**
-   * How the cells are shown: `text` (the default) as they are, `number` and `date` (an ISO date)
-   * formatted in the form's language. A value that doesn't parse is shown as it is.
+   * How the cells are shown: `text` (the default) as they are, `number`, `date` (an ISO date) and
+   * `dateTime` (an ISO date with a time) formatted in the form's language. `dateTime` shows the
+   * day and the time in the time zone of the browser, with no seconds. A value with no zone is a
+   * local time. A value that doesn't parse is shown as it is.
    */
-  type?: 'text' | 'number' | 'date';
+  type?: 'text' | 'number' | 'date' | 'dateTime';
 };
 
 export type TableProps = {

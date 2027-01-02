@@ -138,6 +138,61 @@ describe('hydrating a server-rendered form', () => {
     }
   });
 
+  it('shows the texts of the browser in the cells of the server when they differ', async () => {
+    const messages: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((...args) => messages.push(args.join(' ')));
+    const visitsConfig: GuiFormInitConfig = {
+      formName: 'visits',
+      formDef: {
+        form: [
+          {
+            uid: 'visits',
+            kind: 'display',
+            type: 'table',
+            props: {
+              caption: 'Visits',
+              columns: [
+                { key: 'id', label: 'Visit' },
+                // Two columns can show one value.
+                { key: 'at', label: 'Day', type: 'date' },
+                { key: 'at', label: 'Time', type: 'dateTime' },
+                { key: 'start', label: 'Start', type: 'dateTime' },
+                { key: 'total', label: 'Total', type: 'number' },
+              ],
+              rows: [
+                { id: 'V-1', at: '2026-01-07T09:30:00Z', start: '2026-01-07T09:30:00', total: 1.5 },
+              ],
+            },
+          },
+        ],
+      },
+    };
+
+    container = document.createElement('div');
+    container.innerHTML = renderToString(<GuiForm config={visitsConfig} />);
+    document.body.append(container);
+    const target = container;
+    const cells = () => Array.from(target.querySelectorAll('td'));
+    const textOfBrowser = cells().map((cell) => cell.textContent);
+    const serverCells = cells();
+    // The text of a server in another time zone.
+    serverCells[1].textContent = 'Jan 1, 2020';
+    serverCells[2].textContent = 'Jan 1, 2020, 1:23 AM';
+    // The text of a server with other language data.
+    serverCells[3].textContent = 'Jan 7, 2026 at 9:30 AM';
+    serverCells[4].textContent = '1,5';
+
+    await act(async () => {
+      root = hydrateRoot(target, <GuiForm config={visitsConfig} />, {
+        onRecoverableError: (error) => messages.push(String(error)),
+      });
+    });
+
+    expect(messages).toEqual([]);
+    expect(cells().map((cell) => cell.textContent)).toEqual(textOfBrowser);
+    cells().forEach((cell, index) => expect(cell).toBe(serverCells[index]));
+  });
+
   it('server renders a sidebar with its side child once, and hydrates', async () => {
     const messages: string[] = [];
     vi.spyOn(console, 'error').mockImplementation((...args) => messages.push(args.join(' ')));

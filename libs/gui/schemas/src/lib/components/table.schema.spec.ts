@@ -59,12 +59,20 @@ describe('Table schema validation', () => {
               columns: [
                 { key: 'id', label: { key: 'orders.id', default: 'Order' } },
                 { key: 'date', label: 'Date', type: 'date' },
+                { key: 'paidAt', label: 'Paid at', type: 'dateTime' },
                 { key: 'total', label: 'Total', type: 'number', align: 'end' },
                 { key: 'paid', label: 'Paid', type: 'text', align: 'center' },
               ],
               rows: [
-                { id: 'A-1042', date: '2026-11-20', total: 1280.5, paid: true, note: 'ignored' },
-                { id: 'A-1043', date: null, total: 310, paid: false },
+                {
+                  id: 'A-1042',
+                  date: '2026-11-20',
+                  paidAt: '2026-11-21T09:30:00.000Z',
+                  total: 1280.5,
+                  paid: true,
+                  note: 'ignored',
+                },
+                { id: 'A-1043', date: null, paidAt: null, total: 310, paid: false },
               ],
               emptyMessage: { key: 'orders.empty', default: 'No open orders' },
               'rows.closed': [],
