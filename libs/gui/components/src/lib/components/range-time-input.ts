@@ -2,7 +2,6 @@ import { html, nothing, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { classMap } from 'lit/directives/class-map.js';
 import { GUIAriaController } from '../controllers/aria.controller.js';
 import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
 import { GUIPartsController } from '../controllers/parts.controller.js';
@@ -28,7 +27,7 @@ import {
   isTimeRangeDisabled,
   type HourFormat,
 } from '../utils/time.js';
-import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
+import { addErrors, addLabel, type ControlTemplateData, iconElement } from '../utils/templates.js';
 import type { TimeRange } from '../types.js';
 import { GuiFormControl, type GuiValidity } from '../gui-form-control.js';
 import { timeRangesValidity } from '../utils/range-validity.js';
@@ -307,11 +306,6 @@ export class GuiRangeTimeInput extends GuiFormControl {
       partsReadonly: this.partsReadonly,
     };
 
-    const iconClassMap = {
-      'gui-widget-icon': true,
-      [this.icon as string]: !!this.icon,
-    };
-
     return html`
       ${addLabel(
         this,
@@ -330,13 +324,7 @@ export class GuiRangeTimeInput extends GuiFormControl {
           role="group"
           aria-labelledby=${`${this.domId}_label`}
         >
-          ${this.icon
-            ? html`<span
-                class=${classMap(iconClassMap)}
-                data-icon=${this.icon}
-                aria-hidden="true"
-              ></span>`
-            : nothing}
+          ${iconElement(this.icon)}
 
           <div class="gui-range-time-input__inputs">
             <div

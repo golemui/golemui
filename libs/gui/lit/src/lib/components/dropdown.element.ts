@@ -4,6 +4,7 @@ import type { DropdownProps, ListItem } from '@golemui/gui-shared/internals';
 import {
   GUIFloatingPanel,
   holdsFocus,
+  iconElement,
   type ItemFields,
   searchItems,
   ValueText,
@@ -284,13 +285,7 @@ export class DropdownElement extends LitElement implements WithWidget {
       ></gui-label>
 
       <div class="gui-widget" @keydown=${this._onWidgetKeyDown} @focusout=${this._onFocusOut}>
-        ${templateData.icon
-          ? html`<span
-              class=${classMap({ 'gui-widget-icon': true, [templateData.icon]: true })}
-              data-icon=${templateData.icon}
-              aria-hidden="true"
-            ></span>`
-          : nothing}
+        ${iconElement(templateData.icon)}
         <input
           type="text"
           role="combobox"

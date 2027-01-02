@@ -22,7 +22,7 @@ export {
   toISODateString,
   weekDaysOrder,
 } from './lib/utils/date.js';
-export { addErrors, addHint, addIcon, addLabel } from './lib/utils/templates.js';
+export { addErrors, addHint, addIcon, addLabel, iconElement } from './lib/utils/templates.js';
 export type { ControlTemplateData } from './lib/utils/templates.js';
 export {
   buildTimeOptions,

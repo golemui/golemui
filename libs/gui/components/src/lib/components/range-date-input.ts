@@ -2,7 +2,6 @@ import { html, nothing, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { booleanAttribute } from '../utils/converters.js';
 import { safeDefine } from '@golemui/lit-utils';
-import { classMap } from 'lit/directives/class-map.js';
 import { GUIAriaController } from '../controllers/aria.controller.js';
 import { GUIFocusLeaveController } from '../controllers/focus-leave.controller.js';
 import { GUIPartsController } from '../controllers/parts.controller.js';
@@ -21,7 +20,7 @@ import {
   type RangeEndpoint,
   type RangeEndpointsResult,
 } from '../utils/range-commit.js';
-import { addErrors, addLabel, type ControlTemplateData } from '../utils/templates.js';
+import { addErrors, addLabel, type ControlTemplateData, iconElement } from '../utils/templates.js';
 import type { CompleteDateRange } from '../types.js';
 import { GuiFormControl, type GuiValidity } from '../gui-form-control.js';
 import {
@@ -255,11 +254,6 @@ export class GuiRangeDateInput extends GuiFormControl {
       partsReadonly: !!this.readOnly,
     };
 
-    const iconClassMap = {
-      'gui-widget-icon': true,
-      [this.icon as string]: !!this.icon,
-    };
-
     return html`
       ${addLabel(
         this,
@@ -278,13 +272,7 @@ export class GuiRangeDateInput extends GuiFormControl {
           role="group"
           aria-labelledby=${`${this.domId}_label`}
         >
-          ${this.icon
-            ? html`<span
-                class=${classMap(iconClassMap)}
-                data-icon=${this.icon}
-                aria-hidden="true"
-              ></span>`
-            : nothing}
+          ${iconElement(this.icon)}
 
           <div class="gui-range-date-input__inputs">
             <div

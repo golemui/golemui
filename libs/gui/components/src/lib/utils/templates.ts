@@ -85,6 +85,23 @@ export const addHint = <T, ExtraProps extends { hint?: string }>(
   return html`<div class="gui-widget-hint" id=${id} aria-hidden=${hidden}>${hint}</div>`;
 };
 
+/**
+ * The element of an icon. It has no content: the page draws the icon from the class or from
+ * `data-icon`. A page can write the name into `::before`, so the element is hidden from screen
+ * readers.
+ *
+ * The class is one text, because `classMap` throws on an update to a name with a space.
+ *
+ * @param icon - The name of the icon, as the form definition has it. It can be any text.
+ * @returns The element, or `nothing` for an empty name.
+ * @example
+ * iconElement('home'); // <span class="gui-widget-icon home" data-icon="home" aria-hidden="true">
+ */
+export const iconElement = (icon: string | undefined) =>
+  icon
+    ? html`<span class=${`gui-widget-icon ${icon}`} data-icon=${icon} aria-hidden="true"></span>`
+    : nothing;
+
 export const addIcon = <T, ExtraProps extends { icon?: string }>(
   widgetType: string,
   templateData: ControlTemplateData<T> & ExtraProps,
@@ -97,18 +114,7 @@ export const addIcon = <T, ExtraProps extends { icon?: string }>(
   if (templateData.icon) {
     widgetClasses[`gui-${widgetType}--icon`] = true;
 
-    const classes = {
-      'gui-widget-icon': true,
-      [templateData.icon]: true,
-    };
-    return {
-      widgetClasses: widgetClasses,
-      html: html`<span
-        class=${classMap(classes)}
-        data-icon=${templateData.icon}
-        aria-hidden="true"
-      ></span>`,
-    };
+    return { widgetClasses: widgetClasses, html: iconElement(templateData.icon) };
   } else {
     return { widgetClasses: widgetClasses, html: html`` };
   }

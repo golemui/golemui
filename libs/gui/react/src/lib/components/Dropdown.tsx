@@ -302,13 +302,13 @@ export function Dropdown(widgetInstance: WithWidget) {
         onKeyDown={handleWidgetKeyDown}
         onBlur={handleFocusOut}
       >
-        {templateData.icon && (
+        {templateData.icon ? (
           <span
             className={`gui-widget-icon ${templateData.icon}`}
             data-icon={templateData.icon}
             aria-hidden="true"
           ></span>
-        )}
+        ) : null}
         <input
           ref={inputRef}
           type="text"
