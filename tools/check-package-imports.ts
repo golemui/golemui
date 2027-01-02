@@ -5,9 +5,13 @@ import { fileURLToPath } from 'node:url';
 import {
   createSourceFile,
   forEachChild,
+  isAwaitExpression,
   isCallExpression,
   isExportDeclaration,
+  isExternalModule,
   isExternalModuleReference,
+  isForOfStatement,
+  isFunctionLike,
   isIdentifier,
   isImportDeclaration,
   isImportTypeNode,
@@ -16,6 +20,7 @@ import {
   isStringLiteralLike,
   type Node,
   ScriptTarget,
+  type SourceFile,
   SyntaxKind,
 } from 'typescript';
 
@@ -28,6 +33,10 @@ import {
  * build adds: the imports of another package whose source is in the bundle, or a package name that
  * TypeScript writes into an inferred type of a declaration file.
  *
+ * It also checks that each package has only ES modules, and that `require` can load them. When a build
+ * config does not name `formats`, Vite writes a second format, and that file can replace the ES module.
+ * An app that loads two formats of one package gets two copies of its state.
+ *
  * The script reads every JavaScript file of a package, and each declaration file that an app can
  * reach from an entry of the package.json. It builds nothing. It reads the public packages that are
  * in `dist/libs`.
@@ -37,11 +46,12 @@ import {
 
 interface Manifest {
   name: string;
+  type?: string;
   private?: boolean;
   main?: string;
   types?: string;
   bin?: unknown;
-  exports?: unknown;
+  exports?: Record<string, unknown>;
   dependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
 }
@@ -107,8 +117,7 @@ function findJavaScriptFiles(packageFolder: string): string[] {
 }
 
 /** The module names in every form of an import, an export and a `require` with a text. */
-function findImportedModules(file: string): string[] {
-  const sourceFile = createSourceFile(file, readFileSync(file, 'utf8'), ScriptTarget.Latest);
+function findImportedModules(sourceFile: SourceFile): string[] {
   const importedModules = sourceFile.typeReferenceDirectives.map(({ fileName }) => fileName);
 
   const addModule = (name: Node | undefined) => {
@@ -155,6 +164,42 @@ function packageNameOf(specifier: string): string {
     .join('/');
 }
 
+/** An `await` that runs when the file loads. `require` cannot load such a file on any Node version. */
+function hasTopLevelAwait(node: Node): boolean {
+  if (isFunctionLike(node)) {
+    return false;
+  }
+  const isAwait = isAwaitExpression(node) || (isForOfStatement(node) && !!node.awaitModifier);
+  return isAwait || !!forEachChild(node, hasTopLevelAwait);
+}
+
+/** The reasons why `require` cannot load an entry, or can load another file than `import`. */
+function checkEntries(exports: Record<string, unknown>): string[] {
+  const problems: string[] = [];
+  // A package with one entry can write the conditions of this entry directly into `exports`.
+  const hasPaths = Object.keys(exports).every((key) => key.startsWith('.'));
+  const entries = hasPaths ? exports : { '.': exports };
+
+  for (const [entry, target] of Object.entries(entries)) {
+    if (!target || typeof target !== 'object') {
+      continue;
+    }
+    // A condition can hold more conditions, so the text of the entry is searched.
+    if (JSON.stringify(target).includes('"require":')) {
+      problems.push(
+        `the entry ${entry} has the condition "require". Use only "types" and "default"`,
+      );
+      continue;
+    }
+    // An entry with only types has no code to load.
+    const hasCode = Object.keys(target).some((condition) => condition !== 'types');
+    if (hasCode && !('default' in target)) {
+      problems.push(`the entry ${entry} has no condition "default", so \`require\` cannot load it`);
+    }
+  }
+  return problems;
+}
+
 /** The problems of one built package, one text for each. */
 function checkPackage(packageFolder: string, manifest: Manifest): string[] {
   const declaredPackages = new Set([
@@ -162,7 +207,9 @@ function checkPackage(packageFolder: string, manifest: Manifest): string[] {
     ...Object.keys(manifest.dependencies ?? {}),
     ...Object.keys(manifest.peerDependencies ?? {}),
   ]);
-  const problems = new Set<string>();
+  const problems = new Set(checkEntries(manifest.exports ?? {}));
+  const commandFiles = pathsIn(manifest.bin).map((path) => join(packageFolder, path));
+  const otherFormatFiles: string[] = [];
   const undeclaredImports = new Map<string, Set<string>>();
   const readFiles = new Set<string>();
   const entryFiles = findEntryFiles(manifest, packageFolder);
@@ -170,6 +217,9 @@ function checkPackage(packageFolder: string, manifest: Manifest): string[] {
 
   if (entryFiles.length === 0) {
     problems.add('package.json names no JavaScript file and no declaration file');
+  }
+  if (manifest.type !== 'module') {
+    problems.add('package.json has no "type": "module", so Node reads a .js file as CommonJS');
   }
 
   for (let file = filesToRead.pop(); file; file = filesToRead.pop()) {
@@ -184,7 +234,16 @@ function checkPackage(packageFolder: string, manifest: Manifest): string[] {
       continue;
     }
 
-    for (const specifier of findImportedModules(file)) {
+    const sourceFile = createSourceFile(file, readFileSync(file, 'utf8'), ScriptTarget.Latest);
+    if (isJavaScriptFile(file)) {
+      if (file.endsWith('.cjs') || !isExternalModule(sourceFile)) {
+        otherFormatFiles.push(relativeFile);
+      } else if (!commandFiles.includes(file) && hasTopLevelAwait(sourceFile)) {
+        problems.add(`${relativeFile} has a top-level \`await\`, so \`require\` cannot load it`);
+      }
+    }
+
+    for (const specifier of findImportedModules(sourceFile)) {
       if (specifier.startsWith('.')) {
         const importedFile = resolveRelativeImport(file, specifier);
         if (!importedFile) {
@@ -212,6 +271,11 @@ function checkPackage(packageFolder: string, manifest: Manifest): string[] {
     }
   }
 
+  if (otherFormatFiles.length > 0) {
+    problems.add(
+      `files that are not ES modules: ${otherFormatFiles.length}, for example ${otherFormatFiles[0]}. The build config must have \`formats: ['es']\``,
+    );
+  }
   for (const [importedPackage, importingFiles] of undeclaredImports) {
     const [exampleFile] = importingFiles;
     problems.add(

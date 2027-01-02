@@ -45,8 +45,8 @@ export default defineConfig(() => ({
     reportCompressedSize: true,
     lib: {
       entry: 'src/index.ts',
-      name: 'react',
-      fileName: 'index',
+      formats: ['es'],
+      fileName: (_format, entryName) => `${entryName}.js`,
     },
     rollupOptions: {
       external: [

@@ -25,7 +25,6 @@ describe('the package files of @golemui/apps', () => {
 
     expect(manifest.exports['.']).toEqual({
       types: './index.d.ts',
-      import: './index.js',
       default: './index.js',
     });
   });
@@ -37,7 +36,6 @@ describe('the package files of @golemui/apps', () => {
 
     expect(manifest.exports['./validator']).toEqual({
       types: './validator.d.ts',
-      import: './validator.js',
       default: './validator.js',
     });
     expect(manifest.files).toEqual(expect.arrayContaining(['validator.d.ts', 'validator.js']));
@@ -50,7 +48,6 @@ describe('the package files of @golemui/apps', () => {
 
     expect(manifest.exports['./operations']).toEqual({
       types: './operations.d.ts',
-      import: './operations.js',
       default: './operations.js',
     });
     expect(manifest.files).toEqual(expect.arrayContaining(['operations.d.ts', 'operations.js']));
@@ -63,7 +60,6 @@ describe('the package files of @golemui/apps', () => {
 
     expect(manifest.exports['./runtime']).toEqual({
       types: './runtime.d.ts',
-      import: './runtime.js',
       default: './runtime.js',
     });
     expect(manifest.files).toEqual(expect.arrayContaining(['runtime.d.ts', 'runtime.js']));
@@ -76,7 +72,6 @@ describe('the package files of @golemui/apps', () => {
 
     expect(manifest.exports['./agent']).toEqual({
       types: './agent.d.ts',
-      import: './agent.js',
       default: './agent.js',
     });
     expect(manifest.files).toEqual(expect.arrayContaining(['agent.d.ts', 'agent.js']));
@@ -98,7 +93,6 @@ describe('the package files of @golemui/apps', () => {
 
     expect(manifest.exports['./internals']).toEqual({
       types: './internals.d.ts',
-      import: './internals.js',
       default: './internals.js',
     });
     expect(manifest.files).toEqual(expect.arrayContaining(['internals.d.ts', 'internals.js']));

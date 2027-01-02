@@ -66,7 +66,7 @@ if (!tags.includes('gui-textinput')) {
 
 // The framework typings and React components, which need react or vue only when used.
 const { existsSync } = await import('node:fs');
-for (const file of ['react.js', 'react.umd.cjs', 'react.d.ts', 'vue.d.ts']) {
+for (const file of ['react.js', 'react.d.ts', 'vue.d.ts']) {
   if (!existsSync(join(packageDir, file))) throw new Error(\`the package does not ship \${file}\`);
 }
 for (const name of ['react', '@types/react', '@lit/react', 'vue']) {

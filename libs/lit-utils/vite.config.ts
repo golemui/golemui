@@ -26,10 +26,8 @@ export default defineConfig(() => ({
         index: 'src/index.ts',
         ssr: 'src/ssr.ts',
       },
-      name: 'lit-utils',
-      formats: ['es', 'cjs'],
-      fileName: (format: string, entryName: string) =>
-        format === 'cjs' ? `${entryName}.umd.cjs` : `${entryName}.js`,
+      formats: ['es'],
+      fileName: (_format, entryName) => `${entryName}.js`,
     },
     rollupOptions: {
       // External packages that should not be bundled into your library.

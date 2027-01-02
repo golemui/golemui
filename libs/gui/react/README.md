@@ -60,9 +60,7 @@ export const SignUp = () => <GuiApp runtime={runtime} />;
 - A page with a submit button is a `<form>`, so it must not stand inside a `<form>` of the host. A
   page with no submit button has a `<div>` in the place of the `<form>`.
 - A host with a strict Content Security Policy needs no new rule for `GuiApp`.
-- Load the packages with `import` and not with `require()`. `@golemui/apps` has only ES modules, so
-  `require('@golemui/gui-react')` needs Node 22.12 or newer. It then uses another copy of
-  `@golemui/core`: a server render of `GuiApp` is empty, and `enableDevMode()` does not reach it.
+- The package has only ES modules. `require('@golemui/gui-react')` needs Node 20.19+ or 22.12+.
 
 ## Show an app with several pages
 

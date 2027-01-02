@@ -38,11 +38,10 @@ describe('the entry @golemui/gui-shared/catalog-texts', () => {
   it('is an entry of the package for `import` and for `require`, with its types', () => {
     expect(manifest.exports['./catalog-texts']).toEqual({
       types: './catalog-texts.d.ts',
-      import: './catalog-texts.js',
-      require: './catalog-texts.umd.cjs',
+      default: './catalog-texts.js',
     });
     expect(manifest.files).toEqual(
-      expect.arrayContaining(['catalog-texts.d.ts', 'catalog-texts.js', 'catalog-texts.umd.cjs']),
+      expect.arrayContaining(['catalog-texts.d.ts', 'catalog-texts.js']),
     );
   });
 

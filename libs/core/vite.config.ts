@@ -27,9 +27,8 @@ export default defineConfig(() => ({
         internals: 'src/internals.ts',
         'expression-internals': 'src/expression-internals.ts',
       },
-      formats: ['es', 'cjs'],
-      fileName: (format, entryName) =>
-        format === 'cjs' ? `${entryName}.umd.cjs` : `${entryName}.js`,
+      formats: ['es'],
+      fileName: (_format, entryName) => `${entryName}.js`,
     },
     rollupOptions: {
       // External packages that should not be bundled into your library.

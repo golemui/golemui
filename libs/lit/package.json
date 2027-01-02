@@ -16,39 +16,32 @@
     "access": "public"
   },
   "type": "module",
-  "main": "./index.cjs",
+  "main": "./index.js",
   "module": "./index.js",
   "types": "./index.d.ts",
   "exports": {
     ".": {
       "types": "./index.d.ts",
-      "import": "./index.js",
-      "require": "./index.cjs"
+      "default": "./index.js"
     },
     "./internals": {
       "types": "./internals.d.ts",
-      "import": "./internals.js",
-      "require": "./internals.cjs"
+      "default": "./internals.js"
     },
     "./ssr": {
       "types": "./ssr.d.ts",
-      "import": "./ssr.js",
-      "require": "./ssr.cjs"
+      "default": "./ssr.js"
     }
   },
   "files": [
     "lib",
     "index.d.ts",
     "index.js",
-    "index.cjs",
     "internals.d.ts",
     "internals.js",
-    "internals.cjs",
     "ssr.d.ts",
     "ssr.js",
-    "ssr.cjs",
     "*.js",
-    "*.cjs",
     "*.md"
   ],
   "dependencies": {
