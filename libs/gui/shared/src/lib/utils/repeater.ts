@@ -1,3 +1,5 @@
+import { message } from '@golemui/gui-components/internals';
+
 /**
  * @internal Used by framework layout components, not part of the end-user public API.
  *
@@ -18,4 +20,29 @@
  */
 export function repeaterIndexSuffix(uid: string): string {
   return uid.match(/(\[\d+\])+$/)?.[0] ?? '';
+}
+
+/**
+ * @internal Used by the framework repeater widgets, not part of the end-user public API.
+ *
+ * The `aria-label` of an Add or Remove button with no text, such as a button that shows only its
+ * icon. Screen readers do not read the icon, so without it the button has no name.
+ *
+ * @param label - The label of the button, already translated. A boolean counts as no text, because
+ * React draws nothing for it.
+ * @param button - Which button it is: the Components' message with this key is the name, and
+ * `configureMessages` translates it.
+ * @returns The name for a label with no text. `undefined` leaves the attribute out, because the
+ * text of the button is its name.
+ * @example
+ * repeaterButtonAriaLabel('', 'remove'); // 'Remove'
+ * repeaterButtonAriaLabel('Remove line', 'remove'); // undefined
+ */
+export function repeaterButtonAriaLabel(
+  label: unknown,
+  button: 'add' | 'remove',
+): string | undefined {
+  const hasNoText =
+    typeof label === 'boolean' || (typeof label === 'string' && label.trim() === '');
+  return hasNoText ? message(button) : undefined;
 }

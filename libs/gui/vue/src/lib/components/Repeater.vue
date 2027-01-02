@@ -3,6 +3,7 @@ import type { FormWidget, InputWidget, WithWidget } from '@golemui/core';
 import {
   findRepeaterRowFocus,
   focusAfterRowRemoval,
+  repeaterButtonAriaLabel,
   type RepeaterProps,
   type RepeaterRowFocus,
 } from '@golemui/gui-shared/internals';
@@ -114,12 +115,14 @@ const hostClass = computed(() => ({
             tabindex="0"
             class="gui-button gui-button--sm gui-repeater__remove-btn"
             :disabled="disabled"
+            :aria-label="repeaterButtonAriaLabel(templateData.removeLabel, 'remove')"
             @click="removeItem(index)"
           >
             <span
               v-if="templateData.removeButtonIcon"
               :class="`gui-widget-icon gui-button-icon ${templateData.removeButtonIcon}`"
               :data-icon="templateData.removeButtonIcon"
+              aria-hidden="true"
             ></span>
             {{ templateData.removeLabel ?? 'Remove' }}
           </button>
@@ -133,12 +136,14 @@ const hostClass = computed(() => ({
         tabindex="0"
         class="gui-button gui-repeater__add-btn"
         :disabled="disabled"
+        :aria-label="repeaterButtonAriaLabel(templateData.addLabel, 'add')"
         @click="addItem"
       >
         <span
           v-if="templateData.addButtonIcon"
           :class="`gui-widget-icon gui-button-icon ${templateData.addButtonIcon}`"
           :data-icon="templateData.addButtonIcon"
+          aria-hidden="true"
         ></span>
         {{ templateData.addLabel ?? 'Add' }}
       </button>

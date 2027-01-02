@@ -1,5 +1,11 @@
 import { defineForm, type FormEvent, type FormWidget, identityTranslator } from '@golemui/core';
 import {
+  accessibleNames,
+  clearIconNames,
+  drawIconNames,
+  givesAccessibleNames,
+} from '../accessible-names';
+import {
   dictionaryTranslator,
   eventsNamed,
   expectNoDuplicateIds,
@@ -1775,6 +1781,76 @@ export const runRepeaterComponentTests = (baseMountFn: MountComponentFn) => {
           .invoke('text')
           .invoke('trim')
           .should('equal', 'Quitar miembro');
+      });
+
+      describe('icons of the buttons', () => {
+        const icons = { addButtonIcon: 'person_add', removeButtonIcon: 'delete' };
+        const mountWithIcons = (repeaterProps: Record<string, unknown> = {}) => {
+          mountFn({
+            data: { members: [{ name: 'Ann' }, { name: 'Bob' }] },
+            formDef: membersForm({ ...icons, ...repeaterProps }),
+          });
+          drawIconNames();
+          cy.get('.gui-repeater .gui-widget-icon').should('have.length', 3);
+        };
+        const expectNames = ({ add, remove }: { add: string; remove: string }) => {
+          accessibleNames('.gui-repeater__add-btn').should('deep.equal', [add]);
+          accessibleNames('.gui-repeater__remove-btn').should('deep.equal', [remove, remove]);
+        };
+
+        afterEach(clearIconNames);
+
+        it('hides the icons from screen readers', () => {
+          mountWithIcons();
+
+          cy.get('.gui-repeater .gui-widget-icon[aria-hidden="true"]').should('have.length', 3);
+        });
+
+        it('gives a button with an empty label an aria-label, and no other button', () => {
+          mountWithIcons({ removeLabel: '' });
+
+          cy.get('.gui-repeater__remove-btn[aria-label="Remove"]').should('have.length', 2);
+          cy.get('.gui-repeater__add-btn').should('not.have.attr', 'aria-label');
+        });
+
+        it('gives a button with the label false an aria-label', () => {
+          mountWithIcons({ addLabel: false, removeLabel: false });
+
+          cy.get('.gui-repeater__add-btn').should('have.attr', 'aria-label', 'Add');
+          cy.get('.gui-repeater__remove-btn[aria-label="Remove"]').should('have.length', 2);
+        });
+
+        it('shows only the label of a button whose icon has no name', () => {
+          mountFn({
+            data: { members: [{ name: 'Ann' }] },
+            formDef: membersForm({ addButtonIcon: 0, removeButtonIcon: '' }),
+          });
+
+          cy.get('.gui-repeater__add-btn').invoke('text').invoke('trim').should('equal', 'Add');
+          cy.get('.gui-repeater__remove-btn')
+            .invoke('text')
+            .invoke('trim')
+            .should('equal', 'Remove');
+          cy.get('.gui-repeater .gui-widget-icon').should('not.exist');
+        });
+
+        it('reads the label of a button and not the name of its icon', function () {
+          if (!givesAccessibleNames()) {
+            this.skip();
+          }
+          mountWithIcons({ addLabel: 'Add member', removeLabel: 'Remove member' });
+
+          expectNames({ add: 'Add member', remove: 'Remove member' });
+        });
+
+        it('reads the default label of a button that shows only its icon', function () {
+          if (!givesAccessibleNames()) {
+            this.skip();
+          }
+          mountWithIcons({ addLabel: '', removeLabel: ' ' });
+
+          expectNames({ add: 'Add', remove: 'Remove' });
+        });
       });
 
       it('sends blur when the focus leaves the repeater for an input outside it', () => {

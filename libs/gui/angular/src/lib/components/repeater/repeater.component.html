@@ -33,11 +33,13 @@
             class="gui-button gui-button--sm gui-repeater__remove-btn"
             (click)="removeItem($index)"
             [disabled]="!!templateData.disabled"
+            [attr.aria-label]="repeaterButtonAriaLabel(templateData.removeLabel, 'remove') ?? null"
           >
             @if (templateData.removeButtonIcon) {
               <span
                 class="gui-widget-icon gui-button-icon {{ templateData.removeButtonIcon }}"
                 [attr.data-icon]="templateData.removeButtonIcon"
+                aria-hidden="true"
               ></span>
             }
             {{ templateData.removeLabel ?? 'Remove' }}
@@ -54,11 +56,13 @@
       class="gui-button gui-repeater__add-btn"
       (click)="addItem()"
       [disabled]="!!templateData.disabled"
+      [attr.aria-label]="repeaterButtonAriaLabel(templateData.addLabel, 'add') ?? null"
     >
       @if (templateData.addButtonIcon) {
         <span
           class="gui-widget-icon gui-button-icon {{ templateData.addButtonIcon }}"
           [attr.data-icon]="templateData.addButtonIcon"
+          aria-hidden="true"
         ></span>
       }
       {{ templateData.addLabel ?? 'Add' }}
