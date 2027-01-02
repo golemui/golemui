@@ -34,8 +34,12 @@ import { appParts } from './app-parts';
  * @example
  * ```ts
  * export class Crm {
+ *   private http = inject(HttpClient);
  *   runtime = createAppRuntime(document, {
- *     requests: { 'orders.list': { readOnly: true, run: () => this.api.get('/orders') } },
+ *     requests: {
+ *       // `run` gives a promise, and `HttpClient` gives an `Observable`.
+ *       'orders.list': { readOnly: true, run: () => firstValueFrom(this.http.get('/orders')) },
+ *     },
  *   });
  * }
  * ```
