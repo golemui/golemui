@@ -5,6 +5,7 @@ import type { JsonObject, JsonValue } from '../format/json-value.js';
 import type { AppStateReference, DialogReference, PageReference } from '../format/references.js';
 import type { AppChange } from '../operations/operation-issue.js';
 import type { ValidateAppDocumentOptions } from '../validate/validate-app-document.js';
+import type { AppFailedRequest } from './app-failed-request.js';
 import type { AppHostEvent } from './app-host-event.js';
 import type { AppFunction, AppRequest } from './app-request.js';
 import type { AppRouter } from './app-router.js';
@@ -110,6 +111,13 @@ export type AppRuntimeOptions = SharedRuntimeOptions & {
    * no `onError`. With no function the component shows both.
    */
   onToast?(toast: AppToast): void;
+  /**
+   * Gets one call for each request that failed, of a step or of a source, also when an `onError`
+   * handled it. `shown` says what the user saw of the failure, so a host can show its own message
+   * only for an empty list. It comes at the end of the run of the handler, and a fault still gives
+   * its issue to `onIssue`.
+   */
+  onRequestFailed?(failure: AppFailedRequest): void;
   /**
    * Gets the title of the page at the first `start()` and at each change. The text is empty for a
    * page with no title. With no function the component writes `document.title`.

@@ -24,6 +24,12 @@ export const CATALOG: AppCatalog = {
   },
   button: { kind: 'action', events: ['load', 'click'], props: { variant: TEXT } },
   text: { kind: 'display', events: ['click'], props: { value: {}, note: TEXT } },
+  alert: {
+    kind: 'display',
+    events: [],
+    props: { text: TEXT, hint: TEXT },
+    required: ['text'],
+  },
   table: {
     kind: 'display',
     events: ['click'],

@@ -36,8 +36,14 @@ export type StepPlace = {
   readonly pointer: string;
 };
 
-/** Gives the page of the run and the pointer to the step. */
-function issuePlaceOf(
+/**
+ * Gives the page of the run and the pointer to the step.
+ *
+ * @param core - What the part gets from the runtime.
+ * @param place - The step.
+ * @returns The keys of an issue. There is no `path` after a change of the handler.
+ */
+export function issuePlaceOf(
   core: RuntimeCore,
   { start: { surface, handlerId }, steps, pointer }: StepPlace,
 ): Pick<AppRuntimeIssue, 'path' | 'page' | 'dialog'> {

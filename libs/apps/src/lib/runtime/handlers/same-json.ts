@@ -11,7 +11,7 @@ import { isPlainObject } from '../../decode/describe-value.js';
  * isSameJson({ row: { id: 3 }, index: 0 }, { index: 0, row: { id: 3 } }); // true
  */
 export function isSameJson(first: unknown, second: unknown): boolean {
-  if (!isListOrObject(first) || !isListOrObject(second)) {
+  if (first === second || !isListOrObject(first) || !isListOrObject(second)) {
     return first === second;
   }
   const keys = Object.keys(first);

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { type ValidatorFn } from '../form-validator';
 import { FormContext } from './form.context';
-import { addLayoutParts, type LayoutParts } from './layout-parts';
+import { addLayoutParts, forEachInstanceOnScreen, type LayoutParts } from './layout-parts';
 
 /** Fails an empty value when the validator descriptor has `required: true`. */
 const requiredValidators: ValidatorFn<{ required?: boolean }> = (validator) => ({
@@ -67,6 +67,86 @@ async function addNewTabs(layoutDomId: string, openChild: string) {
   await Promise.resolve();
   return tabs;
 }
+
+describe('forEachInstanceOnScreen', () => {
+  afterEach(() => {
+    removers.forEach((remove) => remove());
+    removers.length = 0;
+  });
+
+  const uidsOnScreen = ({ store }: ReturnType<typeof createForm>) => {
+    const uids: string[] = [];
+    forEachInstanceOnScreen(store.getState(), ({ uid }) => uids.push(uid));
+    return uids.filter((uid) => !uid.startsWith('#'));
+  };
+
+  it('leaves out the widgets in a closed part, also in an open part inside it', () => {
+    const inner = layout('inner', [input('deep')]);
+    const context = createForm([
+      input('outside'),
+      layout('outer', [layout('one', [input('first')]), layout('two', [inner])]),
+    ]);
+    addTabs('test-outer', 'one');
+    addTabs('test-inner', 'deep');
+
+    expect(uidsOnScreen(context)).toEqual(['outside', 'outer', 'one', 'first']);
+  });
+
+  it('leaves out the widgets in a layout that can hide them and is not on the page yet', () => {
+    const { store } = createForm([
+      layout('new', [input('inNew')]),
+      { ...layout('grid', [input('inGrid')]), type: 'grid' },
+    ]);
+    const uids: string[] = [];
+    forEachInstanceOnScreen(
+      store.getState(),
+      ({ uid }) => uids.push(uid),
+      (type) => type === 'tabs',
+    );
+
+    expect(uids.filter((uid) => !uid.startsWith('#'))).toEqual(['new', 'grid', 'inGrid']);
+  });
+
+  it('leaves out a hidden widget and everything in a hidden layout', () => {
+    const context = createForm([
+      { ...input('secret'), include: { when: 'false' } },
+      { ...layout('box', [input('inside')]), exclude: { when: 'true' } },
+      input('visible'),
+    ]);
+
+    expect(uidsOnScreen(context)).toEqual(['visible']);
+  });
+
+  it('leaves out a layout with a fallback in its place, and keeps a widget with older values', () => {
+    const text = '{{ $form.city.toUpperCase() }}';
+    const context = createForm([
+      { ...layout('broken', [input('inBroken')]), props: { label: '{{ $form.none.deep }}' } },
+      { uid: 'city', kind: 'display', type: 'text', props: { text } },
+    ]);
+    expect(uidsOnScreen(context)).toEqual([]);
+
+    context.store.dispatch({ type: 'SET_DATA', payload: { data: { city: 'Rome' } } });
+    context.store.dispatch({ type: 'SET_DATA', payload: { data: { city: 7 } } });
+
+    expect(uidsOnScreen(context)).toEqual(['city']);
+  });
+
+  it('visits the widgets of each row of a repeater', () => {
+    const template = { ...layout('row', [input('rows.items.name')]), type: 'flex' };
+    const context = createForm([
+      { uid: 'rows', kind: 'input', type: 'repeater', path: 'rows', props: { template } },
+    ]);
+    context.store.dispatch({ type: 'SET_DATA', payload: { data: { rows: [{}, {}] } } });
+
+    expect(uidsOnScreen(context)).toEqual([
+      'rows',
+      'row[0]',
+      'rows.items.name[0]',
+      'row[1]',
+      'rows.items.name[1]',
+    ]);
+  });
+});
 
 describe('the parts of the layouts after a submit', () => {
   afterEach(() => removers.splice(0).forEach((remove) => remove()));

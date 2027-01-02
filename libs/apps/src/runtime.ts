@@ -1,4 +1,5 @@
 export { AppDocumentError } from './lib/runtime/app-document-error.js';
+export type { AppFailedRequest, AppShownFailure } from './lib/runtime/app-failed-request.js';
 export { tooManyRowsHealthCode } from './lib/runtime/app-health-codes.js';
 export type { AppHostEvent } from './lib/runtime/app-host-event.js';
 export type { AppFunction, AppRequest, AppRequestContext } from './lib/runtime/app-request.js';

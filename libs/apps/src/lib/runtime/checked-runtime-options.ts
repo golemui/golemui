@@ -56,7 +56,10 @@ export type CheckedAppOptions = CheckedSharedOptions & {
   readonly requests: ReadonlyMap<string, CheckedRequest>;
   readonly router: AppRouter | undefined;
   readonly agentWritable: ReadonlySet<string>;
-  readonly appCallbacks: Pick<AppRuntimeOptions, 'approveChange' | 'onToast' | 'onTitle'>;
+  readonly appCallbacks: Pick<
+    AppRuntimeOptions,
+    'approveChange' | 'onRequestFailed' | 'onToast' | 'onTitle'
+  >;
 };
 
 /** The options of a running page body, checked, with each default. */
@@ -93,6 +96,7 @@ const APP_KEYS = [
   'router',
   'agentWritable',
   'approveChange',
+  'onRequestFailed',
   'onToast',
   'onTitle',
 ];
@@ -426,7 +430,7 @@ export function checkedAppOptions(options: AppRuntimeOptions): CheckedAppOptions
   }
   checkMethods(written, 'router', ['location', 'push', 'subscribe'], faults);
   checkAgentWritable(written, faults);
-  for (const callback of ['approveChange', 'onToast', 'onTitle']) {
+  for (const callback of ['approveChange', 'onRequestFailed', 'onToast', 'onTitle']) {
     checkFunction(written, callback, faults);
   }
   throwFaults(faults);
@@ -438,6 +442,7 @@ export function checkedAppOptions(options: AppRuntimeOptions): CheckedAppOptions
     agentWritable: new Set(options.agentWritable),
     appCallbacks: {
       approveChange: options.approveChange?.bind(options),
+      onRequestFailed: options.onRequestFailed?.bind(options),
       onToast: options.onToast?.bind(options),
       onTitle: options.onTitle?.bind(options),
     },

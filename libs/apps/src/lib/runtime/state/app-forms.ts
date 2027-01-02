@@ -8,6 +8,7 @@ import type { AppState, OpenSurface, RuntimeCore } from '../runtime-core.js';
 import { codeOfFault, WHERE_CAUSE_IS } from '../secrets/cause-of-expression.js';
 import { createSurface, type SurfaceSetup } from '../surface/create-surface.js';
 import { type IssuePlace, pointerOfPlace, wordsForPlace } from '../surface/surface-errors.js';
+import type { DisplaysOnScreen } from '../surface/shown-widgets.js';
 import type { OpenForm } from '../surface/surface.js';
 import {
   DIALOG_NAMES,
@@ -40,6 +41,8 @@ export type AppForms = {
   isAfterNavigation(form: OpenForm): boolean;
   /** Opens and closes the forms for the state, and gives them their data and their values. */
   follow(): void;
+  /** See `RuntimeCore.displaysOnScreen`. */
+  displaysOnScreen(): DisplaysOnScreen;
 };
 
 /** One open form with what the runtime remembers for it. */
@@ -260,6 +263,7 @@ export function createAppForms(setup: AppFormsSetup): AppForms {
         followTitle(entry);
       }
     },
+    displaysOnScreen: () => (dialog ?? page)?.form.displaysOnScreen() ?? new Map(),
   };
 }
 

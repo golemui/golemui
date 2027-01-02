@@ -50,6 +50,7 @@ import {
 import { isSameComponent, isSameWidget, keepsPropOfStep } from './replaced-widgets.js';
 import { isSecretInput } from './secret-inputs.js';
 import { sentValuesOf } from './sent-values.js';
+import { displaysOnScreen, hasMessageOnScreen } from './shown-widgets.js';
 import type { OpenForm, SentPaths, WrittenValues } from './surface.js';
 import {
   type ErrorContext,
@@ -819,13 +820,14 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
     messages: { readonly [path: string]: string | readonly string[] | null },
     sent: JsonObject,
     written: WrittenValues = {},
-  ): void {
+  ): () => boolean {
     const current = data();
     const uids = new Map<string, string[]>();
     forEachVisibleInput(getState(), ({ path, uid }) => {
       uids.set(path, [...(uids.get(path) ?? []), uid]);
     });
     const actions: Action[] = [];
+    const pathsWithMessage: string[] = [];
     const writes = Object.entries(written).reverse();
     const sameRows = new Map<JsonObject, (path: string) => boolean>();
     const isInSentRow = (path: string, sentData: JsonObject) => {
@@ -851,11 +853,21 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
       });
       if (reason === undefined) {
         actions.push(messageAction(path, texts));
+        if (texts.some((text) => text.trim() !== '')) {
+          pathsWithMessage.push(path);
+        }
       } else {
         reportNotFound(`A message is not shown, because ${reason} the path`, path);
       }
     }
     dispatchAll(actions);
+    const { injectedValidations } = getState();
+    return () => {
+      const newMessages = new Set(pathsWithMessage.map((path) => injectedValidations[path]));
+      return (
+        health().status === 'ok' && hasMessageOnScreen(getState(), newMessages, options.catalog)
+      );
+    };
   }
 
   function reasonForNoMessage(
@@ -1418,6 +1430,8 @@ export function createSurface(setup: SurfaceSetup): OpenForm {
         dispatch({ type: 'SET_META', payload: { meta: metaNow() } });
       }
     },
+    displaysOnScreen: () =>
+      health().status === 'ok' ? displaysOnScreen(getState(), options.catalog) : new Map(),
     languageChanged(lang) {
       dispatch({ type: 'SET_LANGUAGE', payload: { lang } });
     },

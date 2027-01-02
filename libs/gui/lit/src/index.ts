@@ -9,6 +9,7 @@ export {
 } from '@golemui/gui-shared/runtime';
 export type {
   AppChangeToApprove,
+  AppFailedRequest,
   AppFunction,
   AppHealth,
   AppHostEvent,
@@ -22,6 +23,7 @@ export type {
   AppRuntimeOperation,
   AppRuntimeOperationIssue,
   AppRuntimeOperationsResult,
+  AppShownFailure,
   AppToast,
   AppWidgetError,
   GuiAppRuntimeOptions,

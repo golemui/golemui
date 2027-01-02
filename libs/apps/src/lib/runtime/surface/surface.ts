@@ -5,6 +5,7 @@ import type { AppWidgetError } from '../app-runtime-issue.js';
 import type { AppHealth } from '../app-runtime-view.js';
 import type { CompiledSurface, SurfaceEvent } from '../compile/compile-surface.js';
 import type { FollowedRows } from './followed-rows.js';
+import type { DisplaysOnScreen } from './shown-widgets.js';
 
 /** What a request sent of the data of a form. */
 export type SentPaths = {
@@ -126,12 +127,13 @@ export type Surface = {
    * knows which rows the user removed after that call. For a copy, it compares only the values.
    * @param written - The values that code wrote after `sent`. An input in such a value is compared
    * with it, because the request can have sent it.
+   * @returns A function that says if one of these messages is at an input on the screen now.
    */
   setErrors(
     errors: { readonly [path: string]: string | readonly string[] | null },
     sent: JsonObject,
     written?: WrittenValues,
-  ): void;
+  ): () => boolean;
   /**
    * Changes a prop of a widget until the document changes that prop. A name that no widget has gives
    * a warning.
@@ -207,6 +209,8 @@ export type OpenForm = Surface & {
   replaceDefinition(compiled: CompiledSurface, values: State['meta']): boolean;
   /** Gives the form new values for the names that its expressions read. */
   setValues(values: State['meta']): void;
+  /** See `RuntimeCore.displaysOnScreen`. */
+  displaysOnScreen(): DisplaysOnScreen;
   /** The language of the translator changed. */
   languageChanged(lang: string): void;
   /** Shows the error view of the host before the form. `null` ends it. */

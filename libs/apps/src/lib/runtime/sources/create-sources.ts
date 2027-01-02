@@ -1,7 +1,9 @@
-import { quoteText } from '../../decode/describe-value.js';
+import { isPlainObject, quoteText } from '../../decode/describe-value.js';
 import { childPointer } from '../../decode/json-pointer.js';
 import type { AppSource } from '../../format/app-document.js';
 import type { JsonValue } from '../../format/json-value.js';
+import type { AppRuntimeIssueCode } from '../app-runtime-issue.js';
+import { followFailedSource } from '../handlers/failed-requests.js';
 import { callRequest } from '../requests/call-request.js';
 import { refusalOfLoad } from '../requests/request-permission.js';
 import { stepFailure } from '../requests/step-failure.js';
@@ -167,10 +169,16 @@ export function createSources(core: RuntimeCore): Sources {
     if (known?.status !== 'loading') {
       return known;
     }
-    if (entry.lastError !== undefined) {
-      return { ...withData('error', known), error: entry.lastError };
-    }
-    return known.data === undefined ? undefined : withData('ready', known);
+    return known.data === undefined && entry.lastError === undefined
+      ? undefined
+      : recordBeforeLoad(entry, known);
+  }
+
+  /** The record that a source had before its last load. */
+  function recordBeforeLoad({ lastError }: SourceEntry, known: SourceState): SourceState {
+    return lastError === undefined
+      ? withData('ready', known)
+      : { ...withData('error', known), error: lastError };
   }
 
   function removeEntry(id: string): void {
@@ -245,28 +253,49 @@ export function createSources(core: RuntimeCore): Sources {
       (value) => ({ answer: value, failure: undefined }),
       (reason: StepFailure) => ({ answer: undefined, failure: reason }),
     );
+    let failedCode: AppRuntimeIssueCode | undefined;
     try {
       // Another load can have replaced this one, or nobody needs the answer any more.
       if (entry.load === call) {
+        // The inputs of a draft stay read-only when its request gives no object.
+        const hasNoDraft =
+          failure === undefined &&
+          !isPlainObject(answer) &&
+          openSourcesOf(core.getState()).get(id)?.isDraft === true;
+        const tellHost =
+          failure !== undefined || hasNoDraft ? followFailedSource(core, id, source) : undefined;
         core.update((state) => {
           entry.load = undefined;
           let record: SourceState;
           if (failure === undefined) {
             // After `stop()`, a `refresh` waits for the next start. This answer is from before it.
-            entry.isUpToDate = answer !== undefined && entry.nextLoad === undefined;
-            record = recordOfAnswer(id, source, answer, state);
+            const isOutdated = entry.nextLoad !== undefined;
+            entry.isUpToDate = answer !== undefined && !isOutdated;
+            const known = recordIn(state, id);
+            if (isOutdated && known?.data !== undefined) {
+              // An outdated answer can bring back the values from before a save.
+              record = recordBeforeLoad(entry, known);
+            } else {
+              record = recordOfAnswer(id, source, answer, state);
+              failedCode = hasNoDraft ? 'INVALID_REQUEST_RESULT' : undefined;
+            }
           } else {
             entry.hasWrongArgs =
               computed.failure !== undefined || failure.code === 'INVALID_REQUEST_ARGS';
             // A step gives its own issue, or its `onError` handles the failure.
-            if (entry.steps.size === 0 && !isQuiet) {
-              core.report(issueOfFailedLoad(id, source, failure));
+            if (entry.steps.size === 0) {
+              failedCode = failure.code;
+              if (!isQuiet) {
+                core.report(issueOfFailedLoad(id, source, failure));
+              }
             }
             record = { ...withData('error', recordIn(state, id)), error: failure.error };
           }
           endSteps(entry, failure);
           return { ...state, sources: { ...state.sources, [id]: record } };
         });
+        // The page shows the record now.
+        tellHost?.(failedCode);
       }
     } finally {
       endWork();

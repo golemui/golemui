@@ -59,12 +59,14 @@ export const formData: Effect<'formData'> = ({ path, value }, { place, compute }
 };
 
 /** Shows messages at the inputs. An input that the user changed after the event gets none. */
-export const formErrors: Effect<'formErrors'> = ({ issues }, { start, place, compute }) => {
+export const formErrors: Effect<'formErrors'> = ({ issues }, work) => {
+  const { core, start, place, compute, failedRequests } = work;
   const form = place.form();
   if (form === undefined || place.hasOtherRecord()) {
     return { skipped: PAGE_GONE };
   }
-  form.setErrors(messagesOf(compute(issues)), start.data, place.written());
+  const isShown = form.setErrors(messagesOf(compute(issues)), start.data, place.written());
+  failedRequests.noteShown('inputMessage', () => core.isOnScreen(form.key) && isShown());
   return DONE;
 };
 

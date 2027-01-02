@@ -17,15 +17,17 @@ export function failedStepToast(
   localization: I18nTranslator | undefined,
   onFault: (cause: unknown) => void,
 ): AppToast {
-  let text = '';
+  let translation: unknown;
   try {
-    text = localization?.translate(STEP_FAILED_KEY, undefined, STEP_FAILED_TEXT) ?? '';
+    translation = localization?.translate(STEP_FAILED_KEY, undefined, STEP_FAILED_TEXT);
   } catch (cause) {
     onFault(cause);
   }
-  // A translator with no text for the key can give the key itself.
-  const isTranslated = text !== '' && text !== STEP_FAILED_KEY;
-  return { level: 'error', text: isTranslated ? text : STEP_FAILED_TEXT, failed: true };
+  // A translator with no text for the key can give the key itself, or a value that is no text.
+  const hasText =
+    typeof translation === 'string' && translation !== '' && translation !== STEP_FAILED_KEY;
+  const text = hasText ? String(translation) : STEP_FAILED_TEXT;
+  return { level: 'error', text, failed: true };
 }
 
 /**

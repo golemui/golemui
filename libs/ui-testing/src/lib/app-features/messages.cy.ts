@@ -1,7 +1,7 @@
 import { afterTwoFrames } from '../utils';
 import type { AppTestHost } from './app-test-host';
-import { buttonOf, createCustomersServer, customersApp } from './customers-app';
-import { button, createPageTools, elementsNow } from './page-tools';
+import { buttonOf, createCustomersServer, customersApp, inputOf } from './customers-app';
+import { badgeOf, button, createPageTools, elementsNow, errorsOf } from './page-tools';
 
 const TOAST_TEXT = 'Hello Ada';
 
@@ -119,6 +119,90 @@ export const runMessagesTests = (host: AppTestHost): void => {
             expect(elementsNow('.gui-toast')).to.have.length(0);
             expect(elementsNow('gui-toaster')).to.have.length(0);
           });
+        },
+      },
+      {
+        what: 'tells the host what the user sees of a failed request',
+        run() {
+          const server = createCustomersServer();
+          const app = customersApp();
+          app.app['hasFailed'] = false;
+          app.handlers['order'] = [
+            { effect: 'set', path: 'app.hasFailed', value: false },
+            {
+              effect: 'request',
+              request: 'requests.customers.delete',
+              args: { id: '7' },
+              onError: [
+                { effect: 'formErrors', issues: '{{ $error.fields ?? {} }}' },
+                {
+                  effect: 'set',
+                  path: 'app.hasFailed',
+                  value: '{{ $error.fields === undefined }}',
+                },
+              ],
+            },
+          ];
+          app.pages.customers.body.push(
+            buttonOf('order'),
+            {
+              uid: 'parts',
+              kind: 'layout',
+              type: 'tabs',
+              props: {
+                tabs: [
+                  { uid: 'note', label: 'Note' },
+                  { uid: 'city', label: 'City' },
+                ],
+              },
+              children: [inputOf('note'), inputOf('city')],
+            },
+            {
+              uid: 'problem',
+              kind: 'display',
+              type: 'alert',
+              include: { when: '$app.hasFailed' },
+              props: { level: 'error', text: 'Not ordered' },
+            },
+            {
+              ...badgeOf('No customers'),
+              include: { when: "$sources.customers.status === 'error'" },
+            },
+          );
+          const shown: string[] = [];
+          const runtime = page.app(app, {
+            requests: server.requests,
+            onRequestFailed: (failure) => shown.push(failure.shown.join()),
+          });
+          const orderFails = (fields?: Record<string, string>) => {
+            cy.then(() => server.failNext('delete', { message: 'No', fields }));
+            button('order').click();
+          };
+          const expectShown = (...expected: string[]) =>
+            cy.wrap(shown).should('deep.equal', expected);
+
+          page.mount({ runtime });
+          orderFails({ city: 'Unknown' });
+          expectShown('');
+          errorsOf('city').should('not.be.visible');
+          cy.contains('Not ordered').should('not.exist');
+
+          cy.contains('[role="tab"]', 'City').click();
+          orderFails({ city: 'Unknown' });
+          expectShown('', 'inputMessage');
+          errorsOf('city').should('be.visible').and('contain.text', 'Unknown');
+
+          // A step wrote the value of this alert, and the app does not know what the alert says.
+          orderFails();
+          expectShown('', 'inputMessage', '');
+          cy.contains('Not ordered').should('be.visible');
+
+          cy.then(() => {
+            server.failNext('list', { message: 'No' });
+            runtime.refresh(['customers.list']);
+          });
+          expectShown('', 'inputMessage', '', 'widget');
+          cy.contains('No customers').should('be.visible');
         },
       },
     ];

@@ -276,15 +276,16 @@ A new `errorView` or `widgetErrorView` builds no widget again.
 
 The element sends no event of its own. The options of the runtime tell the host everything:
 
-| Option           | When the runtime calls it                                                           |
-| ---------------- | ----------------------------------------------------------------------------------- |
-| `onSubmit`       | After a submit of a valid form, with its data. Only `createPageRuntime` has it      |
-| `onEvent`        | For each event of a widget that the page body sends to the host                     |
-| `onHealth`       | At the first start and at each change of the health of the page                     |
-| `onWidgetErrors` | At the first start and at each change of the list of the widgets that have an error |
-| `onIssue`        | One time for each thing that went wrong, such as an expression that throws          |
-| `onTitle`        | At the first start and at each change of the title of the page of an app            |
-| `onToast`        | For each message of an app                                                          |
+| Option            | When the runtime calls it                                                           |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| `onSubmit`        | After a submit of a valid form, with its data. Only `createPageRuntime` has it      |
+| `onEvent`         | For each event of a widget that the page body sends to the host                     |
+| `onHealth`        | At the first start and at each change of the health of the page                     |
+| `onWidgetErrors`  | At the first start and at each change of the list of the widgets that have an error |
+| `onIssue`         | One time for each thing that went wrong, such as an expression that throws          |
+| `onRequestFailed` | For each failed request of an app, with what the user saw of the failure            |
+| `onTitle`         | At the first start and at each change of the title of the page of an app            |
+| `onToast`         | For each message of an app                                                          |
 
 The native `submit` event of the page does not leave the element. An event of a widget element, such as
 `gui-input-error`, goes on to the elements around `<gui-app>`.
