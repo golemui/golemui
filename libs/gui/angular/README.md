@@ -66,7 +66,6 @@ export class SignUp {
 - A page with a submit button is a `<form>`, so it must not stand inside a `<form>` of the host. A
   page with no submit button has a `<div>` in the place of the `<form>`.
 - A host with a strict Content Security Policy needs no new rule for `GuiApp`.
-- In Angular 18, each component of these examples also needs `standalone: true`.
 
 When the page body comes from an input, a `computed` creates the runtime again:
 
