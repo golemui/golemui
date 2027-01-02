@@ -27,10 +27,8 @@ export default defineConfig(() => ({
         'json-schema': 'src/json-schema.ts',
         cli: 'src/cli/index.ts',
       },
-      // Multiple entries rule out umd. The generator and the CLI are node build-time
-      // tools, and nothing loads this package through a script tag.
-      formats: ['es', 'cjs'],
-      fileName: (format, entryName) => `${entryName}.${format === 'es' ? 'js' : 'cjs'}`,
+      formats: ['es'],
+      fileName: (_format, entryName) => `${entryName}.js`,
     },
     rollupOptions: {
       // Prettier is an optional peer dependency the generator imports at run time.

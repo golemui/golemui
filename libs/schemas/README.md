@@ -15,9 +15,9 @@ npm install @golemui/schemas
 ```text
 schemas/
   core/common.schema.json        shared structural $defs (baseWidget, localizable, chunkRef, ...)
-index.js / index.cjs             the JavaScript entry point
-generator.js / generator.cjs     the file-writing generator, `@golemui/schemas/generator`
-json-schema.js / json-schema.cjs the JSON Schema to form converter, `@golemui/schemas/json-schema`
+index.js                         the JavaScript entry point
+generator.js                     the file-writing generator, `@golemui/schemas/generator`
+json-schema.js                   the JSON Schema to form converter, `@golemui/schemas/json-schema`
 cli.js                           the `golemui-schemas` command
 index.d.ts, lib/*.d.ts           type declarations
 ```

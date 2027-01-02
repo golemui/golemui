@@ -23,8 +23,8 @@ export default defineConfig(() => ({
     reportCompressedSize: true,
     lib: {
       entry: 'src/index.ts',
-      name: 'gui-validators',
-      fileName: 'index',
+      formats: ['es'],
+      fileName: (_format, entryName) => `${entryName}.js`,
     },
     rollupOptions: {
       // External packages that should not be bundled into your library.

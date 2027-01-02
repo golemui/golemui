@@ -2690,3 +2690,45 @@ comes first, the value or the items, and it follows each later change of both.
   `setData({ customer: 'c9' })` shows "c9".
 
 - Status: follows.
+
+## Tables
+
+### 82. A `dateTime` column shows the day and the time of the browser
+
+A column of a `table` with the type `dateTime` shows the day and the time of a value, in the language
+of the form and in the time zone of the browser. A column with the type `date` shows only the day.
+
+With the language `en-US` and a browser in New York:
+
+| Value in the row                    | `dateTime`           | `date`      |
+| ----------------------------------- | -------------------- | ----------- |
+| `2026-01-07T09:30:00.000Z`          | Jan 7, 2026, 4:30 AM | Jan 7, 2026 |
+| `2026-01-07T02:30:00.000Z`          | Jan 6, 2026, 9:30 PM | Jan 6, 2026 |
+| `2026-01-07T09:30:00`, with no zone | Jan 7, 2026, 9:30 AM | Jan 7, 2026 |
+| `2026-01-07`, only a day            | Jan 7, 2026          | Jan 7, 2026 |
+| `null`, an empty text or no value   | an empty cell        | the same    |
+| `soon`, a text that is no time      | soon                 | soon        |
+
+- A value with no zone is a local time, as a date and time input gives it. The cell shows the hour of
+  the value in each time zone. A day with no time is the same day in each time zone, and the cell
+  shows no time.
+- The cell shows no seconds, and it does not round them: `09:30:59` is 9:30 AM.
+- A text with a space and no zone, such as `2026-01-07 09:30:00`, stays as it is in a `dateTime`
+  column. Databases often write a UTC time in this form, and the text does not say it. With a zone,
+  such as `2026-01-07 09:30:00+00:00`, it is a time.
+- A day that does not exist, such as `2026-02-30`, and a number stay as they are in a `dateTime`
+  column.
+- Only the cell shows the text. A `filter` in an expression, a function that sorts, and the
+  `detail.row` of a click get the value of the row.
+- A server can write another text into a `number`, a `date` or a `dateTime` column, because its time
+  zone or its language data is another one. For example, Node writes "Jan 7, 2026, 9:30 AM", and
+  Safari writes "Jan 7, 2026 at 9:30 AM". The browser replaces the text with its own one when the
+  form starts there, with no hydration error.
+- When the user changes the time zone of the computer, the cells show the new zone after the page
+  loads again.
+
+- Scenario: a page lists the visits of a customer. The server sends each time in UTC, and the user
+  wants to read the time of their own place.
+- Example: `"columns": [{ "key": "at", "label": "Time", "type": "dateTime" }]` with the rows
+  `[{ "at": "2026-01-07T09:30:00.000Z" }]` -> a browser in Madrid shows "Jan 7, 2026, 10:30 AM".
+- Status: follows.

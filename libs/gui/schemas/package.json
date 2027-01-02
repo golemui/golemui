@@ -16,19 +16,17 @@
     "access": "public"
   },
   "type": "module",
-  "main": "./index.cjs",
+  "main": "./index.js",
   "module": "./index.js",
   "types": "./index.d.ts",
   "exports": {
     ".": {
       "types": "./index.d.ts",
-      "import": "./index.js",
-      "require": "./index.cjs"
+      "default": "./index.js"
     },
     "./json-schema": {
       "types": "./json-schema.d.ts",
-      "import": "./json-schema.js",
-      "require": "./json-schema.cjs"
+      "default": "./json-schema.js"
     },
     "./schemas/*.schema.json": "./schemas/*.schema.json",
     "./package.json": "./package.json"
@@ -37,7 +35,6 @@
     "lib",
     "schemas",
     "*.js",
-    "*.cjs",
     "*.d.ts",
     "*.md"
   ],

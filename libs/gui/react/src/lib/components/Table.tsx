@@ -2,12 +2,23 @@ import type { DisplayWidget, WithWidget } from '@golemui/core';
 import { useDisplayWidget } from '@golemui/react';
 import type { RowPickDetail } from '@golemui/gui-components';
 import {
+  isFormattedColumn,
   pickableRows,
   tableCellClass,
   tableCellText,
   type TableProps,
 } from '@golemui/gui-shared/internals';
 import { GuiTableReact } from '../web-components.js';
+
+/**
+ * Writes the text of the browser into a cell after the hydration. React keeps the text of the
+ * server in a cell with `suppressHydrationWarning`.
+ */
+const showTextOfBrowser = (text: string) => (cell: HTMLTableCellElement | null) => {
+  if (cell && cell.textContent !== text) {
+    cell.textContent = text;
+  }
+};
 
 export function Table(widgetInstance: WithWidget) {
   const widget = widgetInstance.widget as DisplayWidget;
@@ -25,8 +36,8 @@ export function Table(widgetInstance: WithWidget) {
           <caption>{caption as string}</caption>
           <thead>
             <tr>
-              {columns.map((column) => (
-                <th key={column.key} scope="col" className={tableCellClass(column)}>
+              {columns.map((column, columnIndex) => (
+                <th key={columnIndex} scope="col" className={tableCellClass(column)}>
                   {column.label as string}
                 </th>
               ))}
@@ -36,11 +47,20 @@ export function Table(widgetInstance: WithWidget) {
             {rows?.length ? (
               rows.map((row, index) => (
                 <tr key={index}>
-                  {columns.map((column) => (
-                    <td key={column.key} className={tableCellClass(column)}>
-                      {tableCellText(row[column.key], column, lang)}
-                    </td>
-                  ))}
+                  {columns.map((column, columnIndex) => {
+                    const text = tableCellText(row[column.key], column, lang);
+                    const isFormatted = isFormattedColumn(column);
+                    return (
+                      <td
+                        key={columnIndex}
+                        ref={isFormatted ? showTextOfBrowser(text) : undefined}
+                        className={tableCellClass(column)}
+                        suppressHydrationWarning={isFormatted}
+                      >
+                        {text}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))
             ) : emptyMessage ? (

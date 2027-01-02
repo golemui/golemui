@@ -31,12 +31,9 @@ describe('the entry @golemui/gui-shared/catalog', () => {
   it('is an entry of the package for `import` and for `require`, with its types', () => {
     expect(manifest.exports['./catalog']).toEqual({
       types: './catalog.d.ts',
-      import: './catalog.js',
-      require: './catalog.umd.cjs',
+      default: './catalog.js',
     });
-    expect(manifest.files).toEqual(
-      expect.arrayContaining(['catalog.d.ts', 'catalog.js', 'catalog.umd.cjs']),
-    );
+    expect(manifest.files).toEqual(expect.arrayContaining(['catalog.d.ts', 'catalog.js']));
   });
 
   // Only the types of this entry need @golemui/apps. As a dependency with the peer @golemui/core, it

@@ -117,8 +117,7 @@ The preset picks these widgets:
 Constraints become the gui validator. The date-time widgets write the local time
 without a UTC offset, which the `local-datetime` diagnostic points out.
 
-The package builds ES and CommonJS modules. `require('@golemui/gui-schemas')`
-loads `index.cjs`, which replaces the earlier `index.umd.cjs`.
+The package has only ES modules. `require('@golemui/gui-schemas')` needs Node 20.19+ or 22.12+.
 
 ## Documentation
 

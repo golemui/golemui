@@ -12,31 +12,26 @@
     "access": "public"
   },
   "type": "module",
-  "main": "./index.umd.cjs",
+  "main": "./index.js",
   "module": "./index.js",
   "types": "./index.d.ts",
   "exports": {
     ".": {
       "types": "./index.d.ts",
-      "import": "./index.js",
-      "require": "./index.umd.cjs"
+      "default": "./index.js"
     },
     "./ssr": {
       "types": "./ssr.d.ts",
-      "import": "./ssr.js",
-      "require": "./ssr.umd.cjs"
+      "default": "./ssr.js"
     }
   },
   "files": [
     "lib",
     "index.d.ts",
     "index.js",
-    "index.umd.cjs",
     "ssr.d.ts",
     "ssr.js",
-    "ssr.umd.cjs",
     "*.js",
-    "*.cjs",
     "*.md"
   ],
   "dependencies": {

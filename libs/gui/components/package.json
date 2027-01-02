@@ -26,15 +26,13 @@
     "access": "public"
   },
   "type": "module",
-  "main": "./index.umd.cjs",
+  "main": "./index.js",
   "module": "./index.js",
   "types": "./index.d.ts",
   "customElements": "custom-elements.json",
   "sideEffects": [
     "./*.js",
-    "./*.cjs",
     "./lib/components/*.js",
-    "./lib/components/*.umd.cjs",
     "./src/lib/components/*.ts",
     "./src/ssr.ts",
     "*.css"
@@ -42,401 +40,322 @@
   "exports": {
     ".": {
       "types": "./index.d.ts",
-      "import": "./index.js",
-      "require": "./index.umd.cjs"
+      "default": "./index.js"
     },
     "./internals": {
       "types": "./internals.d.ts",
-      "import": "./internals.js",
-      "require": "./internals.umd.cjs"
+      "default": "./internals.js"
     },
     "./react": {
       "types": "./react.d.ts",
-      "import": "./react.js",
-      "require": "./react.umd.cjs"
+      "default": "./react.js"
     },
     "./ssr": {
       "types": "./ssr.d.ts",
-      "import": "./ssr.js",
-      "require": "./ssr.umd.cjs"
+      "default": "./ssr.js"
     },
     "./nuxt": {
       "types": "./nuxt.d.ts",
-      "import": "./nuxt.js",
-      "require": "./nuxt.umd.cjs"
+      "default": "./nuxt.js"
     },
     "./vue": {
       "types": "./vue.d.ts"
     },
     "./accordion": {
       "types": "./lib/components/accordion.d.ts",
-      "import": "./lib/components/accordion.js",
-      "require": "./lib/components/accordion.umd.cjs"
+      "default": "./lib/components/accordion.js"
     },
     "./accordion-item": {
       "types": "./lib/components/accordion-item.d.ts",
-      "import": "./lib/components/accordion-item.js",
-      "require": "./lib/components/accordion-item.umd.cjs"
+      "default": "./lib/components/accordion-item.js"
     },
     "./alert": {
       "types": "./lib/components/alert.d.ts",
-      "import": "./lib/components/alert.js",
-      "require": "./lib/components/alert.umd.cjs"
+      "default": "./lib/components/alert.js"
     },
     "./badge": {
       "types": "./lib/components/badge.d.ts",
-      "import": "./lib/components/badge.js",
-      "require": "./lib/components/badge.umd.cjs"
+      "default": "./lib/components/badge.js"
     },
     "./breadcrumb": {
       "types": "./lib/components/breadcrumb.d.ts",
-      "import": "./lib/components/breadcrumb.js",
-      "require": "./lib/components/breadcrumb.umd.cjs"
+      "default": "./lib/components/breadcrumb.js"
     },
     "./button": {
       "types": "./lib/components/button.d.ts",
-      "import": "./lib/components/button.js",
-      "require": "./lib/components/button.umd.cjs"
+      "default": "./lib/components/button.js"
     },
     "./calendar": {
       "types": "./lib/components/calendar.d.ts",
-      "import": "./lib/components/calendar.js",
-      "require": "./lib/components/calendar.umd.cjs"
+      "default": "./lib/components/calendar.js"
     },
     "./chart": {
       "types": "./lib/components/chart.d.ts",
-      "import": "./lib/components/chart.js",
-      "require": "./lib/components/chart.umd.cjs"
+      "default": "./lib/components/chart.js"
     },
     "./checkbox": {
       "types": "./lib/components/checkbox.d.ts",
-      "import": "./lib/components/checkbox.js",
-      "require": "./lib/components/checkbox.umd.cjs"
+      "default": "./lib/components/checkbox.js"
     },
     "./checkbox-group": {
       "types": "./lib/components/checkbox-group.d.ts",
-      "import": "./lib/components/checkbox-group.js",
-      "require": "./lib/components/checkbox-group.umd.cjs"
+      "default": "./lib/components/checkbox-group.js"
     },
     "./currency": {
       "types": "./lib/components/currency.d.ts",
-      "import": "./lib/components/currency.js",
-      "require": "./lib/components/currency.umd.cjs"
+      "default": "./lib/components/currency.js"
     },
     "./date-input": {
       "types": "./lib/components/date-input.d.ts",
-      "import": "./lib/components/date-input.js",
-      "require": "./lib/components/date-input.umd.cjs"
+      "default": "./lib/components/date-input.js"
     },
     "./date-picker": {
       "types": "./lib/components/date-picker.d.ts",
-      "import": "./lib/components/date-picker.js",
-      "require": "./lib/components/date-picker.umd.cjs"
+      "default": "./lib/components/date-picker.js"
     },
     "./date-time-calendar": {
       "types": "./lib/components/date-time-calendar.d.ts",
-      "import": "./lib/components/date-time-calendar.js",
-      "require": "./lib/components/date-time-calendar.umd.cjs"
+      "default": "./lib/components/date-time-calendar.js"
     },
     "./date-time-input": {
       "types": "./lib/components/date-time-input.d.ts",
-      "import": "./lib/components/date-time-input.js",
-      "require": "./lib/components/date-time-input.umd.cjs"
+      "default": "./lib/components/date-time-input.js"
     },
     "./date-time-picker": {
       "types": "./lib/components/date-time-picker.d.ts",
-      "import": "./lib/components/date-time-picker.js",
-      "require": "./lib/components/date-time-picker.umd.cjs"
+      "default": "./lib/components/date-time-picker.js"
     },
     "./dialog": {
       "types": "./lib/components/dialog.d.ts",
-      "import": "./lib/components/dialog.js",
-      "require": "./lib/components/dialog.umd.cjs"
+      "default": "./lib/components/dialog.js"
     },
     "./dropdown": {
       "types": "./lib/components/dropdown.d.ts",
-      "import": "./lib/components/dropdown.js",
-      "require": "./lib/components/dropdown.umd.cjs"
+      "default": "./lib/components/dropdown.js"
     },
     "./errors": {
       "types": "./lib/components/errors.d.ts",
-      "import": "./lib/components/errors.js",
-      "require": "./lib/components/errors.umd.cjs"
+      "default": "./lib/components/errors.js"
     },
     "./label": {
       "types": "./lib/components/label.d.ts",
-      "import": "./lib/components/label.js",
-      "require": "./lib/components/label.umd.cjs"
+      "default": "./lib/components/label.js"
     },
     "./link": {
       "types": "./lib/components/link.d.ts",
-      "import": "./lib/components/link.js",
-      "require": "./lib/components/link.umd.cjs"
+      "default": "./lib/components/link.js"
     },
     "./list": {
       "types": "./lib/components/list.d.ts",
-      "import": "./lib/components/list.js",
-      "require": "./lib/components/list.umd.cjs"
+      "default": "./lib/components/list.js"
     },
     "./markdown": {
       "types": "./lib/components/markdown.d.ts",
-      "import": "./lib/components/markdown.js",
-      "require": "./lib/components/markdown.umd.cjs"
+      "default": "./lib/components/markdown.js"
     },
     "./markdown-text": {
       "types": "./lib/components/markdown-text.d.ts",
-      "import": "./lib/components/markdown-text.js",
-      "require": "./lib/components/markdown-text.umd.cjs"
+      "default": "./lib/components/markdown-text.js"
     },
     "./menu": {
       "types": "./lib/components/menu.d.ts",
-      "import": "./lib/components/menu.js",
-      "require": "./lib/components/menu.umd.cjs"
+      "default": "./lib/components/menu.js"
     },
     "./menu-button": {
       "types": "./lib/components/menu-button.d.ts",
-      "import": "./lib/components/menu-button.js",
-      "require": "./lib/components/menu-button.umd.cjs"
+      "default": "./lib/components/menu-button.js"
     },
     "./toast": {
       "types": "./lib/components/toast.d.ts",
-      "import": "./lib/components/toast.js",
-      "require": "./lib/components/toast.umd.cjs"
+      "default": "./lib/components/toast.js"
     },
     "./file-upload": {
       "types": "./lib/components/file-upload.d.ts",
-      "import": "./lib/components/file-upload.js",
-      "require": "./lib/components/file-upload.umd.cjs"
+      "default": "./lib/components/file-upload.js"
     },
     "./multi-dropdown": {
       "types": "./lib/components/multi-dropdown.d.ts",
-      "import": "./lib/components/multi-dropdown.js",
-      "require": "./lib/components/multi-dropdown.umd.cjs"
+      "default": "./lib/components/multi-dropdown.js"
     },
     "./multi-file-upload": {
       "types": "./lib/components/multi-file-upload.d.ts",
-      "import": "./lib/components/multi-file-upload.js",
-      "require": "./lib/components/multi-file-upload.umd.cjs"
+      "default": "./lib/components/multi-file-upload.js"
     },
     "./multi-list": {
       "types": "./lib/components/multi-list.d.ts",
-      "import": "./lib/components/multi-list.js",
-      "require": "./lib/components/multi-list.umd.cjs"
+      "default": "./lib/components/multi-list.js"
     },
     "./multi-select-trigger": {
       "types": "./lib/components/multi-select-trigger.d.ts",
-      "import": "./lib/components/multi-select-trigger.js",
-      "require": "./lib/components/multi-select-trigger.umd.cjs"
+      "default": "./lib/components/multi-select-trigger.js"
     },
     "./number": {
       "types": "./lib/components/number.d.ts",
-      "import": "./lib/components/number.js",
-      "require": "./lib/components/number.umd.cjs"
+      "default": "./lib/components/number.js"
     },
     "./otp": {
       "types": "./lib/components/otp.d.ts",
-      "import": "./lib/components/otp.js",
-      "require": "./lib/components/otp.umd.cjs"
+      "default": "./lib/components/otp.js"
     },
     "./password": {
       "types": "./lib/components/password.d.ts",
-      "import": "./lib/components/password.js",
-      "require": "./lib/components/password.umd.cjs"
+      "default": "./lib/components/password.js"
     },
     "./pills": {
       "types": "./lib/components/pills.d.ts",
-      "import": "./lib/components/pills.js",
-      "require": "./lib/components/pills.umd.cjs"
+      "default": "./lib/components/pills.js"
     },
     "./popover": {
       "types": "./lib/components/popover.d.ts",
-      "import": "./lib/components/popover.js",
-      "require": "./lib/components/popover.umd.cjs"
+      "default": "./lib/components/popover.js"
     },
     "./progress": {
       "types": "./lib/components/progress.d.ts",
-      "import": "./lib/components/progress.js",
-      "require": "./lib/components/progress.umd.cjs"
+      "default": "./lib/components/progress.js"
     },
     "./radiogroup": {
       "types": "./lib/components/radiogroup.d.ts",
-      "import": "./lib/components/radiogroup.js",
-      "require": "./lib/components/radiogroup.umd.cjs"
+      "default": "./lib/components/radiogroup.js"
     },
     "./range-slider": {
       "types": "./lib/components/range-slider.d.ts",
-      "import": "./lib/components/range-slider.js",
-      "require": "./lib/components/range-slider.umd.cjs"
+      "default": "./lib/components/range-slider.js"
     },
     "./rating": {
       "types": "./lib/components/rating.d.ts",
-      "import": "./lib/components/rating.js",
-      "require": "./lib/components/rating.umd.cjs"
+      "default": "./lib/components/rating.js"
     },
     "./slider": {
       "types": "./lib/components/slider.d.ts",
-      "import": "./lib/components/slider.js",
-      "require": "./lib/components/slider.umd.cjs"
+      "default": "./lib/components/slider.js"
     },
     "./spinner": {
       "types": "./lib/components/spinner.d.ts",
-      "import": "./lib/components/spinner.js",
-      "require": "./lib/components/spinner.umd.cjs"
+      "default": "./lib/components/spinner.js"
     },
     "./table": {
       "types": "./lib/components/table.d.ts",
-      "import": "./lib/components/table.js",
-      "require": "./lib/components/table.umd.cjs"
+      "default": "./lib/components/table.js"
     },
     "./multi-range-calendar": {
       "types": "./lib/components/multi-range-calendar.d.ts",
-      "import": "./lib/components/multi-range-calendar.js",
-      "require": "./lib/components/multi-range-calendar.umd.cjs"
+      "default": "./lib/components/multi-range-calendar.js"
     },
     "./multi-range-date-input": {
       "types": "./lib/components/multi-range-date-input.d.ts",
-      "import": "./lib/components/multi-range-date-input.js",
-      "require": "./lib/components/multi-range-date-input.umd.cjs"
+      "default": "./lib/components/multi-range-date-input.js"
     },
     "./multi-range-date-time-input": {
       "types": "./lib/components/multi-range-date-time-input.d.ts",
-      "import": "./lib/components/multi-range-date-time-input.js",
-      "require": "./lib/components/multi-range-date-time-input.umd.cjs"
+      "default": "./lib/components/multi-range-date-time-input.js"
     },
     "./multi-range-date-time-calendar": {
       "types": "./lib/components/multi-range-date-time-calendar.d.ts",
-      "import": "./lib/components/multi-range-date-time-calendar.js",
-      "require": "./lib/components/multi-range-date-time-calendar.umd.cjs"
+      "default": "./lib/components/multi-range-date-time-calendar.js"
     },
     "./multi-range-date-time-picker": {
       "types": "./lib/components/multi-range-date-time-picker.d.ts",
-      "import": "./lib/components/multi-range-date-time-picker.js",
-      "require": "./lib/components/multi-range-date-time-picker.umd.cjs"
+      "default": "./lib/components/multi-range-date-time-picker.js"
     },
     "./multi-range-time-input": {
       "types": "./lib/components/multi-range-time-input.d.ts",
-      "import": "./lib/components/multi-range-time-input.js",
-      "require": "./lib/components/multi-range-time-input.umd.cjs"
+      "default": "./lib/components/multi-range-time-input.js"
     },
     "./range-calendar": {
       "types": "./lib/components/range-calendar.d.ts",
-      "import": "./lib/components/range-calendar.js",
-      "require": "./lib/components/range-calendar.umd.cjs"
+      "default": "./lib/components/range-calendar.js"
     },
     "./range-date-input": {
       "types": "./lib/components/range-date-input.d.ts",
-      "import": "./lib/components/range-date-input.js",
-      "require": "./lib/components/range-date-input.umd.cjs"
+      "default": "./lib/components/range-date-input.js"
     },
     "./range-date-picker": {
       "types": "./lib/components/range-date-picker.d.ts",
-      "import": "./lib/components/range-date-picker.js",
-      "require": "./lib/components/range-date-picker.umd.cjs"
+      "default": "./lib/components/range-date-picker.js"
     },
     "./range-time-input": {
       "types": "./lib/components/range-time-input.d.ts",
-      "import": "./lib/components/range-time-input.js",
-      "require": "./lib/components/range-time-input.umd.cjs"
+      "default": "./lib/components/range-time-input.js"
     },
     "./range-time-picker": {
       "types": "./lib/components/range-time-picker.d.ts",
-      "import": "./lib/components/range-time-picker.js",
-      "require": "./lib/components/range-time-picker.umd.cjs"
+      "default": "./lib/components/range-time-picker.js"
     },
     "./range-date-time-calendar": {
       "types": "./lib/components/range-date-time-calendar.d.ts",
-      "import": "./lib/components/range-date-time-calendar.js",
-      "require": "./lib/components/range-date-time-calendar.umd.cjs"
+      "default": "./lib/components/range-date-time-calendar.js"
     },
     "./range-date-time-input": {
       "types": "./lib/components/range-date-time-input.d.ts",
-      "import": "./lib/components/range-date-time-input.js",
-      "require": "./lib/components/range-date-time-input.umd.cjs"
+      "default": "./lib/components/range-date-time-input.js"
     },
     "./range-date-time-picker": {
       "types": "./lib/components/range-date-time-picker.d.ts",
-      "import": "./lib/components/range-date-time-picker.js",
-      "require": "./lib/components/range-date-time-picker.umd.cjs"
+      "default": "./lib/components/range-date-time-picker.js"
     },
     "./multi-range-date-picker": {
       "types": "./lib/components/multi-range-date-picker.d.ts",
-      "import": "./lib/components/multi-range-date-picker.js",
-      "require": "./lib/components/multi-range-date-picker.umd.cjs"
+      "default": "./lib/components/multi-range-date-picker.js"
     },
     "./multi-range-time-picker": {
       "types": "./lib/components/multi-range-time-picker.d.ts",
-      "import": "./lib/components/multi-range-time-picker.js",
-      "require": "./lib/components/multi-range-time-picker.umd.cjs"
+      "default": "./lib/components/multi-range-time-picker.js"
     },
     "./select": {
       "types": "./lib/components/select.d.ts",
-      "import": "./lib/components/select.js",
-      "require": "./lib/components/select.umd.cjs"
+      "default": "./lib/components/select.js"
     },
     "./sidebar": {
       "types": "./lib/components/sidebar.d.ts",
-      "import": "./lib/components/sidebar.js",
-      "require": "./lib/components/sidebar.umd.cjs"
+      "default": "./lib/components/sidebar.js"
     },
     "./tab": {
       "types": "./lib/components/tab.d.ts",
-      "import": "./lib/components/tab.js",
-      "require": "./lib/components/tab.umd.cjs"
+      "default": "./lib/components/tab.js"
     },
     "./tab-list": {
       "types": "./lib/components/tab-list.d.ts",
-      "import": "./lib/components/tab-list.js",
-      "require": "./lib/components/tab-list.umd.cjs"
+      "default": "./lib/components/tab-list.js"
     },
     "./tab-panel": {
       "types": "./lib/components/tab-panel.d.ts",
-      "import": "./lib/components/tab-panel.js",
-      "require": "./lib/components/tab-panel.umd.cjs"
+      "default": "./lib/components/tab-panel.js"
     },
     "./tabs": {
       "types": "./lib/components/tabs.d.ts",
-      "import": "./lib/components/tabs.js",
-      "require": "./lib/components/tabs.umd.cjs"
+      "default": "./lib/components/tabs.js"
     },
     "./tags": {
       "types": "./lib/components/tags.d.ts",
-      "import": "./lib/components/tags.js",
-      "require": "./lib/components/tags.umd.cjs"
+      "default": "./lib/components/tags.js"
     },
     "./textarea": {
       "types": "./lib/components/textarea.d.ts",
-      "import": "./lib/components/textarea.js",
-      "require": "./lib/components/textarea.umd.cjs"
+      "default": "./lib/components/textarea.js"
     },
     "./textinput": {
       "types": "./lib/components/textinput.d.ts",
-      "import": "./lib/components/textinput.js",
-      "require": "./lib/components/textinput.umd.cjs"
+      "default": "./lib/components/textinput.js"
     },
     "./time-input": {
       "types": "./lib/components/time-input.d.ts",
-      "import": "./lib/components/time-input.js",
-      "require": "./lib/components/time-input.umd.cjs"
+      "default": "./lib/components/time-input.js"
     },
     "./time-list": {
       "types": "./lib/components/time-list.d.ts",
-      "import": "./lib/components/time-list.js",
-      "require": "./lib/components/time-list.umd.cjs"
+      "default": "./lib/components/time-list.js"
     },
     "./time-picker": {
       "types": "./lib/components/time-picker.d.ts",
-      "import": "./lib/components/time-picker.js",
-      "require": "./lib/components/time-picker.umd.cjs"
+      "default": "./lib/components/time-picker.js"
     },
     "./toggle": {
       "types": "./lib/components/toggle.d.ts",
-      "import": "./lib/components/toggle.js",
-      "require": "./lib/components/toggle.umd.cjs"
+      "default": "./lib/components/toggle.js"
     },
     "./tooltip": {
       "types": "./lib/components/tooltip.d.ts",
-      "import": "./lib/components/tooltip.js",
-      "require": "./lib/components/tooltip.umd.cjs"
+      "default": "./lib/components/tooltip.js"
     },
     "./tokens.css": "./lib/styles/tokens.css",
     "./components.css": "./lib/styles/components.css",
@@ -448,26 +367,19 @@
     "lib/styles/index.css",
     "index.d.ts",
     "index.js",
-    "index.umd.cjs",
     "internals.d.ts",
     "internals.js",
-    "internals.umd.cjs",
     "react.d.ts",
     "react.js",
-    "react.umd.cjs",
     "ssr.d.ts",
     "ssr.js",
-    "ssr.umd.cjs",
     "nuxt.d.ts",
     "nuxt.js",
-    "nuxt.umd.cjs",
     "nuxt-server-plugin.d.ts",
     "nuxt-server-plugin.js",
-    "nuxt-server-plugin.umd.cjs",
     "vue.d.ts",
     "custom-elements.json",
     "*.js",
-    "*.cjs",
     "*.md"
   ],
   "dependencies": {

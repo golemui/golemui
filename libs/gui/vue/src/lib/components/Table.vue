@@ -4,9 +4,11 @@ import type { DisplayWidget, WithWidget } from '@golemui/core';
 import { useDisplayWidget } from '@golemui/vue';
 import type { RowPickDetail } from '@golemui/gui-components';
 import {
+  isFormattedColumn,
   pickableRows,
   tableCellClass,
   tableCellText,
+  type TableColumn,
   type TableProps,
 } from '@golemui/gui-shared/internals';
 import '@golemui/gui-components/table';
@@ -22,6 +24,10 @@ const pickable = computed(() =>
 
 // Emits `click` with the row that the user picked.
 const onSelect = (event: Event) => emitClick((event as CustomEvent<RowPickDetail>).detail);
+
+// A server can write another text into a formatted cell. Vue replaces it with the text of the
+// browser, and with this attribute it reports no mismatch.
+const allowedMismatch = (column: TableColumn) => (isFormattedColumn(column) ? 'text' : undefined);
 </script>
 
 <template>
@@ -36,8 +42,8 @@ const onSelect = (event: Event) => emitClick((event as CustomEvent<RowPickDetail
         <thead>
           <tr>
             <th
-              v-for="column in columns"
-              :key="column.key"
+              v-for="(column, columnIndex) in columns"
+              :key="columnIndex"
               scope="col"
               :class="tableCellClass(column)"
             >
@@ -48,7 +54,12 @@ const onSelect = (event: Event) => emitClick((event as CustomEvent<RowPickDetail
         <tbody>
           <template v-if="templateData.rows?.length">
             <tr v-for="(row, index) in templateData.rows" :key="index">
-              <td v-for="column in columns" :key="column.key" :class="tableCellClass(column)">
+              <td
+                v-for="(column, columnIndex) in columns"
+                :key="columnIndex"
+                :class="tableCellClass(column)"
+                :data-allow-mismatch="allowedMismatch(column)"
+              >
                 {{ tableCellText(row[column.key], column, templateData.lang) }}
               </td>
             </tr>

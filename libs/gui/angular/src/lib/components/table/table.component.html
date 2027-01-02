@@ -15,7 +15,7 @@
     </caption>
     <thead>
       <tr>
-        @for (column of columns; track column.key) {
+        @for (column of columns; track $index) {
           <th scope="col" [class]="tableCellClass(column) ?? ''">{{ column.label }}</th>
         }
       </tr>
@@ -23,7 +23,7 @@
     <tbody>
       @for (row of templateData.rows; track $index) {
         <tr>
-          @for (column of columns; track column.key) {
+          @for (column of columns; track $index) {
             <td [class]="tableCellClass(column) ?? ''">
               {{ tableCellText(row[column.key], column, templateData.lang) }}
             </td>
